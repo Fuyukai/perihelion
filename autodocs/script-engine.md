@@ -63,8 +63,8 @@ played by `\v` go up to 116 and have no labels.
 
 ## Routes
 
-`IS_XXX_SetNextRendererID @02032930` maps route numbers to scenes. `route_name`
-lists them.
+`IS_XXX_SetNextRendererID @02032930` maps route numbers to scenes, as
+`Destination::from_route` does.
 
 ## Battle AI
 

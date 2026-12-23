@@ -1,4 +1,4 @@
-use crate::Script;
+use crate::{Operand, Script, ScriptFault};
 
 /// How a variable reacts to being read and written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -78,6 +78,18 @@ impl ScriptState {
             calls: Vec::new(),
             parameters: [0; 2],
             random: Random { seed: 1 },
+        }
+    }
+
+    /// Returns the current value of an operand, leaving random variables unchanged.
+    pub fn value(&self, operand: Operand) -> Result<i32, ScriptFault> {
+        match operand {
+            Operand::Literal(value) => Ok(value),
+            Operand::Variable(id) => self
+                .variables
+                .get(usize::from(id))
+                .map(|variable| variable.value.into())
+                .ok_or(ScriptFault::MissingVariable(id)),
         }
     }
 }

@@ -2,7 +2,9 @@ use std::ops::Range;
 
 use thiserror::Error;
 
-use crate::{Command, Labels, Operand, Variable, VariableKind, labels::LabelCounts};
+use crate::{
+    Command, Labels, Operand, ScriptFault, ScriptState, Variable, VariableKind, labels::LabelCounts,
+};
 
 const HEADER_COUNTS: usize = 0x08;
 const HEADER_GRAPHICS_COUNT: usize = 0x30;
@@ -73,6 +75,15 @@ pub struct Comparison {
 pub struct Condition {
     /// The comparisons, in evaluation order.
     pub comparisons: Vec<Comparison>,
+}
+
+/// The outcome of a condition.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Verdict {
+    /// Whether the condition holds.
+    pub holds: bool,
+    /// Outcome of each comparison, or nothing for those that were not reached.
+    pub comparisons: Vec<Option<bool>>,
 }
 
 /// A possible next segment within the same group.
@@ -248,6 +259,13 @@ impl Script {
 }
 
 impl Segment {
+    /// Returns the position of the branch taken when no condition holds.
+    pub fn fallback(&self) -> Option<usize> {
+        self.branches
+            .iter()
+            .rposition(|branch| branch.condition.is_none())
+    }
+
     fn parse(record: &[u8], text: &[u8], source: Range<usize>) -> Self {
         let argument = u16_at(record, 0x10);
         let call = u16_at(record, 0x12);
@@ -284,7 +302,49 @@ impl Segment {
     }
 }
 
+impl Relation {
+    /// Compares two values.
+    pub const fn compare(self, left: i32, right: i32) -> bool {
+        match self {
+            Self::Equal => left == right,
+            Self::NotEqual => left != right,
+            Self::AtLeast => left >= right,
+            Self::AtMost => left <= right,
+            Self::Greater => left > right,
+            Self::Less => left < right,
+            Self::Never => false,
+        }
+    }
+}
+
 impl Condition {
+    /// Decides whether the condition holds.
+    pub fn judge(&self, state: &ScriptState) -> Result<Verdict, ScriptFault> {
+        let mut comparisons = vec![None; self.comparisons.len()];
+
+        for (comparison, outcome) in self.comparisons.iter().zip(&mut comparisons) {
+            let left = state.value(comparison.left)?;
+            let right = state.value(comparison.right)?;
+            let holds = comparison.relation.compare(left, right);
+            *outcome = Some(holds);
+
+            let decided = match comparison.join {
+                Join::Last => true,
+                Join::Or => holds,
+                Join::And => !holds,
+                Join::Discard => false,
+            };
+            if decided {
+                return Ok(Verdict { holds, comparisons });
+            }
+        }
+
+        Ok(Verdict {
+            holds: false,
+            comparisons,
+        })
+    }
+
     fn parse(record: &[u8; CONDITION_SIZE]) -> Self {
         let mut comparisons = Vec::with_capacity(3);
 

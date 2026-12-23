@@ -10,6 +10,7 @@ mod engine;
 mod labels;
 mod listing;
 mod names;
+mod phrasing;
 mod route;
 mod script;
 mod state;
@@ -20,9 +21,10 @@ pub use engine::{Effect, Engine, Next, ScriptFault, ScriptHost, Step, StepReason
 pub use labels::{Character, Labels};
 pub use listing::Listing;
 pub use names::{SpeakerNames, VariableNames};
-pub use route::route_name;
+pub use phrasing::{Line, Phrasing};
+pub use route::{Destination, Scene};
 pub use script::{
-    Branch, Comparison, Condition, Join, Relation, Script, ScriptError, Segment, Transfer,
+    Branch, Comparison, Condition, Join, Relation, Script, ScriptError, Segment, Transfer, Verdict,
 };
 pub use state::{Random, ScriptState, Variable, VariableKind};
 pub use text::TextPart;

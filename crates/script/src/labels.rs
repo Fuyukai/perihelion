@@ -70,6 +70,20 @@ impl Labels {
         find(&self.groups, id.into())
     }
 
+    /// Replaces the label of a script group, if the group exists.
+    pub fn rename_group(&mut self, id: u16, name: String) {
+        if let Some(label) = self.groups.get_mut(usize::from(id)) {
+            *label = name;
+        }
+    }
+
+    /// Replaces the label of a cutscene, if the cutscene exists.
+    pub fn rename_cutscene(&mut self, id: u16, name: String) {
+        if let Some(label) = self.cutscenes.get_mut(usize::from(id)) {
+            *label = name;
+        }
+    }
+
     /// Returns the label of a cutscene.
     pub fn cutscene(&self, id: i32) -> Option<&str> {
         find(&self.cutscenes, id)

@@ -1,36 +1,105 @@
-/// Returns the name of the scene that a script route leads to.
-///
-/// Several routes lead to the same scene and differ in the view it opens with.
-pub const fn route_name(route: u16) -> Option<&'static str> {
-    let name = match route {
-        1 => "SPACEPORT, view 0",
-        2 => "SPACEPORT, view 1",
-        3 => "SPACEPORT, view 11",
-        4 => "SPACEPORT, view 6",
-        5 => "MAP3",
-        6 => "MAP4",
-        7 => "NAVI",
-        8 => "TEXT",
-        9 => "ENCOUNTER",
-        10 => "SHIPMENU, mode 0",
-        11 => "SHIPMENU, mode 2",
-        12 => "PLAN, mode 0",
-        13 => "PLAN, mode 1",
-        14 => "PLAN, mode 2",
-        15 => "system reset 1",
-        16 => "RESULT",
-        17 => "HELPG",
-        18 => "LIBRARY, page 0",
-        19 => "LIBRARY, page 1",
-        20 => "LIBRARY, page 2",
-        21 => "LIBRARY, page 3",
-        22 => "FORMATION",
-        23 => "RANKING",
-        24 | 27 => "SAVE",
-        25 => "system reset 2",
-        26 => "MOVIE",
-        _ => return None,
-    };
+use std::fmt::{self, Display, Formatter};
 
-    Some(name)
+/// A part of the game that runs on its own until it hands over to another.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[allow(missing_docs, reason = "the names are those used by the game")]
+pub enum Scene {
+    Title,
+    TitleMenu,
+    Text,
+    Encounter,
+    Game,
+    Result,
+    Spaceport,
+    Navi,
+    Map3,
+    Map4,
+    ShipMenu,
+    Plan,
+    Formation,
+    Library,
+    Help,
+    Ranking,
+    Save,
+    Movie,
+}
+
+impl Display for Scene {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Title => "TITLE",
+            Self::TitleMenu => "TITMENU",
+            Self::Text => "TEXT",
+            Self::Encounter => "ENCOUNTER",
+            Self::Game => "GAME",
+            Self::Result => "RESULT",
+            Self::Spaceport => "SPACEPORT",
+            Self::Navi => "NAVI",
+            Self::Map3 => "MAP3",
+            Self::Map4 => "MAP4",
+            Self::ShipMenu => "SHIPMENU",
+            Self::Plan => "PLAN",
+            Self::Formation => "FORMATION",
+            Self::Library => "LIBRARY",
+            Self::Help => "HELPG",
+            Self::Ranking => "RANKING",
+            Self::Save => "SAVE",
+            Self::Movie => "MOVIE",
+        })
+    }
+}
+
+/// Where a script route leads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Destination {
+    /// Another scene, opened with a view if it has several.
+    Scene(Scene, Option<u8>),
+    /// A restart of the whole program.
+    Reset,
+}
+
+impl Destination {
+    /// Finds the destination of a route number.
+    pub const fn from_route(route: u16) -> Option<Self> {
+        let (scene, view) = match route {
+            1 => (Scene::Spaceport, Some(0)),
+            2 => (Scene::Spaceport, Some(1)),
+            3 => (Scene::Spaceport, Some(11)),
+            4 => (Scene::Spaceport, Some(6)),
+            5 => (Scene::Map3, None),
+            6 => (Scene::Map4, None),
+            7 => (Scene::Navi, None),
+            8 => (Scene::Text, None),
+            9 => (Scene::Encounter, None),
+            10 => (Scene::ShipMenu, Some(0)),
+            11 => (Scene::ShipMenu, Some(2)),
+            12 => (Scene::Plan, Some(0)),
+            13 => (Scene::Plan, Some(1)),
+            14 => (Scene::Plan, Some(2)),
+            15 | 25 => return Some(Self::Reset),
+            16 => (Scene::Result, None),
+            17 => (Scene::Help, None),
+            18 => (Scene::Library, Some(0)),
+            19 => (Scene::Library, Some(1)),
+            20 => (Scene::Library, Some(2)),
+            21 => (Scene::Library, Some(3)),
+            22 => (Scene::Formation, None),
+            23 => (Scene::Ranking, None),
+            24 | 27 => (Scene::Save, None),
+            26 => (Scene::Movie, None),
+            _ => return None,
+        };
+
+        Some(Self::Scene(scene, view))
+    }
+}
+
+impl Display for Destination {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Scene(scene, None) => write!(f, "{scene}"),
+            Self::Scene(scene, Some(view)) => write!(f, "{scene}, view {view}"),
+            Self::Reset => write!(f, "system reset"),
+        }
+    }
 }

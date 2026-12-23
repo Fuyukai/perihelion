@@ -1,0 +1,337 @@
+use std::fmt::Display;
+
+use crate::{
+    BinaryOp, Command, Condition, Destination, Join, Labels, Operand, Relation, SpeakerNames,
+    TextPart, VariableNames,
+};
+
+/// A readable line that describes part of a segment.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Line {
+    /// The character who says the lines that follow.
+    Speaker(String),
+    /// A line of dialogue.
+    Text(String),
+    /// The start of a list of choices, with the variable that receives the selection.
+    Choose(String),
+    /// One of the choices.
+    Choice(String),
+    /// A cutscene or still background.
+    Cutscene {
+        /** Which of the two layers to replace. */
+        layer: usize,
+        /** Cutscene number. */
+        id: i32,
+        /** Whether the text waits for the change to complete. */
+        wait: bool,
+    },
+    /// A command that also exists outside of dialogue.
+    Command(Command),
+    /// Anything else that happens during dialogue.
+    Direction(String),
+}
+
+/// Describes scripts in words, using the names of the things they refer to.
+#[derive(Debug, Clone)]
+pub struct Phrasing {
+    /// Names of variables.
+    pub variables: VariableNames,
+    /// Names on nameplates.
+    pub speakers: SpeakerNames,
+    /// Labels of everything else.
+    pub labels: Labels,
+}
+
+impl Phrasing {
+    /// Lays out a segment's commands and dialogue in the order they are read.
+    pub fn lines(&self, parts: &[TextPart]) -> Vec<Line> {
+        let mut lines = Vec::new();
+        let mut text = String::new();
+        let mut speaker = None;
+        let mut choosing = false;
+
+        for part in parts {
+            match part {
+                TextPart::Text(part) => text.push_str(part),
+                TextPart::Number(value) => text.push_str(&format!("{{{}}}", self.operand(*value))),
+                TextPart::CharacterName(value) => {
+                    text.push_str(&format!("{{name of character {}}}", self.operand(*value)));
+                }
+                TextPart::ShipName(_) => text.push_str("{ship name}"),
+                TextPart::NewLine if choosing => text.push(' '),
+                TextPart::Colour(_) => {}
+                TextPart::ChoiceEnd => lines.push(Line::Choice(std::mem::take(&mut text))),
+                TextPart::PageEnd => {
+                    if !text.is_empty() {
+                        text.push(' ');
+                    }
+                    text.push('\u{25bc}');
+                    end_line(&mut lines, &mut speaker, &mut text);
+                }
+                _ => {
+                    end_line(&mut lines, &mut speaker, &mut text);
+                    lines.extend(self.line(part));
+                }
+            }
+
+            match part {
+                TextPart::Portrait { character, .. } | TextPart::Speaker(character) => {
+                    speaker = Some(self.speaker(*character));
+                }
+                TextPart::HidePortraits | TextPart::ClearSpeaker => speaker = None,
+                TextPart::ChoiceStart { .. } => choosing = true,
+                _ => {}
+            }
+        }
+
+        end_line(&mut lines, &mut speaker, &mut text);
+        lines
+    }
+
+    /// Describes an element that is not part of a line of text.
+    fn line(&self, part: &TextPart) -> Option<Line> {
+        let direction = match part {
+            TextPart::ChoiceStart { result, .. } => {
+                return Some(Line::Choose(self.operand(*result)));
+            }
+            TextPart::Cutscene { layer, id, wait } => {
+                return Some(Line::Cutscene {
+                    layer: *layer,
+                    id: *id,
+                    wait: *wait,
+                });
+            }
+            TextPart::Command(command) => return Some(Line::Command(command.clone())),
+            TextPart::HidePortrait(character) => format!("hide {}", self.speaker(*character)),
+            TextPart::SoundEffect(id) => {
+                format!("play sound effect {}", labelled(id, self.labels.sound(*id)))
+            }
+            TextPart::StopSoundEffect { id, fade } => format!(
+                "stop sound effect {} over {fade} frames",
+                labelled(id, self.labels.sound(*id))
+            ),
+            TextPart::Pictures(pictures) => {
+                format!("cutscene 0 = pictures {}", self.operands(pictures))
+            }
+            TextPart::ShipPicture => "cutscene 0 = picture for the player's ship".to_owned(),
+            TextPart::Window(Operand::Literal(shown)) => {
+                let action = if *shown == 1 { "show" } else { "hide" };
+                format!("{action} dialogue window")
+            }
+            TextPart::Window(shown) => {
+                format!("show dialogue window if {} == 1", self.operand(*shown))
+            }
+            TextPart::Shake(strength) => {
+                format!("shake screen, strength {}", self.operand(*strength))
+            }
+            TextPart::Pause(frames) => format!("wait {} frames", self.operand(*frames)),
+            _ => return None,
+        };
+
+        Some(Line::Direction(direction))
+    }
+
+    /// Returns the name of the character that dialogue refers to by a number.
+    pub fn speaker(&self, character: i32) -> String {
+        let Some(character) = self.labels.character(character) else {
+            return format!("character {character}");
+        };
+
+        self.speakers
+            .get(character.nameplate)
+            .map_or_else(|| character.label.clone(), str::to_owned)
+    }
+
+    /// Returns the number and label of a script group.
+    pub fn group(&self, group: u16) -> String {
+        labelled(format_args!("{group:#x}"), self.labels.group(group))
+    }
+
+    /// Returns the number and label of a cutscene.
+    pub fn cutscene(&self, id: i32) -> String {
+        labelled(id, self.labels.cutscene(id))
+    }
+
+    /// Returns the number and name of a script route.
+    pub fn route(&self, route: u16) -> String {
+        let destination = Destination::from_route(route).map(|to| to.to_string());
+        labelled(format_args!("scene {route}"), destination.as_deref())
+    }
+
+    /// Describes a condition.
+    pub fn condition(&self, condition: &Condition) -> String {
+        let mut text = String::new();
+
+        for comparison in &condition.comparisons {
+            text.push_str(&format!(
+                "{} {} {}",
+                self.operand(comparison.left),
+                comparison.relation.symbol(),
+                self.operand(comparison.right)
+            ));
+            text.push_str(match comparison.join {
+                Join::Last => "",
+                Join::Or => " || ",
+                Join::And => " && ",
+                Join::Discard => " (ignored), ",
+            });
+        }
+
+        text
+    }
+
+    /// Describes a command.
+    pub fn command(&self, command: &Command) -> String {
+        match command {
+            Command::Assign { target, value } => {
+                format!("{} = {}", self.operand(*target), self.operand(*value))
+            }
+            Command::Compute {
+                target,
+                left,
+                op,
+                right,
+            } => {
+                let op = match op {
+                    BinaryOp::Add => "+",
+                    BinaryOp::Subtract => "-",
+                    BinaryOp::Multiply => "*",
+                    BinaryOp::Divide => "/",
+                    BinaryOp::Remainder => "%",
+                    BinaryOp::Percent => "percent",
+                };
+                format!(
+                    "{} = {} {op} {}",
+                    self.operand(*target),
+                    self.operand(*left),
+                    self.operand(*right)
+                )
+            }
+            Command::ReadTable {
+                target,
+                table,
+                row,
+                column,
+            } => format!(
+                "{} = {table:?}[{}][{}]",
+                self.operand(*target),
+                self.operand(*row),
+                self.operand(*column)
+            ),
+            Command::WriteTable {
+                value,
+                table,
+                row,
+                column,
+            } => format!(
+                "{table:?}[{}][{}] = {}",
+                self.operand(*row),
+                self.operand(*column),
+                self.operand(*value)
+            ),
+            Command::CopyPartyRow { from, to } => {
+                format!(
+                    "Party[{}] = Party[{}]",
+                    self.operand(*to),
+                    self.operand(*from)
+                )
+            }
+            Command::PlayMusic(id) => {
+                format!("play music {}", labelled(id, self.labels.music(*id)))
+            }
+            Command::PlayMusicFrom(value) => format!("play music {}", self.operand(*value)),
+            Command::StopMusic { fade } => format!("stop music over {fade} frames"),
+            Command::PlaySound(id) => format!("play sound {id}"),
+            Command::StopSound(mode) => format!("stop sound, mode {mode}"),
+            Command::SetParameter { index, value } => {
+                format!("parameter {index} = {}", self.operand(*value))
+            }
+            Command::QueueBattleEffect(values) => {
+                format!("battle effect {}", self.operands(values))
+            }
+            Command::PrepareEnemies(table) => format!("prepare enemies {}", self.operand(*table)),
+            Command::LoadArea { selector, area } => {
+                format!(
+                    "load area {} if {} == 0",
+                    self.operand(*area),
+                    self.operand(*selector)
+                )
+            }
+            Command::ReadNative {
+                selector,
+                target,
+                index,
+            } => format!(
+                "{} = native {}[{}]",
+                self.operand(*target),
+                self.operand(*selector),
+                self.operand(*index)
+            ),
+            Command::WriteNative {
+                selector,
+                first,
+                second,
+                record,
+            } => {
+                let values: Vec<_> = [*first, *second].into_iter().chain(*record).collect();
+                format!(
+                    "write native {}: {}",
+                    self.operand(*selector),
+                    self.operands(&values)
+                )
+            }
+            Command::UpdateUnlocks(values) => {
+                format!("update unlocks {}", self.operands(values))
+            }
+            Command::Ignored(source) => source.clone(),
+        }
+    }
+
+    fn operands(&self, operands: &[Operand]) -> String {
+        operands
+            .iter()
+            .map(|operand| self.operand(*operand))
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+
+    /// Returns a number, or the name of a variable.
+    pub fn operand(&self, operand: Operand) -> String {
+        match operand {
+            Operand::Literal(value) => value.to_string(),
+            Operand::Variable(id) => self
+                .variables
+                .get(id)
+                .map_or_else(|| format!("variable_{id}"), str::to_owned),
+        }
+    }
+}
+
+impl Relation {
+    /// Returns the operator as it is usually written.
+    pub const fn symbol(self) -> &'static str {
+        match self {
+            Self::Equal => "==",
+            Self::NotEqual => "!=",
+            Self::AtLeast => ">=",
+            Self::AtMost => "<=",
+            Self::Greater => ">",
+            Self::Less => "<",
+            Self::Never => "never",
+        }
+    }
+}
+
+/// Finishes a line of dialogue, naming the speaker if that has changed.
+fn end_line(lines: &mut Vec<Line>, speaker: &mut Option<String>, text: &mut String) {
+    if text.is_empty() {
+        return;
+    }
+
+    lines.extend(speaker.take().map(Line::Speaker));
+    lines.push(Line::Text(std::mem::take(text)));
+}
+
+fn labelled(id: impl Display, label: Option<&str>) -> String {
+    label.map_or_else(|| id.to_string(), |label| format!("{id} ({label})"))
+}

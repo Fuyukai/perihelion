@@ -1,8 +1,8 @@
 use thiserror::Error;
 
 use crate::{
-    BinaryOp, Command, Condition, Join, NativeField, Operand, Relation, Script, ScriptState, Table,
-    Transfer, VariableKind,
+    BinaryOp, Command, NativeField, Operand, Script, ScriptState, Segment, Table, Transfer,
+    VariableKind,
 };
 
 const MAX_CALLS: usize = 0x7f;
@@ -142,21 +142,26 @@ pub struct Engine<'game, Host> {
     pub host: &'game mut Host,
 }
 
-impl<Host: ScriptHost> Engine<'_, Host> {
+impl<'game, Host: ScriptHost> Engine<'game, Host> {
     /// Runs one segment and moves to the next one.
     pub fn step(&mut self) -> Result<Step, ScriptFault> {
-        let id = self.state.segment;
-        let script = self.script;
-        let segment = script
-            .segments()
-            .get(id)
-            .ok_or(ScriptFault::MissingSegment(id))?;
+        self.run_commands()?;
+        self.choose_next()
+    }
 
-        for command in &segment.commands {
-            self.execute(command)?;
+    /// Runs the commands of the current segment.
+    pub fn run_commands(&mut self) -> Result<(), ScriptFault> {
+        for command in &self.current()?.commands {
+            self.run(command)?;
         }
 
-        let (next, reason) = self.transfer(id, segment.transfer)?;
+        Ok(())
+    }
+
+    /// Moves on from the current segment, whose commands have run.
+    pub fn choose_next(&mut self) -> Result<Step, ScriptFault> {
+        let id = self.state.segment;
+        let (next, reason) = self.transfer(id, self.current()?.transfer)?;
         if let Next::Segment(target) = next {
             self.state.segment = target;
         }
@@ -166,6 +171,14 @@ impl<Host: ScriptHost> Engine<'_, Host> {
             next,
             reason,
         })
+    }
+
+    fn current(&self) -> Result<&'game Segment, ScriptFault> {
+        let id = self.state.segment;
+        self.script
+            .segments()
+            .get(id)
+            .ok_or(ScriptFault::MissingSegment(id))
     }
 
     fn transfer(
@@ -217,15 +230,14 @@ impl<Host: ScriptHost> Engine<'_, Host> {
 
     fn branch(&self, owner: usize) -> Result<(Next, StepReason), ScriptFault> {
         let segment = &self.script.segments()[owner];
-        let mut chosen = None;
+        let mut chosen = segment.fallback();
 
         for (position, branch) in segment.branches.iter().enumerate() {
             let Some(condition) = branch.condition else {
-                chosen = Some(position);
                 continue;
             };
 
-            if self.holds(&self.script.conditions()[condition])? {
+            if self.script.conditions()[condition].judge(self.state)?.holds {
                 chosen = Some(position);
                 break;
             }
@@ -246,32 +258,8 @@ impl<Host: ScriptHost> Engine<'_, Host> {
         ))
     }
 
-    fn holds(&self, condition: &Condition) -> Result<bool, ScriptFault> {
-        for comparison in &condition.comparisons {
-            let left = self.peek(comparison.left)?;
-            let right = self.peek(comparison.right)?;
-            let holds = match comparison.relation {
-                Relation::Equal => left == right,
-                Relation::NotEqual => left != right,
-                Relation::AtLeast => left >= right,
-                Relation::AtMost => left <= right,
-                Relation::Greater => left > right,
-                Relation::Less => left < right,
-                Relation::Never => false,
-            };
-
-            match comparison.join {
-                Join::Last => return Ok(holds),
-                Join::Or if holds => return Ok(true),
-                Join::And if !holds => return Ok(false),
-                Join::Or | Join::And | Join::Discard => {}
-            }
-        }
-
-        Ok(false)
-    }
-
-    fn execute(&mut self, command: &Command) -> Result<(), ScriptFault> {
+    /// Runs one command.
+    pub fn run(&mut self, command: &Command) -> Result<(), ScriptFault> {
         match *command {
             Command::Assign { target, value } => {
                 let value = self.read(value)?;
@@ -461,19 +449,6 @@ impl<Host: ScriptHost> Engine<'_, Host> {
             .ok_or(ScriptFault::MissingGroup(group))
     }
 
-    /// Reads a value for a condition, which leaves random variables unchanged.
-    fn peek(&self, operand: Operand) -> Result<i32, ScriptFault> {
-        match operand {
-            Operand::Literal(value) => Ok(value),
-            Operand::Variable(id) => self
-                .state
-                .variables
-                .get(usize::from(id))
-                .map(|variable| variable.value.into())
-                .ok_or(ScriptFault::MissingVariable(id)),
-        }
-    }
-
     /// Reads a value for a command, which refreshes random variables.
     fn read(&mut self, operand: Operand) -> Result<i32, ScriptFault> {
         if let Operand::Variable(id) = operand
@@ -483,7 +458,7 @@ impl<Host: ScriptHost> Engine<'_, Host> {
             variable.value = truncate(self.state.random.next(0x7fff).cast_signed());
         }
 
-        self.peek(operand)
+        self.state.value(operand)
     }
 
     fn write(&mut self, target: Operand, value: i32) -> Result<(), ScriptFault> {
