@@ -2,10 +2,12 @@
 
 | Document | Contents |
 |---|---|
+| [next.md](next.md) | Where to continue, and what is open |
 | [script-engine.md](script-engine.md) | How scripts work, and how our interpreter was checked |
 | [scenes.md](scenes.md) | Which scenes run, how they start their scripts, and what is missing |
 | [debugger.md](debugger.md) | How the debugger keeps history and answers the page |
 | [save-states.md](save-states.md) | Reading melonDS save states as reference data |
+| [tools/drive_page.py](tools/drive_page.py) | Tries the debugger page in a browser |
 | [tools/script_oracle.py](tools/script_oracle.py) | Runs the original interpreter for comparison |
 
 ## Crates
