@@ -1,8 +1,7 @@
 use std::fmt::{self, Display, Formatter};
 
 use perihelion_script::{
-    Destination, Engine, Next, Operand, Scene, ScriptFault, ScriptState, Step, Table,
-    TextPart,
+    Destination, Engine, Next, Operand, Scene, ScriptFault, ScriptState, Step, Table, TextPart,
 };
 
 use crate::{GameData, World, WorldHost};

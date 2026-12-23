@@ -8,13 +8,17 @@ version = "0.1.0"
 publish = false
 
 [workspace.dependencies]
+perihelion-debugger = { path = "crates/debugger" }
 perihelion-game = { path = "crates/game" }
 perihelion-rom = { path = "crates/rom" }
 perihelion-savestate = { path = "crates/savestate" }
 perihelion-script = { path = "crates/script" }
 clap = { version = "4", features = ["derive", "env"] }
 encoding_rs = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 thiserror = "2"
+tiny_http = { version = "0.12", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "deny"

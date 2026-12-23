@@ -131,6 +131,16 @@ pub struct Step {
     pub reason: StepReason,
 }
 
+impl Step {
+    /// Returns the segment whose branches decided what happens next.
+    pub const fn decider(&self) -> usize {
+        match self.reason {
+            StepReason::Branch { owner, .. } | StepReason::NoBranch { owner } => owner,
+            _ => self.segment,
+        }
+    }
+}
+
 /// Runs a script against its state and the rest of the game.
 #[derive(Debug)]
 pub struct Engine<'game, Host> {

@@ -1,0 +1,890 @@
+//! What the page shows of one moment.
+
+use perihelion_game::{Choice, Game, Pending, WorldHost};
+use perihelion_script::{
+    Command, Comparison, Condition, Effect, Engine, Join, Line, Next, Operand, Segment, StepReason,
+    TextPart, Transfer, VariableKind,
+};
+use serde::Serialize;
+
+use crate::{
+    Record, Session,
+    tree::{Row, outline},
+};
+
+/// Segments to look ahead for the scene that a choice leads to.
+const FOLLOW_LIMIT: usize = 5_000;
+
+/// Everything the page shows.
+#[derive(Debug, Serialize)]
+pub struct View {
+    position: usize,
+    now: usize,
+    visits: Vec<Visit>,
+    outline: Vec<OutlineRow>,
+    path: Vec<Link>,
+    title: String,
+    subtitle: String,
+    group: Option<u16>,
+    offset: Option<usize>,
+    notices: Vec<String>,
+    heading: &'static str,
+    lead: Option<String>,
+    ways: Vec<Way>,
+    replaces: usize,
+    lines: Vec<Shown>,
+    values: Vec<Value>,
+}
+
+/// A stay in one scene.
+#[derive(Debug, Serialize)]
+struct Visit {
+    at: usize,
+    scene: String,
+    about: String,
+}
+
+/// A row of the outline, with the words to show.
+#[derive(Debug, Serialize)]
+struct OutlineRow {
+    #[serde(flatten)]
+    row: Row,
+    offset: Option<usize>,
+    text: String,
+}
+
+/// A place in the history.
+#[derive(Debug, Serialize)]
+struct Link {
+    at: Option<usize>,
+    text: String,
+}
+
+/// Whether a way onward is the one that is taken.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Outcome {
+    Taken,
+    NotTaken,
+    Open,
+}
+
+/// One of the ways onward.
+#[derive(Debug, Serialize)]
+struct Way {
+    outcome: Outcome,
+    comparisons: Vec<Judged>,
+    text: String,
+    choice: Option<usize>,
+    place: Place,
+    /// Scene that follows if the player does nothing else.
+    leads: String,
+}
+
+/// A comparison with its current values.
+#[derive(Debug, Serialize)]
+struct Judged {
+    left: Term,
+    relation: &'static str,
+    right: Term,
+    holds: Option<bool>,
+    join: &'static str,
+}
+
+/// A variable or number.
+#[derive(Debug, Serialize)]
+struct Term {
+    name: String,
+    value: Option<i32>,
+}
+
+/// A preview of a destination.
+#[derive(Debug, Default, Serialize)]
+struct Place {
+    title: String,
+    lines: Vec<String>,
+}
+
+/// A line of what happens.
+#[derive(Debug, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum Shown {
+    Speaker { text: String },
+    Text { text: String },
+    Choose { text: String },
+    Reply { text: String, picked: bool },
+    Cutscene { id: i32, text: String },
+    Command { text: String, change: String },
+}
+
+/// A variable that decided something, and where it was set.
+#[derive(Debug, Serialize)]
+struct Value {
+    name: String,
+    value: i32,
+    source: Link,
+}
+
+impl View {
+    /// Describes a session's current moment.
+    pub fn new(session: &Session) -> Self {
+        Describer::new(session).view()
+    }
+}
+
+struct Describer<'session> {
+    session: &'session Session,
+    record: &'session Record,
+    before: Game,
+    after: Game,
+}
+
+impl<'session> Describer<'session> {
+    fn new(session: &'session Session) -> Self {
+        let record = &session.history.records()[session.position];
+        let before = session.game();
+        let mut after = before.clone();
+        after.advance(&session.data, record.choice);
+
+        Self {
+            session,
+            record,
+            before,
+            after,
+        }
+    }
+
+    fn view(&self) -> View {
+        let segment = self.record.segment.map(|id| self.segment(id));
+        let labels = self.session.data.script.labels();
+        let (title, subtitle) = match (segment, self.record.segment) {
+            (Some(segment), Some(id)) => {
+                let original = labels.group(segment.group).unwrap_or_default();
+                let subtitle = format!("{original} · {:#x} · segment {id}", segment.group);
+                (self.place_name(id), subtitle)
+            }
+            _ => (self.record.scene.to_string(), String::new()),
+        };
+
+        let records = self.session.history.records();
+        let start = self.session.visit_start(self.record.visit);
+        let end = self.session.visit_start(self.record.visit + 1);
+        let now = self.session.history.now();
+
+        View {
+            position: self.session.position,
+            now,
+            visits: self.visits(),
+            outline: outline(records, start..end, self.session.position)
+                .into_iter()
+                .map(|row| self.outline_row(row))
+                .collect(),
+            path: self.path(),
+            title,
+            subtitle,
+            group: segment.map(|segment| segment.group),
+            offset: self.record.segment.map(|id| self.offset(id)),
+            notices: self.notices(),
+            heading: self.heading(),
+            lead: self.lead(),
+            ways: self.ways(),
+            replaces: now - self.session.position,
+            lines: self.lines(),
+            values: self.values(),
+        }
+    }
+
+    // Names
+
+    fn segment(&self, id: usize) -> &'session Segment {
+        &self.session.data.script.segments()[id]
+    }
+
+    fn offset(&self, id: usize) -> usize {
+        let start = self
+            .session
+            .data
+            .script
+            .group_start(self.segment(id).group)
+            .unwrap_or_default();
+        id - start
+    }
+
+    fn group_name(&self, group: u16) -> String {
+        let label = self.session.phrasing.labels.group(group);
+        label.map_or_else(|| format!("{group:#x}"), str::to_owned)
+    }
+
+    fn cutscene_name(&self, id: i32) -> String {
+        let label = self.session.phrasing.labels.cutscene(id);
+        label.map_or_else(|| id.to_string(), str::to_owned)
+    }
+
+    fn place_name(&self, id: usize) -> String {
+        format!(
+            "{} +{}",
+            self.group_name(self.segment(id).group),
+            self.offset(id)
+        )
+    }
+
+    fn parts(&self, id: usize) -> Vec<TextPart> {
+        TextPart::parse(self.session.data.script.source(self.segment(id)))
+    }
+
+    fn condition(&self, id: usize) -> &'session Condition {
+        &self.session.data.script.conditions()[id]
+    }
+
+    // How it got here
+
+    fn visits(&self) -> Vec<Visit> {
+        let records = self.session.history.records();
+
+        records
+            .chunk_by(|left, right| left.visit == right.visit)
+            .scan(0, |at, visit| {
+                let first = *at;
+                *at += visit.len();
+                Some(Visit {
+                    at: first,
+                    scene: visit[0].scene.to_string(),
+                    about: self.about(visit),
+                })
+            })
+            .collect()
+    }
+
+    /// Says what sets a visit apart: a cutscene, a choice, or the script.
+    fn about(&self, visit: &[Record]) -> String {
+        let cutscene = visit.iter().find_map(|record| record.cutscene);
+        if let Some(id) = cutscene {
+            return self.cutscene_name(id);
+        }
+
+        let choice = visit.iter().find_map(|record| match record.choice {
+            Some(Choice::Reply(_) | Choice::RunGroup(_)) | None => None,
+            Some(choice) => Some(choice.to_string()),
+        });
+        if let Some(choice) = choice {
+            return choice;
+        }
+
+        visit
+            .iter()
+            .find_map(|record| record.segment)
+            .map(|id| self.group_name(self.segment(id).group))
+            .unwrap_or_default()
+    }
+
+    fn outline_row(&self, row: Row) -> OutlineRow {
+        let (offset, text) = match &row {
+            Row::Group { segment, .. } | Row::Call { segment, .. } => {
+                (None, self.group_name(self.segment(*segment).group))
+            }
+            Row::Step { at, .. } => {
+                let record = &self.session.history.records()[*at];
+                (
+                    record.segment.map(|id| self.offset(id)),
+                    self.summary(record),
+                )
+            }
+            Row::Straight { .. } | Row::Loop { .. } => (None, String::new()),
+        };
+
+        OutlineRow { row, offset, text }
+    }
+
+    /// Says in a few words why a step went where it did.
+    fn summary(&self, record: &Record) -> String {
+        if let Some(choice) = record.choice {
+            return format!("player: {}", self.choice_text(choice, record.segment));
+        }
+
+        let Some(step) = record.step else {
+            return if record.segment.is_some() || record.decides {
+                "waits for the player".to_owned()
+            } else {
+                "stops".to_owned()
+            };
+        };
+
+        match step.reason {
+            StepReason::Call => "calls".to_owned(),
+            StepReason::Jump => "jumps".to_owned(),
+            StepReason::ReturnToStart => "returns without a caller".to_owned(),
+            StepReason::Scene => "leaves the scene".to_owned(),
+            StepReason::NoBranch { .. } => "stops".to_owned(),
+            StepReason::Branch { owner, branch } => {
+                let returns = if owner == step.segment {
+                    ""
+                } else {
+                    "returns; "
+                };
+                let branches = &self.segment(owner).branches;
+                let conditions: Vec<_> = branches
+                    .iter()
+                    .filter_map(|branch| branch.condition)
+                    .map(|id| self.session.phrasing.condition(self.condition(id)))
+                    .collect();
+
+                let reason = match (branches[branch].condition, conditions.as_slice()) {
+                    (Some(id), _) => self.session.phrasing.condition(self.condition(id)),
+                    (None, []) => "continues".to_owned(),
+                    (None, [only]) => format!("not {only}"),
+                    (None, several) => format!("none of {} held", several.len()),
+                };
+                format!("{returns}{reason}")
+            }
+        }
+    }
+
+    fn choice_text(&self, choice: Choice, segment: Option<usize>) -> String {
+        match (choice, segment) {
+            (Choice::Reply(reply), Some(id)) => self
+                .session
+                .phrasing
+                .lines(&self.parts(id))
+                .into_iter()
+                .filter_map(|line| match line {
+                    Line::Choice(text) => Some(text),
+                    _ => None,
+                })
+                .nth(usize::try_from(reply).unwrap_or_default())
+                .unwrap_or_else(|| choice.to_string()),
+            (Choice::RunGroup(group), _) => format!("run {} by hand", self.group_name(group)),
+            _ => choice.to_string(),
+        }
+    }
+
+    fn path(&self) -> Vec<Link> {
+        let records = self.session.history.records();
+        let start = self.session.visit_start(self.record.visit);
+
+        self.record
+            .calls
+            .iter()
+            .enumerate()
+            .map(|(depth, caller)| Link {
+                at: (start..self.session.position).rev().find(|at| {
+                    records[*at].segment == Some(*caller) && records[*at].calls.len() == depth
+                }),
+                text: self.place_name(*caller),
+            })
+            .collect()
+    }
+
+    // Where it goes next
+
+    fn notices(&self) -> Vec<String> {
+        let mut notices = Vec::new();
+
+        if self.session.gave_up {
+            notices.push("Stopped looking after 200,000 segments.".to_owned());
+        }
+
+        match self.before.pending(&self.session.data) {
+            Pending::Fault(fault) => {
+                notices.push(format!("The original game stops here: {fault}."));
+            }
+            Pending::Choice(choices) if self.record.segment.is_none() => {
+                if self.record.scene == perihelion_script::Scene::Game {
+                    notices.push(
+                        "The battle is a stub. Its result is chosen here, and nothing is fought."
+                            .to_owned(),
+                    );
+                } else if choices.is_empty() {
+                    notices.push(format!(
+                        "{} does not run yet. Its scripts can be started by hand.",
+                        self.record.scene
+                    ));
+                }
+            }
+            _ => {}
+        }
+
+        notices
+    }
+
+    fn heading(&self) -> &'static str {
+        match self.session.choices().first() {
+            Some(Choice::RunGroup(_)) => "Scripts to run by hand",
+            Some(_) => "What the player does",
+            None => "Where it goes next",
+        }
+    }
+
+    /// Runs a game until it changes scene or needs the player, and says where that is.
+    fn follow(&self, mut game: Game) -> String {
+        let data = &self.session.data;
+        let scene = game.scene();
+
+        for _ in 0..FOLLOW_LIMIT {
+            if game.pending(data) != Pending::Nothing {
+                return if game.segment().is_some() {
+                    "leads to another choice".to_owned()
+                } else {
+                    format!("leads to {}", game.scene())
+                };
+            }
+
+            if game.advance(data, None).entered || game.scene() != scene {
+                return format!("leads to {}", game.scene());
+            }
+        }
+
+        String::new()
+    }
+
+    fn lead(&self) -> Option<String> {
+        let step = self.record.step?;
+        let owner = step.decider();
+
+        (owner != step.segment && self.record.choice.is_none())
+            .then(|| format!("Returns to {}, which decides:", self.place_name(owner)))
+    }
+
+    fn ways(&self) -> Vec<Way> {
+        let choices = self.session.choices();
+        if !choices.is_empty() {
+            return choices
+                .iter()
+                .enumerate()
+                .map(|(position, choice)| self.choice_way(position, *choice))
+                .collect();
+        }
+
+        let Some(step) = self.record.step else {
+            // A script started by hand can interrupt one that needed no choice.
+            return self
+                .record
+                .choice
+                .map(|choice| Way {
+                    outcome: Outcome::Taken,
+                    comparisons: Vec::new(),
+                    text: self.choice_text(choice, None),
+                    choice: None,
+                    place: self.place(&self.after, 4),
+                    leads: String::new(),
+                })
+                .into_iter()
+                .collect();
+        };
+
+        let text = match (step.reason, step.next) {
+            (StepReason::Branch { owner, branch }, _) => return self.branch_ways(owner, branch),
+            (StepReason::Call, _) => "calls".to_owned(),
+            (StepReason::Jump, _) => "jumps to".to_owned(),
+            (StepReason::ReturnToStart, _) => {
+                "returns without having been called, which leads to the first segment".to_owned()
+            }
+            (StepReason::NoBranch { .. }, _) => "has no way onward, so the script ends".to_owned(),
+            (StepReason::Scene, Next::Scene { route, .. })
+                if self.after.scene() == self.before.scene() && self.after.segment().is_none() =>
+            {
+                format!(
+                    "asks for {}, which this scene ignores: its opening script is done",
+                    self.session.phrasing.route(route)
+                )
+            }
+            (StepReason::Scene, _) => format!("leaves for {}", self.after.scene()),
+        };
+
+        let mut ways = vec![Way {
+            outcome: Outcome::Taken,
+            comparisons: Vec::new(),
+            text,
+            choice: None,
+            place: self.place(&self.after, 4),
+            leads: String::new(),
+        }];
+
+        if step.reason == StepReason::Call {
+            ways.push(Way {
+                outcome: Outcome::NotTaken,
+                comparisons: Vec::new(),
+                text: "then, when it returns".to_owned(),
+                choice: None,
+                place: Place {
+                    title: String::new(),
+                    lines: self.branch_lines(self.segment(step.segment)),
+                },
+                leads: String::new(),
+            });
+        }
+
+        ways
+    }
+
+    fn choice_way(&self, position: usize, choice: Choice) -> Way {
+        let mut after = self.before.clone();
+        after.advance(&self.session.data, Some(choice));
+        let taken = self.record.choice.map(|taken| taken == choice);
+
+        Way {
+            outcome: match taken {
+                Some(true) => Outcome::Taken,
+                Some(false) => Outcome::NotTaken,
+                None => Outcome::Open,
+            },
+            comparisons: Vec::new(),
+            text: self.choice_text(choice, self.record.segment),
+            choice: Some(position),
+            place: self.place(&after, if taken == Some(true) { 4 } else { 3 }),
+            leads: self.follow(after),
+        }
+    }
+
+    fn branch_ways(&self, owner: usize, taken: usize) -> Vec<Way> {
+        let segment = self.segment(owner);
+        let fallback = segment.fallback();
+        let start = owner - self.offset(owner);
+
+        let guarded = segment
+            .branches
+            .iter()
+            .enumerate()
+            .filter(|(_, branch)| branch.condition.is_some());
+        let fallback = fallback.map(|position| (position, &segment.branches[position]));
+
+        guarded
+            .chain(fallback)
+            .map(|(position, branch)| {
+                let taken = position == taken;
+                let comparisons = branch
+                    .condition
+                    .map(|id| self.judge(self.condition(id)))
+                    .unwrap_or_default();
+                let text = match (branch.condition, segment.branches.len()) {
+                    (Some(_), _) => "",
+                    (None, 1) => "always",
+                    (None, _) => "otherwise",
+                };
+                let target = start.wrapping_add_signed(branch.offset.into());
+
+                Way {
+                    outcome: if taken {
+                        Outcome::Taken
+                    } else {
+                        Outcome::NotTaken
+                    },
+                    comparisons,
+                    text: text.to_owned(),
+                    choice: None,
+                    place: self.segment_place(
+                        format!("+{}", branch.offset),
+                        target,
+                        if taken { 4 } else { 2 },
+                    ),
+                    leads: String::new(),
+                }
+            })
+            .collect()
+    }
+
+    fn judge(&self, condition: &Condition) -> Vec<Judged> {
+        let outcomes = condition
+            .judge(&self.after.script)
+            .map(|verdict| verdict.comparisons)
+            .unwrap_or_default();
+
+        condition
+            .comparisons
+            .iter()
+            .zip(outcomes)
+            .map(|(comparison, holds)| self.judged(comparison, holds))
+            .collect()
+    }
+
+    fn judged(&self, comparison: &Comparison, holds: Option<bool>) -> Judged {
+        Judged {
+            left: self.term(comparison.left),
+            relation: comparison.relation.symbol(),
+            right: self.term(comparison.right),
+            holds,
+            join: match comparison.join {
+                Join::Last => "",
+                Join::Or => "or",
+                Join::And => "and",
+                Join::Discard => "ignored",
+            },
+        }
+    }
+
+    fn term(&self, operand: Operand) -> Term {
+        Term {
+            name: self.session.phrasing.operand(operand),
+            value: match operand {
+                Operand::Literal(_) => None,
+                Operand::Variable(_) => self.after.script.value(operand).ok(),
+            },
+        }
+    }
+
+    /// Previews the moment that a game has arrived at.
+    fn place(&self, game: &Game, length: usize) -> Place {
+        if let Some(id) = game.segment() {
+            let mut title = self.place_name(id);
+            if game.scene() != self.before.scene() {
+                title = format!("{} · {title}", game.scene());
+            }
+            return self.segment_place(title, id, length);
+        }
+
+        let line = match game.pending(&self.session.data) {
+            Pending::Choice(choices) if choices.is_empty() => "does not run yet".to_owned(),
+            Pending::Choice(choices) => {
+                let choices: Vec<_> = choices.iter().map(ToString::to_string).collect();
+                format!("waits for the player: {}", choices.join(", "))
+            }
+            Pending::Fault(fault) => fault.to_string(),
+            Pending::Nothing => String::new(),
+        };
+        Place {
+            title: game.scene().to_string(),
+            lines: vec![line],
+        }
+    }
+
+    fn segment_place(&self, title: String, id: usize, length: usize) -> Place {
+        let Some(segment) = self.session.data.script.segments().get(id) else {
+            return Place {
+                title,
+                lines: vec!["does not exist".to_owned()],
+            };
+        };
+
+        let mut lines: Vec<_> = self
+            .session
+            .phrasing
+            .lines(&self.parts(id))
+            .into_iter()
+            .map(|line| match line {
+                Line::Speaker(name) => format!("{name}:"),
+                Line::Text(text) | Line::Direction(text) => text,
+                Line::Choose(result) => format!("choose {result}"),
+                Line::Choice(text) => format!("  {text}"),
+                Line::Cutscene { id, .. } => format!("cutscene: {}", self.cutscene_name(id)),
+                Line::Command(command) => self.session.phrasing.command(&command),
+            })
+            .collect();
+
+        match segment.transfer {
+            Transfer::None => lines.extend(self.branch_lines(segment)),
+            Transfer::Call(group) => {
+                lines.push(format!("call {}", self.group_name(group)));
+                lines.extend(self.branch_lines(segment));
+            }
+            Transfer::Jump(group) => lines.push(format!("jump to {}", self.group_name(group))),
+            Transfer::Return => lines.push("return".to_owned()),
+            Transfer::Scene(route) | Transfer::SpecialScene { route, .. } => {
+                lines.push(format!("leave for {}", self.session.phrasing.route(route)));
+            }
+        }
+
+        if lines.len() > length {
+            lines.truncate(length);
+            lines.push("…".to_owned());
+        }
+        Place { title, lines }
+    }
+
+    fn branch_lines(&self, segment: &Segment) -> Vec<String> {
+        let fallback = segment.fallback();
+        let conditions = segment.branches.iter().filter_map(|branch| {
+            let condition = self.condition(branch.condition?);
+            let condition = self.session.phrasing.condition(condition);
+            Some(format!("if {condition} → +{}", branch.offset))
+        });
+        let fallback = fallback.map(|position| format!("→ +{}", segment.branches[position].offset));
+
+        conditions.chain(fallback).collect()
+    }
+
+    // What happens here
+
+    fn lines(&self) -> Vec<Shown> {
+        let Some(id) = self.record.segment else {
+            return Vec::new();
+        };
+
+        let mut game = self.before.clone();
+        let mut replies = 0..;
+        self.session
+            .phrasing
+            .lines(&self.parts(id))
+            .into_iter()
+            .map(|line| match line {
+                Line::Speaker(text) => Shown::Speaker { text },
+                Line::Text(text) => Shown::Text { text },
+                Line::Choose(text) => Shown::Choose { text },
+                Line::Choice(text) => Shown::Reply {
+                    text,
+                    picked: replies.next().map(Choice::Reply) == self.record.choice,
+                },
+                Line::Cutscene { id, .. } => Shown::Cutscene {
+                    id,
+                    text: self.cutscene_name(id),
+                },
+                Line::Direction(text) => Shown::Command {
+                    text,
+                    change: String::new(),
+                },
+                Line::Command(command) => Shown::Command {
+                    change: self.run(&mut game, &command),
+                    text: self.session.phrasing.command(&command),
+                },
+            })
+            .collect()
+    }
+
+    /// Runs a command, and says what it changed.
+    fn run(&self, game: &mut Game, command: &Command) -> String {
+        let data = &self.session.data;
+        let old = target(game, command);
+        let mut host = WorldHost::new(data, &mut game.world);
+        let result = Engine {
+            script: &data.script,
+            state: &mut game.script,
+            host: &mut host,
+        }
+        .run(command);
+
+        if let Err(fault) = result {
+            return fault.to_string();
+        }
+
+        let unhandled = host.unhandled.iter().any(|effect| {
+            !matches!(
+                effect,
+                Effect::PlayMusic(_)
+                    | Effect::StopMusic { .. }
+                    | Effect::PlaySound(_)
+                    | Effect::StopSound(_)
+            )
+        });
+        if unhandled {
+            return "not carried out yet".to_owned();
+        }
+
+        match (old, target(game, command)) {
+            (Some(old), Some(new)) if old == new => format!("stays {new}"),
+            (Some(old), Some(new)) => format!("{old} → {new}"),
+            _ => String::new(),
+        }
+    }
+
+    // Values behind it
+
+    fn values(&self) -> Vec<Value> {
+        let Some(id) = self.record.segment else {
+            return Vec::new();
+        };
+
+        let owner = self.record.step.map_or(id, |step| step.decider());
+        let mut seen = Vec::new();
+        let conditions = self
+            .segment(owner)
+            .branches
+            .iter()
+            .filter_map(|branch| branch.condition);
+
+        for comparison in conditions.flat_map(|id| &self.condition(id).comparisons) {
+            for operand in [comparison.left, comparison.right] {
+                if !seen.contains(&operand) {
+                    seen.push(operand);
+                }
+            }
+        }
+
+        seen.into_iter()
+            .filter_map(|operand| {
+                let Operand::Variable(id) = operand else {
+                    return None;
+                };
+                let variable = self.after.script.variables.get(usize::from(id))?;
+
+                (variable.kind != VariableKind::Constant).then(|| Value {
+                    name: self.session.phrasing.operand(operand),
+                    value: variable.value.into(),
+                    source: self.source(id),
+                })
+            })
+            .collect()
+    }
+
+    /// Finds where a variable received its current value.
+    fn source(&self, variable: u16) -> Link {
+        let position = self.session.position;
+        let records = self.session.history.records();
+        let asked = self.record.segment.is_some_and(|id| {
+            self.parts(id).iter().any(|part| {
+                matches!(part, TextPart::ChoiceStart { result, .. }
+                    if *result == Operand::Variable(variable))
+            })
+        });
+        if asked {
+            return Link {
+                at: None,
+                text: match self.record.choice {
+                    Some(_) => "chosen by the player",
+                    None => "the player decides this now",
+                }
+                .to_owned(),
+            };
+        }
+
+        let Some(at) = (0..=position)
+            .rev()
+            .find(|at| records[*at].writes.contains(&variable))
+        else {
+            return Link {
+                at: None,
+                text: "not set since the game started".to_owned(),
+            };
+        };
+        if at == position {
+            return Link {
+                at: None,
+                text: "set here".to_owned(),
+            };
+        }
+
+        let record = &records[at];
+        let scene = if record.visit == self.record.visit {
+            "in this scene".to_owned()
+        } else {
+            format!("in {} {}", record.visit + 1, record.scene)
+        };
+        let place = match (record.segment, record.choice) {
+            (Some(id), _) => self.place_name(id),
+            (None, Some(choice)) => self.choice_text(choice, None),
+            (None, None) => String::new(),
+        };
+        Link {
+            at: Some(at),
+            text: format!("set {scene}, {place}"),
+        }
+    }
+}
+
+/// Reads what a command writes to, if it writes a single value.
+fn target(game: &Game, command: &Command) -> Option<i32> {
+    if let Some(target) = command.target() {
+        return game.script.value(target).ok();
+    }
+
+    match command {
+        Command::WriteTable {
+            table, row, column, ..
+        } => {
+            let row = game.script.value(*row).ok()?;
+            let column = game.script.value(*column).ok()?;
+            Some(game.world.table(*table).get(row, column).into())
+        }
+        Command::SetParameter { index, .. } => {
+            game.script.parameters.get(*index).copied().map(i32::from)
+        }
+        _ => None,
+    }
+}

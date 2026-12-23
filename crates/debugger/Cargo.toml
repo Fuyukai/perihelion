@@ -1,0 +1,15 @@
+[package]
+name = "perihelion-debugger"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+perihelion-game.workspace = true
+perihelion-script.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tiny_http.workspace = true
+
+[lints]
+workspace = true

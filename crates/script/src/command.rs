@@ -250,6 +250,18 @@ impl Command {
         commands
     }
 
+    /// Returns the variable that the command assigns to.
+    pub const fn target(&self) -> Option<Operand> {
+        match self {
+            Self::Assign { target, .. }
+            | Self::Compute { target, .. }
+            | Self::ReadTable { target, .. }
+            | Self::ReadNative { target, .. } => Some(*target),
+            Self::UpdateUnlocks([_, target, ..]) => Some(*target),
+            _ => None,
+        }
+    }
+
     /// Parses one bracketed command.
     pub(crate) fn parse(body: &[u8]) -> Option<Self> {
         let kind = *body.get(2)?;

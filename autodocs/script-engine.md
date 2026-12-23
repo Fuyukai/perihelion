@@ -23,8 +23,8 @@ scene runs it again.
 
 These rules cover commands that run outside of displayed text. The dialogue
 scene has two more interpreters, for layout and for timed reveal, in which the
-same command numbers can mean different things. They are not implemented, but
-`TextPart` parses their source for listings.
+same command numbers can mean different things. They are not implemented.
+`TextPart` parses their source, for listings and to find choices.
 
 ## Dialogue
 
@@ -85,19 +85,7 @@ Limits of that result:
   area loading, enemy setup, ship resets, and unlock updates.
 - Commands 26 and 57 (table writes) and 62 (music) were never reached.
 
-Each scene starts its own script from a fixed group, so scenes are linked only by
-the route and by variables such as `PS_CN_EV_STEP`. Running these groups with
-their own exits leads from New Game to MAP3 through 17 scenes, with no knowledge
-of which scene follows which:
-
-| Scene | Group |
-|---|---|
-| TITMENU, New Game | `0x1d6` |
-| TEXT | `0x1d7` |
-| ENCOUNTER | `0x155`; its exit is ignored, and the Battle button leads to GAME |
-| GAME, when the battle ends | `0x1d0`, with `PC_RESULT_FG` = 1 after a win |
-
-This was run with our interpreter, not compared step by step with the original.
-The three TEXT save states all lie on it: states 4, 2 and 6 are paused at
-segments 7994, 5195 and 5201, which scenes 2, 14 and 17 reach at the same call
-depth and through the same first two callers.
+Scenes are linked only by the route and by variables such as `PS_CN_EV_STEP`. See
+[scenes.md](scenes.md). Save states 4, 2, and 6 are paused in TEXT at segments 7994,
+5195, and 5201. A run from New Game to MAP3 passes all three, at the same call depth
+and through the same first two callers.

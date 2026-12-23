@@ -1,0 +1,50 @@
+# Scenes
+
+`perihelion-game` holds the running game. A `Game` is a plain value: it advances
+by one script segment or one player's choice, and can be cloned at any moment.
+
+Scenes start their scripts from fixed groups. Every route that a script asks for
+passes through `Game::follow`, so no scene knows which one comes next.
+
+| Scene | On entry | Player's choices |
+|---|---|---|
+| TITLE | waits | Start |
+| TITMENU | waits | New Game: `0x1d6` |
+| TEXT | `0x1d7` | replies in dialogue |
+| ENCOUNTER | `0x155`, exit ignored; goes straight to GAME if `PS_SKIP_ENCOUNT` is 1 | Battle: GAME. Escape: `0x189`, offered if `IPT_CANT_LEAVE` of party row 5 is 0 |
+| GAME (stub) | waits | sets `PC_RESULT_FG` to 1, 2, or 3, then `0x1d0` |
+| RESULT | `0xf8`, exit ignored | Accept: `0x1b0` |
+| others | wait, and do not run yet | none |
+
+For scenes that do not run yet, the debugger offers the groups they are known to
+use. Those groups come from the older documents and have not been checked:
+SPACEPORT `0x129` `0x1a4`, NAVI `0x171` `0x1a2` `0x188`, MAP3 `0x1a5`,
+MAP4 `0x1b4`, PLAN `0x1d4`.
+
+## Starting data
+
+At the title menu (save state 3), all 17 tables equal `/data/tbl/*.bin` and all
+variables equal the defaults in the script file. Ship records are zero, except for
+a type of -1.
+
+## Native effects of scripts
+
+| Effect | State |
+|---|---|
+| Prepare enemies | `/data/enemytbl/enemy_%03d.bin` over party rows 5 onward, after clearing `IPT_SITUATION`, `IPT_ORGANIZE_NO`, and `IPT_NAME_SHIP` |
+| Reset ship | `/data/defship/SHIP%03d.sdp` (0x174 bytes), then both values set to 0 |
+| Update unlocks | Categories 1 and 2 give the same tables as `020340bc` run in the CPU emulator on save state 3. Category 0 looks up a node on the MAP3 path and is not carried out |
+| Load area, queue battle effect | Not carried out |
+| Music and sound | Not carried out |
+
+## Limits
+
+- From New Game to MAP3, the segments outside of ENCOUNTER are the same as in the
+  earlier run on save state memory. ENCOUNTER differs because enemies now load.
+  Neither run was compared with the original step by step.
+- The dialogue scene runs its commands with the ordinary scanner. The dialogue
+  parse gives the same commands for all but two segments (9484 and 11822), which
+  differ in one `PlayMusic` with a negative number.
+- Six segments give a number of choices that differs from the choices written. We
+  offer the smaller number.
+- Resets of the whole program return to TITLE.

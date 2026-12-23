@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Perihelion</title>
+<link rel="icon" href="data:,">
+<style>
+:root { color-scheme: light dark; --bg: #f6f6f3; --pane: #fff; --ink: #22252a; --dim: #6b7079; --line: #dcdcd6; --go: #0b6e4f; --gobg: #e4f3ec; --no: #a33; --change: #8a5200; --link: #2456a6 }
+@media (prefers-color-scheme: dark) { :root { --bg: #15171b; --pane: #1d2025; --ink: #e2e4e8; --dim: #959ba5; --line: #31353c; --go: #6fd3a8; --gobg: #17332a; --no: #e58a8a; --change: #e5b567; --link: #8ab4f8 } }
+* { box-sizing: border-box }
+body { margin: 0; height: 100vh; display: grid; grid-template: auto minmax(0, 1fr) / 320px minmax(0, 1fr) 300px; font: 15px/1.45 system-ui, sans-serif; background: var(--bg); color: var(--ink) }
+code, .code { font: 13.5px/1.5 ui-monospace, "DejaVu Sans Mono", monospace }
+h1 { font-size: 22px; font-weight: 600; margin: 2px 0 0 }
+h1 small { display: block; font-size: 13px; font-weight: 400; color: var(--dim) }
+h2 { font-size: 13px; font-weight: 600; color: var(--dim); margin: 14px 0 8px }
+button { font: inherit; font-size: 14px; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 11px; cursor: pointer }
+button:hover:enabled { border-color: var(--dim) }
+button:disabled { opacity: .4; cursor: default }
+a { color: var(--link); cursor: pointer }
+.dim { color: var(--dim) } .yes { color: var(--go) } .bad { color: var(--no) } .value { color: var(--change) }
+
+header { grid-column: 1 / -1; display: flex; gap: 6px; align-items: center; padding: 9px 16px; border-bottom: 1px solid var(--line); background: var(--pane) }
+header #position { margin: 0 12px; min-width: 215px; text-align: center; font-size: 13px }
+header input { font: inherit; font-size: 14px; width: 260px; margin-left: auto; padding: 4px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit }
+
+nav, aside { overflow: auto; padding: 0 14px 20px }
+nav { border-right: 1px solid var(--line) } aside { border-left: 1px solid var(--line) }
+.visit { display: grid; grid-template-columns: 28px 1fr; width: 100%; text-align: left; border: 0; background: none; padding: 5px 6px }
+.visit:hover { background: var(--line) } .visit.on { background: var(--pane) }
+.visit small, .row { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.visit small { display: block; color: var(--dim); font-size: 13px }
+.outline { margin: 2px 0 8px 18px; border-left: 1px solid var(--line) }
+.row { display: block; width: 100%; text-align: left; border: 0; background: none; border-radius: 5px; padding: 2px 7px; font-size: 13px; color: var(--dim) }
+button.row:hover { background: var(--line) }
+.row.on { background: var(--gobg); color: var(--ink) } .row.group { font-weight: 600; color: var(--ink); margin-top: 5px } .row.call { color: var(--link) }
+.row i { font-style: normal; color: var(--ink); display: inline-block; min-width: 34px }
+
+main { display: flex; flex-direction: column; min-width: 0 }
+#top { flex: none; max-height: 62vh; overflow: auto; padding: 12px 20px 8px; border-bottom: 1px solid var(--line) }
+#body { flex: 1; overflow: auto; padding: 0 20px 30px }
+.way { display: grid; grid-template-columns: minmax(0, 1fr) 26px minmax(0, 1fr); align-items: center; width: 100%; text-align: left; border: 1px solid var(--line); border-radius: 8px; background: var(--pane); padding: 7px 14px; margin: 0 0 6px; font-size: 15px }
+.way.taken { border: 2px solid var(--go); background: var(--gobg) } .way.not_taken { opacity: .65 }
+button.way.not_taken:hover { opacity: 1 }
+.way .arrow { text-align: center; color: var(--dim) } .way.taken .arrow { color: var(--go); font-weight: 700 }
+.way b { font-weight: 600 } .way .code { overflow-wrap: anywhere } .place { color: var(--dim); white-space: pre-wrap }
+.notice { border: 1px dashed var(--change); border-radius: 6px; color: var(--change); padding: 6px 12px; margin: 10px 0 0; font-size: 14px }
+.speaker { font-weight: 600; margin-top: 10px } .text, .reply { margin-left: 16px; white-space: pre-wrap } .reply.on { color: var(--go); font-weight: 600 }
+.cutscene { margin: 12px 0 4px; padding: 3px 0; border-bottom: 1px solid var(--line); color: var(--dim) } .cutscene b { color: var(--ink); font-weight: 600 }
+.command { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 20px } .command code { overflow-wrap: anywhere }
+.set { padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 13px } .set div { display: flex; justify-content: space-between; gap: 10px } .set code { overflow-wrap: anywhere }
+
+dialog { width: min(900px, 90vw); height: 84vh; border: 1px solid var(--line); border-radius: 10px; background: var(--pane); color: inherit; padding: 0 }
+dialog[open] { display: flex; flex-direction: column }
+dialog div { display: flex; gap: 8px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line) } dialog b { margin-right: auto }
+dialog pre { margin: 0; padding: 10px 16px; overflow: auto; flex: 1; font: 13.5px/1.5 ui-monospace, "DejaVu Sans Mono", monospace; white-space: pre-wrap }
+dialog mark { background: var(--gobg); color: inherit; display: block }
+</style>
+
+<header>
+  <button data-do="last_scene" title="Shift+S">« Scene</button>
+  <button data-do="last_decision" title="Shift+D">« Decision</button>
+  <button data-do="caller" title="Shift+O">« Caller</button>
+  <button data-do="back" title="Left arrow">← Back</button>
+  <span id="position" class="dim"></span>
+  <button data-do="step" title="Right arrow">Step →</button>
+  <button data-do="leave" title="O">Out of group »</button>
+  <button data-do="next_decision" title="D">Decision »</button>
+  <button data-do="next_scene" title="S">Scene »</button>
+  <button data-do="now" title="End">Latest</button>
+  <input id="find" list="groups" placeholder="Read or run a script…" autocomplete="off">
+  <datalist id="groups"></datalist>
+  <button id="restart">Restart</button>
+</header>
+<nav id="nav"></nav>
+<main>
+  <div id="top"></div>
+  <div id="body"></div>
+</main>
+<aside id="side"></aside>
+<dialog id="script">
+  <div><b></b><button id="run">Run from here</button><button id="close">Close</button></div>
+  <pre></pre>
+</dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+const escape = text => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+const link = (at, text) => at === null ? escape(text) : '<a data-go="' + at + '">' + escape(text) + '</a>';
+
+let view, busy = false, queued = null;
+
+/* While a request runs, only the latest of the ones that follow is kept. */
+async function send(request) {
+  if (busy) { queued = request; return }
+  busy = true;
+  try {
+    const reply = await fetch('/do', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request) });
+    if (!reply.ok) throw new Error(await reply.text());
+    view = await reply.json();
+    draw();
+  } catch (problem) {
+    $('position').textContent = 'No answer: ' + problem.message;
+  }
+  busy = false;
+  if (queued) { const next = queued; queued = null; send(next) }
+}
+
+const plural = (count, word) => count + ' ' + word + (count === 1 ? '' : 's');
+
+function drawRow(row) {
+  const indent = ' style="padding-left:' + (7 + row.depth * 12) + 'px"';
+  const button = (kind, at, text) => '<button class="row ' + kind + '"' + indent + ' data-go="' + at + '" title="' + escape(row.text) + '">' + text + '</button>';
+  switch (row.kind) {
+    case 'group': return '<div class="row group"' + indent + ' title="' + escape(row.text) + '">' + escape(row.text) + '</div>';
+    case 'call': return button('call', row.at, '▸ ' + escape(row.text) + ' <span class="dim">' + plural(row.steps, 'step') + '</span>');
+    case 'straight': return button('', row.at, plural(row.steps, 'step') + ' without a decision');
+    case 'loop': return '<div class="row"' + indent + '>loop, round ' + row.round + ' of ' + row.rounds + ': <a data-go="' + row.first + '">first</a>, <a data-go="' + row.last + '">last</a></div>';
+    case 'step': return button(row.at === view.position ? 'on' : '', row.at, (row.offset === null ? '' : '<i>+' + row.offset + '</i>') + escape(row.text));
+  }
+}
+
+function drawTerm(term) {
+  return '<b>' + escape(term.name) + '</b>' + (term.value === null ? '' : ' <span class="value">' + term.value + '</span>');
+}
+
+function drawComparison(part) {
+  const outcome = part.holds === null ? '<span class="dim">not checked</span>' : part.holds ? '<span class="yes">yes</span>' : '<span class="bad">no</span>';
+  return '<div class="code">' + drawTerm(part.left) + ' ' + escape(part.relation) + ' ' + drawTerm(part.right) + ' ' + outcome + ' <span class="dim">' + part.join + '</span></div>';
+}
+
+function drawWay(way) {
+  const tag = way.choice === null ? 'div' : 'button';
+  return '<' + tag + ' class="way ' + way.outcome + '"' + (way.choice === null ? '' : ' data-choose="' + way.choice + '"') + '><div>'
+    + (way.text ? (way.choice === null ? escape(way.text) : '<b>' + escape(way.text) + '</b>') : '') + way.comparisons.map(drawComparison).join('')
+    + (way.leads ? '<div class="dim">' + escape(way.leads) + '</div>' : '')
+    + '</div><div class="arrow">→</div><div>' + (way.place.title ? '<b>' + escape(way.place.title) + '</b>' : '')
+    + '<div class="code place">' + way.place.lines.map(escape).join('\n') + '</div></div></' + tag + '>';
+}
+
+function drawLine(line) {
+  switch (line.kind) {
+    case 'speaker': return '<div class="speaker">' + escape(line.text) + '</div>';
+    case 'text': return '<div class="text">' + escape(line.text) + '</div>';
+    case 'choose': return '<div class="speaker">The player chooses <code>' + escape(line.text) + '</code></div>';
+    case 'reply': return '<div class="reply' + (line.picked ? ' on' : '') + '">' + (line.picked ? '▸ ' : '') + escape(line.text) + '</div>';
+    case 'cutscene': return '<div class="cutscene">Cutscene <b>' + escape(line.text) + '</b> ' + line.id + '</div>';
+    case 'command': return '<div class="command"><code>' + escape(line.text) + '</code><code class="' + (line.change.startsWith('stays') ? 'dim' : 'value') + '">' + escape(line.change) + '</code></div>';
+  }
+}
+
+function draw() {
+  let current = 0;
+  view.visits.forEach((visit, number) => { if (visit.at <= view.position) current = number });
+
+  $('nav').innerHTML = '<h2>How it got here</h2>' + view.visits.map((visit, number) =>
+    '<button class="visit' + (number === current ? ' on' : '') + '" data-go="' + visit.at + '"><span class="dim">' + (number + 1) + '</span><span>' + escape(visit.scene)
+    + '<small title="' + escape(visit.about) + '">' + escape(visit.about) + '</small></span></button>'
+    + (number === current ? '<div class="outline">' + view.outline.map(drawRow).join('') + '</div>' : '')).join('');
+
+  const path = [escape(view.visits[current].scene), ...view.path.map(step => link(step.at, step.text))].join(' › ');
+  const asks = view.ways.some(way => way.choice !== null);
+  const replaces = asks && view.replaces ? '<p class="dim">Choosing differently here replaces the ' + plural(view.replaces, 'step') + ' that came after.</p>' : '';
+  $('top').innerHTML = '<div class="dim">' + path + '</div><h1>' + escape(view.title) + '<small>' + escape(view.subtitle)
+    + (view.group === null ? '' : ' · <a data-read="' + view.group + '">whole script</a>') + '</small></h1>'
+    + view.notices.map(text => '<div class="notice">' + escape(text) + '</div>').join('')
+    + (view.ways.length ? '<h2>' + escape(view.heading) + '</h2>' : '')
+    + (view.lead ? '<p>' + escape(view.lead) + '</p>' : '') + view.ways.map(drawWay).join('') + replaces;
+
+  $('body').innerHTML = view.title === view.visits[current].scene ? '' : '<h2>What happens here</h2>' + (view.lines.map(drawLine).join('') || '<p class="dim">Nothing. It only decides where to go.</p>');
+  $('side').innerHTML = '<h2>Values behind it</h2>' + (view.values.map(value =>
+    '<div class="set"><div><code>' + escape(value.name) + '</code><code class="value">' + value.value + '</code></div>' + link(value.source.at, value.source.text) + '</div>').join('')
+    || '<p class="dim">No condition here.</p>');
+  $('top').scrollTop = $('body').scrollTop = 0;
+
+  const behind = view.now - view.position;
+  $('position').textContent = 'scene ' + (current + 1) + (behind ? ', ' + plural(behind, 'step') + ' back' : ', latest');
+  for (const name of ['back', 'last_decision', 'last_scene', 'caller']) document.querySelector('[data-do=' + name + ']').disabled = !view.position;
+  const waits = asks && !behind || !view.ways.length;
+  for (const name of ['step', 'leave', 'next_decision', 'next_scene']) document.querySelector('[data-do=' + name + ']').disabled = waits;
+  document.querySelector('[data-do=now]').disabled = !behind;
+
+  (document.querySelector('.row.on') || document.querySelector('.visit.on'))?.scrollIntoView({ block: 'center' });
+}
+
+async function read(group) {
+  const text = await (await fetch('/group/' + group)).text();
+  const [title, ...rest] = text.split('\n');
+  const dialog = $('script');
+  dialog.dataset.group = group;
+  dialog.querySelector('b').textContent = title.replace(/^group \S+ \((.*)\)$/, '$1');
+  const here = view.group === group ? '+' + view.offset + ' ' : null;
+  dialog.querySelector('pre').innerHTML = rest.join('\n').split(/\n(?=\+)/).map(part =>
+    here && part.startsWith(here) ? '<mark>' + escape(part) + '</mark>' : escape(part) + '\n').join('');
+  dialog.showModal();
+  dialog.querySelector('mark')?.scrollIntoView({ block: 'center' });
+}
+
+addEventListener('click', event => {
+  const target = event.target.closest('[data-do], [data-go], [data-choose], [data-read]');
+  if (!target) return;
+  const { do: action, go, choose, read: group } = target.dataset;
+  if (action) send({ do: action });
+  else if (go) send({ do: 'go', to: +go });
+  else if (choose) send({ do: 'choose', choice: +choose });
+  else if (group) read(+group);
+});
+
+addEventListener('keydown', event => {
+  if (event.target.matches('input') || $('script').open || event.ctrlKey || event.metaKey || event.altKey) return;
+  const action = { ArrowRight: 'step', ArrowLeft: 'back', d: 'next_decision', D: 'last_decision', s: 'next_scene', S: 'last_scene', o: 'leave', O: 'caller', End: 'now' }[event.key];
+  if (action) { event.preventDefault(); document.querySelector('[data-do=' + action + ']').click(); return }
+  const way = view.ways[event.key - 1];
+  if (way && way.choice !== null) send({ do: 'choose', choice: way.choice });
+});
+
+$('find').onchange = event => {
+  const id = parseInt(event.target.value);
+  if (!isNaN(id)) read(id);
+  event.target.value = '';
+  event.target.blur();
+};
+$('run').onclick = () => { const group = +$('script').dataset.group; $('script').close(); send({ do: 'run', group }) };
+$('close').onclick = () => $('script').close();
+$('script').onclose = () => document.activeElement?.blur();
+$('restart').onclick = () => { if (confirm('Start the game again? This clears the history.')) send({ do: 'restart' }) };
+
+fetch('/groups').then(reply => reply.json()).then(groups => {
+  $('groups').innerHTML = groups.map(group => '<option value="0x' + group.id.toString(16) + ' ' + escape(group.name) + '">' + escape(group.original) + '</option>').join('');
+});
+send({ do: 'look' });
+</script>
+</html>
