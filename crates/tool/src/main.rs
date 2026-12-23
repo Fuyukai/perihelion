@@ -1,0 +1,104 @@
+//! Command-line access to the game's scripts.
+
+mod emulated;
+
+use std::{error::Error, path::PathBuf};
+
+use clap::{Parser, Subcommand};
+use perihelion_rom::Rom;
+use perihelion_savestate::Memory;
+use perihelion_script::{Engine, Listing, Next, Script, VariableNames};
+
+use crate::emulated::EmulatedHost;
+
+#[derive(Debug, Parser)]
+#[command(about)]
+struct Arguments {
+    /// Path to the ROM image.
+    #[arg(long, env = "PERIHELION_ROM")]
+    rom: PathBuf,
+    #[command(subcommand)]
+    action: Action,
+}
+
+#[derive(Debug, Subcommand)]
+enum Action {
+    /// Prints a readable listing of script groups.
+    Show {
+        /// Group numbers, in decimal or prefixed hexadecimal.
+        #[arg(required = true, value_parser = parse_group)]
+        groups: Vec<u16>,
+    },
+    /// Runs every group from a save state and prints a digest of each result.
+    RunAll {
+        /// Path to a melonDS save state.
+        state: PathBuf,
+        /// Number of segments after which a run is cut short.
+        #[arg(long, default_value_t = 2000)]
+        limit: usize,
+    },
+}
+
+fn main() -> Result<(), Box<dyn Error>> {
+    let arguments = Arguments::parse();
+    let rom = Rom::open(&arguments.rom)?;
+    let script = Script::parse(rom.file("/data/Event/SpaceShip.scx")?.to_vec())?;
+    let names = VariableNames::parse(rom.file("/data/Event/SpaceShip.h")?);
+
+    match arguments.action {
+        Action::Show { groups } => {
+            for group in groups {
+                println!("{}", Listing::new(&script, &names, group));
+            }
+        }
+        Action::RunAll { state, limit } => run_all(&script, &Memory::open(&state)?, limit),
+    }
+
+    Ok(())
+}
+
+fn parse_group(source: &str) -> Result<u16, std::num::ParseIntError> {
+    source
+        .strip_prefix("0x")
+        .map_or_else(|| source.parse(), |digits| u16::from_str_radix(digits, 16))
+}
+
+/// Runs each group on a fresh copy of the emulated memory.
+///
+/// Each output line holds the group, the outcome, the number of segments, the
+/// last segment, and a digest of everything the script can change.
+fn run_all(script: &Script, memory: &Memory, limit: usize) {
+    for group in (0..script.group_count()).filter_map(|group| u16::try_from(group).ok()) {
+        let mut host = EmulatedHost::new(memory.clone());
+        let mut state = host.script_state();
+        state.segment = script.group_start(group).unwrap_or_default();
+
+        let mut engine = Engine {
+            script,
+            state: &mut state,
+            host: &mut host,
+        };
+        let mut count = 0;
+        let outcome = loop {
+            if count == limit {
+                break "limit".to_owned();
+            }
+
+            count += 1;
+            match engine.step() {
+                Ok(step) => match step.next {
+                    Next::Segment(_) => {}
+                    Next::Scene { route, .. } => break format!("scene:{route}"),
+                    Next::Stop => break "stop".to_owned(),
+                },
+                Err(_) => break "fault".to_owned(),
+            }
+        };
+
+        println!(
+            "{group} {outcome} {count} {} {:08x}",
+            state.segment,
+            host.digest(&state)
+        );
+    }
+}

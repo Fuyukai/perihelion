@@ -1,0 +1,147 @@
+use perihelion_savestate::Memory;
+use perihelion_script::{
+    Effect, NativeField, Random, ScriptHost, ScriptState, Table, Variable, VariableKind,
+};
+
+const TABLES: u32 = 0x020d_bb0c;
+const GAME_STATE: u32 = 0x020d_dbec;
+const VARIABLES: u32 = GAME_STATE + 0x24;
+const VARIABLE_COUNT: u32 = 2096;
+const RANDOM_SEED: u32 = 0x0207_414c;
+const PARAMETERS: u32 = 0x027e_01f4 + 0x4e * 2;
+const SHIP_RECORD_SIZE: u32 = 0x174;
+const TABLE_COUNT: u32 = 17;
+
+// Addresses of the pointers that the original command handler uses.
+const UNIDENTIFIED_POINTER: u32 = 0x0203_5284;
+const SHIP_TYPE_POINTER: u32 = 0x0203_5288;
+const SHIP_VALUE_A_POINTER: u32 = 0x0203_528c;
+const SHIP_VALUE_B_POINTER: u32 = 0x0203_5290;
+
+/// The rest of the game, backed by the memory of a save state.
+///
+/// Requests that need native code are dropped.
+#[derive(Debug)]
+pub struct EmulatedHost {
+    memory: Memory,
+}
+
+impl EmulatedHost {
+    /// Creates a host that works on a copy of the emulated memory.
+    pub const fn new(memory: Memory) -> Self {
+        Self { memory }
+    }
+
+    /// Reads the script state found in memory, with no pending calls.
+    pub fn script_state(&self) -> ScriptState {
+        let base = self.memory.u32(VARIABLES);
+        let variables = (0..VARIABLE_COUNT)
+            .map(|id| Variable {
+                kind: VariableKind::from(self.memory.u16(base + id * 4)),
+                value: self.memory.u16(base + id * 4 + 2).cast_signed(),
+            })
+            .collect();
+
+        ScriptState {
+            variables,
+            segment: 0,
+            calls: Vec::new(),
+            parameters: [PARAMETERS, PARAMETERS + 2].map(|at| self.memory.u16(at).cast_signed()),
+            random: Random {
+                seed: self.memory.u32(RANDOM_SEED),
+            },
+        }
+    }
+
+    /// Computes a digest of the script state, tables, and native fields.
+    pub fn digest(&self, state: &ScriptState) -> u32 {
+        let variables = state
+            .variables
+            .iter()
+            .flat_map(|variable| variable.value.to_le_bytes());
+        let parameters = state
+            .parameters
+            .iter()
+            .flat_map(|value| value.to_le_bytes());
+        let seed = state.random.seed.to_le_bytes();
+
+        let tables = (0..TABLE_COUNT).flat_map(|table| {
+            let base = self.memory.u32(TABLES + table * 4);
+            let size =
+                4 + u32::from(self.memory.u16(base)) * u32::from(self.memory.u16(base + 2)) * 2;
+            self.region(base, size)
+        });
+
+        let unidentified = self.region(self.memory.u32(UNIDENTIFIED_POINTER), 0x8c);
+        let ships = self.region(self.memory.u32(SHIP_TYPE_POINTER), SHIP_RECORD_SIZE * 10);
+
+        variables
+            .chain(parameters)
+            .chain(seed)
+            .chain(tables)
+            .chain(unidentified)
+            .chain(ships)
+            .fold(0x811c_9dc5, |hash, byte| {
+                (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193)
+            })
+    }
+
+    fn region(&self, address: u32, size: u32) -> impl Iterator<Item = u8> {
+        self.memory
+            .tail(address)
+            .unwrap_or_default()
+            .iter()
+            .copied()
+            .take(size as usize)
+    }
+
+    fn row(&self, table: Table, row: i32) -> u32 {
+        let base = self.memory.u32(TABLES + table as u32 * 4);
+        let columns = i32::from(self.memory.u16(base));
+        base.wrapping_add_signed(row.wrapping_mul(columns).wrapping_mul(2).wrapping_add(4))
+    }
+
+    fn field(&self, field: NativeField) -> u32 {
+        let (pointer, index, stride) = match field {
+            NativeField::Unidentified(index) => (UNIDENTIFIED_POINTER, index, 4),
+            NativeField::ShipType(index) => (SHIP_TYPE_POINTER, index, SHIP_RECORD_SIZE),
+            NativeField::ShipValueA(index) => (SHIP_VALUE_A_POINTER, index, SHIP_RECORD_SIZE),
+            NativeField::ShipValueB(index) => (SHIP_VALUE_B_POINTER, index, SHIP_RECORD_SIZE),
+        };
+
+        self.memory
+            .u32(pointer)
+            .wrapping_add_signed(index.wrapping_mul(stride.cast_signed()))
+    }
+}
+
+impl ScriptHost for EmulatedHost {
+    fn table_cell(&self, table: Table, row: i32, column: i32) -> u16 {
+        self.memory
+            .u16(self.row(table, row).wrapping_add_signed(column * 2))
+    }
+
+    fn set_table_cell(&mut self, table: Table, row: i32, column: i32, value: u16) {
+        let address = self.row(table, row).wrapping_add_signed(column * 2);
+        self.memory.write_main(address, &value.to_le_bytes());
+    }
+
+    fn copy_party_row(&mut self, from: i32, to: i32) {
+        let columns = self.memory.u16(self.memory.u32(TABLES));
+        let source: Vec<_> = self
+            .region(self.row(Table::Party, from), u32::from(columns) * 2)
+            .collect();
+        self.memory.write_main(self.row(Table::Party, to), &source);
+    }
+
+    fn native_field(&self, field: NativeField) -> i32 {
+        self.memory.u32(self.field(field)).cast_signed()
+    }
+
+    fn set_native_field(&mut self, field: NativeField, value: i32) {
+        self.memory
+            .write_main(self.field(field), &value.to_le_bytes());
+    }
+
+    fn perform(&mut self, _effect: Effect, _state: &mut ScriptState) {}
+}

@@ -1,0 +1,4 @@
+*.nds
+target/
+*.ml[0-9]
+__pycache__/

@@ -1,0 +1,11 @@
+[package]
+name = "perihelion-script"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+
+[lints]
+workspace = true
