@@ -11,7 +11,7 @@ Finish it before starting another scene.
 - Find where the original writes the selected choice. So far this is inferred.
 - Save states 2, 4, and 6 are paused in TEXT, at segments 5195, 7994, and 5201. New
   Game reaches 7994 first, which makes state 4 a good first comparison.
-- States hold no final image. Reference screenshots have to come from melonDS.
+- Reference images and traces come from [tools/melon](tools/melon/README.md).
 - Once it runs, let the debugger page follow the line on screen.
 
 ## Rendering

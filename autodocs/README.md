@@ -8,6 +8,7 @@
 | [debugger.md](debugger.md) | How the debugger keeps history and answers the page |
 | [save-states.md](save-states.md) | Reading melonDS save states as reference data |
 | [tools/drive_page.py](tools/drive_page.py) | Tries the debugger page in a browser |
+| [tools/melon](tools/melon/README.md) | Runs the original in melonDS from a script: screenshots, memory, traces |
 | [tools/script_oracle.py](tools/script_oracle.py) | Runs the original interpreter for comparison |
 
 ## Crates

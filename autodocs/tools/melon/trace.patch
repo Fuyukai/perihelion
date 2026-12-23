@@ -1,0 +1,69 @@
+diff --git a/src/ARM.cpp b/src/ARM.cpp
+index 827fcb01..ec641053 100644
+--- a/src/ARM.cpp
++++ b/src/ARM.cpp
+@@ -22,6 +22,7 @@
+ #include "NDS.h"
+ #include "DSi.h"
+ #include "ARM.h"
++#include "Trace.h"
+ #include "ARMInterpreter.h"
+ #include "AREngine.h"
+ #include "ARMJIT.h"
+@@ -657,6 +658,8 @@ void ARMv5::Execute()
+         else
+ #endif
+         {
++            Trace::Execute(*this, R[15] - ((CPSR & 0x20) ? 2 : 4));
++
+             if (CPSR & 0x20) // THUMB
+             {
+                 if constexpr (mode == CPUExecuteMode::InterpreterGDB)
+diff --git a/src/CP15.cpp b/src/CP15.cpp
+index 06ab545e..b7eddb29 100644
+--- a/src/CP15.cpp
++++ b/src/CP15.cpp
+@@ -19,6 +19,7 @@
+ #include <stdio.h>
+ #include <string.h>
+ #include "NDS.h"
++#include "Trace.h"
+ #include "DSi.h"
+ #include "ARM.h"
+ #include "Platform.h"
+@@ -923,6 +924,8 @@ void ARMv5::DataRead32S(u32 addr, u32* val)
+ 
+ void ARMv5::DataWrite8(u32 addr, u8 val)
+ {
++    Trace::Write(*this, addr, val, 1);
++
+     if (!(PU_Map[addr>>12] & 0x02))
+     {
+         DataAbort();
+@@ -951,6 +954,8 @@ void ARMv5::DataWrite8(u32 addr, u8 val)
+ 
+ void ARMv5::DataWrite16(u32 addr, u16 val)
+ {
++    Trace::Write(*this, addr, val, 2);
++
+     if (!(PU_Map[addr>>12] & 0x02))
+     {
+         DataAbort();
+@@ -981,6 +986,8 @@ void ARMv5::DataWrite16(u32 addr, u16 val)
+ 
+ void ARMv5::DataWrite32(u32 addr, u32 val)
+ {
++    Trace::Write(*this, addr, val, 4);
++
+     if (!(PU_Map[addr>>12] & 0x02))
+     {
+         DataAbort();
+@@ -1011,6 +1018,8 @@ void ARMv5::DataWrite32(u32 addr, u32 val)
+ 
+ void ARMv5::DataWrite32S(u32 addr, u32 val)
+ {
++    Trace::Write(*this, addr, val, 4);
++
+     addr &= ~3;
+ 
+     if (addr < ITCMSize)
