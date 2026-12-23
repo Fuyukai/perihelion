@@ -4,7 +4,7 @@ use perihelion_rom::{Rom, RomError};
 use perihelion_script::{Script, ScriptError, SpeakerNames, VariableNames};
 use thiserror::Error;
 
-use crate::DataTable;
+use crate::{DataTable, dialogue::Font};
 
 /// Files that hold the initial tables, in the order the scripts number them.
 const TABLE_FILES: [&str; 17] = [
@@ -42,6 +42,9 @@ pub enum LoadError {
     /// The program does not contain the names of the speakers.
     #[error("the ROM has no table of speaker names")]
     Speakers,
+    /// The program does not contain the dialogue font's measurements.
+    #[error("the ROM has no dialogue font")]
+    Font,
 }
 
 /// Everything about the game that does not change while it runs.
@@ -53,6 +56,8 @@ pub struct GameData {
     pub variables: VariableNames,
     /// Names on nameplates.
     pub speakers: SpeakerNames,
+    /// Measurements of the dialogue characters.
+    pub font: Font,
     pub(crate) tables: Vec<Arc<DataTable>>,
     rom: Rom,
 }
@@ -64,6 +69,7 @@ impl GameData {
         let variables = VariableNames::parse(rom.file("/data/Event/SpaceShip.h")?);
         let speakers =
             SpeakerNames::read(|address| rom.program(address)).ok_or(LoadError::Speakers)?;
+        let font = Font::read(|address| rom.program(address)).ok_or(LoadError::Font)?;
         let tables = TABLE_FILES
             .iter()
             .map(|name| {
@@ -77,6 +83,7 @@ impl GameData {
             script,
             variables,
             speakers,
+            font,
             tables,
             rom,
         })

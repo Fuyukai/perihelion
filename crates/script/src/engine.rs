@@ -460,7 +460,7 @@ impl<'game, Host: ScriptHost> Engine<'game, Host> {
     }
 
     /// Reads a value for a command, which refreshes random variables.
-    fn read(&mut self, operand: Operand) -> Result<i32, ScriptFault> {
+    pub fn read(&mut self, operand: Operand) -> Result<i32, ScriptFault> {
         if let Operand::Variable(id) = operand
             && let Some(variable) = self.state.variables.get_mut(usize::from(id))
             && variable.kind == VariableKind::Random
@@ -471,7 +471,8 @@ impl<'game, Host: ScriptHost> Engine<'game, Host> {
         self.state.value(operand)
     }
 
-    fn write(&mut self, target: Operand, value: i32) -> Result<(), ScriptFault> {
+    /// Writes a variable within the limits of its kind. Literals are left alone.
+    pub fn write(&mut self, target: Operand, value: i32) -> Result<(), ScriptFault> {
         let Operand::Variable(id) = target else {
             return Ok(());
         };

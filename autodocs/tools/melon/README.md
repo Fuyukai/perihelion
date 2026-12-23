@@ -20,9 +20,11 @@ melonDS is fetched at tag 1.1, because later versions reject our save states.
 | `shot PATH` | Save both screens, top first, as a 256x384 PPM |
 | `read ADDRESS SIZE` | Print memory as the ARM9 sees it |
 | `dump ADDRESS SIZE PATH` | Save memory |
+| `poke ADDRESS VALUE SIZE` | Write a value of up to four bytes |
 | `exec ADDRESS` | Report each time the ARM9 executes this address |
+| `show ADDRESS SIZE` | Add this memory to every `exec` report |
 | `watch ADDRESS SIZE` | Report ARM9 writes here. DMA and block copies by the BIOS do not count |
-| `clear` | Forget all `exec` and `watch` addresses |
+| `clear` | Forget all `exec`, `show`, and `watch` addresses |
 
 Without `load`, the game starts from its boot logos. Nothing is ever saved to
 the cartridge.

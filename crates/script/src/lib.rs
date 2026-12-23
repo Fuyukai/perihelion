@@ -18,7 +18,7 @@ mod text;
 
 pub use command::{BinaryOp, Command, NativeField, Operand, Table};
 pub use engine::{Effect, Engine, Next, ScriptFault, ScriptHost, Step, StepReason};
-pub use labels::{Character, Labels};
+pub use labels::{Character, CutsceneFiles, Labels};
 pub use listing::Listing;
 pub use names::{SpeakerNames, VariableNames};
 pub use phrasing::{Line, Phrasing};

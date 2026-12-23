@@ -20,9 +20,32 @@ pub(crate) struct LabelCounts {
 pub struct Labels {
     groups: Vec<String>,
     cutscenes: Vec<String>,
+    cutscene_files: Vec<CutsceneFiles>,
     characters: Vec<Character>,
     sounds: Vec<String>,
     music: Vec<String>,
+}
+
+/// Numbers of the files that make up a cutscene, each missing if it has none.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub struct CutsceneFiles {
+    /// Camera movement.
+    pub camera: Option<i32>,
+    /// Models and where they stand.
+    pub cast: Option<i32>,
+    /// Timed events.
+    pub events: Option<i32>,
+}
+
+impl From<[i32; 3]> for CutsceneFiles {
+    fn from(numbers: [i32; 3]) -> Self {
+        let [camera, cast, events] = numbers.map(|id| (id != 0 && id != -1).then_some(id));
+        Self {
+            camera,
+            cast,
+            events,
+        }
+    }
 }
 
 /// A character portrait that dialogue can refer to.
@@ -56,6 +79,7 @@ impl Labels {
         Some(Self {
             groups: groups.chunks(GROUP_LABEL_SIZE).map(decode).collect(),
             cutscenes: record_labels(cutscenes),
+            cutscene_files: cutscenes.chunks(RECORD_SIZE).map(cutscene_files).collect(),
             characters: characters
                 .chunks(RECORD_SIZE)
                 .map(Character::parse)
@@ -89,6 +113,11 @@ impl Labels {
         find(&self.cutscenes, id)
     }
 
+    /// Returns the files of a cutscene.
+    pub fn cutscene_files(&self, id: i32) -> Option<CutsceneFiles> {
+        self.cutscene_files.get(usize::try_from(id).ok()?).copied()
+    }
+
     /// Returns the label of a sound effect played by dialogue.
     pub fn sound(&self, id: i32) -> Option<&str> {
         find(&self.sounds, id)
@@ -106,6 +135,11 @@ impl Labels {
 }
 
 impl Character {
+    /// Returns the number that identifies both the nameplate and the portrait.
+    pub const fn number(&self) -> u16 {
+        self.nameplate * 100 + self.expression
+    }
+
     fn parse(record: &[u8]) -> Self {
         let (label, value) = record.split_at(RECORD_SIZE / 2);
         let value: u16 = decode(value).parse().unwrap_or_default();
@@ -123,6 +157,15 @@ fn find(labels: &[String], id: i32) -> Option<&str> {
         .get(usize::try_from(id).ok()?)
         .map(String::as_str)
         .filter(|label| !label.is_empty())
+}
+
+fn cutscene_files(record: &[u8]) -> CutsceneFiles {
+    let value = decode(&record[RECORD_SIZE / 2..]);
+    let mut numbers = value
+        .split(',')
+        .map(|number| number.trim().parse().unwrap_or_default());
+
+    [(); 3].map(|()| numbers.next().unwrap_or_default()).into()
 }
 
 fn record_labels(records: &[u8]) -> Vec<String> {

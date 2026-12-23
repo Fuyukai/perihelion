@@ -158,6 +158,7 @@ void* DynamicLibrary_LoadFunction(DynamicLibrary*, const char*) { return nullptr
 }
 
 static int frame = 0;
+static std::vector<Trace::Watch> shown;
 
 static std::vector<u8> readFile(const std::string& path)
 {
@@ -199,8 +200,14 @@ static u32 keyBit(const std::string& name)
 
 static void onExecute(ARM& cpu, u32 address)
 {
-    printf("exec %d %08x r0=%x r1=%x r2=%x r3=%x r4=%x lr=%x\n", frame, address,
+    printf("exec %d %08x r0=%x r1=%x r2=%x r3=%x r4=%x lr=%x", frame, address,
         cpu.R[0], cpu.R[1], cpu.R[2], cpu.R[3], cpu.R[4], cpu.R[14]);
+    for (const Trace::Watch& region : shown)
+    {
+        printf(" %08x=", region.Start);
+        for (u32 i = 0; i < region.Size; i++) printf("%02x", readByte(*NDS::Current, region.Start + i));
+    }
+    printf("\n");
 }
 
 static void onWrite(ARM& cpu, u32 address, u32 value, int size)
@@ -285,9 +292,19 @@ int main(int count, char** arguments)
             for (u32 i = 0; i < size; i++) printf("%02x", readByte(*nds, address + i));
             printf("\n");
         }
+        else if (command == "poke")
+        {
+            u32 address = number(), value = number(), size = number();
+            for (u32 i = 0; i < size; i++)
+            {
+                if ((address & nds->ARM9.DTCMMask) == nds->ARM9.DTCMBase) nds->ARM9.DTCM[(address + i) & 0x3FFF] = value >> (i * 8);
+                else nds->ARM9Write8(address + i, value >> (i * 8));
+            }
+        }
         else if (command == "exec") Trace::Executed[(number() >> 1) & 0xFFFFFF] = true;
+        else if (command == "show") { u32 start = number(), size = number(); shown.push_back({start, size}); }
         else if (command == "watch") { u32 start = number(), size = number(); Trace::Watches.push_back({start, size}); }
-        else if (command == "clear") { Trace::Executed.assign(1 << 24, false); Trace::Watches.clear(); }
+        else if (command == "clear") { Trace::Executed.assign(1 << 24, false); Trace::Watches.clear(); shown.clear(); }
         else { fprintf(stderr, "no command %s\n", command.c_str()); return 1; }
         fflush(stdout);
     }

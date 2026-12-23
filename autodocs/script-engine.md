@@ -23,8 +23,8 @@ scene runs it again.
 
 These rules cover commands that run outside of displayed text. The dialogue
 scene has two more interpreters, for layout and for timed reveal, in which the
-same command numbers can mean different things. They are not implemented.
-`TextPart` parses their source, for listings and to find choices.
+same command numbers can mean different things. See [dialogue.md](dialogue.md).
+`TextPart` parses their source.
 
 ## Dialogue
 
@@ -45,8 +45,8 @@ file is a bracketed code, so text and codes never mix.
 | `\e,32,V` | Show the dialogue window if `V` is 1 (`0x027e00b4`) |
 | `\e,59` / `\e,60` | Cutscene from three event scene numbers / from the player's ship |
 
-- That `VAR` receives the index of the selected choice is inferred from the
-  branches that test it; the write itself has not been found.
+- `VAR` receives the index of the selected choice, counted before choices that are
+  not offered are left out.
 - `\x` can carry a condition for its choice. No script uses this.
 - `N` in `\c` is a row of the character labels. Its value divided by 100 is the
   nameplate, and the remainder is the portrait.

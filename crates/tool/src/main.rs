@@ -1,10 +1,12 @@
 //! Command-line access to the game's scripts.
 
+mod dialogue;
 mod emulated;
 
 use std::{error::Error, path::PathBuf};
 
 use clap::{Parser, Subcommand};
+use perihelion_game::GameData;
 use perihelion_rom::Rom;
 use perihelion_savestate::Memory;
 use perihelion_script::{Engine, Listing, Next, Phrasing, Script, SpeakerNames, VariableNames};
@@ -28,6 +30,14 @@ enum Action {
         /// Group numbers, in decimal or prefixed hexadecimal.
         #[arg(required = true, value_parser = parse_group)]
         groups: Vec<u16>,
+    },
+    /// Replays a trace of the original's dialogue scene, for comparison.
+    Dialogue {
+        /// Trace written by `autodocs/tools/text_trace.py`.
+        trace: PathBuf,
+        /// Segment at which the scene starts, if it is not the usual one.
+        #[arg(long)]
+        segment: Option<usize>,
     },
     /// Runs every group from a save state and prints a digest of each result.
     RunAll {
@@ -59,6 +69,9 @@ fn main() -> Result<(), Box<dyn Error>> {
             for group in groups {
                 println!("{}", Listing::new(&script, &phrasing, group));
             }
+        }
+        Action::Dialogue { trace, segment } => {
+            dialogue::replay(&GameData::load(rom)?, &trace, segment)?;
         }
         Action::RunAll { state, limit } => run_all(&script, &Memory::open(&state)?, limit),
     }

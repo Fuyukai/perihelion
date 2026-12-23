@@ -6,13 +6,14 @@ Finish it before starting another scene.
 
 ## TEXT scene
 
-- Implement its two interpreters, layout and timed reveal. Read them from the
-  original; see the dialogue codes in [script-engine.md](script-engine.md).
-- Find where the original writes the selected choice. So far this is inferred.
+- Layout, timed reveal, and choices run, and match the original on every pass that
+  was compared. See [dialogue.md](dialogue.md).
+- Next: its graphics. 2D first (window, nameplate, portrait, characters), then the
+  cutscenes, then a window. Compare each with captures.
 - Save states 2, 4, and 6 are paused in TEXT, at segments 5195, 7994, and 5201. New
   Game reaches 7994 first, which makes state 4 a good first comparison.
 - Reference images and traces come from [tools/melon](tools/melon/README.md).
-- Once it runs, let the debugger page follow the line on screen.
+- Then let the debugger page follow the line on screen.
 
 ## Rendering
 

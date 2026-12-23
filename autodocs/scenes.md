@@ -42,9 +42,6 @@ a type of -1.
 - From New Game to MAP3, the segments outside of ENCOUNTER are the same as in the
   earlier run on save state memory. ENCOUNTER differs because enemies now load.
   Neither run was compared with the original step by step.
-- The dialogue scene runs its commands with the ordinary scanner. The dialogue
-  parse gives the same commands for all but two segments (9484 and 11822), which
-  differ in one `PlayMusic` with a negative number.
-- Six segments give a number of choices that differs from the choices written. We
-  offer the smaller number.
+- Six segments give a number of choices that differs from the choices written. The
+  original offers the choices written, and so do we.
 - Resets of the whole program return to TITLE.

@@ -36,6 +36,10 @@ pub enum TextPart {
     HidePortraits,
     /// Clears the speaker.
     ClearSpeaker,
+    /// Clears the speaker, and leaves the portrait as it is.
+    Narrator,
+    /// A code that lacks a number it needs. No later code on its page acts.
+    Broken,
     /// Starts a list of choices.
     ChoiceStart {
         /** Number of choices. */
@@ -71,8 +75,13 @@ pub enum TextPart {
         /** Fade length, in frames. */
         fade: i32,
     },
-    /// Pauses for a number of frames.
-    Pause(Operand),
+    /// Pauses for a number of reveal steps.
+    Pause {
+        /** Number of steps. */
+        steps: Operand,
+        /** Whether the player can cut the pause short. */
+        skippable: bool,
+    },
     /// A command that also exists outside of dialogue.
     Command(Command),
 }
@@ -104,7 +113,7 @@ impl TextPart {
             if !text.is_empty() {
                 parts.push(Self::Text(std::mem::take(&mut text)));
             }
-            parts.extend(Self::parse_code(&rest[..=end]));
+            parts.extend(Self::from_code(&rest[..=end]));
             rest = &rest[end + 1..];
         }
 
@@ -115,7 +124,8 @@ impl TextPart {
         parts
     }
 
-    fn parse_code(body: &[u8]) -> Option<Self> {
+    /// Parses one bracketed code, brackets included.
+    pub fn from_code(body: &[u8]) -> Option<Self> {
         let mut arguments = Arguments::new(body);
 
         let part = match body.get(2)? {
@@ -150,7 +160,10 @@ impl TextPart {
                 _ => return Command::parse(body).map(Self::Command),
             },
             b'e' => match (arguments.number()?, arguments.operand()?) {
-                (0, frames) => Self::Pause(frames),
+                (mode @ (0 | 1), steps) => Self::Pause {
+                    steps,
+                    skippable: mode == 0,
+                },
                 (8, _) => Self::Shake(arguments.operand()?),
                 (9, value) => Self::Number(value),
                 (10, value) => Self::ShipName(value),
@@ -176,6 +189,8 @@ impl TextPart {
             3 => Self::HidePortrait(arguments.number()?),
             4 => Self::HidePortraits,
             5 => Self::ClearSpeaker,
+            6 => Self::Narrator,
+            8 if arguments.number().is_none() => Self::Broken,
             _ => return Command::parse(body).map(Self::Command),
         };
 

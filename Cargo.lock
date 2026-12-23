@@ -243,6 +243,7 @@ name = "perihelion-tool"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "perihelion-game",
  "perihelion-rom",
  "perihelion-savestate",
  "perihelion-script",

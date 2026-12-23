@@ -40,6 +40,27 @@ impl World {
         &self.tables[table as usize]
     }
 
+    /// Returns the name of the flagship, as character numbers.
+    pub fn ship_name(&self) -> &[u8] {
+        const FLAGSHIP: i32 = 1;
+        const BLANK: u8 = b'y';
+        const NAME_LENGTH: usize = 12;
+
+        let number = |ship: &[u8; SHIP_SIZE], at: usize| {
+            ship[at..]
+                .first_chunk()
+                .map_or(0, |bytes| i32::from_le_bytes(*bytes))
+        };
+        let flagship = self
+            .ships
+            .iter()
+            .rfind(|ship| number(ship, SHIP_TYPE) > 0 && number(ship, SHIP_VALUE_A) == FLAGSHIP);
+
+        let name = flagship.map_or(&[][..], |ship| &ship[..NAME_LENGTH]);
+        let end = name.iter().rposition(|code| *code != BLANK);
+        &name[..end.map_or(0, |end| end + 1)]
+    }
+
     fn table_mut(&mut self, table: Table) -> &mut DataTable {
         Arc::make_mut(&mut self.tables[table as usize])
     }

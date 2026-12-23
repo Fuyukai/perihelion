@@ -4,7 +4,7 @@ use perihelion_script::{
     Destination, Engine, Next, Operand, Scene, ScriptFault, ScriptState, Step, Table, TextPart,
 };
 
-use crate::{GameData, World, WorldHost};
+use crate::{Dialogue, DialogueInput, GameData, World, WorldHost};
 
 const RESULT_FLAG: usize = 1866;
 const SKIP_ENCOUNTER: usize = 1335;
@@ -94,6 +94,7 @@ pub struct Game {
     pub script: ScriptState,
     /// Everything else that scripts can change.
     pub world: World,
+    dialogue: Option<Dialogue>,
     scene: Scene,
     activity: Activity,
 }
@@ -104,6 +105,7 @@ impl Game {
         Self {
             script: ScriptState::new(&data.script),
             world: World::new(data),
+            dialogue: None,
             scene: Scene::Title,
             activity: Activity::Waiting,
         }
@@ -112,6 +114,11 @@ impl Game {
     /// Returns the current scene.
     pub const fn scene(&self) -> Scene {
         self.scene
+    }
+
+    /// Returns the state of the dialogue scene, while in it.
+    pub const fn dialogue(&self) -> Option<&Dialogue> {
+        self.dialogue.as_ref()
     }
 
     /// Returns the segment that runs next, if a script is running.
@@ -162,26 +169,65 @@ impl Game {
         }
     }
 
-    /// Finds the choices in the dialogue of the current segment.
+    /// Lets the dialogue scene go through one pass of its main loop.
+    ///
+    /// Passes alternate between the two screens, and text only moves on for the lower
+    /// one. Returns what happened, which is nothing for most passes.
+    pub fn pass(&mut self, data: &GameData, input: DialogueInput, lower: bool) -> Vec<Event> {
+        let Some(dialogue) = &mut self.dialogue else {
+            return Vec::new();
+        };
+
+        let was_hidden = dialogue.hidden;
+        dialogue.listen(input);
+        let mut result = Ok(Vec::new());
+
+        if lower && !was_hidden {
+            let ship_name = self.world.ship_name().to_vec();
+            let mut host = WorldHost::new(data, &mut self.world);
+            let mut engine = Engine {
+                script: &data.script,
+                state: &mut self.script,
+                host: &mut host,
+            };
+            result = dialogue.read(&mut engine, &data.font, &ship_name);
+        }
+        dialogue.change(usize::from(lower), self.script.parameters[0]);
+
+        match result {
+            Ok(steps) => steps
+                .into_iter()
+                .map(|step| Event {
+                    step: Some(step),
+                    entered: self.continue_after(data, step, Exit::Follow),
+                })
+                .collect(),
+            Err(fault) => {
+                self.activity = Activity::Fault(fault);
+                Vec::new()
+            }
+        }
+    }
+
+    /// Counts the choices in the dialogue of the current segment, if it has any.
     fn question(&self, data: &GameData) -> Option<(Operand, i16)> {
         let segment = data.script.segments().get(self.script.segment)?;
         let parts = TextPart::parse(data.script.source(segment));
-        let (count, result) = parts.iter().find_map(|part| match part {
-            TextPart::ChoiceStart { count, result } => Some((*count, *result)),
+        let (start, result) = parts.iter().enumerate().find_map(|(at, part)| match part {
+            TextPart::ChoiceStart { result, .. } => Some((at, *result)),
             _ => None,
         })?;
-        let written = parts
+        let count = parts[start..]
             .iter()
+            .take_while(|part| !matches!(part, TextPart::PageEnd | TextPart::ChunkEnd))
             .filter(|part| **part == TextPart::ChoiceEnd)
             .count();
 
-        let count = self.script.value(count).ok()?;
-        let written = i32::try_from(written).ok()?;
-        Some((result, i16::try_from(count.min(written)).ok()?))
+        Some((result, i16::try_from(count).ok()?))
     }
 
     fn run_segment(&mut self, data: &GameData, exit: Exit, reply: Option<i16>) -> Event {
-        let question = self.question(data);
+        let ship_name = self.world.ship_name().to_vec();
         let mut host = WorldHost::new(data, &mut self.world);
         let mut engine = Engine {
             script: &data.script,
@@ -189,14 +235,13 @@ impl Game {
             host: &mut host,
         };
 
-        let result = engine.run_commands().and_then(|()| {
-            if let (Some(reply), Some((Operand::Variable(id), _))) = (reply, question)
-                && let Some(variable) = engine.state.variables.get_mut(usize::from(id))
-            {
-                variable.value = reply;
+        let result = match &mut self.dialogue {
+            Some(dialogue) => {
+                let reply = reply.map(i32::from);
+                dialogue.finish_segment(&mut engine, &data.font, &ship_name, reply)
             }
-            engine.choose_next()
-        });
+            None => engine.run_commands().and_then(|()| engine.choose_next()),
+        };
 
         let step = match result {
             Ok(step) => step,
@@ -209,15 +254,18 @@ impl Game {
             }
         };
 
-        let entered = match (step.next, exit) {
+        Event {
+            step: Some(step),
+            entered: self.continue_after(data, step, exit),
+        }
+    }
+
+    /// Does what the script asks for after a segment, and returns whether a scene was entered.
+    fn continue_after(&mut self, data: &GameData, step: Step, exit: Exit) -> bool {
+        match (step.next, exit) {
             (Next::Segment(_), _) => false,
             (Next::Scene { route, .. }, Exit::Follow) => self.follow(data, route),
             (Next::Scene { .. }, Exit::Ignore) | (Next::Stop, _) => self.finish_script(data),
-        };
-
-        Event {
-            step: Some(step),
-            entered,
         }
     }
 
@@ -238,6 +286,7 @@ impl Game {
     /// Enters a scene, which starts with its opening script if it has one.
     fn enter(&mut self, data: &GameData, scene: Scene) {
         self.scene = scene;
+        self.dialogue = (scene == Scene::Text).then(Dialogue::default);
 
         match scene {
             Scene::Text => self.start(data, 0x1d7, Exit::Follow),

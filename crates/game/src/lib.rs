@@ -4,11 +4,15 @@
 //! an ordinary value, so any moment of it can be kept and continued from.
 
 mod data;
+mod dialogue;
 mod game;
 mod table;
 mod world;
 
 pub use data::{GameData, LoadError};
+pub use dialogue::{
+    Choices, Dialogue, DialogueInput, Font, Glyph, Item, Layer, Mark, Portrait, Shake,
+};
 pub use game::{Choice, Event, Game, Pending};
 pub use table::DataTable;
 pub use world::{World, WorldHost};

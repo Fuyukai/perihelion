@@ -124,7 +124,10 @@ impl Phrasing {
             TextPart::Shake(strength) => {
                 format!("shake screen, strength {}", self.operand(*strength))
             }
-            TextPart::Pause(frames) => format!("wait {} frames", self.operand(*frames)),
+            TextPart::Pause { steps, skippable } => {
+                let note = if *skippable { "" } else { ", always" };
+                format!("pause for {} characters{note}", self.operand(*steps))
+            }
             _ => return None,
         };
 
