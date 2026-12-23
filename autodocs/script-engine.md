@@ -38,12 +38,12 @@ file is a bracketed code, so text and codes never mix.
 | `\c,2,N` / `\c,3,N` | Change the speaker only / hide a portrait |
 | `\c,4` / `\c,5` | Hide both portraits / clear the speaker |
 | `\y,COUNT,VAR` … `\x` | Choices, each ended by `\x`; the selection goes to `VAR` |
-| `\b,K,N` | Background `N`; `K` below 2 selects the second layer, odd `K` does not wait |
+| `\b,K,N` | Cutscene `N`; `K` below 2 selects the second layer, odd `K` does not wait |
 | `\e,0,V` | Pause |
 | `\e,8,_,V` | Shake the screen for 32 frames with strength `V` |
 | `\e,9` `\e,10` `\e,58` | Insert a number, the ship name, or a character name |
 | `\e,32,V` | Show the dialogue window if `V` is 1 (`0x027e00b4`) |
-| `\e,59` / `\e,60` | Background from three picture numbers / from the player's ship |
+| `\e,59` / `\e,60` | Cutscene from three event scene numbers / from the player's ship |
 
 - That `VAR` receives the index of the selected choice is inferred from the
   branches that test it; the write itself has not been found.
@@ -57,7 +57,7 @@ file is a bracketed code, so text and codes never mix.
 ## Labels
 
 After the last string come the developers' Japanese labels: groups (0x20 bytes
-each), then 0x40-byte label and value pairs for variables, 1,000 backgrounds,
+each), then 0x40-byte label and value pairs for variables, 1,000 cutscenes,
 169 characters, 77 sound effects (`\s`), and 34 pieces of music (`\m`). Sounds
 played by `\v` go up to 116 and have no labels.
 
@@ -84,3 +84,20 @@ Limits of that result:
 - These native effects were dropped on both sides, so they are untested: sound,
   area loading, enemy setup, ship resets, and unlock updates.
 - Commands 26 and 57 (table writes) and 62 (music) were never reached.
+
+Each scene starts its own script from a fixed group, so scenes are linked only by
+the route and by variables such as `PS_CN_EV_STEP`. Running these groups with
+their own exits leads from New Game to MAP3 through 17 scenes, with no knowledge
+of which scene follows which:
+
+| Scene | Group |
+|---|---|
+| TITMENU, New Game | `0x1d6` |
+| TEXT | `0x1d7` |
+| ENCOUNTER | `0x155`; its exit is ignored, and the Battle button leads to GAME |
+| GAME, when the battle ends | `0x1d0`, with `PC_RESULT_FG` = 1 after a win |
+
+This was run with our interpreter, not compared step by step with the original.
+The three TEXT save states all lie on it: states 4, 2 and 6 are paused at
+segments 7994, 5195 and 5201, which scenes 2, 14 and 17 reach at the same call
+depth and through the same first two callers.

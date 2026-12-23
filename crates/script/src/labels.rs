@@ -9,7 +9,7 @@ const RECORD_SIZE: usize = 0x40;
 pub(crate) struct LabelCounts {
     pub groups: usize,
     pub variables: usize,
-    pub backgrounds: usize,
+    pub cutscenes: usize,
     pub characters: usize,
     pub sounds: usize,
     pub music: usize,
@@ -19,7 +19,7 @@ pub(crate) struct LabelCounts {
 #[derive(Debug, Clone, Default)]
 pub struct Labels {
     groups: Vec<String>,
-    backgrounds: Vec<String>,
+    cutscenes: Vec<String>,
     characters: Vec<Character>,
     sounds: Vec<String>,
     music: Vec<String>,
@@ -48,14 +48,14 @@ impl Labels {
 
         let groups = part(counts.groups, GROUP_LABEL_SIZE)?;
         part(counts.variables, RECORD_SIZE)?;
-        let backgrounds = part(counts.backgrounds, RECORD_SIZE)?;
+        let cutscenes = part(counts.cutscenes, RECORD_SIZE)?;
         let characters = part(counts.characters, RECORD_SIZE)?;
         let sounds = part(counts.sounds, RECORD_SIZE)?;
         let music = part(counts.music, RECORD_SIZE)?;
 
         Some(Self {
             groups: groups.chunks(GROUP_LABEL_SIZE).map(decode).collect(),
-            backgrounds: record_labels(backgrounds),
+            cutscenes: record_labels(cutscenes),
             characters: characters
                 .chunks(RECORD_SIZE)
                 .map(Character::parse)
@@ -70,9 +70,9 @@ impl Labels {
         find(&self.groups, id.into())
     }
 
-    /// Returns the label of a background.
-    pub fn background(&self, id: i32) -> Option<&str> {
-        find(&self.backgrounds, id)
+    /// Returns the label of a cutscene.
+    pub fn cutscene(&self, id: i32) -> Option<&str> {
+        find(&self.cutscenes, id)
     }
 
     /// Returns the label of a sound effect played by dialogue.

@@ -127,11 +127,11 @@ impl<'script> Listing<'script> {
             TextPart::ChoiceStart { result, .. } => {
                 writeln!(f, "    choose {}:", self.name(*result))
             }
-            TextPart::Background { layer, id, wait } => {
+            TextPart::Cutscene { layer, id, wait } => {
                 write!(
                     f,
-                    "    background {layer} = {}",
-                    labelled(id, labels.background(*id))
+                    "    cutscene {layer} = {}",
+                    labelled(id, labels.cutscene(*id))
                 )?;
                 writeln!(f, "{}", if *wait { "" } else { ", without waiting" })
             }
@@ -148,10 +148,10 @@ impl<'script> Listing<'script> {
                 labelled(id, labels.sound(*id))
             ),
             TextPart::Pictures(pictures) => {
-                writeln!(f, "    background 0 = pictures {}", self.name_all(pictures))
+                writeln!(f, "    cutscene 0 = pictures {}", self.name_all(pictures))
             }
             TextPart::ShipPicture => {
-                writeln!(f, "    background 0 = picture for the player's ship")
+                writeln!(f, "    cutscene 0 = picture for the player's ship")
             }
             TextPart::Window(Operand::Literal(shown)) => {
                 let action = if *shown == 1 { "show" } else { "hide" };

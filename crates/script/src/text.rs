@@ -45,16 +45,16 @@ pub enum TextPart {
     },
     /// Ends the text of one choice.
     ChoiceEnd,
-    /// Changes a background.
-    Background {
-        /** Which of the two backgrounds to replace. */
+    /// Shows a cutscene, which can also be a still background.
+    Cutscene {
+        /** Which of the two layers to replace. */
         layer: usize,
-        /** Background number. */
+        /** Cutscene number. */
         id: i32,
         /** Whether the text waits for the change to complete. */
         wait: bool,
     },
-    /// Shows three pictures in the first background.
+    /// Shows three event scenes in the first layer.
     Pictures([Operand; 3]),
     /// Shows the picture that belongs to a module of the player's ship.
     ShipPicture,
@@ -135,7 +135,7 @@ impl TextPart {
             b'c' => return Self::parse_speaker(body, &mut arguments),
             b'b' => {
                 let mode = arguments.number()?;
-                Self::Background {
+                Self::Cutscene {
                     layer: usize::from(mode < 2),
                     id: arguments.number()?,
                     wait: mode % 2 == 0,

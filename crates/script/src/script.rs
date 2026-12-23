@@ -191,7 +191,7 @@ impl Script {
         let counts = LabelCounts {
             groups: reader.count(HEADER_COUNTS + 8)?,
             variables: variable_count,
-            backgrounds: reader.count(HEADER_COUNTS + 16)?,
+            cutscenes: reader.count(HEADER_COUNTS + 16)?,
             characters: reader.count(HEADER_COUNTS + 20)?,
             sounds: reader.count(HEADER_COUNTS + 24)?,
             music: reader.count(HEADER_COUNTS + 28)?,
