@@ -27,6 +27,6 @@ Read `autodocs/README.md` first.
 
 ## Practicalities
 
-- Commit to `mizuki`, often. Never commit ROMs, save states, or extracted game
-  data.
+- Commit to `mizuki`, often. Push after a batch of commits, not after each one.
+  Never commit ROMs, save states, or extracted game data.
 - Run `cargo fmt`, `cargo clippy --all-targets` and `cargo test` before a commit.
