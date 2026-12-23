@@ -7,7 +7,7 @@ use std::{error::Error, path::PathBuf};
 use clap::{Parser, Subcommand};
 use perihelion_rom::Rom;
 use perihelion_savestate::Memory;
-use perihelion_script::{Engine, Listing, Next, Script, VariableNames};
+use perihelion_script::{Engine, Listing, Next, Script, SpeakerNames, VariableNames};
 
 use crate::emulated::EmulatedHost;
 
@@ -47,8 +47,11 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     match arguments.action {
         Action::Show { groups } => {
+            let speakers = SpeakerNames::read(|address| rom.program(address))
+                .ok_or("the ROM has no table of speaker names")?;
+
             for group in groups {
-                println!("{}", Listing::new(&script, &names, group));
+                println!("{}", Listing::new(&script, &names, &speakers, group));
             }
         }
         Action::RunAll { state, limit } => run_all(&script, &Memory::open(&state)?, limit),

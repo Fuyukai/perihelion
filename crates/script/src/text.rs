@@ -1,37 +1,221 @@
-use std::fmt::Write;
+use crate::{Command, Operand, command::Arguments};
 
-/// Converts the game's two-byte dialogue glyphs to readable text.
-///
-/// Inline commands are kept as they are. Glyphs without a known character are
-/// written as their hexadecimal code in braces.
-pub fn decode_text(source: &[u8]) -> String {
-    let mut output = String::new();
-    let mut bytes = source.iter().copied();
+const GLYPH_LEAD: u8 = 0x80;
 
-    while let Some(byte) = bytes.next() {
-        if byte != 0x80 {
-            output.push(char::from(byte));
-            continue;
-        }
-
-        let Some(glyph) = bytes.next() else { break };
-        match glyph_character(glyph) {
-            Some(character) => output.push(character),
-            None => write!(output, "{{{glyph:02x}}}").expect("writing to a string cannot fail"),
-        }
-    }
-
-    output
+/// One element of a segment, as interpreted by the dialogue scene.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum TextPart {
+    /// Characters to display.
+    Text(String),
+    /// The start of a new line.
+    NewLine,
+    /// A wait for the player, followed by an empty page.
+    PageEnd,
+    /// The end of a part that is loaded and processed on its own.
+    ChunkEnd,
+    /// A change of the text colour.
+    Colour(i32),
+    /// A number, displayed as part of the text.
+    Number(Operand),
+    /// The name of a character, displayed as part of the text.
+    CharacterName(Operand),
+    /// The name of the player's ship, displayed as part of the text.
+    ShipName(Operand),
+    /// Shows a portrait and makes that character the speaker.
+    Portrait {
+        /** Which of the two portraits to replace. */
+        slot: i32,
+        /** Character number. */
+        character: i32,
+    },
+    /// Changes the speaker.
+    Speaker(i32),
+    /// Hides a character's portrait.
+    HidePortrait(i32),
+    /// Hides both portraits and clears the speaker.
+    HidePortraits,
+    /// Clears the speaker.
+    ClearSpeaker,
+    /// Starts a list of choices.
+    ChoiceStart {
+        /** Number of choices. */
+        count: Operand,
+        /** Variable that receives the selection. */
+        result: Operand,
+    },
+    /// Ends the text of one choice.
+    ChoiceEnd,
+    /// Changes a background.
+    Background {
+        /** Which of the two backgrounds to replace. */
+        layer: usize,
+        /** Background number. */
+        id: i32,
+        /** Whether the text waits for the change to complete. */
+        wait: bool,
+    },
+    /// Shows three pictures in the first background.
+    Pictures([Operand; 3]),
+    /// Shows the picture that belongs to a module of the player's ship.
+    ShipPicture,
+    /// Shows the dialogue window if the value is one, and hides it otherwise.
+    Window(Operand),
+    /// Shakes the screen with the given strength.
+    Shake(Operand),
+    /// Plays a numbered sound effect.
+    SoundEffect(i32),
+    /// Stops a numbered sound effect.
+    StopSoundEffect {
+        /** Sound effect number. */
+        id: i32,
+        /** Fade length, in frames. */
+        fade: i32,
+    },
+    /// Pauses for a number of frames.
+    Pause(Operand),
+    /// A command that also exists outside of dialogue.
+    Command(Command),
 }
 
-const fn glyph_character(glyph: u8) -> Option<char> {
+impl TextPart {
+    /// Splits the source of a segment into its elements.
+    pub fn parse(source: &[u8]) -> Vec<Self> {
+        let mut parts = Vec::new();
+        let mut text = String::new();
+        let mut rest = source;
+
+        while let [first, tail @ ..] = rest {
+            if *first == GLYPH_LEAD {
+                let Some((glyph, tail)) = tail.split_first() else {
+                    break;
+                };
+                text.push(glyph_character(*glyph));
+                rest = tail;
+                continue;
+            }
+
+            let end = rest.iter().position(|byte| *byte == b']');
+            let Some(end) = end.filter(|_| rest.starts_with(b"[\\")) else {
+                text.push(char::from(*first));
+                rest = tail;
+                continue;
+            };
+
+            if !text.is_empty() {
+                parts.push(Self::Text(std::mem::take(&mut text)));
+            }
+            parts.extend(Self::parse_code(&rest[..=end]));
+            rest = &rest[end + 1..];
+        }
+
+        if !text.is_empty() {
+            parts.push(Self::Text(text));
+        }
+
+        parts
+    }
+
+    fn parse_code(body: &[u8]) -> Option<Self> {
+        let mut arguments = Arguments::new(body);
+
+        let part = match body.get(2)? {
+            b'n' => Self::NewLine,
+            b'r' => Self::PageEnd,
+            b'z' => Self::ChunkEnd,
+            b'x' => Self::ChoiceEnd,
+            b'y' => Self::ChoiceStart {
+                count: arguments.operand()?,
+                result: arguments.operand()?,
+            },
+            b'f' => {
+                arguments.number()?;
+                arguments.number()?;
+                Self::Colour(arguments.number()?)
+            }
+            b'c' => return Self::parse_speaker(body, &mut arguments),
+            b'b' => {
+                let mode = arguments.number()?;
+                Self::Background {
+                    layer: usize::from(mode < 2),
+                    id: arguments.number()?,
+                    wait: mode % 2 == 0,
+                }
+            }
+            b's' => match arguments.number()? {
+                0 | 1 => Self::SoundEffect(arguments.number()?),
+                mode @ (2 | 3) => Self::StopSoundEffect {
+                    id: arguments.number()?,
+                    fade: if mode == 3 { 20 } else { 0 },
+                },
+                _ => return Command::parse(body).map(Self::Command),
+            },
+            b'e' => match (arguments.number()?, arguments.operand()?) {
+                (0, frames) => Self::Pause(frames),
+                (8, _) => Self::Shake(arguments.operand()?),
+                (9, value) => Self::Number(value),
+                (10, value) => Self::ShipName(value),
+                (32, shown) => Self::Window(shown),
+                (58, value) => Self::CharacterName(value),
+                (59, first) => Self::Pictures([first, arguments.operand()?, arguments.operand()?]),
+                (60, _) => Self::ShipPicture,
+                _ => return Command::parse(body).map(Self::Command),
+            },
+            _ => return Command::parse(body).map(Self::Command),
+        };
+
+        Some(part)
+    }
+
+    fn parse_speaker(body: &[u8], arguments: &mut Arguments<'_>) -> Option<Self> {
+        let part = match arguments.number()? {
+            slot @ (0 | 1) => Self::Portrait {
+                slot,
+                character: arguments.number()?,
+            },
+            2 => Self::Speaker(arguments.number()?),
+            3 => Self::HidePortrait(arguments.number()?),
+            4 => Self::HidePortraits,
+            5 => Self::ClearSpeaker,
+            _ => return Command::parse(body).map(Self::Command),
+        };
+
+        Some(part)
+    }
+}
+
+/// Converts the second byte of a dialogue glyph to the character it depicts.
+const fn glyph_character(glyph: u8) -> char {
     match glyph {
-        0x01 => Some(' '),
-        0x17..=0x49 if glyph % 2 == 1 => Some((b'A' + (glyph - 0x17) / 2) as char),
-        0x4b..=0x7d if glyph % 2 == 1 => Some((b'a' + (glyph - 0x4b) / 2) as char),
-        0x8b => Some('.'),
-        0x8d => Some(','),
-        0x99 => Some('\''),
-        _ => None,
+        0x01 => ' ',
+        0x03..=0x15 if glyph % 2 == 1 => (b'0' + (glyph - 0x03) / 2) as char,
+        0x17..=0x49 if glyph % 2 == 1 => (b'A' + (glyph - 0x17) / 2) as char,
+        0x4b..=0x7d if glyph % 2 == 1 => (b'a' + (glyph - 0x4b) / 2) as char,
+        0x7f => '!',
+        0x81 => '?',
+        0x83 => '-',
+        0x89 => '/',
+        0x8b => '.',
+        0x8d => ',',
+        0x8f => '(',
+        0x91 => ')',
+        0x93 => '\u{201c}',
+        0x95 => '\u{201d}',
+        0x97 => ':',
+        0x99 => '\'',
+        0x9b => '&',
+        _ => char::REPLACEMENT_CHARACTER,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bracket_in_glyph_does_not_start_a_code() {
+        assert_eq!(
+            TextPart::parse(b"\x80[\x80o[\\x]"),
+            [TextPart::Text("is".to_owned()), TextPart::ChoiceEnd]
+        );
     }
 }

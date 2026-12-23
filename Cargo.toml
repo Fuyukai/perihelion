@@ -12,6 +12,7 @@ perihelion-rom = { path = "crates/rom" }
 perihelion-savestate = { path = "crates/savestate" }
 perihelion-script = { path = "crates/script" }
 clap = { version = "4", features = ["derive", "env"] }
+encoding_rs = "0.8"
 thiserror = "2"
 
 [workspace.lints.rust]

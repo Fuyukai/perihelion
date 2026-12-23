@@ -250,9 +250,10 @@ impl Command {
         commands
     }
 
-    fn parse(body: &[u8]) -> Option<Self> {
+    /// Parses one bracketed command.
+    pub(crate) fn parse(body: &[u8]) -> Option<Self> {
         let kind = *body.get(2)?;
-        let mut arguments = Arguments { rest: &body[2..] };
+        let mut arguments = Arguments::new(body);
 
         let command = match kind {
             b'w' => return Self::parse_assignment(&mut arguments),
@@ -366,12 +367,19 @@ impl Command {
     }
 }
 
-struct Arguments<'source> {
+/// Reads the arguments of a bracketed command in order.
+pub(crate) struct Arguments<'source> {
     /// Starts at the delimiter before the next argument, or at the command name.
     rest: &'source [u8],
 }
 
 impl<'source> Arguments<'source> {
+    pub(crate) fn new(body: &'source [u8]) -> Self {
+        Self {
+            rest: body.get(2..).unwrap_or_default(),
+        }
+    }
+
     fn next(&mut self) -> Option<&'source [u8]> {
         let start = self
             .rest
@@ -390,11 +398,11 @@ impl<'source> Arguments<'source> {
         Some(&tail[..end])
     }
 
-    fn number(&mut self) -> Option<i32> {
+    pub(crate) fn number(&mut self) -> Option<i32> {
         self.next().map(parse_number)
     }
 
-    fn operand(&mut self) -> Option<Operand> {
+    pub(crate) fn operand(&mut self) -> Option<Operand> {
         self.number().map(Operand::from)
     }
 }

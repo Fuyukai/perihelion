@@ -2,7 +2,7 @@ use std::ops::Range;
 
 use thiserror::Error;
 
-use crate::{Command, Operand, Variable, VariableKind};
+use crate::{Command, Labels, Operand, Variable, VariableKind, labels::LabelCounts};
 
 const HEADER_COUNTS: usize = 0x08;
 const HEADER_GRAPHICS_COUNT: usize = 0x30;
@@ -128,6 +128,7 @@ pub struct Script {
     conditions: Vec<Condition>,
     variables: Vec<Variable>,
     groups: Vec<usize>,
+    labels: Labels,
 }
 
 impl Script {
@@ -182,11 +183,30 @@ impl Script {
             }
         }
 
+        let labels_at = segments
+            .iter()
+            .map(|segment| segment.source.end + 1)
+            .max()
+            .unwrap_or(variables_at);
+        let counts = LabelCounts {
+            groups: reader.count(HEADER_COUNTS + 8)?,
+            variables: variable_count,
+            backgrounds: reader.count(HEADER_COUNTS + 16)?,
+            characters: reader.count(HEADER_COUNTS + 20)?,
+            sounds: reader.count(HEADER_COUNTS + 24)?,
+            music: reader.count(HEADER_COUNTS + 28)?,
+        };
+        let labels = data
+            .get(labels_at..)
+            .and_then(|block| Labels::parse(block, &counts))
+            .ok_or(ScriptError::Truncated(labels_at))?;
+
         Ok(Self {
             segments,
             conditions,
             variables,
             groups,
+            labels,
             data,
         })
     }
@@ -209,6 +229,11 @@ impl Script {
     /// Returns the number of the first segment in a group.
     pub fn group_start(&self, group: u16) -> Option<usize> {
         self.groups.get(usize::from(group)).copied()
+    }
+
+    /// Returns the developers' labels.
+    pub fn labels(&self) -> &Labels {
+        &self.labels
     }
 
     /// Returns the number of groups.

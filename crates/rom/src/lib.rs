@@ -4,6 +4,7 @@ use std::{collections::BTreeMap, ops::Range, path::Path};
 
 use thiserror::Error;
 
+const PROGRAM_HEADER: usize = 0x20;
 const FNT_OFFSET: usize = 0x40;
 const FAT_OFFSET: usize = 0x48;
 const ROOT_DIRECTORY: u16 = 0xf000;
@@ -54,6 +55,16 @@ impl Rom {
             .get(&path.to_ascii_lowercase())
             .map(|range| &self.image[range.clone()])
             .ok_or_else(|| RomError::MissingFile(path.to_owned()))
+    }
+
+    /// Returns the main program's bytes, from a memory address to its end.
+    pub fn program(&self, address: u32) -> Option<&[u8]> {
+        let start = self.u32(PROGRAM_HEADER).ok()?;
+        let base = self.u32(PROGRAM_HEADER + 8).ok()?;
+        let length = self.u32(PROGRAM_HEADER + 12).ok()?;
+        let offset = usize::try_from(address).ok()?.checked_sub(base)?;
+
+        self.image.get(start..start + length)?.get(offset..)
     }
 
     /// Iterates over the lowercase paths of every file, in order.

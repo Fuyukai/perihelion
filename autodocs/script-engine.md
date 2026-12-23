@@ -23,7 +23,48 @@ scene runs it again.
 
 These rules cover commands that run outside of displayed text. The dialogue
 scene has two more interpreters, for layout and for timed reveal, in which the
-same command numbers can mean different things. They are not implemented.
+same command numbers can mean different things. They are not implemented, but
+`TextPart` parses their source for listings.
+
+## Dialogue
+
+Displayed characters are two-byte glyphs led by `0x80`. Everything else in the
+file is a bracketed code, so text and codes never mix.
+
+| Code | Meaning |
+|---|---|
+| `\n` / `\r` / `\z` | New line / wait for the player, then a new page / end of a separately loaded part |
+| `\c,0,N` `\c,1,N` | Show a portrait in slot 0 or 1, and make it the speaker |
+| `\c,2,N` / `\c,3,N` | Change the speaker only / hide a portrait |
+| `\c,4` / `\c,5` | Hide both portraits / clear the speaker |
+| `\y,COUNT,VAR` … `\x` | Choices, each ended by `\x`; the selection goes to `VAR` |
+| `\b,K,N` | Background `N`; `K` below 2 selects the second layer, odd `K` does not wait |
+| `\e,0,V` | Pause |
+| `\e,8,_,V` | Shake the screen for 32 frames with strength `V` |
+| `\e,9` `\e,10` `\e,58` | Insert a number, the ship name, or a character name |
+| `\e,32,V` | Show the dialogue window if `V` is 1 (`0x027e00b4`) |
+| `\e,59` / `\e,60` | Background from three picture numbers / from the player's ship |
+
+- That `VAR` receives the index of the selected choice is inferred from the
+  branches that test it; the write itself has not been found.
+- `\x` can carry a condition for its choice. No script uses this.
+- `N` in `\c` is a row of the character labels. Its value divided by 100 is the
+  nameplate, and the remainder is the portrait.
+- Nameplates are pictures (`TA000BG1.bgd`). The text table at `0x02065744` has
+  other strings at 148 and above. Those plates have the same tiles as an earlier
+  one, which is how `SpeakerNames` resolves them.
+
+## Labels
+
+After the last string come the developers' Japanese labels: groups (0x20 bytes
+each), then 0x40-byte label and value pairs for variables, 1,000 backgrounds,
+169 characters, 77 sound effects (`\s`), and 34 pieces of music (`\m`). Sounds
+played by `\v` go up to 116 and have no labels.
+
+## Routes
+
+`IS_XXX_SetNextRendererID @02032930` maps route numbers to scenes. `route_name`
+lists them.
 
 ## Battle AI
 
