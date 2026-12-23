@@ -1,25 +1,25 @@
 """Drives the debugger page in Chromium, and saves a screenshot.
 
-Usage: drive_page.py CHROMIUM OUTPUT.png KEY...
+Usage: drive_page.py ADDRESS CHROMIUM OUTPUT.png KEY...
 Each KEY is a Playwright key name, such as ArrowRight, d, or Shift+S. The program
-must be running. Needs the `playwright` package.
+must be running at ADDRESS. The keys act on the game that is open there, which may be
+the owner's, so check first and use another `--address` for tests.
+Needs the `playwright` package.
 """
 
 import sys
 
 from playwright.sync_api import sync_playwright
 
-ADDRESS = "http://127.0.0.1:7270/"
-
 
 def main():
-    chromium, output, *keys = sys.argv[1:]
+    address, chromium, output, *keys = sys.argv[1:]
 
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=chromium, args=["--no-sandbox", "--disable-gpu"])
         page = browser.new_page(viewport={"width": 1440, "height": 860})
         page.on("pageerror", lambda error: print("error:", error))
-        page.goto(ADDRESS)
+        page.goto(address)
         page.wait_for_selector(".visit.on")
 
         for key in keys:
