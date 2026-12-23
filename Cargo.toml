@@ -8,6 +8,7 @@ version = "0.1.0"
 publish = false
 
 [workspace.dependencies]
+perihelion-game = { path = "crates/game" }
 perihelion-rom = { path = "crates/rom" }
 perihelion-savestate = { path = "crates/savestate" }
 perihelion-script = { path = "crates/script" }

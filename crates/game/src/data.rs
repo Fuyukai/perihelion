@@ -1,0 +1,97 @@
+use std::sync::Arc;
+
+use perihelion_rom::{Rom, RomError};
+use perihelion_script::{Script, ScriptError, SpeakerNames, VariableNames};
+use thiserror::Error;
+
+use crate::DataTable;
+
+/// Files that hold the initial tables, in the order the scripts number them.
+const TABLE_FILES: [&str; 17] = [
+    "party_tbl",
+    "ship_tbl",
+    "cv_tbl",
+    "wep_tbl",
+    "chr_tbl",
+    "mod_tbl",
+    "model_tbl",
+    "modelwep_tbl",
+    "bat_event_tbl",
+    "map_s_tbl",
+    "map_l_tbl",
+    "skill_tbl",
+    "encount_tbl",
+    "exp_tbl",
+    "rank_tbl",
+    "map_s_eff_tbl",
+    "ss_tbl",
+];
+
+/// An error raised while loading the game's data.
+#[derive(Debug, Error)]
+pub enum LoadError {
+    /// A file could not be found.
+    #[error(transparent)]
+    Rom(#[from] RomError),
+    /// The script file could not be read.
+    #[error(transparent)]
+    Script(#[from] ScriptError),
+    /// A table is shorter than its header says.
+    #[error("the table {0} is truncated")]
+    Table(&'static str),
+    /// The program does not contain the names of the speakers.
+    #[error("the ROM has no table of speaker names")]
+    Speakers,
+}
+
+/// Everything about the game that does not change while it runs.
+#[derive(Debug)]
+pub struct GameData {
+    /// The game's script.
+    pub script: Script,
+    /// Names of the script variables.
+    pub variables: VariableNames,
+    /// Names on nameplates.
+    pub speakers: SpeakerNames,
+    pub(crate) tables: Vec<Arc<DataTable>>,
+    rom: Rom,
+}
+
+impl GameData {
+    /// Loads the game's data from a ROM.
+    pub fn load(rom: Rom) -> Result<Self, LoadError> {
+        let script = Script::parse(rom.file("/data/Event/SpaceShip.scx")?.to_vec())?;
+        let variables = VariableNames::parse(rom.file("/data/Event/SpaceShip.h")?);
+        let speakers =
+            SpeakerNames::read(|address| rom.program(address)).ok_or(LoadError::Speakers)?;
+        let tables = TABLE_FILES
+            .iter()
+            .map(|name| {
+                let file = rom.file(&format!("/data/tbl/{name}.bin"))?;
+                let table = DataTable::parse(file).ok_or(LoadError::Table(name))?;
+                Ok(Arc::new(table))
+            })
+            .collect::<Result<_, LoadError>>()?;
+
+        Ok(Self {
+            script,
+            variables,
+            speakers,
+            tables,
+            rom,
+        })
+    }
+
+    /// Loads a numbered set of enemy ships.
+    pub(crate) fn enemies(&self, id: i32) -> Option<DataTable> {
+        let path = format!("/data/enemytbl/enemy_{id:03}.bin");
+        DataTable::parse(self.rom.file(&path).ok()?)
+    }
+
+    /// Loads the record of a new ship of a given type.
+    pub(crate) fn ship(&self, id: i32) -> Option<&[u8]> {
+        self.rom
+            .file(&format!("/data/defship/SHIP{id:03}.sdp"))
+            .ok()
+    }
+}

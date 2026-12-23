@@ -1,0 +1,14 @@
+//! The running game: its data, its scenes, and the router that connects them.
+//!
+//! A [`Game`] advances one script segment or one player's choice at a time. It is
+//! an ordinary value, so any moment of it can be kept and continued from.
+
+mod data;
+mod game;
+mod table;
+mod world;
+
+pub use data::{GameData, LoadError};
+pub use game::{Choice, Event, Game, Pending};
+pub use table::DataTable;
+pub use world::{World, WorldHost};

@@ -1,0 +1,253 @@
+use std::sync::Arc;
+
+use perihelion_script::{Effect, NativeField, Operand, ScriptHost, ScriptState, Table};
+
+use crate::{DataTable, GameData};
+
+const UNIDENTIFIED_COUNT: usize = 35;
+const SHIP_COUNT: usize = 10;
+const SHIP_SIZE: usize = 0x174;
+const SHIP_TYPE: usize = 0x0c;
+const SHIP_VALUE_A: usize = 0x10;
+const SHIP_VALUE_B: usize = 0x14;
+
+const FIRST_ENEMY: usize = 5;
+const PARTY_ROWS: usize = 10;
+
+/// Everything outside of the script engine that scripts can change.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct World {
+    tables: Vec<Arc<DataTable>>,
+    unidentified: [i32; UNIDENTIFIED_COUNT],
+    ships: Arc<[[u8; SHIP_SIZE]; SHIP_COUNT]>,
+}
+
+impl World {
+    /// Creates the world of a newly started game.
+    pub fn new(data: &GameData) -> Self {
+        let mut ship = [0; SHIP_SIZE];
+        ship[SHIP_TYPE..SHIP_TYPE + 4].copy_from_slice(&(-1_i32).to_le_bytes());
+
+        Self {
+            tables: data.tables.clone(),
+            unidentified: [0; UNIDENTIFIED_COUNT],
+            ships: Arc::new([ship; SHIP_COUNT]),
+        }
+    }
+
+    /// Returns one of the tables.
+    pub fn table(&self, table: Table) -> &DataTable {
+        &self.tables[table as usize]
+    }
+
+    fn table_mut(&mut self, table: Table) -> &mut DataTable {
+        Arc::make_mut(&mut self.tables[table as usize])
+    }
+
+    /// Changes every row of a table that satisfies a test on one column.
+    fn update_rows(
+        &mut self,
+        table: Table,
+        [tested, changed]: [i32; 2],
+        update: impl Fn(u16) -> Option<u16>,
+    ) {
+        let rows = i32::try_from(self.table(table).rows()).unwrap_or(i32::MAX);
+
+        for row in 0..rows {
+            if let Some(value) = update(self.table(table).get(row, tested)) {
+                self.table_mut(table).set(row, changed, value);
+            }
+        }
+    }
+
+    /// Puts a set of enemies in the second half of the party table.
+    fn place_enemies(&mut self, enemies: &DataTable, cleared: [i32; 3]) {
+        let party = self.table_mut(Table::Party);
+
+        for row in FIRST_ENEMY..PARTY_ROWS {
+            for column in cleared {
+                party.set(i32::try_from(row).unwrap_or_default(), column, 0);
+            }
+        }
+
+        for row in 0..enemies.rows() {
+            if let Some(cells) = enemies.row(row) {
+                party.set_row(FIRST_ENEMY + row, cells);
+            }
+        }
+    }
+
+    fn ship_bytes(&mut self, record: i32) -> Option<&mut [u8; SHIP_SIZE]> {
+        Arc::make_mut(&mut self.ships).get_mut(usize::try_from(record).ok()?)
+    }
+}
+
+/// Lets scripts act on a world.
+#[derive(Debug)]
+pub struct WorldHost<'game> {
+    data: &'game GameData,
+    world: &'game mut World,
+    /// Requests that this project does not carry out yet.
+    pub unhandled: Vec<Effect>,
+}
+
+impl<'game> WorldHost<'game> {
+    /// Creates a host for a world.
+    pub const fn new(data: &'game GameData, world: &'game mut World) -> Self {
+        Self {
+            data,
+            world,
+            unhandled: Vec::new(),
+        }
+    }
+
+    /// Reads a column number, which scripts hold in constant variables.
+    fn column(&self, id: u16) -> i32 {
+        self.data
+            .script
+            .variables()
+            .get(usize::from(id))
+            .map_or(0, |variable| variable.value.into())
+    }
+
+    fn update_unlocks(&mut self, category: i32) {
+        const CHARACTER: [u16; 2] = [589, 307];
+        const SHIP: [u16; 2] = [585, 418];
+        const MODULE: [u16; 2] = [1774, 222];
+        const CV: [u16; 2] = [584, 198];
+        const WEAPON: [u16; 2] = [403, 206];
+        const MAP_DISPLAY: u16 = 1760;
+
+        if category == 1 {
+            for (table, columns, value) in [
+                (Table::Character, CHARACTER, 1),
+                (Table::Ship, SHIP, 2),
+                (Table::Module, MODULE, 2),
+                (Table::Cv, CV, 2),
+            ] {
+                let columns = columns.map(|id| self.column(id));
+                self.world
+                    .update_rows(table, columns, |entrance| (entrance == 2).then_some(value));
+            }
+
+            let columns = WEAPON.map(|id| self.column(id));
+            self.world
+                .update_rows(Table::Weapon, columns, |cost| (cost != 0).then_some(1));
+        }
+
+        if category == 2 {
+            let column = self.column(MAP_DISPLAY);
+            self.world
+                .update_rows(Table::MapS, [column; 2], |shown| Some(shown & 0xfff0));
+        }
+    }
+}
+
+impl ScriptHost for WorldHost<'_> {
+    fn table_cell(&self, table: Table, row: i32, column: i32) -> u16 {
+        self.world.table(table).get(row, column)
+    }
+
+    fn set_table_cell(&mut self, table: Table, row: i32, column: i32, value: u16) {
+        self.world.table_mut(table).set(row, column, value);
+    }
+
+    fn copy_party_row(&mut self, from: i32, to: i32) {
+        let (Ok(from), Ok(to)) = (usize::try_from(from), usize::try_from(to)) else {
+            return;
+        };
+
+        let party = self.world.table_mut(Table::Party);
+        if let Some(cells) = party.row(from).map(<[u16]>::to_vec) {
+            party.set_row(to, &cells);
+        }
+    }
+
+    fn native_field(&self, field: NativeField) -> i32 {
+        let (record, offset) = match field {
+            NativeField::Unidentified(index) => {
+                return usize::try_from(index)
+                    .ok()
+                    .and_then(|index| self.world.unidentified.get(index))
+                    .copied()
+                    .unwrap_or_default();
+            }
+            NativeField::ShipType(record) => (record, SHIP_TYPE),
+            NativeField::ShipValueA(record) => (record, SHIP_VALUE_A),
+            NativeField::ShipValueB(record) => (record, SHIP_VALUE_B),
+        };
+
+        usize::try_from(record)
+            .ok()
+            .and_then(|record| self.world.ships.get(record))
+            .and_then(|ship| ship[offset..].first_chunk())
+            .map_or(0, |bytes| i32::from_le_bytes(*bytes))
+    }
+
+    fn set_native_field(&mut self, field: NativeField, value: i32) {
+        let (record, offset) = match field {
+            NativeField::Unidentified(index) => {
+                let cell = usize::try_from(index)
+                    .ok()
+                    .and_then(|index| self.world.unidentified.get_mut(index));
+                if let Some(cell) = cell {
+                    *cell = value;
+                }
+                return;
+            }
+            NativeField::ShipType(record) => (record, SHIP_TYPE),
+            NativeField::ShipValueA(record) => (record, SHIP_VALUE_A),
+            NativeField::ShipValueB(record) => (record, SHIP_VALUE_B),
+        };
+
+        if let Some(ship) = self.world.ship_bytes(record) {
+            ship[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+        }
+    }
+
+    fn perform(&mut self, effect: Effect, state: &mut ScriptState) {
+        const SITUATION: u16 = 12;
+        const SHIP_NAME: u16 = 733;
+        const ORGANIZE_NUMBER: u16 = 734;
+
+        match effect {
+            Effect::PrepareEnemies(id) => {
+                let cleared = [SITUATION, ORGANIZE_NUMBER, SHIP_NAME].map(|id| self.column(id));
+                match self.data.enemies(id) {
+                    Some(enemies) => self.world.place_enemies(&enemies, cleared),
+                    None => self.unhandled.push(effect),
+                }
+            }
+            Effect::ResetShip { record, ship } => {
+                let source = self.data.ship(ship).and_then(<[u8]>::first_chunk);
+                match (source, self.world.ship_bytes(record)) {
+                    (Some(source), Some(target)) => *target = *source,
+                    _ => self.unhandled.push(effect),
+                }
+
+                self.set_native_field(NativeField::ShipValueA(record), 0);
+                self.set_native_field(NativeField::ShipValueB(record), 0);
+            }
+            Effect::UpdateUnlocks {
+                category, target, ..
+            } => {
+                self.update_unlocks(category);
+                if category == 0 {
+                    self.unhandled.push(effect);
+                }
+
+                if let Operand::Variable(id) = target
+                    && let Some(variable) = state.variables.get_mut(usize::from(id))
+                {
+                    variable.value = 0;
+                }
+            }
+            Effect::PlayMusic(_)
+            | Effect::StopMusic { .. }
+            | Effect::PlaySound(_)
+            | Effect::StopSound(_)
+            | Effect::QueueBattleEffect(_)
+            | Effect::LoadArea(_) => self.unhandled.push(effect),
+        }
+    }
+}
