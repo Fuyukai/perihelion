@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use perihelion_fixed::sine_cosine;
 use perihelion_game::{GameData, Light};
 use perihelion_graphics::{
-    Camera, Command, Lens, Matrix, MatrixMode, Model, MotionSet, Skin, Texture, TextureMemory,
+    Camera, Command, Lens, Matrix, MatrixMode, Model, MotionSet, Pose, Skin, Texture, TextureMemory,
 };
 
 use crate::ViewError;
@@ -174,6 +174,45 @@ pub fn load_prop(
         motions,
         skin,
     })
+}
+
+/// Reads which models show a place, and what covers it.
+///
+/// There are several series of these. `first` is the number of the first model in one.
+pub fn looks(data: &GameData, row: i32, first: u32) -> Option<[u32; 2]> {
+    let file = data.file(&format!("/data/Config/SP{row:03}.dat")).ok()?;
+    let word = |at: usize| {
+        let bytes = file.get(at..)?.first_chunk()?;
+        Some(u32::from_le_bytes(*bytes) + first)
+    };
+
+    Some([word(4)?, word(8)?])
+}
+
+/// Returns the poses of a model that stands somewhere, and moves if it can.
+pub fn stand(
+    prop: &Prop,
+    motion: Option<(usize, u32)>,
+    position: [i32; 3],
+    angle: u16,
+) -> Vec<Pose> {
+    let mut poses = prop.model.rest.clone();
+    let motion = prop.motions.as_ref().zip(motion);
+    if let Some((motions, (number, age))) = motion {
+        motions.apply(number, age, &mut poses);
+    } else if let Some(root) = poses.first_mut() {
+        root.position = [0; 3];
+        root.angles = [0; 3];
+    }
+
+    if let Some(root) = poses.first_mut() {
+        for (value, start) in root.position.iter_mut().zip(position) {
+            *value = value.wrapping_add(start);
+        }
+        root.angles[1] = root.angles[1].wrapping_add(angle);
+    }
+
+    poses
 }
 
 /// Reads a file.

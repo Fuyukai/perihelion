@@ -38,6 +38,23 @@ impl Animation {
         Some(key.picture)
     }
 
+    /// Returns the pictures that have shown until now, the latest one last.
+    ///
+    /// Pictures can leave out what is the same as before, so that all of them are needed to
+    /// know what shows. Those before the last repetition are not among them.
+    pub fn pictures(&self, age: u32) -> impl Iterator<Item = u16> {
+        let steps = self.keys.last().map_or(0, |key| u32::from(key.step)) + 1;
+        let is_again = self.repeats && age >= steps;
+        let step = if self.repeats { age % steps } else { age };
+
+        let before = self.keys.iter().filter(move |_| is_again);
+        let now = self
+            .keys
+            .iter()
+            .take_while(move |key| u32::from(key.step) <= step);
+        before.chain(now).map(|key| key.picture)
+    }
+
     /// Reads the animations of a file.
     fn read(file: &[u8], table: usize, count: usize, keys: usize) -> Option<Vec<Self>> {
         (0..count)

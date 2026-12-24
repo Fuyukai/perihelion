@@ -79,8 +79,12 @@ pub struct Area {
     pub speeds: [usize; 2],
     /// Colours of highlights, from the darkest to the brightest.
     pub highlights: [u16; 32],
-    /// Light on the star map.
+    /// Light on what is in space.
     pub light: Light,
+    /// Lights in the cockpit. The direction of the first is not fixed.
+    pub cockpit_lights: [Light; 2],
+    /// Number of the effect that shows movement, and the time between two chances for it.
+    pub effect: [u32; 2],
 }
 
 /// A light that comes from far away.
@@ -92,27 +96,48 @@ pub struct Light {
     pub colour: u16,
 }
 
+impl Light {
+    /// Creates a light from a direction in which 4096 stands for one, and a colour.
+    pub fn new(direction: [i32; 3], [red, green, blue]: [i32; 3]) -> Self {
+        Self {
+            // The hardware takes ten bits.
+            direction: direction.map(|part| (part << 3) as i16 >> 6),
+            colour: (red | green << 5 | blue << 10) as u16,
+        }
+    }
+}
+
 impl Area {
     /// Loads an area by number.
     pub(crate) fn load(data: &GameData, id: i32) -> Option<Self> {
         const HIGHLIGHTS: usize = 0x10;
         const LIGHT: usize = 0x50;
+        const COCKPIT_LIGHTS: usize = 0x8c;
 
         let file = data.file(&format!("/data/Config/AREA{id:03}.dat")).ok()?;
-        let [first, second, _, speeds] = numbers(file)?;
+        let [first, second, effect, speeds] = numbers(file)?;
         let highlights = file.get(HIGHLIGHTS..)?.as_chunks().0.first_chunk()?;
         let [x, y, z, red, green, blue] = numbers(file.get(LIGHT..)?)?;
+        let [
+            first_red,
+            first_green,
+            first_blue,
+            second_x,
+            second_y,
+            second_z,
+        ] = numbers(file.get(COCKPIT_LIGHTS..)?)?;
         let speed = |shift: i32| usize::try_from(speeds >> shift & 7).unwrap_or_default();
 
         Some(Self {
             backdrops: [first, second].map(i32::cast_unsigned),
             speeds: [speed(0), speed(3)],
             highlights: highlights.map(u16::from_le_bytes),
-            light: Light {
-                // The hardware takes ten bits.
-                direction: [x, y, z].map(|part| (part << 3) as i16 >> 6),
-                colour: (red | green << 5 | blue << 10) as u16,
-            },
+            light: Light::new([x, y, z], [red, green, blue]),
+            cockpit_lights: [
+                Light::new([0; 3], [first_red, first_green, first_blue]),
+                Light::new([second_x, second_y, second_z], [0; 3]),
+            ],
+            effect: [effect & 0xffff, effect >> 16 & 0xffff].map(i32::cast_unsigned),
         })
     }
 }

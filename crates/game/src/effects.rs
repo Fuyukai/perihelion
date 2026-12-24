@@ -33,12 +33,22 @@ pub struct Dice {
 }
 
 impl Dice {
-    /// Returns a random number between plus and minus half of a limit.
-    fn throw(&mut self, limit: u32) -> i32 {
+    const fn turn(&mut self) {
         self.state = self
             .state
             .wrapping_mul(0x5d58_8b65_6c07_8965)
             .wrapping_add(0x26_9ec3);
+    }
+
+    /// Returns true half of the time.
+    pub(crate) const fn flip(&mut self) -> bool {
+        self.turn();
+        self.state.cast_signed() < 0
+    }
+
+    /// Returns a random number between plus and minus half of a limit.
+    fn throw(&mut self, limit: u32) -> i32 {
+        self.turn();
 
         // The original does not scale the number if the limit is zero.
         let factor = if limit == 0 { 1 << 32 } else { limit.into() };
@@ -65,26 +75,32 @@ struct Template {
     fade_out: u8,
 }
 
-/// The effects that cutscenes can start.
+/// Effects that scenes can start.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct EffectTable {
     effects: Vec<Vec<Template>>,
 }
 
 impl EffectTable {
-    /// Loads the effects of a ROM, or returns nothing if a file is damaged.
-    pub(crate) fn load(rom: &Rom) -> Result<Option<Self>, RomError> {
+    /// Loads a file of effects, or returns nothing if a file is damaged.
+    ///
+    /// Their shapes are in five models with consecutive numbers.
+    pub(crate) fn load(
+        rom: &Rom,
+        name: &str,
+        first_model: usize,
+    ) -> Result<Option<Self>, RomError> {
         const SHAPE_COUNT: usize = 0x34;
-        const SETS: [&str; 5] = ["E005", "E006", "E007", "E008", "E009"];
+        const MODEL_COUNT: usize = 5;
 
         let mut shapes = Vec::new();
-        for name in SETS {
-            let model = rom.file(&format!("/data/Cg/Model/{name}.mdl"))?;
+        for number in first_model..first_model + MODEL_COUNT {
+            let model = rom.file(&format!("/data/Cg/Model/E{number:03}.mdl"))?;
             shapes.push(word(model, SHAPE_COUNT).unwrap_or_default() as usize);
         }
 
         Ok(Self::parse(
-            rom.file("/data/Cg/Effect/EFF001.xef")?,
+            rom.file(&format!("/data/Cg/Effect/{name}.xef"))?,
             &shapes,
         ))
     }

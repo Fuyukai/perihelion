@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 use crate::SpaceFrame;
 
 /// Width of a screen in pixels.
@@ -56,6 +58,9 @@ pub struct Plane {
     pub priority: u8,
     /// How far the picture moves to the left and up.
     pub scroll: [i32; 2],
+    /// How bright the plane shows together with the scene in three dimensions behind it, and
+    /// how bright that scene shows, in sixteenths. The plane hides the scene without this.
+    pub glow: Option<[i32; 2]>,
     pub(crate) map: Vec<u16>,
     /// The bank of the palette in which its colours start.
     pub(crate) bank: u8,
@@ -68,6 +73,7 @@ impl Plane {
         Self {
             priority,
             scroll: [0; 2],
+            glow: None,
             map: vec![0; cells.max(MAP_SIZE * MAP_SIZE)],
             bank,
             tiles,
@@ -213,6 +219,8 @@ pub struct Picture {
     pub planes: Vec<(Plane, Fade)>,
     /// Sprites. The first covers the others.
     pub objects: Vec<Object>,
+    /// The part of the screen in which sprites show, as columns and rows, if not everywhere.
+    pub object_window: Option<[Range<usize>; 2]>,
     /// Priority of the scene in three dimensions, which any plane of the same priority is behind.
     pub scene_priority: u8,
     /// How far that scene moves to the left.
@@ -221,6 +229,24 @@ pub struct Picture {
     pub scene_fade: Fade,
     /// Sixteenths of the way to white, for the whole screen.
     pub whiteness: i32,
+}
+
+/// The foremost pixel of planes and sprites.
+#[derive(Debug, Clone, Copy)]
+struct Cover {
+    priority: u8,
+    colour: Colour,
+    glow: Option<[i32; 2]>,
+}
+
+/// Adds two colours, each with a brightness in sixteenths.
+fn mix(colours: [Colour; 2], brightness: [i32; 2]) -> Colour {
+    let [front, back] = colours;
+
+    std::array::from_fn(|at| {
+        let sum = i32::from(front[at]) * brightness[0] + i32::from(back[at]) * brightness[1];
+        u8::try_from(((sum + 8) >> 4).min(63)).unwrap_or_default()
+    })
 }
 
 /// A screen as the scenes draw it.
@@ -264,20 +290,31 @@ impl Picture {
     pub fn draw(&self, scene: &SpaceFrame) -> Frame {
         let mut pixels = Vec::with_capacity(WIDTH * HEIGHT);
         for y in 0..HEIGHT {
+            let [columns, rows] = self.object_window.clone().unwrap_or([0..WIDTH, 0..HEIGHT]);
             let objects: Vec<_> = self
                 .objects
                 .iter()
                 .take(OBJECT_LIMIT)
-                .filter(|object| object.covers_row(y))
+                .filter(|object| rows.contains(&y) && object.covers_row(y))
                 .collect();
 
             for x in 0..WIDTH {
-                let covered = self.pixel(&objects, x, y);
-                let colour = match covered {
-                    Some((priority, colour)) if priority < self.scene_priority => Some(colour),
-                    _ => self
-                        .scene_colour(scene, x, y)
-                        .or(covered.map(|(_, colour)| colour)),
+                let objects = if columns.contains(&x) {
+                    &objects[..]
+                } else {
+                    &[]
+                };
+                let behind = || self.scene_colour(scene, x, y);
+                let colour = match self.pixel(objects, x, y) {
+                    Some(Cover {
+                        priority,
+                        colour,
+                        glow,
+                    }) if priority < self.scene_priority => Some(
+                        glow.and_then(|glow| Some(mix([colour, behind()?], glow)))
+                            .unwrap_or(colour),
+                    ),
+                    covered => behind().or(covered.map(|cover| cover.colour)),
                 };
                 let colour = colour.unwrap_or_else(|| self.plane_palette.colour(0, 0));
                 pixels.push(colour);
@@ -298,10 +335,10 @@ impl Picture {
         (pixel.alpha != 0).then(|| self.scene_fade.apply(pixel.colour))
     }
 
-    /// Returns the priority and the colour of the foremost pixel of planes and sprites.
+    /// Returns the foremost pixel of planes and sprites.
     ///
     /// Only the given sprites are considered.
-    fn pixel(&self, objects: &[&Object], x: usize, y: usize) -> Option<(u8, Colour)> {
+    fn pixel(&self, objects: &[&Object], x: usize, y: usize) -> Option<Cover> {
         let object = objects
             .iter()
             .filter_map(|object| Some((object, object.pixel(&self.object_tiles, x, y)?)))
@@ -317,13 +354,20 @@ impl Picture {
                 .as_ref()
                 .is_none_or(|(plane, ..)| object.priority <= plane.priority)
         {
-            let colour = self.object_palette.colour(object.bank, index);
-            return Some((object.priority, colour));
+            return Some(Cover {
+                priority: object.priority,
+                colour: self.object_palette.colour(object.bank, index),
+                glow: None,
+            });
         }
 
         plane.map(|(plane, fade, (bank, index))| {
             let colour = self.plane_palette.colour(bank, index);
-            (plane.priority, fade.apply(colour))
+            Cover {
+                priority: plane.priority,
+                colour: fade.apply(colour),
+                glow: plane.glow,
+            }
         })
     }
 }

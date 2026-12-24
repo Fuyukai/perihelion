@@ -1,18 +1,20 @@
 use std::{error::Error, fs, path::Path};
 
-use perihelion_game::{Buttons, Game, GameData, Input, StarMap, World};
+use perihelion_game::{Buttons, Game, GameData, Input, StarMap, Voyage, World};
 use perihelion_savestate::Memory;
 use perihelion_script::Scene;
 use perihelion_view::{GameView, Moment};
 
 use crate::{
     emulated::EmulatedHost,
-    recording::{compare, pixels, recorded_scenes},
+    recording::{compare, pixels, recorded_scenes, recorded_voyage},
 };
 
 /// What to compare with the original.
 pub struct Replay<'argument> {
-    /// Save state of the original from just before it opened the map.
+    /// The star map or the voyage.
+    pub scene: Scene,
+    /// Save state of the original from just before it entered the scene.
     pub state: &'argument Path,
     /// Trace of the original.
     pub trace: &'argument Path,
@@ -23,18 +25,23 @@ pub struct Replay<'argument> {
 }
 
 impl Replay<'_> {
-    /// Opens the map as in a save state, replays the inputs of a trace, and prints our own.
+    /// Enters the scene as in a save state, replays the inputs of a trace, and prints our own.
     ///
     /// Both have a line with the clock, the random numbers, and the distances along the
-    /// route at the start, and then one for each pass. If `pictures` names a directory, it receives the screen that each
-    /// pass draws, named after the pass. Differences from the recorded geometry commands
-    /// go to the standard error stream.
+    /// route at the start, and then one for each pass. If `pictures` names a directory, it
+    /// receives the screen that each pass draws, named after the pass. Differences from the
+    /// recorded geometry commands go to the standard error stream.
     pub fn run(self, data: &GameData) -> Result<(), Box<dyn Error>> {
         let recorded = self
             .recording
-            .map(recorded_scenes)
+            .map(|prefix| match self.scene {
+                Scene::Navi => recorded_voyage(prefix),
+                _ => Ok(recorded_scenes(prefix)?
+                    .into_iter()
+                    .nth(1)
+                    .unwrap_or_default()),
+            })
             .transpose()?
-            .and_then(|scenes| scenes.into_iter().nth(1))
             .unwrap_or_default();
         let mut view = GameView::new(data)?;
 
@@ -55,7 +62,7 @@ impl Replay<'_> {
             *leg = i32::try_from(*value)?;
         }
         game.world.dice.state = dice.cast_unsigned();
-        game.enter(data, Scene::Map3);
+        game.enter(data, self.scene);
         println!("{start}");
 
         for (index, line) in lines.enumerate() {
@@ -74,10 +81,14 @@ impl Replay<'_> {
             };
             game.pass(data, input, phase == 1);
 
-            let Some(map) = game.map() else {
+            let state = if let Some(map) = game.map().filter(|_| self.scene == Scene::Map3) {
+                describe_map(&game.world, map)
+            } else if let Some(voyage) = game.voyage() {
+                describe_voyage(&game.world, voyage)
+            } else {
                 return Ok(());
             };
-            println!("{shown} | {}", describe(&game.world, map));
+            println!("{shown} | {state}");
 
             let layer = usize::from(phase == 0);
             if let Some(original) = recorded.get(index) {
@@ -98,7 +109,7 @@ impl Replay<'_> {
 }
 
 /// Describes the state of the map in the words of the trace.
-fn describe(world: &World, map: &StarMap) -> String {
+fn describe_map(world: &World, map: &StarMap) -> String {
     let route = &world.route;
 
     format!(
@@ -109,6 +120,26 @@ fn describe(world: &World, map: &StarMap) -> String {
         map.depth,
         map.target,
         map.fleet,
+        world.clock,
+        world.dice.state.cast_signed(),
+    )
+}
+
+/// Describes the state of a voyage in the words of the trace.
+fn describe_voyage(world: &World, voyage: &Voyage) -> String {
+    let route = &world.route;
+
+    format!(
+        "distance={} pace={:08x} remaining={:08x} hurrying={} passes={} nodes={:?} legs={:?} fleet={} film={} clock={} dice={}",
+        voyage.distance,
+        voyage.pace.to_bits(),
+        voyage.remaining.to_bits(),
+        i32::from(voyage.is_hurrying),
+        voyage.passes,
+        &route.nodes[..route.length],
+        &route.legs[..route.length],
+        i32::from(world.shows_fleet),
+        i32::from(!world.shows_outside),
         world.clock,
         world.dice.state.cast_signed(),
     )

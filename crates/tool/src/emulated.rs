@@ -15,6 +15,10 @@ const TABLE_COUNT: u32 = 17;
 const ROUTE_LENGTH: u32 = 0x020d_bae0;
 const ROUTE_NODES: u32 = 0x020d_bb50;
 const ROUTE_LEGS: u32 = 0x020d_bbd0;
+const SHOWS_FLEET: u32 = 0x027e_00b8;
+const SHOWS_FILM: u32 = 0x027e_00bc;
+/// The variable with the number of the region of space.
+const AREA: usize = 220;
 
 // Addresses of the pointers that the original command handler uses.
 const UNIDENTIFIED_POINTER: u32 = 0x0203_5284;
@@ -57,7 +61,7 @@ impl EmulatedHost {
         }
     }
 
-    /// Copies the tables and the route in memory to a world.
+    /// Copies the tables, the region of space, and the route in memory to a world.
     pub fn restore(&self, data: &GameData, world: &mut World) {
         const TABLES: [Table; TABLE_COUNT as usize] = [
             Table::Party,
@@ -91,6 +95,13 @@ impl EmulatedHost {
         let words = |start: u32| {
             std::array::from_fn(|at| self.memory.u32(start + at as u32 * 4).cast_signed())
         };
+        let mut script = self.script_state();
+        let area = script.variables[AREA].value;
+        WorldHost::new(data, world).perform(Effect::LoadArea(area.into()), &mut script);
+        let is_set = |address: u32| self.memory.u32(address) == 1;
+        world.shows_fleet = is_set(SHOWS_FLEET);
+        world.shows_outside = !is_set(SHOWS_FILM);
+
         world.route = Route {
             nodes: words(ROUTE_NODES),
             legs: words(ROUTE_LEGS),

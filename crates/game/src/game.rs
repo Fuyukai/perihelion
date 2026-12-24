@@ -4,13 +4,18 @@ use perihelion_script::{
     Destination, Engine, Next, Operand, Scene, ScriptFault, ScriptState, Step, Table, TextPart,
 };
 
-use crate::{Curtain, Dialogue, GameData, Input, StarMap, World, WorldHost, map::Parting};
+use crate::{
+    Curtain, Dialogue, GameData, Input, StarMap, Voyage, World, WorldHost, map::Parting,
+    voyage::Incident,
+};
 
 const RESULT_FLAG: usize = 1866;
 const SKIP_ENCOUNTER: usize = 1335;
 const CANNOT_LEAVE: usize = 1491;
 const FIRST_ENEMY: i32 = 5;
 const LAUNCH_SCRIPT: u16 = 0x1a5;
+const TRAVEL_SCRIPT: u16 = 0x171;
+const ARRIVAL_SCRIPT: u16 = 0x1a2;
 
 /// Something the player can do at a moment when the game waits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -37,6 +42,10 @@ pub enum Choice {
     Pick(u16),
     /// Sets off along the route on the star map.
     Launch,
+    /// Goes on with a voyage for as far as the script looks ahead.
+    Travel,
+    /// Opens the star map during a voyage.
+    OpenMap,
     /// Goes back to where the player came from.
     Back,
     /// Runs a script group, which the player cannot do in the game itself.
@@ -57,6 +66,8 @@ impl Display for Choice {
             Self::Accept => write!(f, "Accept"),
             Self::Pick(row) => write!(f, "Pick place {row}"),
             Self::Launch => write!(f, "Launch"),
+            Self::Travel => write!(f, "Travel on"),
+            Self::OpenMap => write!(f, "Open the map"),
             Self::Back => write!(f, "Back"),
             Self::RunGroup(group) => write!(f, "Run group {group:#x}"),
         }
@@ -101,6 +112,8 @@ impl From<Choice> for Event {
 enum Exit {
     Follow,
     Ignore,
+    /// The route is no scene, but says what happens on a voyage.
+    Travel,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -116,6 +129,7 @@ enum Stage {
     None,
     Dialogue(Box<Dialogue>),
     Map(Box<StarMap>),
+    Voyage(Box<Voyage>),
 }
 
 /// How the current scene ends once it has disappeared.
@@ -178,6 +192,23 @@ impl Game {
         }
     }
 
+    /// Returns the state of the voyage, while on one.
+    pub fn voyage(&self) -> Option<&Voyage> {
+        match &self.stage {
+            Stage::Voyage(voyage) => Some(voyage),
+            _ => None,
+        }
+    }
+
+    /// Keeps a voyage where it is, while everything else goes on.
+    pub fn hold(&mut self) {
+        if let Stage::Voyage(voyage) = &mut self.stage {
+            voyage.measure(&self.world, &self.script);
+            voyage.heed(&self.script, Voyage::interval(&self.script));
+            voyage.is_held = true;
+        }
+    }
+
     /// Tells whether the scene has a main loop, for which [`Self::pass`] has to be called.
     pub const fn is_live(&self) -> bool {
         !matches!(self.stage, Stage::None)
@@ -189,6 +220,7 @@ impl Game {
             Stage::None => true,
             Stage::Dialogue(dialogue) => dialogue.is_waiting(),
             Stage::Map(map) => map.is_still(),
+            Stage::Voyage(voyage) => voyage.is_held && self.curtain.is_open(),
         }
     }
 
@@ -260,6 +292,7 @@ impl Game {
             Stage::None => return Vec::new(),
             Stage::Dialogue(_) => self.pass_dialogue(data, input, lower),
             Stage::Map(_) => self.pass_map(data, input, lower),
+            Stage::Voyage(_) => self.pass_voyage(data, input, lower),
         };
 
         if is_over && let Some(departure) = self.leaving.take() {
@@ -394,6 +427,64 @@ impl Game {
         events
     }
 
+    fn pass_voyage(&mut self, data: &GameData, input: Input, lower: bool) -> Vec<Event> {
+        let is_open = self.curtain.is_open() && self.leaving.is_none();
+        if self.leaving.is_some() {
+            self.curtain.close();
+        } else {
+            self.curtain.open();
+        }
+
+        let events = self.travel(data);
+        let Stage::Voyage(voyage) = &mut self.stage else {
+            return events;
+        };
+
+        voyage.passes += 1;
+        let is_over = self.leaving.is_some();
+        let opens_map = voyage.listen(data, &mut self.world, input, is_open, is_over);
+        if !lower {
+            voyage.look(data, &mut self.world, &self.script);
+        }
+        if opens_map {
+            Voyage::interrupt(&mut self.script);
+            self.leave(Event::from(Choice::OpenMap), Some(Scene::Map3));
+        }
+
+        events
+    }
+
+    /// Lets the fleet cover the distance of a pass, and asks the script what is ahead if it is
+    /// time for that.
+    fn travel(&mut self, data: &GameData) -> Vec<Event> {
+        let interval = Voyage::interval(&self.script);
+        let is_over = self.leaving.is_some();
+        let Stage::Voyage(voyage) = &mut self.stage else {
+            return Vec::new();
+        };
+        if voyage.is_held || is_over {
+            return Vec::new();
+        }
+
+        if !voyage.is_due(interval) {
+            voyage.travel(1);
+            return Vec::new();
+        }
+
+        let mut events = vec![Event::from(Choice::Travel)];
+        self.start(data, TRAVEL_SCRIPT, Exit::Travel);
+        events.extend(self.run_through(data));
+
+        let is_over = self.leaving.is_some();
+        if let Stage::Voyage(voyage) = &mut self.stage {
+            voyage.heed(&self.script, interval);
+            if voyage.is_hurrying && !is_over {
+                voyage.travel(interval);
+            }
+        }
+        events
+    }
+
     /// Runs a script until it leaves the scene or ends, and returns the segments before that.
     fn run_through(&mut self, data: &GameData) -> Vec<Event> {
         let mut events = Vec::new();
@@ -406,8 +497,9 @@ impl Game {
                 choice: None,
                 entered: false,
             };
-            if leads_to_scene(step) {
-                self.leave(event, None);
+            let meeting = meeting(step, exit);
+            if meeting.is_some() || exit == Exit::Follow && leads_to_scene(step) {
+                self.leave(event, meeting);
                 break;
             }
 
@@ -506,8 +598,24 @@ impl Game {
         match (step.next, exit) {
             (Next::Segment(_), _) => false,
             (Next::Scene { route, .. }, Exit::Follow) => self.follow(data, route),
+            (Next::Scene { route, .. }, Exit::Travel) => self.meet(data, step, route),
             (Next::Scene { .. }, Exit::Ignore) | (Next::Stop, _) => self.finish_script(data),
         }
+    }
+
+    /// Deals with what the travel script found, and returns whether that is in another scene.
+    fn meet(&mut self, data: &GameData, step: Step, route: u16) -> bool {
+        if let Some(scene) = meeting(step, Exit::Travel) {
+            self.enter(data, scene);
+            return true;
+        }
+
+        let has_arrived = Incident::from_route(route) == Some(Incident::Arrival);
+        if has_arrived && !Voyage::pass_place(&mut self.world, &mut self.script) {
+            return self.start_own(data, ARRIVAL_SCRIPT);
+        }
+
+        self.finish_script(data)
     }
 
     /// Goes where a script route leads. Every change of scene by a script passes here.
@@ -535,6 +643,11 @@ impl Game {
                 self.curtain.open();
                 let map = StarMap::open(data, &mut self.world, &mut self.script);
                 Stage::Map(Box::new(map))
+            }
+            Scene::Navi => {
+                self.curtain.open();
+                let voyage = Voyage::open(data, &self.world, &self.script);
+                Stage::Voyage(Box::new(voyage))
             }
             _ => Stage::None,
         };
@@ -580,6 +693,7 @@ impl Game {
             Scene::Result => vec![Choice::Accept],
             _ => match &self.stage {
                 Stage::Map(map) => map.choices(data, &self.world),
+                Stage::Voyage(_) => vec![Choice::Travel, Choice::OpenMap],
                 _ => Vec::new(),
             },
         }
@@ -608,6 +722,17 @@ impl Game {
                     map.launch(&self.world.route, &mut self.script);
                 }
                 return self.start_own(data, LAUNCH_SCRIPT);
+            }
+            Choice::Travel => {
+                if let Stage::Voyage(voyage) = &mut self.stage {
+                    voyage.measure(&self.world, &self.script);
+                }
+                self.start(data, TRAVEL_SCRIPT, Exit::Travel);
+                return false;
+            }
+            Choice::OpenMap => {
+                Voyage::interrupt(&mut self.script);
+                self.enter(data, Scene::Map3);
             }
             Choice::Back => {
                 let Some(scene) = self.leave_map(data) else {
@@ -642,6 +767,22 @@ impl Game {
             }
             None => Activity::Fault(ScriptFault::MissingGroup(group)),
         };
+    }
+}
+
+/// Returns the scene of what the fleet meets on its way, if it meets something in this step.
+fn meeting(step: Step, exit: Exit) -> Option<Scene> {
+    let Next::Scene { route, .. } = step.next else {
+        return None;
+    };
+    if exit != Exit::Travel {
+        return None;
+    }
+
+    match Incident::from_route(route)? {
+        Incident::Arrival => None,
+        Incident::Enemies => Some(Scene::Encounter),
+        Incident::Story => Some(Scene::Text),
     }
 }
 

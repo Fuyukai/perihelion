@@ -3,9 +3,12 @@
 mod cutscene;
 mod effects;
 mod game;
+mod glimmer;
 mod map;
+mod panel;
 mod props;
 mod stage;
+mod voyage;
 
 use perihelion_rom::RomError;
 use thiserror::Error;

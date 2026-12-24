@@ -28,6 +28,10 @@ pub struct World {
     pub route: Route,
     /// Pictures that the upper screen has shown. Slow movements follow it.
     pub clock: u32,
+    /// Whether the upper screen shows the whole fleet during a voyage, and not the flagship.
+    pub shows_fleet: bool,
+    /// Whether the monitor in the cockpit shows what is outside, and not a film.
+    pub shows_outside: bool,
 }
 
 impl World {
@@ -49,12 +53,20 @@ impl World {
             dice: Dice { state: FIRST_STATE },
             route: Route::default(),
             clock: 0,
+            shows_fleet: false,
+            shows_outside: false,
         }
     }
 
     /// Returns one of the tables.
     pub fn table(&self, table: Table) -> &DataTable {
         &self.tables[table as usize]
+    }
+
+    /// Reads a cell whose column number is in one of the script's constant variables.
+    pub(crate) fn cell(&self, data: &GameData, table: Table, row: i32, column: usize) -> i32 {
+        let column = data.script.variables()[column].value;
+        self.table(table).get(row, column.into()).into()
     }
 
     /// Returns the name of the flagship, as character numbers.

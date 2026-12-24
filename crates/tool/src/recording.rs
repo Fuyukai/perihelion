@@ -139,6 +139,32 @@ pub fn recorded_scenes(prefix: &str) -> Result<Vec<Vec<Vec<Command>>>, Box<dyn E
     Ok(scenes)
 }
 
+/// Reads the commands of each pass of the first voyage that starts in a recording.
+///
+/// The hardware is only cleared as thoroughly as before its first pass when a scene starts.
+pub fn recorded_voyage(prefix: &str) -> Result<Vec<Vec<Command>>, Box<dyn Error>> {
+    let commands = read(prefix)?.into_iter().filter_map(|entry| match entry {
+        Entry::Command(command) => Some(command),
+        Entry::Picture { .. } => None,
+    });
+    let commands: Vec<_> = commands.collect();
+    let lit = |command: &Command| matches!(command, Command::LightDirection(..));
+
+    let Some(voyage) = commands
+        .split(|command| *command == Command::Nothing)
+        .filter(|scene| scene.iter().any(lit))
+        .nth(1)
+    else {
+        return Ok(Vec::new());
+    };
+    let start = voyage.iter().position(lit).unwrap_or_default();
+
+    Ok(voyage[start..]
+        .split_inclusive(|command| *command == Command::Swap)
+        .map(<[_]>::to_vec)
+        .collect())
+}
+
 /// Prints the first difference between the commands of a pass.
 pub fn compare(index: usize, original: &[Command], ours: &[Command]) {
     if original == ours {

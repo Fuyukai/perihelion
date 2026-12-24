@@ -244,7 +244,8 @@ impl Session {
     /// Plays the current moment until it waits for the player, or until just before it ends.
     fn still(&self) -> Game {
         let input = Input::default();
-        let start = self.game();
+        let mut start = self.game();
+        start.hold();
         let mut game = start.clone();
 
         for pass in 0..STILL_LIMIT {
@@ -439,7 +440,6 @@ impl Session {
 const fn scene_scripts(scene: Scene) -> &'static [u16] {
     match scene {
         Scene::Spaceport => &[0x129, 0x1a4],
-        Scene::Navi => &[0x171, 0x1a2, 0x188],
         Scene::Map4 => &[0x1b4],
         Scene::Plan => &[0x1d4],
         _ => &[],

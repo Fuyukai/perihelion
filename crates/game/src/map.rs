@@ -50,7 +50,7 @@ pub enum Face {
 
 impl Face {
     /// Returns for how many steps a button keeps this look at least.
-    const fn duration(self) -> u32 {
+    pub(crate) const fn duration(self) -> u32 {
         match self {
             Self::Pressed => 12,
             Self::Ready | Self::Off => 2,
@@ -60,7 +60,7 @@ impl Face {
 
 impl Button {
     /// Moves on by one step, and changes the look if the current one is over.
-    fn show(&mut self, face: Face) {
+    pub(crate) fn show(&mut self, face: Face) {
         self.age += 1;
         if face == Face::Pressed || self.age >= self.face.duration() {
             *self = Self { face, age: 0 };
@@ -712,18 +712,12 @@ enum Spot {
 
 impl Spot {
     /// Finds the part of the screen that a touch is in.
-    fn at(data: &GameData, [x, y]: [i32; 2]) -> Self {
-        const CELL: i32 = 4;
-        const ROW: i32 = 64;
-
-        let cell = usize::try_from(y / CELL * ROW + x / CELL).ok();
-        let cells = data.file("/data/Cg/hit/P000.hit").unwrap_or_default();
-
-        match cell.and_then(|cell| cells.get(cell)) {
-            Some(1) => Self::Launch,
-            Some(2) => Self::Return,
-            Some(3) => Self::Deeper,
-            Some(4) => Self::Shallower,
+    fn at(data: &GameData, point: [i32; 2]) -> Self {
+        match hit(data, "P000", point) {
+            1 => Self::Launch,
+            2 => Self::Return,
+            3 => Self::Deeper,
+            4 => Self::Shallower,
             _ => Self::Nothing,
         }
     }
@@ -757,8 +751,22 @@ fn between(from: [i32; 3], to: [i32; 3], distance: i32, whole: i32) -> [i32; 3] 
     [0, 1, 2].map(|axis| (from[axis] as f32 + share * (to[axis] - from[axis]) as f32) as i32)
 }
 
+/// Returns the number of the part of the lower screen that a point is in, by a file of these.
+pub(crate) fn hit(data: &GameData, name: &str, [x, y]: [i32; 2]) -> u8 {
+    const CELL: i32 = 4;
+    const ROW: i32 = 64;
+
+    let cell = usize::try_from(y / CELL * ROW + x / CELL).ok();
+    let cells = data.file(&format!("/data/Cg/hit/{name}.hit"));
+
+    cell.zip(cells.ok())
+        .and_then(|(cell, cells)| cells.get(cell))
+        .copied()
+        .unwrap_or_default()
+}
+
 /// Sets a variable as the script engine does.
-fn set(script: &mut ScriptState, id: usize, value: i32) {
+pub(crate) fn set(script: &mut ScriptState, id: usize, value: i32) {
     if let Some(variable) = script.variables.get_mut(id) {
         variable.value = i16::try_from(value.max(0)).unwrap_or(i16::MAX);
     }

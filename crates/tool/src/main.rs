@@ -3,16 +3,18 @@
 mod dialogue;
 mod emulated;
 mod geometry;
-mod map;
 mod recording;
+mod travel;
 
 use std::{error::Error, path::PathBuf};
 
-use clap::{Parser, Subcommand};
+use clap::{Args, Parser, Subcommand};
 use perihelion_game::GameData;
 use perihelion_rom::Rom;
 use perihelion_savestate::Memory;
-use perihelion_script::{Engine, Listing, Next, Phrasing, Script, SpeakerNames, VariableNames};
+use perihelion_script::{
+    Engine, Listing, Next, Phrasing, Scene, Script, SpeakerNames, VariableNames,
+};
 
 use crate::emulated::EmulatedHost;
 
@@ -24,6 +26,35 @@ struct Arguments {
     rom: PathBuf,
     #[command(subcommand)]
     action: Action,
+}
+
+#[derive(Debug, Args)]
+struct Travel {
+    /// melonDS save state from just before the scene.
+    state: PathBuf,
+    /// Trace written by `autodocs/tools/map_trace.py` or `autodocs/tools/navi_trace.py`.
+    trace: PathBuf,
+    /// Directory that receives the screen that each pass draws.
+    #[arg(long)]
+    pictures: Option<PathBuf>,
+    /// Recording of the commands that the original sent, from the same start.
+    #[arg(long)]
+    recording: Option<String>,
+}
+
+impl Travel {
+    /// Replays the trace in one of the scenes that follow a route.
+    fn replay(&self, rom: Rom, scene: Scene) -> Result<(), Box<dyn Error>> {
+        let replay = travel::Replay {
+            scene,
+            state: &self.state,
+            trace: &self.trace,
+            pictures: self.pictures.as_deref(),
+            recording: self.recording.as_deref(),
+        };
+
+        replay.run(&GameData::load(rom)?)
+    }
 }
 
 #[derive(Debug, Subcommand)]
@@ -57,18 +88,9 @@ enum Action {
         recording: Option<String>,
     },
     /// Replays a trace of the original's star map, for comparison.
-    Map {
-        /// melonDS save state from just before the map opened.
-        state: PathBuf,
-        /// Trace written by `autodocs/tools/map_trace.py`.
-        trace: PathBuf,
-        /// Directory that receives the screen that each pass draws.
-        #[arg(long)]
-        pictures: Option<PathBuf>,
-        /// Recording of the commands that the original sent, from the same start.
-        #[arg(long)]
-        recording: Option<String>,
-    },
+    Map(Travel),
+    /// Replays a trace of the original's voyage scene, for comparison.
+    Voyage(Travel),
     /// Draws recorded geometry commands, and compares the pictures with the original's.
     Geometry {
         /// What `geometry` was given in the script of `autodocs/tools/melon`.
@@ -127,21 +149,8 @@ fn main() -> Result<(), Box<dyn Error>> {
             };
             replay.run(&data)?;
         }
-        Action::Map {
-            state,
-            trace,
-            pictures,
-            recording,
-        } => {
-            let data = GameData::load(rom)?;
-            let replay = map::Replay {
-                state: &state,
-                trace: &trace,
-                pictures: pictures.as_deref(),
-                recording: recording.as_deref(),
-            };
-            replay.run(&data)?;
-        }
+        Action::Map(travel) => travel.replay(rom, Scene::Map3)?,
+        Action::Voyage(travel) => travel.replay(rom, Scene::Navi)?,
         Action::Geometry { prefix, pictures } => geometry::compare(&prefix, pictures.as_deref())?,
         Action::RunAll { state, limit } => run_all(&script, &Memory::open(&state)?, limit),
     }

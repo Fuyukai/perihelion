@@ -9,7 +9,11 @@ use perihelion_graphics::{
 use crate::{
     Moment, ViewError,
     effects::EffectView,
-    props::{BACKDROP_SIZE, Prop, Shelf, aim, drift, lights, load_prop, look_through, reset},
+    panel::{number, paint},
+    props::{
+        BACKDROP_SIZE, Prop, Shelf, aim, drift, lights, load_prop, look_through, looks, reset,
+        stand,
+    },
     stage::load,
 };
 
@@ -129,7 +133,7 @@ impl Cast {
         let mut last = [FIRST_LOOK; 2];
         for row in &map.places {
             // The original looks at the last place's file again if there is none.
-            last = looks(data, *row).unwrap_or(last);
+            last = looks(data, *row, FIRST_LOOK).unwrap_or(last);
             let [subject, cover] = last;
             places.push([
                 get(&format!("N{row:03}"), false)?,
@@ -252,7 +256,7 @@ impl Cast {
                     alpha: sign.alpha,
                     group: sign.group,
                 };
-                let poses = stand(prop, age, sign.position, 0);
+                let poses = stand(prop, age.map(|age| (0, age)), sign.position, 0);
                 prop.model
                     .draw(&poses, &camera, prop.skin, Some(finish), &mut commands);
             }
@@ -433,66 +437,4 @@ impl MapView {
 /// Returns the commands that light a map.
 fn lights_of(world: &World) -> [Command; 3] {
     lights(world.area.light)
-}
-
-/// Reads which models show a place, and what covers it.
-fn looks(data: &GameData, row: i32) -> Option<[u32; 2]> {
-    let file = data.file(&format!("/data/Config/SP{row:03}.dat")).ok()?;
-    let word = |at: usize| {
-        let bytes = file.get(at..)?.first_chunk()?;
-        Some(u32::from_le_bytes(*bytes) + FIRST_LOOK)
-    };
-
-    Some([word(4)?, word(8)?])
-}
-
-/// Returns the poses of a model that stands somewhere, and moves if it can.
-fn stand(prop: &Prop, age: Option<u32>, position: [i32; 3], angle: u16) -> Vec<Pose> {
-    let mut poses = prop.model.rest.clone();
-    let motion = prop.motions.as_ref().zip(age);
-    if let Some((motions, age)) = motion {
-        motions.apply(0, age, &mut poses);
-    } else if let Some(root) = poses.first_mut() {
-        root.position = [0; 3];
-        root.angles = [0; 3];
-    }
-
-    if let Some(root) = poses.first_mut() {
-        for (value, start) in root.position.iter_mut().zip(position) {
-            *value = value.wrapping_add(start);
-        }
-        root.angles[1] = root.angles[1].wrapping_add(angle);
-    }
-
-    poses
-}
-
-/// Puts a step of an animation on a plane.
-fn paint(backdrop: &Backdrop, plane: &mut Plane, animation: i32, age: u32, at: [i32; 2]) {
-    let picture = usize::try_from(animation)
-        .ok()
-        .and_then(|animation| backdrop.animations.get(animation))
-        .and_then(|animation| animation.picture(age));
-
-    if let Some(picture) = picture {
-        backdrop.paint(plane, picture, at);
-    }
-}
-
-/// Writes a number, whose digits follow the animation `zero`. A blank comes before that.
-fn number(
-    show: &mut impl FnMut(i32, [i32; 2]),
-    value: i32,
-    width: usize,
-    zero: i32,
-    [x, y]: [i32; 2],
-) {
-    let text = format!("{:>width$}", value.unsigned_abs());
-
-    for (digit, x) in text.chars().zip(x..) {
-        let animation = digit
-            .to_digit(10)
-            .map_or(zero - 1, |digit| zero + digit.cast_signed());
-        show(animation, [x, y]);
-    }
 }

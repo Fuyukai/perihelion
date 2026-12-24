@@ -512,6 +512,19 @@ pub struct Skin {
     palette: u16,
 }
 
+impl Skin {
+    /// Returns where the pixels start in memory.
+    pub const fn texels(self) -> usize {
+        (self.texture as usize & 0xffff) << 3
+    }
+
+    /// Returns where the colours start in memory.
+    pub const fn colours(self) -> usize {
+        let unit = if self.texture >> 26 & 7 == 2 { 8 } else { 16 };
+        self.palette as usize * unit
+    }
+}
+
 /// A texture with its palette (`.tex`).
 #[derive(Debug, Clone)]
 pub struct Texture {

@@ -3,7 +3,9 @@ use std::{panic::resume_unwind, thread};
 use perihelion_game::{Dialogue, Game, GameData};
 use perihelion_graphics::{Command, Fade, Frame, Picture};
 
-use crate::{Moment, ViewError, cutscene::CutsceneView, map::MapView, stage::StageView};
+use crate::{
+    Moment, ViewError, cutscene::CutsceneView, map::MapView, stage::StageView, voyage::VoyageView,
+};
 
 const SCENE_PRIORITY: u8 = 3;
 
@@ -13,6 +15,7 @@ pub struct GameView {
     stage: StageView,
     cutscenes: CutsceneView,
     map: MapView,
+    voyage: VoyageView,
 }
 
 impl GameView {
@@ -22,6 +25,7 @@ impl GameView {
             stage: StageView::new(data)?,
             cutscenes: CutsceneView::new(data)?,
             map: MapView::new(data)?,
+            voyage: VoyageView::new(data)?,
         })
     }
 
@@ -57,6 +61,8 @@ impl GameView {
             let picture = picture?;
             let scene = if game.map().is_some() {
                 view.map.draw(layer)
+            } else if game.voyage().is_some() {
+                view.voyage.draw(layer)
             } else {
                 view.cutscenes.draw(&game.world, layer)
             };
@@ -87,6 +93,9 @@ impl GameView {
     ) -> Result<Option<Picture>, ViewError> {
         if let Some(map) = game.map().filter(|_| moment == Moment::Now) {
             return self.map.arrange(data, game, map, layer).map(Some);
+        }
+        if let Some(voyage) = game.voyage().filter(|_| moment == Moment::Now) {
+            return self.voyage.arrange(data, game, voyage, layer).map(Some);
         }
 
         let Some(dialogue) = game.dialogue() else {
@@ -131,6 +140,9 @@ impl GameView {
     ) -> Result<Vec<Command>, ViewError> {
         if let Some(map) = game.map() {
             return self.map.commands(data, game, map, layer);
+        }
+        if let Some(voyage) = game.voyage() {
+            return self.voyage.commands(data, game, voyage, layer);
         }
         let Some(dialogue) = game.dialogue() else {
             return Ok(Vec::new());

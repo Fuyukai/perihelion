@@ -13,6 +13,7 @@ mod game;
 mod input;
 mod map;
 mod table;
+mod voyage;
 mod world;
 
 pub use chart::{Landmark, Place, Route, Situation};
@@ -28,4 +29,5 @@ pub use game::{Choice, Event, Game, Pending};
 pub use input::{Buttons, Input};
 pub use map::{Button, Face, Sheet, Sign, StarMap, Symbol};
 pub use table::DataTable;
+pub use voyage::{Gauges, Scenery, Unit, Voyage};
 pub use world::{World, WorldHost};
