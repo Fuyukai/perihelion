@@ -38,6 +38,29 @@ const FULL_WHITENESS: i32 = 16;
 /// Value of the first scene parameter at which a fade moves by one level a pass.
 const FADE_BASE: i32 = 4;
 
+/// How fast text appears.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum TextSpeed {
+    /// As in the original.
+    #[default]
+    Original,
+    /// Three times as fast. The player can complete a page at once.
+    Fast,
+    /// All at once.
+    Instant,
+}
+
+impl TextSpeed {
+    /// Returns the steps by which a pass reveals more than the original does.
+    const fn extra_steps(self) -> u32 {
+        match self {
+            Self::Original => 0,
+            Self::Fast => 4,
+            Self::Instant => u32::MAX,
+        }
+    }
+}
+
 /// What the player does during one pass of the scene.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct DialogueInput {
@@ -49,6 +72,8 @@ pub struct DialogueInput {
     pub skip: bool,
     /// Where the lower screen is touched.
     pub touch: Option<[i32; 2]>,
+    /// How fast the player wants text to appear.
+    pub text_speed: TextSpeed,
 }
 
 /// Why the text does not go on.
@@ -163,6 +188,10 @@ pub struct Dialogue {
     /// Bytes of the segment that the current page takes up.
     page: Range<usize>,
     rate: i32,
+    /// How fast this page appears, apart from the rate.
+    text_speed: TextSpeed,
+    /// Whether the player wants the rest of the page at once.
+    hurried: bool,
     wait: i32,
     hold: Hold,
     hold_steps: i32,
@@ -201,6 +230,8 @@ impl Default for Dialogue {
             layout: Layout::default(),
             page: 0..0,
             rate: NORMAL_RATE,
+            text_speed: TextSpeed::Original,
+            hurried: false,
             wait: 0,
             hold: Hold::None,
             hold_steps: 0,
@@ -392,6 +423,7 @@ impl Dialogue {
         let revealed = self.is_revealed();
         self.cooldown = (self.cooldown - 1).max(0);
         self.skip = input.skip;
+        self.text_speed = input.text_speed;
 
         if self.hidden {
             if input.start {
@@ -414,6 +446,10 @@ impl Dialogue {
         if accepts && self.hold == Hold::Skippable {
             self.hold = Hold::None;
             self.hold_steps = 0;
+        }
+
+        if accepts && !revealed && input.text_speed != TextSpeed::Original {
+            self.hurried = true;
         }
 
         if accepts && revealed {
@@ -521,6 +557,7 @@ impl Dialogue {
         self.page = self.page.end..self.page.end + page.len();
         self.items = self.layout.arrange(engine, font, ship_name, page)?;
         self.jammed = false;
+        self.hurried = false;
         if let Some(shown) = self.layout.window.take() {
             self.window = shown == 1;
         }
@@ -572,35 +609,74 @@ impl Dialogue {
         &mut self,
         engine: &mut Engine<'_, Host>,
     ) -> Result<(), ScriptFault> {
-        let mut step = 0;
+        for _ in 0..self.rate {
+            self.reveal_step(engine)?;
+        }
 
-        while step < self.rate {
-            self.held = self.hold_steps != 0;
-            if self.held && self.hold != Hold::Cutscene {
-                self.hold_steps -= 1;
+        self.hasten(engine)
+    }
+
+    /// Reveals more than the original would, up to the next pause or change of cutscene.
+    ///
+    /// Pages that turn by themselves keep their time, which is all there is to read them.
+    fn hasten<Host: ScriptHost>(
+        &mut self,
+        engine: &mut Engine<'_, Host>,
+    ) -> Result<(), ScriptFault> {
+        let stays = self.items.iter().any(|item| {
+            matches!(
+                item.mark,
+                Mark::Code(Some(TextPart::PageEnd | TextPart::ChoiceEnd))
+            )
+        });
+        let steps = if self.hurried {
+            u32::MAX
+        } else {
+            self.text_speed.extra_steps()
+        };
+        if !stays || steps == 0 {
+            return Ok(());
+        }
+
+        for _ in 0..steps {
+            let is_complete = self.items.iter().all(|item| item.delay == 0);
+            if is_complete || self.held || self.hold_steps != 0 {
+                break;
+            }
+            self.reveal_step(engine)?;
+        }
+
+        Ok(())
+    }
+
+    /// Reveals the page by one step, and carries out the codes that this reaches.
+    fn reveal_step<Host: ScriptHost>(
+        &mut self,
+        engine: &mut Engine<'_, Host>,
+    ) -> Result<(), ScriptFault> {
+        self.held = self.hold_steps != 0;
+        if self.held && self.hold != Hold::Cutscene {
+            self.hold_steps -= 1;
+        }
+
+        for index in 0..self.items.len() {
+            let item = &mut self.items[index];
+
+            if item.delay < 3
+                && !item.fired
+                && !self.held
+                && let Mark::Code(part) = &item.mark
+            {
+                item.fired = true;
+                if let Some(part) = part.clone() {
+                    self.act(engine, &part)?;
+                }
             }
 
-            for index in 0..self.items.len() {
-                let item = &mut self.items[index];
-
-                if item.delay < 3
-                    && !item.fired
-                    && !self.held
-                    && let Mark::Code(part) = &item.mark
-                {
-                    item.fired = true;
-                    if let Some(part) = part.clone() {
-                        self.act(engine, &part)?;
-                    }
-                }
-
-                let item = &mut self.items[index];
-                if item.delay == 1 || !self.held {
-                    item.delay = (item.delay - 1).max(0);
-                }
+            let item = &mut self.items[index];
+            if item.delay == 1 || !self.held {
+                item.delay = (item.delay - 1).max(0);
             }
-
-            step += 1;
         }
 
         Ok(())

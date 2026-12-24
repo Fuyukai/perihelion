@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use perihelion_game::{Choice, Dialogue, DialogueInput, Game, GameData, Pending};
+use perihelion_game::{Choice, Dialogue, DialogueInput, Game, GameData, Pending, TextSpeed};
 use perihelion_script::{Listing, Phrasing, Scene};
 use serde::{Deserialize, Serialize};
 
@@ -101,6 +101,8 @@ pub struct Session {
     pub(crate) history: History,
     pub(crate) position: usize,
     pub(crate) gave_up: bool,
+    /// How fast text appears while the game runs.
+    pub text_speed: TextSpeed,
     pub(crate) playback: Playback,
     pub(crate) revision: u64,
     pub(crate) shown: Game,
@@ -121,6 +123,7 @@ impl Session {
             history,
             position: 0,
             gave_up: false,
+            text_speed: TextSpeed::Original,
             playback: Playback::Unavailable,
             revision: 0,
             shown,
@@ -187,6 +190,10 @@ impl Session {
         }
 
         let page = dialogue.page().clone();
+        let input = DialogueInput {
+            text_speed: self.text_speed,
+            ..input
+        };
         let lower = self.lower;
         let events = self.shown.pass(&self.data, input, lower);
         self.lower = !lower;

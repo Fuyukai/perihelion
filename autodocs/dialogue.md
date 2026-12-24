@@ -39,6 +39,17 @@ pass, or 10 while the player skips. A code acts when its delay is below 3.
 - The loader writes the selection to the variable of `\y`, in a call at
   `0x02033e0c`.
 
+## Text speed
+
+`TextSpeed` in the player's input makes text appear faster than in the original. The
+window starts with `Fast`, and comparisons use `Original`.
+
+- Only the reveal of characters is faster. Pauses and cutscenes keep their length.
+- Pages that turn by themselves keep the original speed, since they would be gone
+  before they could be read.
+- With `Fast` and `Instant`, A or a touch completes a page that is still appearing. The
+  original ignores A until the page is complete.
+
 ## Comparison with the original
 
 `perihelion-tool dialogue` replays the input of a trace, and prints the state of

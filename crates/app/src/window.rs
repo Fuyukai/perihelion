@@ -9,7 +9,7 @@ use eframe::egui::{
     TextureHandle, TextureOptions, Ui, Vec2, ViewportBuilder, vec2,
 };
 use perihelion_debugger::{Playback, Request, Session, view::Options};
-use perihelion_game::{DialogueInput, GameData};
+use perihelion_game::{DialogueInput, GameData, TextSpeed};
 use perihelion_graphics::{Frame, HEIGHT, WIDTH};
 use perihelion_view::DialogueView;
 
@@ -44,6 +44,7 @@ pub fn open(session: Arc<Mutex<Session>>, data: Arc<GameData>) -> Result<(), Box
     let view = DialogueView::new(&data)?;
     let options = lock(&session).options();
     lock(&session).handle(Request::Play);
+    lock(&session).text_speed = TextSpeed::Fast;
 
     let size = vec2(SCREEN.x * 2.0, SCREEN.y * 4.0 + 36.0);
     let native = eframe::NativeOptions {
@@ -163,6 +164,12 @@ impl Window {
             if ui.button(label).clicked() {
                 lock(&self.session).handle(request);
             }
+
+            let speed = &mut lock(&self.session).text_speed;
+            ui.label("Text");
+            ui.selectable_value(speed, TextSpeed::Original, "Original");
+            ui.selectable_value(speed, TextSpeed::Fast, "Fast");
+            ui.selectable_value(speed, TextSpeed::Instant, "Instant");
 
             ui.weak("Z: A    Enter: Start    X: L/R, held to skip");
         });

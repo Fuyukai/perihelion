@@ -15,7 +15,7 @@ pub use cutscene::{Actor, Area, CameraPose, Cutscene};
 pub use data::{GameData, LoadError};
 pub use dialogue::{
     Choices, Dialogue, DialogueInput, Figure, Font, Glyph, Item, Layer, Mark, Plate, Portrait,
-    Shake, Stage,
+    Shake, Stage, TextSpeed,
 };
 pub use effects::{Dice, EffectTable, Effects, Particle};
 pub use game::{Choice, Event, Game, Pending};

@@ -77,6 +77,7 @@ impl Replay<'_> {
                     start: pressed & 8 != 0,
                     skip: held & 0x300 != 0,
                     touch: (y != -1).then_some([x, y]),
+                    ..DialogueInput::default()
                 };
                 game.pass(data, input, phase == 1);
             }
