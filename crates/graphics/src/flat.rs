@@ -1,3 +1,5 @@
+use crate::SpaceFrame;
+
 /// Width of a screen in pixels.
 pub const WIDTH: usize = 256;
 /// Height of a screen in pixels.
@@ -199,6 +201,10 @@ pub struct Picture {
     pub objects: Vec<Object>,
     /// Priority of the scene in three dimensions, which any plane of the same priority is behind.
     pub scene_priority: u8,
+    /// How far that scene moves to the left.
+    pub scene_shift: i32,
+    /// Fade of that scene.
+    pub scene_fade: Fade,
     /// Sixteenths of the way to white, for the whole screen.
     pub whiteness: i32,
 }
@@ -208,16 +214,16 @@ pub type Frame = Vec<Colour>;
 
 impl Picture {
     /// Draws the picture over a scene in three dimensions.
-    ///
-    /// `scene` returns the colour of the scene at a pixel, unless it is transparent.
-    pub fn draw(&self, scene: impl Fn(usize, usize) -> Option<Colour>) -> Frame {
+    pub fn draw(&self, scene: &SpaceFrame) -> Frame {
         let mut frame = Vec::with_capacity(WIDTH * HEIGHT);
         for y in 0..HEIGHT {
             for x in 0..WIDTH {
                 let covered = self.pixel(x, y);
                 let colour = match covered {
                     Some((priority, colour)) if priority < self.scene_priority => Some(colour),
-                    _ => scene(x, y).or(covered.map(|(_, colour)| colour)),
+                    _ => self
+                        .scene_colour(scene, x, y)
+                        .or(covered.map(|(_, colour)| colour)),
                 };
                 let colour = colour.unwrap_or_else(|| self.plane_palette.colour(0, 0));
                 frame.push(self.whiten(colour));
@@ -228,7 +234,7 @@ impl Picture {
     }
 
     /// Changes a colour as the brightness of the whole screen does.
-    pub fn whiten(&self, colour: Colour) -> Colour {
+    fn whiten(&self, colour: Colour) -> Colour {
         colour.map(|component| {
             let component = i32::from(component);
             let changed = component + (((63 - component) * self.whiteness) >> 4);
@@ -237,8 +243,16 @@ impl Picture {
         })
     }
 
+    /// Returns the colour of the scene in three dimensions, unless it is transparent.
+    fn scene_colour(&self, scene: &SpaceFrame, x: usize, y: usize) -> Option<Colour> {
+        let x = x.checked_add_signed(self.scene_shift.try_into().ok()?)?;
+        let pixel = scene.get(y * WIDTH + x).filter(|_| x < WIDTH)?;
+
+        (pixel.alpha != 0).then(|| self.scene_fade.apply(pixel.colour))
+    }
+
     /// Returns the priority and the colour of the foremost pixel of planes and sprites.
-    pub fn pixel(&self, x: usize, y: usize) -> Option<(u8, Colour)> {
+    fn pixel(&self, x: usize, y: usize) -> Option<(u8, Colour)> {
         let object = self
             .objects
             .iter()

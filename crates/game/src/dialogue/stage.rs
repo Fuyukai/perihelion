@@ -36,6 +36,8 @@ pub struct Stage {
     pub figure_shift: [i32; 2],
     /// How far a shake moves the cutscene to the left.
     pub scene_shift: i32,
+    /// Whether the cutscene fades to white, and not to black.
+    pub fades_to_white: bool,
     speaker: i16,
 }
 

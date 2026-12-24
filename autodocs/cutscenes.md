@@ -60,9 +60,8 @@ either layer loads a cutscene.
 
 ## Comparison with the original
 
-`perihelion-tool dialogue --recording` compares the commands of every pass, and every
-pixel of the picture that they make, with a recording by `geometry` in
-[tools/melon](tools/melon/README.md). Differences go to the standard error stream.
+`perihelion-tool dialogue --recording` compares the commands of every pass with a
+recording by `geometry` in [tools/melon](tools/melon/README.md). Differences go to the standard error stream.
 `--dice` takes the state of the generator, which this line in the probe shows:
 
 ```text
@@ -70,8 +69,9 @@ show 0x02074134 0x18
 ```
 
 On 2026-12-24, all commands matched in segments 18, 22, 1934, 2678, 4160, 4353, 5821,
-8681, and 9496. 2678, 4160, 4353, and 9496 have effects. All pictures matched too,
-except for 14 in 2678. The screen shakes there, and the recording contains the shift.
+8681, and 9496. 2678, 4160, 4353, and 9496 have effects. The pictures in three dimensions
+matched too, apart from 14 in 2678 that a shake moves. [dialogue.md](dialogue.md) covers
+whole frames, shakes included.
 
 Known difference: 35 camera files, such as `CAM29029`, have a single record without a
 time. The original reads past the end of the file, and drifts slightly with whatever is

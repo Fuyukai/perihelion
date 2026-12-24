@@ -85,9 +85,8 @@ Not covered:
 ## Picture
 
 The main engine draws the lower screen in phase 1 and the upper screen in phase 0.
-The other screen shows a 15-bit capture of its last picture. The planes and sprites
-of the lower screen are implemented, and so are the cutscenes of both, which
-[cutscenes.md](cutscenes.md) describes. The screens are not put together yet.
+The other screen shows a 15-bit capture of its last picture. [cutscenes.md](cutscenes.md)
+describes the cutscenes of both.
 
 | Layer | Contents | Priority |
 |---|---|---|
@@ -113,28 +112,37 @@ of the lower screen are implemented, and so are the cutscenes of both, which
   its picture, so a picture appears with the brightness of the next pass.
 - When a cutscene layer is not at level 16, BG0 fades. The lower one fades to black,
   or to white if variable 1596, `PS_FADEPATTERN`, is set. The upper one fades to
-  black. This is read from the original, and not implemented yet.
+  black.
+- A shake moves the cutscenes of both screens. Black shows where they move away.
 - Blending down adds 7 before it divides by 16, blending up adds 8, and the
   brightness of the whole screen adds nothing. This is what melonDS does.
 
 ### Comparison with the original
 
-[tools/text_pictures.py](tools/text_pictures.py) compares every pixel of the lower
-screen that covers the cutscene. `--clock` sets the frame counter, which shakes
-depend on.
+[tools/text_pictures.py](tools/text_pictures.py) compares every pixel of the screen
+that each pass draws. `--clock` sets the frame counter, which shakes depend on, and
+`--dice` the random numbers of effects.
 
 ```text
 text_pictures.py record PROBE shots/m 1100 > probe
 melon-script game.nds < probe > trace
 text_trace.py trace > original.txt
-perihelion-tool dialogue original.txt --segment SEGMENT --clock CLOCK --pictures ours
+perihelion-tool dialogue original.txt --segment SEGMENT --clock CLOCK --dice DICE --pictures ours
 text_pictures.py compare trace ours shots/m
 ```
 
-On 2026-12-24, 11 segments of up to 1,100 frames matched, except for 5 pictures:
+On 2026-12-24, about 3,000 pictures of segments 18, 22, 1934, 2678, 4160, 5821, 8681, and
+9496 matched, except for up to two in each:
 
-- Pass 3 of segments 22, 159, 1934, and 8681. The original reads files for 20 frames
-  or more in pass 4, and shows the previous brightness meanwhile. We do not copy
-  loading times.
-- Pass 207 of segment 159, where the portrait differs by one step of brightness for one frame. The
-  cause is not known; the original may have missed a vertical blank.
+- The last pass before the first cutscene appears, such as pass 3 of segment 22. The
+  original reads files for 20 frames or more in the next pass, and shows the previous
+  brightness meanwhile. We do not copy loading times.
+- The pass shown in frame 298. The original shows the 15-bit capture there, in every
+  recording from the same save state. It seems to miss a frame.
+
+Segments 20, 189, and 4353 matched too, but prove little. The upper layer has no
+cutscene when they start on their own, so both screens stay white.
+
+An earlier comparison covered only the planes and sprites, in 11 segments of up to 1,100
+frames. In pass 207 of segment 159, the portrait differed by one step of brightness for
+one frame. The cause is not known.

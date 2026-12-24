@@ -1,11 +1,11 @@
 use std::{error::Error, fs, mem, path::Path};
 
 use perihelion_game::{Choice, DialogueInput, Game, GameData, Pending};
-use perihelion_graphics::{Command, HEIGHT, Picture, WIDTH};
+use perihelion_graphics::{Command, Frame};
 use perihelion_script::Scene;
-use perihelion_view::{CutsceneView, DialogueView};
+use perihelion_view::DialogueView;
 
-use crate::recording::{Entry, difference, read};
+use crate::recording::{Entry, read};
 
 /// What to compare with the original.
 pub struct Replay<'argument> {
@@ -28,8 +28,8 @@ impl Replay<'_> {
     ///
     /// Both have one line for each pass of the dialogue scene: the input, the segment
     /// and the state of the scene, and the elements of the page. If `pictures` names a
-    /// directory, it receives the flat parts of the lower screen after each pass that
-    /// draws it, named after the line of the trace. Differences from the recorded geometry
+    /// directory, it receives the screen that each pass draws, named after the line of
+    /// the trace. Differences from the recorded geometry commands
     /// go to the standard error stream.
     pub fn run(self, data: &GameData) -> Result<(), Box<dyn Error>> {
         let Self {
@@ -40,7 +40,6 @@ impl Replay<'_> {
             pictures,
             recording,
         } = self;
-        let mut cutscenes = CutsceneView::new(data)?;
         let recorded = recording
             .map(recorded_passes)
             .transpose()?
@@ -87,22 +86,15 @@ impl Replay<'_> {
             };
             println!("{input} | {} {}", game.script.segment, dialogue.trace());
 
-            if let Some((prefix, original)) = recording.zip(recorded.get(index)) {
-                let layer = usize::from(phase == 0);
-                let ours = cutscenes.commands(data, &game.world, dialogue, layer)?;
-                compare(index, &original.commands, &ours);
-
-                let picture = cutscenes.draw(data, &game.world, dialogue, layer)?;
-                if let Some(number) = original.picture
-                    && let Some(difference) = difference(prefix, number, &picture)?
-                {
-                    eprintln!("picture {index}: {difference}");
-                }
+            let layer = usize::from(phase == 0);
+            if let Some(original) = recorded.get(index) {
+                let ours = view.commands(data, &game.world, dialogue, layer)?;
+                compare(index, original, &ours);
             }
 
-            if let Some(directory) = pictures.filter(|_| phase == 1) {
-                let picture = view.lower(data, dialogue)?;
-                fs::write(directory.join(format!("{index:05}.rgba")), pixels(&picture))?;
+            if let Some(directory) = pictures {
+                let frame = view.draw(data, &game.world, dialogue, layer)?;
+                fs::write(directory.join(format!("{index:05}.rgb")), pixels(&frame))?;
             }
         }
 
@@ -110,41 +102,25 @@ impl Replay<'_> {
     }
 }
 
-/// What the original did in a pass.
-#[derive(Default)]
-struct Pass {
-    commands: Vec<Command>,
-    /// Number of the frame in which the hardware drew the result.
-    picture: Option<u32>,
-}
-
-/// Splits a recording into passes.
+/// Splits a recording into the commands of each pass.
 ///
 /// The scene sets its lights just before its first pass, so what is older is left out.
-fn recorded_passes(prefix: &str) -> Result<Vec<Pass>, Box<dyn Error>> {
+fn recorded_passes(prefix: &str) -> Result<Vec<Vec<Command>>, Box<dyn Error>> {
     let mut passes = Vec::new();
-    let mut pass = Pass::default();
+    let mut pass = Vec::new();
 
     for entry in read(prefix)? {
-        let command = match entry {
-            Entry::Command(command) => command,
-            Entry::Picture { number, .. } => {
-                if let Some(last) = passes.last_mut() {
-                    let Pass { picture, .. } = last;
-                    picture.get_or_insert(number);
-                }
-                continue;
-            }
+        let Entry::Command(command) = entry else {
+            continue;
         };
-
         if matches!(command, Command::LightColour(..)) {
             passes.clear();
-            pass = Pass::default();
+            pass.clear();
             continue;
         }
 
         let ends = command == Command::Swap;
-        pass.commands.push(command);
+        pass.push(command);
         if ends {
             passes.push(mem::take(&mut pass));
         }
@@ -177,21 +153,11 @@ fn compare(index: usize, original: &[Command], ours: &[Command]) {
     }
 }
 
-/// Returns a picture as bytes for red, green, blue, and opacity.
-fn pixels(picture: &Picture) -> Vec<u8> {
-    let mut bytes = Vec::with_capacity(WIDTH * HEIGHT * 4);
-    for y in 0..HEIGHT {
-        for x in 0..WIDTH {
-            let Some((_, colour)) = picture.pixel(x, y) else {
-                bytes.extend([0; 4]);
-                continue;
-            };
-
-            let colour = picture.whiten(colour);
-            bytes.extend(colour.map(|component| component << 2 | component >> 4));
-            bytes.push(255);
-        }
-    }
-
-    bytes
+/// Returns a frame as bytes for red, green, and blue.
+fn pixels(frame: &Frame) -> Vec<u8> {
+    frame
+        .iter()
+        .flatten()
+        .map(|component| component << 2 | component >> 4)
+        .collect()
 }

@@ -7,9 +7,12 @@
 `record` changes a probe for tools/melon so that it takes a screenshot of each of
 the first FRAMES frames after the trace starts. `compare` takes the trace that
 this probe prints, and the directory from `perihelion-tool dialogue --pictures`.
+Each pass draws one of the screens, which is the one that is compared.
 It needs numpy.
 """
 
+import re
+import struct
 import sys
 from pathlib import Path
 
@@ -39,14 +42,16 @@ def record(probe: str, prefix: str, frames: int) -> None:
 
 
 def compare(trace: str, ours: str, prefix: str) -> None:
-    """Prints every pass whose lower screen differs where the scene in 3D is covered."""
+    """Prints every pass whose screen differs."""
     import numpy as np
 
-    starts = [int(line.split()[1]) for line in open(trace) if line.startswith("exec")]
-    ends = starts[1:]
-    compared = covered = 0
+    lines = [line for line in open(trace) if line.startswith("exec")]
+    ends = [int(line.split()[1]) for line in lines[1:]]
+    lower = [is_lower(line) for line in lines]
+    compared = [0, 0]
+    wrong = [0, 0]
 
-    for path in sorted(Path(ours).glob("*.rgba")):
+    for path in sorted(Path(ours).glob("*.rgb")):
         index = int(path.stem)
         if index >= len(ends):
             continue
@@ -58,17 +63,24 @@ def compare(trace: str, ours: str, prefix: str) -> None:
 
         size = WIDTH * HEIGHT * 2 * 3
         screens = np.frombuffer(screenshot.read_bytes()[-size:], np.uint8)
-        original = screens.reshape(HEIGHT * 2, WIDTH, 3)[HEIGHT:]
-        picture = np.fromfile(path, np.uint8).reshape(HEIGHT, WIDTH, 4)
+        original = screens.reshape(2, HEIGHT, WIDTH, 3)[int(lower[index])]
+        picture = np.fromfile(path, np.uint8).reshape(HEIGHT, WIDTH, 3)
 
-        mask = picture[..., 3] > 0
-        different = int(((original != picture[..., :3]).any(2) & mask).sum())
-        compared += 1
-        covered += int(mask.sum())
-        if different:
-            print(f"pass {index} frame {frame}: {different} pixels differ")
+        different = (original != picture).any(2)
+        compared[lower[index]] += 1
+        if different.any():
+            wrong[lower[index]] += 1
+            y, x = np.argwhere(different)[0]
+            name = "lower" if lower[index] else "upper"
+            print(f"pass {index} frame {frame}: {name}, {int(different.sum())} pixels differ, first at {x}, {y}")
 
-    print(f"{compared} pictures, {covered} pixels compared")
+    print(f"{wrong[1]} of {compared[1]} lower and {wrong[0]} of {compared[0]} upper pictures differ")
+
+
+def is_lower(line: str) -> bool:
+    """Tells whether the pass that starts at a line of the trace draws the lower screen."""
+    flags = re.search(r" 027e0060=([0-9a-f]+)", line)[1]
+    return struct.unpack_from("<i", bytes.fromhex(flags), 0x90)[0] == 1
 
 
 def main() -> None:

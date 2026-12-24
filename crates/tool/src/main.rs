@@ -40,7 +40,7 @@ enum Action {
         /// Segment at which the scene starts, if it is not the usual one.
         #[arg(long)]
         segment: Option<usize>,
-        /// Directory that receives the lower screen of every pass that draws it.
+        /// Directory that receives the screen that each pass draws.
         #[arg(long)]
         pictures: Option<PathBuf>,
         /// Value of the counter at `0x027e00a0` when the trace starts. Shakes follow it.
@@ -49,7 +49,7 @@ enum Action {
         /// State of the generator at `0x02074134` when the trace starts. Effects follow it.
         #[arg(long)]
         dice: Option<u64>,
-        /// Recording of the geometry that the original drew during the trace, to compare
+        /// Recording of the commands that the original sent during the trace, to compare
         /// with ours. This is what `geometry` was given in the script of
         /// `autodocs/tools/melon`.
         #[arg(long)]

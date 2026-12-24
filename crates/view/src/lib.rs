@@ -3,11 +3,11 @@
 mod cutscene;
 mod dialogue;
 mod effects;
+mod stage;
 
 use perihelion_rom::RomError;
 use thiserror::Error;
 
-pub use cutscene::CutsceneView;
 pub use dialogue::DialogueView;
 
 /// An error raised while loading pictures.

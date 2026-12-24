@@ -346,10 +346,12 @@ impl Dialogue {
         engine: &mut Engine<'_, Host>,
     ) -> Result<(), ScriptFault> {
         const PLATE_STYLE: Operand = Operand::Variable(275);
+        const FADE_COLOUR: Operand = Operand::Variable(1596);
 
         let style = engine.read(PLATE_STYLE)?;
         self.stage
             .follow(self.speaker, &self.portraits, self.hidden, style);
+        self.stage.fades_to_white = engine.read(FADE_COLOUR)? != 0;
 
         Ok(())
     }
@@ -769,6 +771,11 @@ impl Dialogue {
 }
 
 impl Layer {
+    /// Returns how far the layer has faded, in sixteenths.
+    pub const fn darkness(&self) -> i32 {
+        FULL_LEVEL - self.level
+    }
+
     /// Tells whether the layer has its full brightness.
     pub const fn is_steady(&self) -> bool {
         self.level == FULL_LEVEL
