@@ -1,7 +1,7 @@
 # The battle
 
-The game calls it GAME: scene `0x1a`, in overlay 0 (`0x020ecb40`, 37,440 bytes). It can be played, with its
-labels, gauges, and buttons. Ships, attacks, and the crews of a melee are not drawn yet. "Confirmed" means seen in the running original; a lead is
+The game calls it GAME: scene `0x1a`, in overlay 0 (`0x020ecb40`, 37,440 bytes). It is complete,
+except for what is listed under "Still open". "Confirmed" means seen in the running original; a lead is
 only read from its code, or from `reveng/battle/` in `perihelion-docs`, and is still to be checked.
 
 ## The rules are scripts
@@ -87,23 +87,42 @@ Files, read from the start of the scene:
 | `E000` to `E004`, `eff000.xef` | Effects, in the format that cutscenes use |
 | `H000`, `W001BG1`, `eff002.xef`, `FACE` | Melee |
 
-Leads for label numbers, lenses, lights, fog, and the movement of cameras are in `presentation.md` there.
+## Passes and pictures
+
+Confirmed, all of it by comparison.
+
+- On entry, the clock starts at 0, and the scene scatters its own 100 specks of dust.
+- The upper screen has glints like the title screen, but only in passes without an event or a melee.
+- The camera has a target (`+0x00`) and an eye (`+0x24`), from which the picture is drawn. During an event they
+  are 0x1000 apart. The loudness of sounds and the places of damage numbers depend on the eye, as the pass before
+  left it.
+- The matrix of the main camera is sent at the start of each pass, but on the lower screen not during an event, and
+  in no pass that starts in a melee. The lights of the lower screen are turned by it.
+- The small view of the target has a camera of its own at the origin, and leaves the target there. Whatever
+  happens to the target in the same pass happens there too.
+- Outlines come from the edge colours at `0x020f5860`: the target by the gauge of the enemy, and the player's ships
+  while they dodge.
+- The monitor shows the upper picture before the last one.
+- Colours take turns on ships, in the cockpit, and on effects. Those of ships show two passes of the clock late on
+  the upper screen, and the others one.
+- After the script has ended the battle, everything goes on until the fade is over. The countdown stays at -1.
+- On the way out, effects 25 and 26 and the recording stop. If the battle ended in a melee, the music
+  starts again in the next scene.
 
 ## Orders for effects
 
-The script leaves up to ten orders of four numbers at `0x020f5f80`, with their count at `0x020f5e0c`. That they
-match is confirmed. Their meanings are leads:
+The script leaves up to ten orders of four numbers at `0x020f5f80`, with their count at `0x020f5e0c`:
 
 | Order | Meaning |
 |---|---|
 | 0 | Event camera, from the table `BattleEvent` |
 | 1, 2 | Fire, hit |
-| 3, 9 | Numbers for damage |
-| 4, 11 | Damaged texture of a ship |
-| 5, 6 | Catapults |
-| 7 | Effect of a weapon |
+| 3, 9 | Numbers for damage, also of fighters |
+| 4, 11 | Damaged and repaired looks of a ship |
+| 5, 6 | Catapults, on the way out and back |
+| 7 | Anti-air fire |
 | 8 | Nothing |
-| 10, 12 to 17 | One effect each |
+| 10, 12 to 17 | Numbers of other kinds and colours |
 
 ## The end
 
@@ -115,6 +134,22 @@ by one in each pass, on either screen. Below 0, group `0x1d0` chooses the next s
 Confirmed. When variable 1679 is set, the next pass changes the music to `PM_BGM_R_H` and starts the fade
 to white. The melee appears when that is complete. It ends in the same way, and the music of the battle returns.
 If the battle ends in it, `PS_HB_END` (572) becomes 1, and the battle does not appear again.
+
+What shows, all confirmed:
+
+- The state is at `0x020f5d80 + 0x9c`: 1 ordered, 2 fading out, 3 fighting, 4 ending, 5 the end of the battle. The phase at
+  `+0x0c` is 2 while the melee shows.
+- The people are effects from `eff002.xef`, with the shapes of `E010` to `E014`. All of them wear the uniform of the enemy's
+  leader: texture 2330 plus column `ICR_TEAM`.
+- Ten on each side stand in a row, the leader first. Each repeats a move until its time is up. The move depends on what
+  the side does (`PB_HB_PCMD_ST` and `PB_HB_ECMD_ST`). In one of ten moves there is a sound, for what the *other* side does.
+- When a side has lost ten people since somebody last fell, the next one falls. Places are filled again while there are enough people.
+- The camera does not follow anyone at first. A touch on the portraits (6 in the hit file) makes it follow the player's leader, the enemy's, and then
+  nobody again. L and R change the distance, and left and right the angle. It stays where it is for the next melee.
+- The room is `H000`. It is the only model with fog: grey (`0x3108`) without opacity, densities in steps of 4, and shift 2.
+- Portraits come from `FACE` and replace the first 128 tiles of `W001BG1`, with palettes 0 and 1.
+- The lower screen keeps the cockpit behind the buttons, with the light of an alarm. Its lamps stand still. Dust and effects are left out.
+- Labels only change while the crews fight, so they stand still during the fades.
 
 ## How ours was checked
 
@@ -138,20 +173,25 @@ variable, every cell of the table of parties, the random numbers, the event, the
 
 For the melees, `PB_CANT_HB` was set to 0 in the state before the battle.
 
-The labels were compared with screenshots in five of these. All pixels that do not depend on the missing scene match,
-apart from passes in which the original shows a sign or a label a picture earlier or later than the rest.
+Then the commands for the 3D hardware, the sounds with their loudness, and the names of voices were compared. They are the
+same in every pass of twelve recordings, among them four with melees: 2,830, 4,559, 3,198, and 2,988 passes.
 
-In melonDS, the original stops for good when the single ship of an early fleet leaves a battle: it waits for
-a transfer of geometry that never ends. Until then ours matches. Whether a real DS does the same is not known.
+The pixels were compared in New Game's first battle, the late fleet's victory, and these four. Of about 31,000 pictures, 61 differ:
 
-## Parts
+- The first pictures of the recording, which depend on what was shown before it.
+- The monitor in the cockpit, when a pass has taken three frames. The picture is then copied once more, and a colour can
+  lose one step. This is timing, and is left as it is.
+- One or two pictures at the start and the end of a melee, when the original stops to load.
+- **Not explained:** during the fade to a melee, the button Forward goes out in the last two pictures before white. Ours stays lit.
 
-1. **A battle that can be played.** Done. Steps, input, labels and gauges of both screens, the outcome, and the way
-   out. Attacks and melees take effect, but are not drawn.
-2. **The views.** Ships, backdrops, cameras, the small view of the target, the cockpit, and its monitor.
-3. **Attacks.** Orders for effects, event cameras, damage, sounds, and the voices of the crew. Fighters and
-   anti-air fire belong here.
-4. **Melee.**
+## Still open
+
+- In one setup, the original stopped for good in melonDS when the single ship of an early fleet left the battle. That
+  battle was forced by changing memory, and is one that cannot be left in the game. In a random battle of the
+  real game, the owner could leave without trouble. So this is most likely a result of the setup, and no bug.
+  Leaving has not been compared in a battle that came about by itself.
+- Following a leader in a melee was read from the program, but not compared.
+- Multiplayer battles are left out.
 
 ## Repeating the comparison
 

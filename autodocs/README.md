@@ -10,7 +10,7 @@
 | [space-port.md](space-port.md) | How the space port works, and how ours was checked |
 | [title.md](title.md) | How the title screen works, and how ours was checked |
 | [encounter.md](encounter.md) | How the screen before a battle works, and how ours was checked |
-| [battle.md](battle.md) | How the battle works, how ours was checked, and the parts to build |
+| [battle.md](battle.md) | How the battle works, and how ours was checked |
 | [title-menu.md](title-menu.md) | How the title menu works, and how ours was checked |
 | [settings.md](settings.md) | How the settings work, and how ours were checked |
 | [database.md](database.md) | How the database works, and how ours was checked |

@@ -35,6 +35,7 @@ recording in its place, which no other music or recording interrupts.
 | `0x02027f2c` | Change music, unless it plays already. Ends the old one at once |
 | `0x02027fd8` | Stop music, with a fade in frames |
 | `0x02028008` | Play an effect. 0 is none |
+| `0x020280b8` | Play an effect that comes from a place |
 | `0x020281d4` | Stop an effect, or all with -1, with a fade |
 | `0x02028338` | Play a recording by number. The fade it is given has no effect |
 | `0x020283c8` | Play a recording by name |
@@ -50,6 +51,9 @@ recording in its place, which no other music or recording interrupts.
 | `\v` | Play or stop a recording |
 | `\e,61` | Play a recording in place of music, or end it, in dialogue only |
 
+An effect from a place has volume 127 less the distance from the camera, in units of 4,096, but at least 5. The
+distance is rounded. Only battles use this.
+
 Scenes answer the player with effect `0x13` (chosen), `0x14` (done), `0x15` (taken back),
 or `0x16` (pressed). LIBRARY has music 14, and TITLE music 15, or recording 119 once
 `PB_CLEAR_FG` is 2. Loading a game
@@ -64,7 +68,7 @@ whether a sound gets lost there. The alarm of ENCOUNTER, recording 50, once did.
 ## Voices of the crew
 
 Event 6 of a cutscene lets one of the bridge crew speak. Only cutscenes of battles have
-it, so ours leaves it out for now. The name is two letters for the voice, one for the
+it. The name is two letters for the voice, one for the
 post, and three digits.
 
 - The post is value `a`: captain, operator, engineer, or gunner, with the letters `CPEF`.

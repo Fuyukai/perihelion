@@ -2,8 +2,8 @@
 
 Last updated 2026-12-24. The script debugger works and has been tried by the
 owner. TITLE, TITMENU, TEXT, MAP3, NAVI,
-SPACEPORT, SAVE, CONFIG, LIBRARY, and ENCOUNTER play in a window, and the page follows them. GAME can be
-played, but most of it is not drawn yet.
+SPACEPORT, SAVE, CONFIG, LIBRARY, and ENCOUNTER play in a window, and the page follows them. GAME does
+too, with its melees.
 
 ## TEXT scene
 
@@ -83,9 +83,10 @@ It matches the original in six recordings. See [encounter.md](encounter.md). Sti
 
 ## GAME scene
 
-Its rules, input, labels, and ways out match the original in fourteen recordings. See [battle.md](battle.md). Still open:
+It matches the original in its rules, pictures, and sounds. See [battle.md](battle.md). Still open:
 
-- Parts 2 to 4: the views, attacks, and melee.
+- The smooth mode adds no pictures between those of the original here.
+- One button that goes out early, and the few other points listed there.
 - The history of the debugger grows by 30 steps per second.
 
 ## Sound
@@ -94,7 +95,6 @@ Music, effects, and recordings match the original, and so does when the scenes a
 See [sound.md](sound.md). Still open:
 
 - The sound of films is not read.
-- The voices of the crew, which only battles have.
 - Scenes that do not run yet are silent, except for their music.
 
 ## Rendering
@@ -105,8 +105,8 @@ about 6 ms in a release build, and 9 ms in a debug build.
 
 ## After that
 
-The rest of the battle comes next: parts 2 to 4 of GAME in [battle.md](battle.md), then RESULT. What a battle
-brings in is counted by RESULT, so until then the money and the fame at the first space port can be wrong.
+RESULT comes next. Its script (`0xf8`) already runs behind the stub, and adds the money, the fame, and the experience of a
+battle, so these are right. The scene itself is not drawn.
 
 Then SHIPMENU, FORMATION, and the other scenes that a space port opens, which are easier to try with
 battles; MAP4; rendering controls in egui.

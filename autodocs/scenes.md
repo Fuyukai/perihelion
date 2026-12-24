@@ -18,7 +18,7 @@ passes through `Game::follow`, so no scene knows which one comes next.
 | SAVE | `0x48` for each ship | the saves; Back or done: `0x61` or `0x21d`. See [saving.md](saving.md) |
 | CONFIG | none | the options; Default; Done or Back: SPACEPORT. See [settings.md](settings.md) |
 | ENCOUNTER | `0x155`, exit ignored; goes straight to GAME if `PS_SKIP_ENCOUNT` is 1 | Battle: GAME. Escape: `0x189`, offered if `IPT_CANT_LEAVE` of party row 5 is 0. See [encounter.md](encounter.md) |
-| GAME | `0x137` in every pass of the upper screen | The script ends it with 1, 2, or 3, which `PC_RESULT_FG` keeps, then `0x1d0`. Not drawn completely. See [battle.md](battle.md) |
+| GAME | `0x137` in every pass of the upper screen | The script ends it with 1, 2, or 3, which `PC_RESULT_FG` keeps, then `0x1d0`. See [battle.md](battle.md) |
 | RESULT | `0xf8`, exit ignored | Accept: `0x1b0` |
 | other scenes that a space port opens | wait, and do not run yet | Back: SPACEPORT |
 | LIBRARY | none | Info: TEXT, at the segment about the record; Back: TITMENU. See [database.md](database.md) |
@@ -56,7 +56,8 @@ a type of -1.
 | Prepare enemies | `/data/enemytbl/enemy_%03d.bin` over party rows 5 onward, after clearing `IPT_SITUATION`, `IPT_ORGANIZE_NO`, and `IPT_NAME_SHIP` |
 | Reset ship | `/data/defship/SHIP%03d.sdp` (0x174 bytes), then both values set to 0 |
 | Update unlocks | Categories 1 and 2 give the same tables as `020340bc` run in the CPU emulator on save state 3. Category 0 tells whether a place is ahead on the route |
-| Load area, queue battle effect | Not carried out |
+| Queue battle effect | Done. See [battle.md](battle.md) |
+| Load area | Not carried out |
 | Music and sound | Done. See [sound.md](sound.md) |
 
 ## Limits

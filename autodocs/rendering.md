@@ -17,7 +17,9 @@ Only what the dialogue scenes use is implemented. In 7 segments, that was:
   recording has used them yet.
 - Lines around polygons, which only LIBRARY uses. An edge gets the colour of its group if a neighbour is of
   another group and farther away. It then covers half of its pixel.
-- No fog, shadows, shininess table, or generated texture points. Drawing
+- Fog, which only the room of a melee uses. It covers opaque polygons that ask for it, and translucent ones over them. It comes
+  after the lines around polygons and before the smoothing of edges.
+- No shadows, shininess table, or generated texture points. Drawing
   must be extended if a later scene needs them.
 
 ### Renderers of melonDS

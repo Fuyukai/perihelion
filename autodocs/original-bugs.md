@@ -45,14 +45,14 @@ chosen, as animation 3. The program never shows it. "Lit buttons" turns it on in
 
 ### Grown-up crew members have no voice
 
-*Cutscenes in battles. Read.*
+*Cutscenes in battles. Recorded.*
 
 The name of a voice recording depends on whether the speaker is a man or a woman, and a child or an
 adult. The program looks at the sex both times, and never at the age. So the adult voices, whose names
 start with `MX` and `LX`, are on the cartridge but never play for ordinary crew members. The
 main characters have voices of their own, and are not affected.
 
-Our version has no battles yet, and so no crew voices. Details: [sound.md](sound.md).
+Ours plays the same voices as the original. Details: [sound.md](sound.md).
 
 ### The fifth ship switches off a display
 
@@ -76,7 +76,30 @@ The title screen never chooses the colours of highlights. After the console was 
 all black, so the ship has none. Back from the title menu it shines, in the colours of the region
 that the menu showed, and not in those of its own.
 
+### The camera of a melee cannot look up or down
+
+*Battle (GAME), in a melee. Recorded.*
+
+Up and down are meant to tilt the camera, by up to 1,000 units (about five degrees) either way. The program limits the
+angle to between 1,000 and 1,000: the lower limit lacks its minus sign. So the camera always goes to the
+highest angle, and both buttons do nothing. Left and right have the same limits, with the sign, and work.
+
+### Everybody wears the enemy's uniform
+
+*Battle, in a melee. Read.*
+
+Both crews are drawn with one texture, which is chosen by the enemy's leader. It has colours for both sides, but the
+look of the player's crew depends on whom they fight. This may be a choice, to save memory.
+
 ## Hardly visible
+
+### Sounds from the wrong place
+
+*Battle. Recorded.*
+
+The loudness of a sound depends on the distance from the camera. While the small view shows the target in the corner of the upper
+screen, the program leaves the target's position at that of its little stage. Sounds and effects of the target
+in that moment come from there, and not from where the ship is.
 
 ### The brightness changes in the middle of the picture
 
