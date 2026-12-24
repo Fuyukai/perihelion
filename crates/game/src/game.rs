@@ -954,9 +954,6 @@ impl Game {
             .into_iter()
             .collect();
         self.fight(data, orders);
-        if is_leaving {
-            self.curtain.close();
-        }
 
         let curtain = self.curtain;
         let Stage::Battle(battle) = &mut self.stage else {
@@ -983,9 +980,14 @@ impl Game {
             data,
             &mut self.world,
             &mut self.script,
-            &mut self.curtain,
+            self.curtain,
             orders,
         );
+        if self.leaving.is_some() || battle.is_disappearing() {
+            self.curtain.close();
+        } else {
+            self.curtain.open();
+        }
         if let Err(fault) = result {
             self.activity = Activity::Fault(fault);
         }
@@ -1519,6 +1521,9 @@ impl Game {
                 }
                 Stage::TitleMenu(menu) => menu.choices(),
                 Stage::Config(config) => config.choices(),
+                Stage::Battle(battle) if battle.is_over(self.curtain) => {
+                    vec![Choice::LeaveBattle]
+                }
                 Stage::Battle(battle) => {
                     let orders = battle.choices(&self.script).into_iter().map(Choice::Fight);
                     let outcomes = [Outcome::Victory, Outcome::Defeat, Outcome::Draw];
@@ -1565,7 +1570,9 @@ impl Game {
             }
             Choice::LeaveBattle => return self.start_own(data, AFTERMATH_SCRIPT),
             Choice::EndBattle(outcome) => {
-                set(&mut self.script, BATTLE_RESULT, outcome as i32);
+                if let Stage::Battle(battle) = &mut self.stage {
+                    battle.finish(&mut self.script, outcome);
+                }
                 return self.start_own(data, AFTERMATH_SCRIPT);
             }
             Choice::Pick(row) => {

@@ -499,6 +499,12 @@ impl Battle {
         std::mem::take(&mut self.orders)
     }
 
+    /// Ends the battle at once.
+    pub(crate) fn finish(&mut self, script: &mut ScriptState, outcome: Outcome) {
+        self.outcome = Some(outcome);
+        set(script, BATTLE_RESULT, outcome as i32);
+    }
+
     /// Tells whether the scene can end now.
     pub(crate) fn is_over(&self, curtain: Curtain) -> bool {
         self.countdown < 0 && (curtain.is_open() || self.melee == Melee::Final)
@@ -523,6 +529,11 @@ impl Battle {
         self.is_held && self.glow == limit
     }
 
+    /// Tells whether the scene has to disappear, to show another place or for good.
+    pub(crate) const fn is_disappearing(&self) -> bool {
+        matches!(self.melee, Melee::Starting | Melee::Ending | Melee::Final)
+    }
+
     /// Goes through a pass of the main loop, except for what the player does.
     ///
     /// The fleets only act on the passes of the upper screen, when `orders` are carried out.
@@ -531,7 +542,7 @@ impl Battle {
         data: &GameData,
         world: &mut World,
         script: &mut ScriptState,
-        curtain: &mut Curtain,
+        curtain: Curtain,
         orders: Option<Orders>,
     ) -> Result<(), ScriptFault> {
         self.phase = self.melee.phase();
@@ -544,11 +555,7 @@ impl Battle {
 
         self.glow += if self.event.is_none() { 4 } else { -4 };
         self.glow = self.glow.clamp(0, Self::GLOW_LIMIT);
-        self.change_place(world, script, *curtain);
-        match self.melee {
-            Melee::Starting | Melee::Ending | Melee::Final => curtain.close(),
-            Melee::None | Melee::Ordered | Melee::Fighting => curtain.open(),
-        }
+        self.change_place(world, script, curtain);
 
         if orders.is_some() || self.is_held {
             let shows_field = self.event.is_none() && matches!(self.melee, Melee::None);
@@ -613,9 +620,8 @@ impl Battle {
         if let Next::Scene { route, .. } = end
             && let Some(outcome) = Outcome::from_route(route)
         {
-            self.outcome = Some(outcome);
+            self.finish(script, outcome);
             self.countdown -= 1;
-            set(script, BATTLE_RESULT, outcome as i32);
         }
         for effect in &effects {
             self.name(data, world, script, *effect);
