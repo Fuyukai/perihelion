@@ -104,6 +104,65 @@ pub const fn shine(number: u8, light: Light) -> [Command; 2] {
     ]
 }
 
+/// Lets the lamp in a cockpit go round.
+pub fn sweep(lamp: Light, clock: u32) -> Light {
+    const SPEED: u32 = 10;
+    const REACH: [i32; 3] = [4096, 1096, 3000];
+
+    let [sine, cosine] = sine_cosine((clock << SPEED) as u16);
+    swing(lamp, REACH, [cosine, sine, sine])
+}
+
+/// Lets the lamp in a cockpit go round that warns of hits.
+pub fn sweep_alarm(lamp: Light, clock: u32) -> Light {
+    const SPEED: u32 = 13;
+    const REACH: [i32; 3] = [0, 2048, 2048];
+
+    let [sine, cosine] = sine_cosine((clock << SPEED) as u16);
+    swing(lamp, REACH, [0, cosine, sine])
+}
+
+fn swing(lamp: Light, reach: [i32; 3], turned: [i32; 3]) -> Light {
+    let direction =
+        [0, 1, 2].map(|axis| ((reach[axis] * turned[axis]) >> 12).clamp(-0x1000, 0xfff));
+
+    Light {
+        colour: lamp.colour,
+        ..Light::new(direction, [0; 3])
+    }
+}
+
+/// Returns a size with which ships of all lengths fit on a screen.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "the original calculates with small floating-point numbers"
+)]
+pub fn fitting_size(length: i32) -> f32 {
+    let length = length as f32;
+    345.0 * (4608.0 / length) + length * 0.05
+}
+
+/// Returns where the specks of dust are that are the nearest to a point.
+pub fn near_dust(dust: &[[u16; 3]], point: [i32; 3]) -> impl Iterator<Item = [i32; 3]> {
+    dust.iter()
+        .map(move |speck| [0, 1, 2].map(|axis| near_to(speck[axis], point[axis])))
+}
+
+/// Returns the copy of a repeated coordinate that is the nearest to a point.
+fn near_to(speck: u16, point: i32) -> i32 {
+    const REACH: i32 = 0x7fff;
+    const PERIOD: i32 = 0xffff;
+
+    let place = i32::from(speck) + (point & !0xffff);
+    if place < point - REACH {
+        place + PERIOD
+    } else if place > point + REACH {
+        place - PERIOD
+    } else {
+        place
+    }
+}
+
 /// Returns the commands that make the geometry engine forget what came before.
 pub const fn reset() -> [Command; 16] {
     [

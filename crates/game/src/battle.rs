@@ -3,10 +3,12 @@ use std::fmt::{self, Display, Formatter};
 use perihelion_script::{Effect, Engine, Next, ScriptFault, ScriptState, Table};
 
 use crate::{
-    Buttons, Curtain, Cutscene, GameData, Input, World, WorldHost,
+    Battlefield, Buttons, Curtain, Cutscene, GameData, Glints, Input, World, WorldHost,
+    battlefield::{Moment, Phase},
     game::BATTLE_RESULT,
     map::{hit, set},
     sounds::Reply,
+    title::scatter_dust,
 };
 
 const SITUATION: usize = 12;
@@ -49,6 +51,8 @@ const MELEE_CHOICES: [usize; 5] = [1685, 1684, 1686, 1688, 1687];
 const MELEE_SKILL: usize = 806;
 const IS_BOARDED: usize = 1540;
 const MELEE_ENDED: usize = 572;
+/// Effects that go on until they are stopped.
+const LOOP_SOUNDS: [i32; 2] = [25, 26];
 
 const EVENT_FILE: usize = 869;
 const EVENT_LABEL: usize = 868;
@@ -368,8 +372,19 @@ pub enum Melee {
     Final,
 }
 
+impl Melee {
+    /// Returns how far the battle has given way.
+    const fn phase(self) -> Phase {
+        match self {
+            Self::None | Self::Ordered => Phase::Battle,
+            Self::Starting => Phase::Farewell,
+            Self::Fighting | Self::Ending | Self::Final => Phase::Melee,
+        }
+    }
+}
+
 /// A battle (GAME). A script decides what happens in it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Battle {
     /// How it ended, once that is decided.
     pub outcome: Option<Outcome>,
@@ -379,12 +394,20 @@ pub struct Battle {
     pub melee: Melee,
     /// What the labels say.
     pub board: Board,
+    /// The ships, and how they are seen.
+    pub battlefield: Box<Battlefield>,
     /// How much the buttons show, up to [`Self::GLOW_LIMIT`].
     pub glow: i32,
     /// Whether the camera looks at the enemy's fleet, and not the player's.
     pub watches_enemy: bool,
     /// Pictures of the upper screen for which the battlefield has been shown.
     pub age: u32,
+    /// Glints on what is bright on the upper screen.
+    pub glints: Glints,
+    /// Whether everything on the battlefield disappears at the end of this pass.
+    is_cleared: bool,
+    /// How far the battle had given way to a melee when this pass started.
+    phase: Phase,
     /// Whether nothing happens, while everything else goes on.
     pub(crate) is_held: bool,
     /// What the player has ordered since the last step.
@@ -404,6 +427,8 @@ impl Battle {
         /// Passes from the outcome to the end of the scene.
         const COUNTDOWN: i32 = 60;
 
+        world.clock = 0;
+        world.dust = scatter_dust(&mut world.dice);
         set(script, MELEE_ENDED, 0);
         let music = script.variables[BATTLE_MUSIC].value.into();
         world.sounds.play_music(script, music);
@@ -413,9 +438,13 @@ impl Battle {
             event: None,
             melee: Melee::None,
             board: Board::read(data, world, script, None),
+            battlefield: Box::new(Battlefield::open(data, world, script)),
             glow: Self::GLOW_LIMIT,
             watches_enemy: false,
             age: 0,
+            glints: Glints::default(),
+            is_cleared: false,
+            phase: Phase::Battle,
             is_held: false,
             orders: Orders::default(),
             countdown: COUNTDOWN,
@@ -430,6 +459,18 @@ impl Battle {
     /// Tells whether the scene can end now.
     pub(crate) fn is_over(&self, curtain: Curtain) -> bool {
         self.countdown < 0 && (curtain.is_open() || self.melee == Melee::Final)
+    }
+
+    /// Stops the sounds that would outlast the scene.
+    pub(crate) fn quieten(&self, world: &mut World, script: &mut ScriptState) {
+        for loop_sound in LOOP_SOUNDS {
+            world.sounds.stop_effect(loop_sound, 0);
+        }
+        world.sounds.stop_recording(script);
+
+        if script.variables[MELEE_ENDED].value == 1 {
+            world.sounds.stop_music(script, 0);
+        }
     }
 
     /// Tells whether nothing changes any more while the battle is held.
@@ -455,9 +496,12 @@ impl Battle {
             Melee::None | Melee::Ordered | Melee::Fighting => curtain.open(),
         }
 
+        self.phase = self.melee.phase();
         if let Some(orders) = orders {
             carry_out(script, orders);
-            self.step(data, world, script)?;
+            let effects = self.step(data, world, script)?;
+            let clock = world.clock.wrapping_sub(1);
+            self.battlefield.act(data, world, script, &effects, clock);
         }
 
         self.glow += if self.event.is_none() { 4 } else { -4 };
@@ -469,21 +513,21 @@ impl Battle {
             self.age = if shows_field { self.age + 1 } else { 0 };
         }
         self.board = Board::read(data, world, script, self.outcome);
-        if self.outcome.is_some() {
+        if self.outcome.is_some() && self.countdown >= 0 {
             self.countdown -= 1;
         }
         Ok(())
     }
 
-    /// Lets the script decide what happens next.
+    /// Lets the script decide what happens next, and returns what the scene has to show.
     fn step(
         &mut self,
         data: &GameData,
         world: &mut World,
         script: &mut ScriptState,
-    ) -> Result<(), ScriptFault> {
+    ) -> Result<Vec<[i32; 4]>, ScriptFault> {
         if self.outcome.is_some() {
-            return Ok(());
+            return Ok(Vec::new());
         }
 
         script.calls.clear();
@@ -526,14 +570,14 @@ impl Battle {
             self.countdown -= 1;
             set(script, BATTLE_RESULT, outcome as i32);
         }
-        for effect in effects {
-            self.show(data, world, script, effect);
+        for effect in &effects {
+            self.name(data, world, script, *effect);
         }
-        Ok(())
+        Ok(effects)
     }
 
-    /// Carries out what the script asks the scene to show.
-    fn show(
+    /// Names the event that the script asks for, if it does.
+    fn name(
         &mut self,
         data: &GameData,
         world: &World,
@@ -588,6 +632,7 @@ impl Battle {
             }
             Melee::Ordered => {
                 self.melee = Melee::Starting;
+                self.is_cleared = true;
                 change_music(world, script, MELEE_MUSIC);
             }
             Melee::Starting if curtain.is_closed() => self.melee = Melee::Fighting,
@@ -600,6 +645,7 @@ impl Battle {
             }
             Melee::Ending if curtain.is_closed() => {
                 self.melee = Melee::None;
+                self.is_cleared = true;
                 change_music(world, script, BATTLE_MUSIC);
             }
             _ => {}
@@ -621,7 +667,7 @@ impl Battle {
 
         world.shows_outside ^= input.pressed.any(Buttons::A);
         if self.event.is_some() {
-            self.skip(script, input);
+            self.skip(world, script, input);
             return;
         }
 
@@ -635,8 +681,41 @@ impl Battle {
         }
     }
 
+    /// Lets everything on the battlefield go on after the player has had a say.
+    pub(crate) fn follow(
+        &mut self,
+        data: &GameData,
+        world: &mut World,
+        script: &ScriptState,
+        held: Buttons,
+        is_lower: bool,
+    ) {
+        if self.is_held {
+            return;
+        }
+
+        let moment = Moment {
+            clock: world.clock.wrapping_sub(u32::from(!is_lower)),
+            is_lower,
+            phase: self.phase,
+            shown: self.melee.phase(),
+        };
+        self.battlefield
+            .follow(data, world, script, held, self.watches_enemy, moment);
+        if std::mem::take(&mut self.is_cleared) {
+            self.battlefield.clear(world, script);
+        }
+
+        let shows_field = self.event.is_none() && self.melee.phase() == Phase::Battle;
+        if !is_lower && shows_field {
+            self.glints.search(&mut world.dice);
+        } else {
+            self.glints.skip();
+        }
+    }
+
     /// Skips the view of an event, unless the player has to see it.
-    fn skip(&mut self, script: &ScriptState, input: Input) {
+    fn skip(&mut self, world: &mut World, script: &ScriptState, input: Input) {
         const DAMAGE: usize = 758;
         const DEPARTURE: usize = 663;
 
@@ -651,6 +730,7 @@ impl Battle {
 
         if (buttons.any(shoulders) || input.tap.is_some()) && kind != value(DEPARTURE) {
             self.orders.skips_event = true;
+            self.battlefield.clear(world, script);
         }
     }
 
@@ -695,6 +775,7 @@ impl Battle {
             }
             CAMERA | OTHER_CAMERA => {
                 self.watches_enemy = !self.watches_enemy;
+                self.battlefield.look_away();
                 true
             }
             TARGETS..=LAST_TARGET => {
@@ -704,7 +785,11 @@ impl Battle {
                     return;
                 }
                 self.orders.target = Some(target);
-                value(TARGET) != i32::from(target)
+                let is_new = value(TARGET) != i32::from(target);
+                if is_new {
+                    self.battlefield.look_away();
+                }
+                is_new
             }
             _ => return,
         };

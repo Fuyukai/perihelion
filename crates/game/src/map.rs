@@ -710,6 +710,7 @@ impl StarMap {
             position,
             angles: [0; 2],
             repeats: None,
+            colour: None,
         };
         self.lights.start(&data.effects, burst, &mut world.dice);
     }

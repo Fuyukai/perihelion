@@ -253,7 +253,7 @@ impl Cast {
                 };
 
                 let finish = Finish {
-                    alpha: sign.alpha,
+                    alpha: Some(sign.alpha),
                     group: sign.group,
                 };
                 let poses = stand(prop, age.map(|age| (0, age)), sign.position, 0);

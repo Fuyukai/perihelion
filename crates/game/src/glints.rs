@@ -22,6 +22,12 @@ impl Glints {
         matches!(self.searches, 3 | 4)
     }
 
+    /// Lets a pass go by without a search.
+    pub(crate) fn skip(&mut self) {
+        self.searches += 1;
+        self.starts.clear();
+    }
+
     /// Chooses where to look next, in rows that are not far apart.
     ///
     /// It ends early if everything is white.

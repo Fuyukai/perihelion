@@ -103,7 +103,7 @@ impl GameView {
             } else if game.encounter().is_some() {
                 view.encounter.draw(layer)
             } else if game.battle().is_some() {
-                BattleView::draw()
+                view.battle.draw(layer)
             } else {
                 view.cutscenes.draw(&game.world, layer)
             };
@@ -146,12 +146,15 @@ impl GameView {
             if game.encounter().is_some() {
                 self.encounter.watch(frame, layer);
             }
+            if let Some(battle) = game.battle() {
+                self.battle.watch(frame, battle, layer);
+            }
         }
     }
 
     /// Tells whether the lower screen has a copy of the upper one.
     fn needs_upper(&self, game: &Game) -> bool {
-        game.voyage().is_some() && game.world.shows_outside
+        game.battle().is_some() || game.voyage().is_some() && game.world.shows_outside
     }
 
     /// Prepares a layer for drawing, and collects what is not in three dimensions.
@@ -194,7 +197,7 @@ impl GameView {
         }
 
         if let Some(battle) = game.battle().filter(|_| moment == Moment::Now) {
-            return Ok(Some(self.battle.picture(battle, layer)));
+            return self.battle.arrange(data, game, battle, layer).map(Some);
         }
 
         let Some(dialogue) = game.dialogue() else {
@@ -263,6 +266,9 @@ impl GameView {
         }
         if let Some(encounter) = game.encounter() {
             return self.encounter.commands(data, game, encounter, layer);
+        }
+        if let Some(battle) = game.battle() {
+            return self.battle.commands(data, game, battle, layer);
         }
         let Some(dialogue) = game.dialogue() else {
             return Ok(Vec::new());

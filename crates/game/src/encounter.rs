@@ -89,7 +89,7 @@ impl Encounter {
 
         let ship = world.cell(data, Table::Party, flagship, SHIP);
         // The original prepares dust and a flight in any case, although it does not show the dust.
-        scatter_dust(&mut world.dice);
+        world.dust = scatter_dust(&mut world.dice);
         let flight = Flight::start(data, world, Some(ship));
         let drift = scatter(&mut world.dice, Shot::First);
         let display = if script.variables[DISPLAY].value == 0 {

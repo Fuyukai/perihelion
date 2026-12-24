@@ -940,30 +940,31 @@ impl Game {
     }
 
     fn pass_battle(&mut self, data: &GameData, input: Input, lower: bool) -> Vec<Event> {
-        let is_open = self.curtain.is_open() && self.leaving.is_none();
-        if self.leaving.is_some() {
-            self.curtain.close();
-            return Vec::new();
-        }
-
+        let is_leaving = self.leaving.is_some();
+        let is_open = self.curtain.is_open() && !is_leaving;
         let Stage::Battle(battle) = &mut self.stage else {
             return Vec::new();
         };
 
         let orders = (!lower && !battle.is_held).then(|| battle.take_orders());
         let mut events: Vec<_> = orders
+            .filter(|_| !is_leaving)
             .map(Choice::Fight)
             .map(Event::from)
             .into_iter()
             .collect();
         self.fight(data, orders);
+        if is_leaving {
+            self.curtain.close();
+        }
 
         let curtain = self.curtain;
         let Stage::Battle(battle) = &mut self.stage else {
             return events;
         };
         battle.listen(data, &mut self.world, &self.script, input, is_open);
-        if !battle.is_held && battle.is_over(curtain) {
+        battle.follow(data, &mut self.world, &self.script, input.held, lower);
+        if !is_leaving && !battle.is_held && battle.is_over(curtain) {
             events.push(Event::from(Choice::LeaveBattle));
             self.start_own(data, AFTERMATH_SCRIPT);
             events.extend(self.run_through(data));
@@ -1374,6 +1375,9 @@ impl Game {
         if self.encounter().is_some() {
             self.world.sounds.stop_effect(HUM, HUM_FADE);
             self.world.sounds.stop_effect(FLYBY, 0);
+        }
+        if let Stage::Battle(battle) = &self.stage {
+            battle.quieten(&mut self.world, &mut self.script);
         }
         if !matches!(self.scene, Scene::Title | Scene::Movie) {
             self.world.highlights = self.world.area.highlights;

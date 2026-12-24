@@ -22,8 +22,6 @@ pub struct Title {
     pub flight: Flight,
     /// Where the camera was in the pass before, if there was one.
     pub last_view: Option<Viewpoint>,
-    /// Where specks of dust are, within a cube that repeats.
-    pub dust: Vec<[u16; 3]>,
     /// Glints on what is bright.
     pub glints: Glints,
     /// Colours of highlights. They are still those of the scene before.
@@ -37,14 +35,13 @@ pub struct Title {
 impl Title {
     /// Opens the title screen, with a ship and a region of space by chance.
     pub(crate) fn open(data: &GameData, world: &mut World, script: &ScriptState) -> Self {
-        let dust = scatter_dust(&mut world.dice);
+        world.dust = scatter_dust(&mut world.dice);
         pick_area(data, world, script);
         let ship = pick_ship(data, world);
         Self {
             ship,
             flight: Flight::start(data, world, ship),
             last_view: None,
-            dust,
             glints: Glints::default(),
             highlights: world.highlights,
             idle: 0,

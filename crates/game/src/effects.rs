@@ -197,6 +197,8 @@ pub(crate) struct Burst {
     pub angles: [u16; 2],
     /// How many times it starts another, if that is not as the file says.
     pub repeats: Option<i8>,
+    /// Another colour for its shapes, which then stay where they are.
+    pub colour: Option<u16>,
 }
 
 /// A shape that flies through a cutscene.
@@ -262,7 +264,10 @@ impl Particle {
 
         let [[rise, level], [across, along]] = angles.map(sine_cosine);
         let direction = [(across * level) >> 12, rise, (along * level) >> 12];
-        let along_path = |length: i32| direction.map(|part| length.wrapping_mul(part) >> 12);
+        let along_path = |length: i32| match burst.colour {
+            Some(_) => [0; 3],
+            None => direction.map(|part| length.wrapping_mul(part) >> 12),
+        };
         let mut velocity = along_path(template.speed);
 
         if flags & REVERSED != 0 {
@@ -292,6 +297,11 @@ impl Particle {
             fade_in,
             fade_out,
         }
+    }
+
+    /// Returns the colour that it has instead of its usual one, if there is one.
+    pub const fn colour(&self) -> Option<u16> {
+        self.burst.colour
     }
 
     /// Tells whether it is drawn at any distance.
@@ -431,7 +441,7 @@ impl Effects {
         }
     }
 
-    /// Moves everything by one step.
+    /// Moves everything by one step, along with the models that it belongs to.
     pub(crate) fn step(&mut self, table: &EffectTable, dice: &mut Dice) {
         let [now, last] = &mut self.depths;
         let carried: Vec<_> = now
@@ -440,7 +450,11 @@ impl Effects {
             .map(|(model, depth)| depth.wrapping_sub(last.get(model).copied().unwrap_or(0)))
             .collect();
         last.clone_from(now);
+        self.step_by(table, dice, &carried);
+    }
 
+    /// Moves everything by one step. `carried` says how far each model has moved.
+    pub(crate) fn step_by(&mut self, table: &EffectTable, dice: &mut Dice, carried: &[i32]) {
         // Followers can take later places, and then move in the same step.
         let mut place = 0;
         while let Some(particle) = self.places.get_mut(place) {

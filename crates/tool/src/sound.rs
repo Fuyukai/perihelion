@@ -12,7 +12,7 @@ use std::{
 
 use perihelion_game::Game;
 use perihelion_rom::Rom;
-use perihelion_sound::{Change, Event, Request, Source, Speaker};
+use perihelion_sound::{Change, Event, PIECE_VOLUME, Request, Source, Speaker};
 
 /// Something that the speaker is asked for at a certain time.
 #[derive(Debug, Clone)]
@@ -33,7 +33,11 @@ impl FromStr for Cue {
         let request = match kind {
             "music" => Request::Music(number()?),
             "stop-music" => Request::StopMusic { fade: number()? },
-            "effect" => Request::Effect(number()?),
+            "effect" => {
+                let number = number()?;
+                let volume = PIECE_VOLUME;
+                Request::Effect { number, volume }
+            }
             "stop-effects" => Request::StopEffect {
                 effect: None,
                 fade: number()?,
@@ -72,7 +76,10 @@ impl SoundList {
             let request = match request {
                 Request::Music(number) => format!("music {number}"),
                 Request::StopMusic { fade } => format!("stop-music {fade}"),
-                Request::Effect(number) => format!("effect {number}"),
+                Request::Effect { number, volume } if volume == PIECE_VOLUME => {
+                    format!("effect {number}")
+                }
+                Request::Effect { number, volume } => format!("effect {number} at {volume}"),
                 Request::StopEffect { effect, fade } => {
                     let effect = effect.map_or(-1, i32::from);
                     format!("stop-effect {effect} {fade}")

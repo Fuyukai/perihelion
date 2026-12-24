@@ -50,6 +50,29 @@ impl GlintView {
         picture
     }
 
+    /// Adds the glints on a screen to a picture that has sprites of its own.
+    pub fn add_to(&self, picture: &mut Picture, glints: &Glints, layer: usize) {
+        const TILE_BYTES: usize = 32;
+        const BANK_COLOURS: usize = 16;
+        /// The bank after those that the other sprites use.
+        const BANK: u8 = 15;
+
+        let first_tile = picture.object_tiles.len().div_ceil(TILE_BYTES);
+        picture.object_tiles.resize(first_tile * TILE_BYTES, 0);
+        picture.object_tiles.extend(&self.sheet.tiles);
+
+        let colours = &self.sheet.palette;
+        let colours = &colours[..colours.len().min(BANK_COLOURS)];
+        picture.object_palette.load(BANK, colours);
+        picture
+            .objects
+            .extend(self.objects(glints, layer).into_iter().map(|glint| Object {
+                tile: glint.tile + first_tile as u16,
+                bank: glint.bank + u16::from(BANK),
+                ..glint
+            }));
+    }
+
     fn objects(&self, glints: &Glints, layer: usize) -> Vec<Object> {
         const FIRST: usize = 0x40;
         const COUNT: usize = 7;

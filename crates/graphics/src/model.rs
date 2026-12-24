@@ -59,8 +59,8 @@ enum Facing {
 /// A change to the look of a whole model.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Finish {
-    /// Opacity, from 0 to 31.
-    pub alpha: u8,
+    /// Opacity, from 0 to 31, if it is another one.
+    pub alpha: Option<u8>,
     /// Number that tells the polygons of its first part apart from others.
     pub group: u8,
 }
@@ -113,8 +113,23 @@ impl Material {
     fn finished(self, Finish { alpha, group }: Finish) -> Self {
         const ALPHA: u32 = 31 << 16;
 
+        let attributes = alpha.map_or(self.attributes, |alpha| {
+            self.attributes & !ALPHA | u32::from(alpha) << 16
+        });
         Self {
-            attributes: self.attributes & !ALPHA | u32::from(alpha) << 16 | u32::from(group) << 24,
+            attributes: attributes | u32::from(group) << 24,
+            ..self
+        }
+    }
+
+    /// Returns the material with another colour in the light, if there is one.
+    fn tinted(self, colour: Option<u16>) -> Self {
+        const DIFFUSE: u32 = 0x7fff;
+
+        Self {
+            diffuse_ambient: colour.map_or(self.diffuse_ambient, |colour| {
+                self.diffuse_ambient & !DIFFUSE | u32::from(colour)
+            }),
             ..self
         }
     }
@@ -163,6 +178,8 @@ pub struct Shape {
     pub angles: [u16; 2],
     /// Attributes of its polygons.
     pub attributes: u32,
+    /// Its colour, if it is another one.
+    pub colour: Option<u16>,
 }
 
 /// A model (`.mdl`).
@@ -297,7 +314,7 @@ impl Model {
         frame.turn(1, yaw);
         frame.turn(0, pitch.wrapping_neg());
 
-        commands.extend(look.colours());
+        commands.extend(look.tinted(shape.colour).colours());
         commands.extend(look.textures(skin));
         commands.extend([
             Command::Attributes(shape.attributes),

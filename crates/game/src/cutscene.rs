@@ -14,6 +14,7 @@ const START_EFFECT: i32 = 0;
 const PLAY_EFFECT: i32 = 1;
 const PLAY_RECORDING: i32 = 2;
 const CHANGE_MOTION: i32 = 5;
+const SPEAK: i32 = 6;
 
 const NAME: usize = 0x18;
 const BACKDROPS: &str = "P000";
@@ -82,6 +83,30 @@ pub(crate) enum Cue {
     Recording(i32),
 }
 
+/// What happens around a ship during an event of a battle.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Happening {
+    /// An effect that is seen.
+    Effect {
+        /// Number of the effect.
+        effect: usize,
+        /// Where it starts, from the middle of the ship.
+        offset: [i32; 3],
+        /// Pitch and yaw, from the direction of the ship.
+        angles: [i32; 2],
+    },
+    /// A sound that comes from the ship.
+    Sound(i32),
+    Recording(i32),
+    /// Something that one of the crew says.
+    Voice {
+        /// Number of their post.
+        post: i32,
+        /// Number of the words.
+        number: i32,
+    },
+}
+
 /// Pictures of the region of space in which the game takes place.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Area {
@@ -95,7 +120,8 @@ pub struct Area {
     pub light: Light,
     /// Light on what is outside of a space port, besides the port's own.
     pub port_light: Light,
-    /// Lights in the cockpit. The direction of the first is not fixed.
+    /// Lights in the cockpit. The direction of the first is not fixed, and the second is dark
+    /// except when a hit shakes the cockpit.
     pub cockpit_lights: [Light; 2],
     /// Number of the effect that shows movement, and the time between two chances for it.
     pub effect: [u32; 2],
@@ -145,6 +171,9 @@ impl Area {
             second_x,
             second_y,
             second_z,
+            second_red,
+            second_green,
+            second_blue,
         ] = numbers(file.get(COCKPIT_LIGHTS..)?)?;
         let speed = |shift: i32| usize::try_from(speeds >> shift & 7).unwrap_or_default();
 
@@ -156,7 +185,10 @@ impl Area {
             port_light: Light::new([port[0], port[1], port[2]], [port[3], port[4], port[5]]),
             cockpit_lights: [
                 Light::new([0; 3], [first_red, first_green, first_blue]),
-                Light::new([second_x, second_y, second_z], [0; 3]),
+                Light::new(
+                    [second_x, second_y, second_z],
+                    [second_red, second_green, second_blue],
+                ),
             ],
             effect: [effect & 0xffff, effect >> 16 & 0xffff].map(i32::cast_unsigned),
         })
@@ -276,6 +308,11 @@ impl Cutscene {
             events: None,
             cast: None,
         };
+        Self::load_from_zero(data, files)
+    }
+
+    /// Loads a cutscene without models, whose first step has the number one.
+    pub(crate) fn load_from_zero(data: &GameData, files: CutsceneFiles) -> Self {
         Self {
             time: 0,
             start: 0,
@@ -416,6 +453,37 @@ impl Cutscene {
         None
     }
 
+    /// Goes on by one step, and returns where the camera moves to. It stays before its last key.
+    pub(crate) fn roll(&mut self) -> Option<CameraPose> {
+        self.time += 1;
+        let pose;
+        (self.key, pose) = self.pose(self.key, self.time)?;
+
+        let next = self.keys.get(self.key + 1)?;
+        (next.time != 0).then_some(pose)
+    }
+
+    /// Returns what happens at this step around the ship that an event shows.
+    pub(crate) fn happening(&self) -> Option<Happening> {
+        let event = self.events.iter().find(|event| event.time == self.time)?;
+        let [first, number, x, y, z, pitch, yaw] = event.values;
+
+        match event.kind {
+            START_EFFECT => Some(Happening::Effect {
+                effect: usize::try_from(number).ok()?,
+                offset: [x, y, z],
+                angles: [pitch, yaw],
+            }),
+            PLAY_EFFECT => Some(Happening::Sound(number)),
+            PLAY_RECORDING => Some(Happening::Recording(number)),
+            SPEAK => Some(Happening::Voice {
+                post: first,
+                number,
+            }),
+            _ => None,
+        }
+    }
+
     /// Returns the effect that an event starts at one of the places.
     fn burst(&self, values: [i32; 7], owner: Option<usize>) -> Option<Burst> {
         const LAST_ANGLE: i32 = 0xffff;
@@ -438,6 +506,7 @@ impl Cutscene {
             position: [x + start[0], y + start[1], z + start[2]],
             angles: angles.map(|angle| angle as u16),
             repeats: None,
+            colour: None,
         })
     }
 }

@@ -1,12 +1,15 @@
 use perihelion_game::{
-    Battle, BattleEvent, Board, Foe, GameData, Key, Melee, Retreat, Vessel, Weapon,
+    Battle, BattleEvent, Board, Foe, Game, GameData, Key, Melee, Retreat, Vessel, Weapon,
 };
 use perihelion_graphics::{
-    Backdrop, Fade, Object, Picture, Plane, SpaceFrame, SpacePixel, SpriteSheet,
+    Backdrop, Command, Fade, Frame, Object, Picture, Plane, SpaceFrame, SpacePixel, SpriteSheet,
 };
 
 use crate::{
     ViewError,
+    battlefield::BattleCast,
+    glints::GlintView,
+    monitor::Monitor,
     panel::{paint, pairs},
     props::parse,
     sky::UPPER,
@@ -20,13 +23,18 @@ const PANEL_BANK: u8 = 0;
 
 /// Draws a battle.
 ///
-/// This only has what both screens say so far. Ships, attacks, and melees are still missing.
+/// Melees only have their buttons so far.
 #[derive(Debug)]
 pub struct BattleView {
     panel: Backdrop,
     labels: Backdrop,
     melee: Backdrop,
     signs: SpriteSheet,
+    glints: GlintView,
+    monitor: Monitor,
+    cast: Option<Box<BattleCast>>,
+    /// Whether the battlefield is out of sight.
+    is_melee: bool,
 }
 
 impl BattleView {
@@ -39,12 +47,72 @@ impl BattleView {
             labels: load(data, "W000BG2")?,
             melee: load(data, "W001BG1")?,
             signs: parse(data, signs, SpriteSheet::parse)?,
+            glints: GlintView::new(data)?,
+            monitor: Monitor::default(),
+            cast: None,
+            is_melee: false,
         })
     }
 
+    /// Prepares a screen for drawing, and returns what is not in three dimensions.
+    pub fn arrange(
+        &mut self,
+        data: &GameData,
+        game: &Game,
+        battle: &Battle,
+        layer: usize,
+    ) -> Result<Picture, ViewError> {
+        /// How many pictures the monitor in the cockpit is behind.
+        const DELAY: usize = 1;
+
+        let commands = self.commands(data, game, battle, layer)?;
+        self.is_melee = is_melee(battle);
+        if let Some(cast) = &mut self.cast {
+            cast.prepare(&commands, game.world.clock, layer);
+            if layer != UPPER {
+                cast.show_monitor(self.monitor.outside(DELAY));
+            }
+        }
+
+        Ok(self.picture(battle, layer))
+    }
+
+    /// Returns the commands that draw a screen.
+    pub fn commands(
+        &mut self,
+        data: &GameData,
+        game: &Game,
+        battle: &Battle,
+        layer: usize,
+    ) -> Result<Vec<Command>, ViewError> {
+        let (world, field) = (&game.world, &battle.battlefield);
+        if is_melee(battle) {
+            return Ok(vec![Command::Swap]);
+        }
+
+        let mut cast = match self.cast.take() {
+            Some(cast) if cast.is_for(world.area, field) => cast,
+            _ => Box::new(BattleCast::load(data, world.area, field)?),
+        };
+        cast.refit(data, field)?;
+
+        let mut commands = cast.commands(world, field, layer);
+        commands.push(Command::Swap);
+        self.cast = Some(cast);
+        Ok(commands)
+    }
+
+    /// Keeps a screen, on which later ones depend.
+    pub fn watch(&mut self, frame: &Frame, battle: &Battle, layer: usize) {
+        if layer == UPPER {
+            self.glints.watch(frame, layer);
+            self.monitor.watch(frame, battle.battlefield.pictures);
+        }
+    }
+
     /// Returns what a screen shows apart from the scene in three dimensions.
-    pub fn picture(&self, battle: &Battle, layer: usize) -> Picture {
-        if matches!(battle.melee, Melee::Fighting | Melee::Ending) {
+    fn picture(&self, battle: &Battle, layer: usize) -> Picture {
+        if is_melee(battle) {
             return self.crews(&battle.board, layer);
         }
 
@@ -55,15 +123,18 @@ impl BattleView {
         }
     }
 
-    /// Draws the scene in three dimensions, which is only darkness so far.
-    pub fn draw() -> SpaceFrame {
+    /// Draws a screen as it was prepared last. A melee is only darkness so far.
+    pub fn draw(&self, layer: usize) -> SpaceFrame {
         const PIXELS: usize = 256 * 192;
         const DARKNESS: SpacePixel = SpacePixel {
             colour: [0; 3],
             alpha: 31,
         };
 
-        vec![DARKNESS; PIXELS]
+        match &self.cast {
+            Some(cast) if !self.is_melee => cast.draw(layer),
+            _ => vec![DARKNESS; PIXELS],
+        }
     }
 
     fn upper(&self, battle: &Battle) -> Picture {
@@ -86,6 +157,7 @@ impl BattleView {
             }
         };
         picture.planes = vec![(plane, Fade::default())];
+        self.glints.add_to(&mut picture, &battle.glints, UPPER);
         picture
     }
 
@@ -266,6 +338,11 @@ impl BattleView {
         picture.plane_palette.load(PANEL_BANK, &self.melee.palette);
         picture
     }
+}
+
+/// Tells whether the melee is all that shows.
+const fn is_melee(battle: &Battle) -> bool {
+    matches!(battle.melee, Melee::Fighting | Melee::Ending)
 }
 
 /// Returns which of the three pictures of a button shows.

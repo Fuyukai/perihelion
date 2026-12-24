@@ -2,10 +2,13 @@
 
 use std::mem;
 
-use perihelion_script::ScriptState;
-use perihelion_sound::Request;
+use perihelion_script::{ScriptState, Table};
+use perihelion_sound::{PIECE_VOLUME, Request};
 
-use crate::{World, cutscene::Cue};
+use crate::{GameData, World, cutscene::Cue};
+
+/// The highest volume of an effect.
+pub(crate) const FULL_VOLUME: u8 = 127;
 
 /// The variable with the number of the music that plays, or zero.
 const MUSIC: usize = 569;
@@ -72,7 +75,7 @@ impl Sounds {
 
     /// Answers the player.
     pub(crate) fn reply(&mut self, reply: Reply) {
-        self.requests.push(Request::Effect(reply as u16));
+        self.play_effect(reply as i32);
     }
 
     pub(crate) fn play_music(&mut self, script: &mut ScriptState, number: i32) {
@@ -100,8 +103,13 @@ impl Sounds {
     }
 
     pub(crate) fn play_effect(&mut self, number: i32) {
+        self.play_effect_at(number, PIECE_VOLUME);
+    }
+
+    /// Plays an effect with another volume than usual.
+    pub(crate) fn play_effect_at(&mut self, number: i32, volume: u8) {
         if let Ok(number @ 1..) = u16::try_from(number) {
-            self.requests.push(Request::Effect(number));
+            self.requests.push(Request::Effect { number, volume });
         }
     }
 
@@ -118,6 +126,11 @@ impl Sounds {
             let request = name.map(|name| Request::Recording { name });
             self.requests.extend(request);
         }
+    }
+
+    /// Plays a recording that only has a number.
+    pub(crate) fn play_number(&mut self, script: &ScriptState, number: i32) {
+        self.play_recording(script, recording(number));
     }
 
     pub(crate) fn stop_recording(&mut self, script: &ScriptState) {
@@ -149,7 +162,7 @@ impl World {
         match cue {
             Cue::Burst(_) => {}
             Cue::Effect(number) => self.sounds.play_effect(number),
-            Cue::Recording(number) => self.sounds.play_recording(script, recording(number)),
+            Cue::Recording(number) => self.sounds.play_number(script, number),
         }
     }
 }
@@ -157,6 +170,48 @@ impl World {
 /// Returns the name of a recording that only has a number.
 pub(crate) fn recording(number: i32) -> Option<String> {
     (number >= 0).then(|| format!("{number:05}"))
+}
+
+/// Returns the name of what one of the crew on the bridge says.
+///
+/// The voice depends on who has the post, and for the hero's friends on the part of the story.
+pub(crate) fn crew_recording(
+    data: &GameData,
+    world: &World,
+    script: &ScriptState,
+    post: i32,
+    number: i32,
+) -> Option<String> {
+    const POSTS: [(usize, char); 4] = [(87, 'C'), (85, 'P'), (75, 'E'), (78, 'F')];
+    const PART: usize = 1079;
+    const HAS_GUEST_VOICE: usize = 906;
+    const SEX: usize = 324;
+
+    let (column, letter) = *POSTS.get(usize::try_from(post).ok()?)?;
+    let person = world.cell(data, Table::Party, 0, column);
+    let voice = match person {
+        1 => Some('Y'),
+        2 => Some('C'),
+        3 => Some('T'),
+        45 if script.variables[HAS_GUEST_VOICE].value != 0 => Some('V'),
+        _ => None,
+    };
+    let voice = match voice {
+        Some(voice) => [
+            voice,
+            if script.variables[PART].value == 1 {
+                'A'
+            } else {
+                'Y'
+            },
+        ],
+        // The original looks at the sex where it should look at the age, so nobody is an adult.
+        None if world.cell(data, Table::Character, person, SEX) == 0 => ['B', 'X'],
+        None => ['G', 'X'],
+    };
+
+    let [first, second] = voice;
+    Some(format!("{first}{second}{letter}{number:03}"))
 }
 
 fn frames(fade: i32) -> u16 {

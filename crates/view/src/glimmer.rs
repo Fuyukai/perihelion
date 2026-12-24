@@ -6,6 +6,8 @@ use perihelion_graphics::{Skin, TextureMemory};
 struct Wheel {
     first: usize,
     count: usize,
+    /// Number of times that the clock is halved.
+    halvings: u32,
 }
 
 /// Two colours that get brighter and darker.
@@ -23,17 +25,15 @@ pub struct Glimmer {
     /// Where the colours are in memory.
     start: usize,
     original: Vec<u16>,
-    wheels: [Wheel; 3],
-    pulses: [Pulse; 2],
-    /// Number of times that the clock is halved for the wheels.
-    halvings: u32,
+    wheels: Vec<Wheel>,
+    pulses: Vec<Pulse>,
 }
 
 impl Glimmer {
     /// Returns the lights on a ship.
     pub fn ship(memory: &TextureMemory, skin: Skin) -> Self {
-        let wheels = [[2, 14], [16, 16], [32, 6]];
-        let pulses = [
+        let wheels = [[2, 14, 0], [16, 16, 0], [32, 6, 0]];
+        let pulses = vec![
             Pulse {
                 first: 48,
                 start: 0,
@@ -48,12 +48,12 @@ impl Glimmer {
             },
         ];
 
-        Self::new(memory, skin, wheels, pulses, 0)
+        Self::new(memory, skin, &wheels, pulses)
     }
 
     /// Returns the instruments in a cockpit.
     pub fn cockpit(memory: &TextureMemory, skin: Skin) -> Self {
-        let wheels = [[6, 10], [16, 8], [24, 8]];
+        let wheels = [[6, 10, 1], [16, 8, 1], [24, 8, 1]];
         let pulses = [[2, 0], [4, 0x8000]].map(|[first, start]| Pulse {
             first: first as usize,
             start,
@@ -61,16 +61,17 @@ impl Glimmer {
             reach: 16,
         });
 
-        Self::new(memory, skin, wheels, pulses, 1)
+        Self::new(memory, skin, &wheels, pulses.to_vec())
     }
 
-    fn new(
-        memory: &TextureMemory,
-        skin: Skin,
-        wheels: [[usize; 2]; 3],
-        pulses: [Pulse; 2],
-        halvings: u32,
-    ) -> Self {
+    /// Returns the glow of shots and explosions.
+    pub fn effects(memory: &TextureMemory, skin: Skin) -> Self {
+        let wheels = [[16, 10, 0], [26, 6, 0], [32, 8, 1], [40, 8, 0]];
+
+        Self::new(memory, skin, &wheels, Vec::new())
+    }
+
+    fn new(memory: &TextureMemory, skin: Skin, wheels: &[[usize; 3]], pulses: Vec<Pulse>) -> Self {
         const COLOUR_COUNT: usize = 52;
 
         let start = skin.colours();
@@ -83,9 +84,15 @@ impl Glimmer {
                 .take(COLOUR_COUNT)
                 .map(|bytes| u16::from_le_bytes(*bytes))
                 .collect(),
-            wheels: wheels.map(|[first, count]| Wheel { first, count }),
+            wheels: wheels
+                .iter()
+                .map(|[first, count, halvings]| Wheel {
+                    first: *first,
+                    count: *count,
+                    halvings: *halvings as u32,
+                })
+                .collect(),
             pulses,
-            halvings,
         }
     }
 
@@ -93,13 +100,18 @@ impl Glimmer {
     pub fn show(&self, memory: &mut TextureMemory, clock: Option<u32>) {
         let mut colours = self.original.clone();
 
-        for Wheel { first, count } in self.wheels {
-            let turned = clock.map_or(0, |clock| clock >> self.halvings) as usize;
-            if let Some(part) = colours.get_mut(first..first + count) {
+        for Wheel {
+            first,
+            count,
+            halvings,
+        } in &self.wheels
+        {
+            let turned = clock.map_or(0, |clock| clock >> halvings) as usize;
+            if let Some(part) = colours.get_mut(*first..first + count) {
                 part.rotate_left(turned % count);
             }
         }
-        for pulse in self.pulses {
+        for pulse in &self.pulses {
             let change = clock.map_or(0, |clock| pulse.change(clock));
             for colour in colours.iter_mut().skip(pulse.first).take(2) {
                 *colour = brighten(*colour, change);

@@ -27,6 +27,10 @@ const UNIDENTIFIED_COUNT: i32 = 35;
 /// The file about the region of space.
 const AREA: u32 = 0x020d_3ed4;
 const AREA_SIZE: u32 = 0x100;
+const DUST: u32 = 0x020d_4084;
+const SPECK_COUNT: u32 = 100;
+/// Pitch and yaw of the camera in battles.
+const GAZE: [u32; 2] = [0x0206_4a70, 0x0206_4a68];
 
 // Addresses of the pointers that the original command handler uses.
 const UNIDENTIFIED_POINTER: u32 = 0x0203_5284;
@@ -114,6 +118,10 @@ impl EmulatedHost {
         world.shows_outside = !is_set(SHOWS_FILM);
         world.station = self.memory.u32(STATION);
         world.card = Arc::new(self.card());
+        world.gaze = GAZE.map(|address| self.memory.u32(address).cast_signed());
+        world.dust = (0..SPECK_COUNT)
+            .map(|speck| [0, 2, 4].map(|offset| self.memory.u16(DUST + speck * 8 + offset)))
+            .collect();
 
         let ships = self.memory.u32(SHIP_TYPE_POINTER) - SHIP_TYPE;
         for record in 0..SHIP_COUNT {

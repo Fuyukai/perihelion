@@ -21,8 +21,8 @@ const EFFECT_COUNT: u16 = 77;
 /// Collections of effects that the original has in memory. It leaves out the others.
 const LOADED: [u16; 2] = [0, 4];
 
-/// Volume at which the original plays every piece.
-const PIECE_VOLUME: u8 = 42;
+/// Volume at which the original plays every piece that does not come from some place.
+pub const PIECE_VOLUME: u8 = 42;
 /// The highest volume.
 const FULL_VOLUME: u8 = 127;
 
@@ -42,7 +42,12 @@ pub enum Request {
         fade: u16,
     },
     /// Plays a sound effect.
-    Effect(u16),
+    Effect {
+        /// Number of the effect.
+        number: u16,
+        /// How loud it is, up to 127.
+        volume: u8,
+    },
     /// Ends a sound effect, or all of them.
     StopEffect {
         /// The effect, unless all of them end.
@@ -72,7 +77,8 @@ struct Playing {
     player: usize,
     group: u8,
     priority: u8,
-    volume: u8,
+    /// Volumes of the piece itself and of the request for it.
+    volumes: [u8; 2],
     /// Frames of the fade that have passed, and all of them.
     fade: Option<[u16; 2]>,
 }
@@ -165,11 +171,11 @@ impl Speaker {
                     .get(usize::from(*number))
                     .and_then(|&sequence| self.archive.sequence(sequence));
                 if let Some(piece) = piece {
-                    self.start(Kind::Music, &piece);
+                    self.start(Kind::Music, &piece, PIECE_VOLUME);
                 }
             }
             Request::StopMusic { fade } => self.end(*fade, |kind| kind == Kind::Music),
-            Request::Effect(number) => {
+            Request::Effect { number, volume } => {
                 let Some(&place) = self.effects.get(usize::from(*number)) else {
                     return;
                 };
@@ -177,7 +183,7 @@ impl Speaker {
                     return;
                 }
                 if let Some(piece) = self.effect(place) {
-                    self.start(Kind::Effect(place), &piece);
+                    self.start(Kind::Effect(place), &piece, *volume);
                 }
             }
             Request::StopEffect { effect: None, fade } => {
@@ -258,7 +264,7 @@ impl Speaker {
     }
 
     /// Starts a piece, if it is important enough for a player.
-    fn start(&mut self, kind: Kind, piece: &Piece) {
+    fn start(&mut self, kind: Kind, piece: &Piece, volume: u8) {
         self.forget_ended();
 
         let rivals = self
@@ -288,7 +294,7 @@ impl Speaker {
             player,
             group: piece.group,
             priority: piece.priority,
-            volume: piece.volume,
+            volumes: [piece.volume, volume],
             fade: None,
         };
 
@@ -353,8 +359,12 @@ impl Playing {
             }
             None => FULL_VOLUME,
         };
-        let volumes = [PIECE_VOLUME, self.volume, fade];
+        let [piece, request] = self.volumes;
 
-        volumes.map(piece_loudness).iter().sum::<i32>().max(SILENCE)
+        [piece, request, fade]
+            .map(piece_loudness)
+            .iter()
+            .sum::<i32>()
+            .max(SILENCE)
     }
 }

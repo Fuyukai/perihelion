@@ -54,6 +54,7 @@ impl EffectView {
                 position,
                 angles: particle.angles,
                 attributes: attributes(place, particle),
+                colour: particle.colour(),
             };
             model.draw_shape(&shape, looks, self.skin, camera, commands);
         }

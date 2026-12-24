@@ -12,6 +12,8 @@ impl Buttons {
     pub const A: Self = Self(1);
     pub const B: Self = Self(1 << 1);
     pub const START: Self = Self(1 << 3);
+    pub const RIGHT: Self = Self(1 << 4);
+    pub const LEFT: Self = Self(1 << 5);
     pub const UP: Self = Self(1 << 6);
     pub const DOWN: Self = Self(1 << 7);
     pub const R: Self = Self(1 << 8);

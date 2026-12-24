@@ -53,6 +53,10 @@ pub struct World {
     pub highlights: [u16; 32],
     /// The source of random numbers.
     pub dice: Dice,
+    /// Where specks of dust are, within a cube that repeats.
+    pub dust: Vec<[u16; 3]>,
+    /// Pitch and yaw of the camera in the last battle, with which the next one starts.
+    pub gaze: [i32; 2],
     /// The way that the player's fleet takes.
     pub route: Route,
     /// Pictures that the upper screen has shown. Slow movements follow it.
@@ -94,6 +98,8 @@ pub struct World {
 impl World {
     /// Creates the world of a newly started game.
     pub fn new(data: &GameData, card: Arc<Card>, dice: Dice) -> Self {
+        const FIRST_GAZE: [i32; 2] = [3000, 41_564];
+
         let mut ship = [0; SHIP_SIZE];
         ship[SHIP_TYPE..SHIP_TYPE + 4].copy_from_slice(&(-1_i32).to_le_bytes());
 
@@ -104,6 +110,8 @@ impl World {
             area: Area::default(),
             highlights: [0; 32],
             dice,
+            dust: Vec::new(),
+            gaze: FIRST_GAZE,
             route: Route::default(),
             clock: 0,
             shows_fleet: false,

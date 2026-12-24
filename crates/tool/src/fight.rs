@@ -1,9 +1,12 @@
 use std::{cell::RefCell, error::Error, fs};
 
-use perihelion_game::{Battle, DataTable, Game, GameData, Outcome};
+use perihelion_game::{Battle, Battlefield, DataTable, Game, GameData, Outcome};
 use perihelion_script::{Scene, Table, Variable};
 
-use crate::travel::{Replay, numbers};
+use crate::{
+    recording::recorded_battle,
+    travel::{Replay, numbers},
+};
 
 /// Variables for the player's orders, which the original writes earlier than we do.
 const ORDERS: [usize; 5] = [1145, 1230, 1233, 1234, 1236];
@@ -32,11 +35,15 @@ pub fn run(replay: &Replay, data: &GameData) -> Result<(), Box<dyn Error>> {
     println!("{first}");
 
     let before = RefCell::new(remember(&game));
-    replay.follow(data, &mut game, lines, &[], |game| {
+    let recorded = replay.recording.map(recorded_battle).transpose()?;
+    let recorded = recorded.unwrap_or_default();
+    eprintln!("{} recorded passes", recorded.len());
+    replay.follow(data, &mut game, lines, &recorded, |game| {
         let state = describe(game, game.battle()?);
         let changes = changes(&before.borrow(), game);
         before.replace(remember(game));
-        Some(format!("{state} {changes}"))
+        let view = describe_view(game, &game.battle()?.battlefield);
+        Some(format!("{state} {changes} | {view}"))
     })
 }
 
@@ -61,6 +68,20 @@ fn describe(game: &Game, battle: &Battle) -> String {
         i32::from(!game.world.shows_outside),
         battle.countdown.max(-1),
         game.script.random.seed,
+    )
+}
+
+/// Describes what the player sees in the words of the trace.
+fn describe_view(game: &Game, field: &Battlefield) -> String {
+    format!(
+        "dice={} focus={} shock={} eye={:?} angles={:?} seat={:?} places={:?}",
+        game.world.dice.state.cast_signed(),
+        field.focus,
+        field.shock,
+        field.position,
+        field.view.angles,
+        field.seat.target,
+        field.places(),
     )
 }
 

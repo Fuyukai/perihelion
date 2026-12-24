@@ -12,9 +12,11 @@ use crate::{
     Moment, ViewError,
     effects::EffectView,
     glimmer::Glimmer,
+    monitor::Monitor,
     panel::{number, paint, pairs, play},
     props::{
-        BACKDROP_SIZE, Prop, Shelf, aim, drift, load_prop, look_through, looks, reset, shine, stand,
+        BACKDROP_SIZE, Prop, Shelf, aim, drift, fitting_size, load_prop, look_through, looks,
+        reset, shine, stand, sweep,
     },
     stage::load,
 };
@@ -39,7 +41,7 @@ const FLEET_LENS: Lens = Lens {
     angle: [0x800, 0xddb],
     ..FLAGSHIP_LENS
 };
-const COCKPIT_LENS: Lens = Lens {
+pub const COCKPIT_LENS: Lens = Lens {
     angle: [0x579, 0xf09],
     range: [0x10, 0x1000],
     scale: 0xa000,
@@ -309,8 +311,8 @@ impl Cast {
         let [lamp, other] = self.area.cockpit_lights;
         commands.extend(look_through(&COCKPIT_LENS));
         commands.extend(aim(&camera));
-        commands.extend(shine(0, circle(lamp, world.clock)));
-        commands.extend(shine(1, other));
+        commands.extend(shine(0, sweep(lamp, world.clock)));
+        commands.extend(shine(1, Light { colour: 0, ..other }));
         for prop in [&self.cockpit, &self.monitor] {
             let mut poses = prop.model.rest.clone();
             if let Some(root) = poses.first_mut() {
@@ -332,9 +334,7 @@ pub struct VoyageView {
     gauges: Backdrop,
     signs: SpriteSheet,
     film: Film,
-    /// The last pictures from outside, with the passes until then. The monitor shows the
-    /// first of them.
-    outside: Vec<(u32, Vec<u16>)>,
+    outside: Monitor,
     cast: Option<Cast>,
     /// The geometry engine with the polygons of each screen.
     prepared: [Geometry; 2],
@@ -353,7 +353,7 @@ impl VoyageView {
                 .ok_or_else(|| ViewError::Format(SIGNS.to_owned()))?,
             film: Film::parse(data.file(FILM)?)
                 .ok_or_else(|| ViewError::Format(FILM.to_owned()))?,
-            outside: Vec::new(),
+            outside: Monitor::default(),
             cast: None,
             prepared: <[Geometry; 2]>::default(),
         })
@@ -388,36 +388,27 @@ impl VoyageView {
 
     /// Keeps the upper screen for the monitor.
     pub fn watch(&mut self, frame: &Frame, passes: u32) {
-        /// How much smaller the monitor is.
-        const STEP: usize = 4;
-
-        self.outside
-            .retain(|(earlier, _)| (1..=2).any(|age| earlier + 2 * age == passes));
-        self.outside.push((passes, frame.reduced(STEP)));
+        self.outside.watch(frame, passes);
     }
 
     /// Puts a picture on the monitor in the cockpit.
     fn show_monitor(&mut self, world: &World, voyage: &Voyage) {
-        /// Bytes in a row of the texture, which is as wide as the picture.
-        const ROW: usize = 128;
+        /// How many pictures the monitor is behind.
+        const DELAY: usize = 2;
 
         let Some(cast) = &mut self.cast else {
             return;
         };
         let picture = if world.shows_outside {
-            self.outside.first().map(|(_, picture)| &picture[..])
+            self.outside.outside(DELAY)
         } else {
             let number = voyage.film.saturating_sub(1) as usize;
-            self.film.picture(number % self.film.length())
+            self.film
+                .picture(number % self.film.length())
+                .unwrap_or_default()
         };
 
-        let rows = picture.unwrap_or_default().chunks(ROW / 2);
-        let texels = &mut cast.memory.texels[cast.monitor.skin.texels()..];
-        for (target, row) in texels.as_chunks_mut::<ROW>().0.iter_mut().zip(rows) {
-            for (texel, colour) in target.as_chunks_mut().0.iter_mut().zip(row) {
-                *texel = colour.to_le_bytes();
-            }
-        }
+        Monitor::show(picture, cast.monitor.skin, &mut cast.memory);
     }
 
     /// Draws a screen as it was prepared last.
@@ -622,22 +613,6 @@ fn write_unit(show: &mut impl FnMut(i32, [i32; 2]), row: i32, unit: Option<Unit>
     show(0x70, [left + 3, TOP + 4]);
 }
 
-/// Lets the lamp in the cockpit go round.
-fn circle(lamp: Light, clock: u32) -> Light {
-    const SPEED: u32 = 10;
-    const REACH: [i32; 3] = [4096, 1096, 3000];
-
-    let [sine, cosine] = sine_cosine((clock << SPEED) as u16);
-    let turned = [cosine, sine, sine];
-    let direction =
-        [0, 1, 2].map(|axis| ((REACH[axis] * turned[axis]) >> 12).clamp(-0x1000, 0xfff));
-
-    Light {
-        colour: lamp.colour,
-        ..Light::new(direction, [0; 3])
-    }
-}
-
 /// Returns the clock of the slower movements.
 #[expect(
     clippy::cast_possible_truncation,
@@ -669,11 +644,8 @@ fn tremble(clock: u32) -> [i32; 3] {
 /// Returns the size of the flagship, so that small and large ones fit on the screen.
 #[expect(
     clippy::cast_possible_truncation,
-    clippy::cast_precision_loss,
-    reason = "the original calculates with small floating-point numbers"
+    reason = "the original drops the fraction"
 )]
 fn flagship_size(length: i32) -> i32 {
-    let length = length as f32;
-    let size = 345.0 * (4608.0 / length) + length * 0.05;
-    (size as i32).wrapping_mul(15)
+    (fitting_size(length) as i32).wrapping_mul(15)
 }

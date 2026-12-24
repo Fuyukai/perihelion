@@ -12,7 +12,10 @@ import sys
 
 CHANGE_MUSIC, STOP_MUSIC = 0x02027F2C, 0x02027FD8
 PLAY_EFFECT, STOP_EFFECT = 0x02028008, 0x020281D4
+# Where the volume of an effect that comes from a place is known.
+PLAY_PLACED = 0x0202813C
 PLAY_NUMBERED, PLAY_NAMED, STOP_RECORDING = 0x02028338, 0x020283C8, 0x02028444
+USUAL_VOLUME = 42
 # Where a change of music ends the music before it.
 WITHIN_CHANGE = 0x02027F64
 
@@ -21,10 +24,26 @@ def signed(value):
     return value - (1 << 32) if value >> 31 else value
 
 
-def describe(address, registers):
+def text(address, shown):
+    """Reads a text from the memory that the trace shows, such as the stack."""
+    for start, data in shown.items():
+        if start <= address < start + len(data):
+            return data[address - start :].split(b"\0")[0].decode("ascii")
+
+    return "?"
+
+
+def describe(address, registers, shown):
     first, second = signed(registers["r0"]), signed(registers["r1"])
     if address == STOP_MUSIC and registers["lr"] == WITHIN_CHANGE:
         return None
+
+    if address == PLAY_NAMED:
+        return f"recording {text(registers['r0'], shown)}"
+
+    if address == PLAY_PLACED:
+        volume = registers["r6"]
+        return f"effect {registers['r7']}" + (f" at {volume}" if volume != USUAL_VOLUME else "")
 
     return {
         CHANGE_MUSIC: f"music {first}",
@@ -32,7 +51,6 @@ def describe(address, registers):
         PLAY_EFFECT: f"effect {first}",
         STOP_EFFECT: f"stop-effect {first} {second}",
         PLAY_NUMBERED: f"recording {first:05}",
-        PLAY_NAMED: "recording ?",
         STOP_RECORDING: "stop-recording",
     }.get(address)
 
@@ -54,7 +72,11 @@ def main():
             continue
 
         registers = {name: int(value, 16) for name, value in re.findall(r" (\w+)=([0-9a-f]+)", line)}
-        request = describe(int(address, 16), registers)
+        shown = {
+            int(start, 16): bytes.fromhex(data)
+            for start, data in re.findall(r" ([0-9a-f]{8})=([0-9a-f]+)", line)
+        }
+        request = describe(int(address, 16), registers, shown)
         if request:
             print("start" if number < 0 else number, request)
 

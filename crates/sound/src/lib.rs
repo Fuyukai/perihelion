@@ -20,5 +20,5 @@ pub use bank::Source;
 pub use chip::{CHANNELS, Change, RATE};
 pub use resample::Resampler;
 pub use scale::Volume;
-pub use speaker::{Event, Request, Speaker};
+pub use speaker::{Event, PIECE_VOLUME, Request, Speaker};
 pub use wave::Wave;

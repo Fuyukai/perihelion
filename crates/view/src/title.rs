@@ -6,7 +6,7 @@ use crate::{
     flyby::{Flyby, camera},
     glints::GlintView,
     panel::paint,
-    props::aim,
+    props::{aim, near_dust},
     sky::UPPER,
     stage::load,
 };
@@ -25,7 +25,7 @@ struct Cast {
 }
 
 impl Cast {
-    fn commands(&self, title: &Title, clock: u32, layer: usize) -> Vec<Command> {
+    fn commands(&self, title: &Title, dust: &[[u16; 3]], clock: u32, layer: usize) -> Vec<Command> {
         // Nothing shows during the first pass, so it does not matter where the camera was.
         let last_camera = title
             .last_view
@@ -42,12 +42,9 @@ impl Cast {
         self.flyby
             .draw_ships(&camera, [place].into_iter(), &mut commands);
 
-        if let Some(dust) = self.flyby.sky.props.first() {
-            let specks = title
-                .dust
-                .iter()
-                .map(|speck| [0, 1, 2].map(|axis| near_to(speck[axis], view.target[axis])));
-            dust.model.strew(specks, &camera, dust.skin, &mut commands);
+        if let Some(prop) = self.flyby.sky.props.first() {
+            let specks = near_dust(dust, view.target);
+            prop.model.strew(specks, &camera, prop.skin, &mut commands);
         }
         commands.push(Command::Swap);
 
@@ -122,7 +119,10 @@ impl TitleView {
 
         // The original counts a picture of the upper screen after it has drawn it.
         let clock = game.world.clock.wrapping_sub(u32::from(layer == UPPER));
-        Ok(self.cast.insert(cast).commands(title, clock, layer))
+        Ok(self
+            .cast
+            .insert(cast)
+            .commands(title, &game.world.dust, clock, layer))
     }
 
     fn picture(&self, title: &Title, layer: usize) -> Picture {
@@ -143,20 +143,5 @@ impl TitleView {
         };
         picture.plane_palette.load(LOGO_BANK, &self.logo.palette);
         picture
-    }
-}
-
-/// Returns the one of the places at which a speck repeats that is close to a point.
-fn near_to(speck: u16, point: i32) -> i32 {
-    const REACH: i32 = 0x7fff;
-    const PERIOD: i32 = 0xffff;
-
-    let place = i32::from(speck) + (point & !0xffff);
-    if place < point - REACH {
-        place + PERIOD
-    } else if place > point + REACH {
-        place - PERIOD
-    } else {
-        place
     }
 }

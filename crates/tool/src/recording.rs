@@ -169,6 +169,29 @@ pub fn recorded_scene(prefix: &str) -> Result<Vec<Vec<Command>>, Box<dyn Error>>
         .collect())
 }
 
+/// Reads the commands of each pass of the first scene in a recording, if that sets the viewport
+/// and its lights in every pass.
+pub fn recorded_battle(prefix: &str) -> Result<Vec<Vec<Command>>, Box<dyn Error>> {
+    let commands = read(prefix)?.into_iter().filter_map(|entry| match entry {
+        Entry::Command(command) => Some(command),
+        Entry::Picture { .. } => None,
+    });
+    let commands: Vec<_> = commands.collect();
+    let lit = |command: &Command| matches!(command, Command::LightDirection(..));
+    let first_light = commands.iter().position(lit).unwrap_or_default();
+    // The camera takes four commands before that.
+    let start = commands[..first_light]
+        .iter()
+        .rposition(|command| matches!(command, Command::Viewport(_)))
+        .unwrap_or(first_light)
+        .saturating_sub(4);
+
+    Ok(commands[start..]
+        .split_inclusive(|command| *command == Command::Swap)
+        .map(<[_]>::to_vec)
+        .collect())
+}
+
 /// Reads the commands of each pass of a scene that lights itself in every pass, and draws
 /// nothing on the lower screen.
 ///

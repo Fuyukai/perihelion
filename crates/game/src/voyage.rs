@@ -314,6 +314,7 @@ impl Voyage {
                 position: EFFECT_ORIGIN,
                 angles: [0; 2],
                 repeats: None,
+                colour: None,
             };
             self.effects
                 .start(&data.travel_effects, burst, &mut world.dice);

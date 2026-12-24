@@ -1,6 +1,7 @@
 //! Turns the state of a scene into what the screens show.
 
 mod battle;
+mod battlefield;
 mod config;
 mod cutscene;
 mod effects;
@@ -11,6 +12,7 @@ mod glimmer;
 mod glints;
 mod library;
 mod map;
+mod monitor;
 mod panel;
 mod port;
 mod props;
