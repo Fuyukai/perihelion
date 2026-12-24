@@ -88,6 +88,8 @@ pub struct Backdrop {
     pub animations: Vec<Animation>,
     tiles: Vec<u8>,
     map: Vec<u16>,
+    /// Tiles in a row of the map.
+    columns: usize,
     pictures: Vec<Vec<[u16; 2]>>,
 }
 
@@ -114,13 +116,19 @@ impl Backdrop {
             )?,
             tiles: tiles.to_vec(),
             map: halves(file, word(file, 0x20)?, usize::from(half(file, 0x16)? / 2))?,
+            columns: half(file, 0x12)?.into(),
             pictures,
         })
     }
 
     /// Returns the background as a plane whose colours start at a bank of the palette.
     pub fn plane(&self, priority: u8, bank: u8) -> Plane {
-        let mut plane = Plane::new(self.tiles.clone(), self.map.len(), priority, bank);
+        let mut plane = Plane::new(
+            self.tiles.clone(),
+            [self.columns, self.map.len()],
+            priority,
+            bank,
+        );
         for (cell, entry) in plane.map.iter_mut().zip(&self.map) {
             *cell = entry.wrapping_add(u16::from(bank) << 12);
         }

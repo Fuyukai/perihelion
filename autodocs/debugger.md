@@ -22,7 +22,7 @@ window, and serves one page. With `--headless` there is only the page, and nothi
 `Session` owns the running game, and both the window and the page use it.
 
 - The window calls `frame` 59.8261 times a second, with the player's input. In dialogue,
-  on the star map, and on voyages, that is one pass of the scene, which draws one of the two screens. For each segment
+  on the star map, on voyages, and at space ports, that is one pass of the scene, which draws one of the two screens. For each segment
   that ends, the history moves on by one step.
 - Scripts of other scenes run through at once, until they need the player or leave.
 - When a scene is entered, the shown game is recreated from the history, so the history

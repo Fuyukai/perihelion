@@ -96,6 +96,14 @@ pub const fn lights(light: Light) -> [Command; 3] {
     ]
 }
 
+/// Returns the commands that turn on one of the lights.
+pub const fn shine(number: u8, light: Light) -> [Command; 2] {
+    [
+        Command::LightDirection(number, light.direction),
+        Command::LightColour(number, light.colour),
+    ]
+}
+
 /// Returns the commands that make the geometry engine forget what came before.
 pub const fn reset() -> [Command; 16] {
     [

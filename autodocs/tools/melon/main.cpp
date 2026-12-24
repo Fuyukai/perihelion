@@ -203,8 +203,9 @@ static u32 keyBit(const std::string& name)
 
 static void onExecute(ARM& cpu, u32 address)
 {
-    printf("exec %d %08x r0=%x r1=%x r2=%x r3=%x r4=%x lr=%x", frame, address,
-        cpu.R[0], cpu.R[1], cpu.R[2], cpu.R[3], cpu.R[4], cpu.R[14]);
+    printf("exec %d %08x", frame, address);
+    for (int i = 0; i < 12; i++) printf(" r%d=%x", i, cpu.R[i]);
+    printf(" sp=%x lr=%x", cpu.R[13], cpu.R[14]);
     for (const Trace::Watch& region : shown)
     {
         printf(" %08x=", region.Start);

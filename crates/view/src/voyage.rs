@@ -13,7 +13,9 @@ use crate::{
     effects::EffectView,
     glimmer::Glimmer,
     panel::{number, paint, pairs, play},
-    props::{BACKDROP_SIZE, Prop, Shelf, aim, drift, load_prop, look_through, looks, reset, stand},
+    props::{
+        BACKDROP_SIZE, Prop, Shelf, aim, drift, load_prop, look_through, looks, reset, shine, stand,
+    },
     stage::load,
 };
 
@@ -617,14 +619,6 @@ fn write_unit(show: &mut impl FnMut(i32, [i32; 2]), row: i32, unit: Option<Unit>
     pairs(show, unit.fighters, 2, BLANK_PAIR, [left + 5, TOP + 4]);
     show(0x6f, [left + 2, TOP + 3]);
     show(0x70, [left + 3, TOP + 4]);
-}
-
-/// Returns the commands that turn on one of the lights.
-const fn shine(number: u8, light: Light) -> [Command; 2] {
-    [
-        Command::LightDirection(number, light.direction),
-        Command::LightColour(number, light.colour),
-    ]
 }
 
 /// Lets the lamp in the cockpit go round.

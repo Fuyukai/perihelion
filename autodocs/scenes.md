@@ -13,14 +13,15 @@ passes through `Game::follow`, so no scene knows which one comes next.
 | TEXT | `0x1d7` | replies in dialogue |
 | MAP3 | none | places to pick; Launch: `0x1a5`; Back: NAVI, SPACEPORT, or MAP4. See [star-map.md](star-map.md) |
 | NAVI | none; `0x171` as the fleet travels, `0x1a2` on arrival | Travel on; Open the map: MAP3. See [voyage.md](voyage.md) |
+| SPACEPORT | `0x129` | the buttons on screen; Depart: `0x1cb`, then `0x1a4`. See [space-port.md](space-port.md) |
 | ENCOUNTER | `0x155`, exit ignored; goes straight to GAME if `PS_SKIP_ENCOUNT` is 1 | Battle: GAME. Escape: `0x189`, offered if `IPT_CANT_LEAVE` of party row 5 is 0 |
 | GAME (stub) | waits | sets `PC_RESULT_FG` to 1, 2, or 3, then `0x1d0` |
 | RESULT | `0xf8`, exit ignored | Accept: `0x1b0` |
+| scenes that a space port opens | wait, and do not run yet | Back: SPACEPORT |
 | others | wait, and do not run yet | none |
 
 For scenes that do not run yet, the debugger offers the groups they are known to
 use. Those groups come from the older documents and have not been checked:
-SPACEPORT `0x129` `0x1a4`,
 MAP4 `0x1b4`, PLAN `0x1d4`.
 
 ## The fade between scenes

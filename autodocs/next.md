@@ -1,8 +1,7 @@
 # Where to continue
 
 Last updated 2026-12-24. The script debugger works and has been tried by the
-owner. TEXT, MAP3, and NAVI play in a window, and the page follows them. SPACEPORT comes
-next.
+owner. TEXT, MAP3, NAVI, and SPACEPORT play in a window, and the page follows them.
 
 ## TEXT scene
 
@@ -40,6 +39,15 @@ It matches the original in six recordings. See [voyage.md](voyage.md). Still ope
 - The history of the debugger grows by about 25 MB per minute while travelling, because the travel
   script runs so often.
 
+## SPACEPORT scene
+
+It matches the original in six recordings. See [space-port.md](space-port.md). Still open:
+
+- Departing does not save, and the sign that says so is missing.
+- Sounds wait for audio, and so does `PM_BGM_NOW`, which scripts read.
+- The smooth mode adds no pictures between those of the original here.
+- The views after some scenes that do not run yet are assumed.
+
 ## Rendering
 
 There is one software renderer with the accuracy of the DS, compared pixel for pixel at
@@ -48,7 +56,7 @@ about 6 ms in a release build, and 9 ms in a debug build.
 
 ## After that
 
-SPACEPORT, whose lights are said to need the same care as in [voyage.md](voyage.md); rendering controls in egui; audio (ffmpeg for ADX,
+The scenes that a space port opens, MAP4, and saving; rendering controls in egui; audio (ffmpeg for ADX,
 vgmtrans-cli for Nitro music on first boot, stored as Opus); the battle last.
 
 ## Also open

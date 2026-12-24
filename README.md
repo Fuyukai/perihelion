@@ -5,7 +5,7 @@ for debugging and analysing the game. It contains no game data and needs a
 legally dumped USA ROM.
 
 At present it runs the game's scripts from New Game onward, and shows what they
-do on a web page. Dialogue, the star map, and voyages play in a window. Other scenes show their
+do on a web page. Dialogue, the star map, voyages, and space ports play in a window. Other scenes show their
 choices as buttons, nothing is heard yet, and battles are a stub whose result you choose.
 
 ```bash

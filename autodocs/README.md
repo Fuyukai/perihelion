@@ -7,6 +7,7 @@
 | [dialogue.md](dialogue.md) | How the dialogue scene works, and how ours was checked |
 | [star-map.md](star-map.md) | How the star map works, and how ours was checked |
 | [voyage.md](voyage.md) | How voyages and films work, and how ours were checked |
+| [space-port.md](space-port.md) | How the space port works, and how ours was checked |
 | [cutscenes.md](cutscenes.md) | How cutscenes and their effects work, and how ours were checked |
 | [rendering.md](rendering.md) | How pictures are drawn, and how the renderer was checked |
 | [scenes.md](scenes.md) | Which scenes run, how they start their scripts, and what is missing |
@@ -19,6 +20,7 @@
 | [tools/map_trace.py](tools/map_trace.py) | Condenses a trace of the original's star map |
 | [tools/navi_trace.py](tools/navi_trace.py) | Condenses a trace of the original's voyage scene |
 | [tools/pictures.py](tools/pictures.py) | Compares pictures of a scene with screenshots |
+| [tools/port_trace.py](tools/port_trace.py) | Condenses a trace of the original's space port |
 | [tools/text_trace.py](tools/text_trace.py) | Condenses a trace of the original's dialogue scene |
 
 ## Crates

@@ -32,6 +32,10 @@ pub struct World {
     pub shows_fleet: bool,
     /// Whether the monitor in the cockpit shows what is outside, and not a film.
     pub shows_outside: bool,
+    /// Number of the view with which a space port opens.
+    pub port_view: u8,
+    /// Whether the fleet has left a space port since the last arrival at one.
+    pub has_departed: bool,
 }
 
 impl World {
@@ -55,6 +59,8 @@ impl World {
             clock: 0,
             shows_fleet: false,
             shows_outside: false,
+            port_view: 0,
+            has_departed: true,
         }
     }
 
@@ -67,6 +73,20 @@ impl World {
     pub(crate) fn cell(&self, data: &GameData, table: Table, row: i32, column: usize) -> i32 {
         let column = data.script.variables()[column].value;
         self.table(table).get(row, column.into()).into()
+    }
+
+    /// Replaces the record of one of the player's ships with one from a running original.
+    pub fn restore_ship(&mut self, record: i32, bytes: &[u8]) {
+        if let Some(ship) = self.ship_bytes(record) {
+            for (byte, new) in ship.iter_mut().zip(bytes) {
+                *byte = *new;
+            }
+        }
+    }
+
+    /// Tells whether one of the player's ships is the flagship.
+    pub(crate) fn has_flagship(&self) -> bool {
+        self.flagships().next().is_some()
     }
 
     /// Returns the name of the flagship, as character numbers.
@@ -136,6 +156,141 @@ impl World {
             if let Some(cells) = enemies.row(row) {
                 party.set_row(FIRST_ENEMY + row, cells);
             }
+        }
+    }
+
+    /// Writes the player's ships to the last rows of the party table, where a script finds them.
+    pub(crate) fn muster(&mut self, data: &GameData) {
+        const FIRST_ROW: i32 = 10;
+
+        let ships = Arc::clone(&self.ships);
+        for (row, ship) in (FIRST_ROW..).zip(ships.iter()) {
+            self.muster_ship(data, row, ship);
+        }
+    }
+
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "cells have sixteen bits"
+    )]
+    fn muster_ship(&mut self, data: &GameData, row: i32, ship: &[u8; SHIP_SIZE]) {
+        // Offsets in the record of a ship.
+        const CREW: usize = 0x18;
+        const FIGHTERS: usize = 0x2c;
+        const FIGHTER_COUNT: usize = 0x30;
+        const MODULES: usize = 0x34;
+        const MODULE_COUNT: usize = 40;
+
+        // Kinds of modules that add something, and the variables with what they add to.
+        const HANGAR: i32 = 9;
+        const STORE: i32 = 11;
+        const QUARTERS: i32 = 12;
+
+        // Constant variables that hold the numbers of the columns.
+        const SITUATION: usize = 12;
+        const FLAGSHIP: usize = 734;
+        const TYPE: usize = 733;
+        const COLUMN: usize = 9;
+        const LINE: usize = 4;
+        const CREW_COLUMNS: [usize; 5] = [103, 97, 109, 115, 88];
+        const MODULE_COLUMNS: [usize; 39] = [
+            401, 400, 399, 398, 397, 151, 150, 149, 148, 147, 146, 145, 144, 143, 142, 141, 140,
+            139, 138, 137, 136, 135, 134, 132, 130, 128, 127, 126, 125, 124, 123, 122, 121, 120,
+            119, 118, 133, 131, 129,
+        ];
+        const UNIDENTIFIED_COLUMNS: [usize; UNIDENTIFIED_COUNT] = [
+            87, 86, 85, 84, 83, 82, 81, 78, 77, 76, 80, 79, 75, 64, 63, 62, 74, 73, 45, 44, 43, 56,
+            55, 54, 53, 52, 50, 47, 42, 51, 49, 46, 48, 41, 40,
+        ];
+        const CREW_LIMIT: usize = 21;
+        const FIGHTER_TYPE: usize = 38;
+        const FIGHTERS_ON_BOARD: usize = 36;
+        const MODULE_KIND: usize = 1071;
+        const MODULE_ROOM: usize = 225;
+        const MODULE_VALUE: usize = 226;
+        const SHIP_CLASS: usize = 1089;
+        const SHIP_CREW: usize = 242;
+        const FIGHTER_SIZE: usize = 413;
+
+        let column = |id: usize| i32::from(data.script.variables()[id].value);
+        let number = |at: usize| ship_number(ship, at);
+        let kind = number(SHIP_TYPE);
+        let ships = |id: usize| i32::from(self.table(Table::Ship).get(kind, column(id)));
+        let modules =
+            |module: i32, id: usize| i32::from(self.table(Table::Module).get(module, column(id)));
+
+        if kind <= 0 {
+            self.table_mut(Table::Party).set(row, column(SITUATION), 0);
+            return;
+        }
+
+        let is_flagship = number(SHIP_VALUE_A);
+        let place = number(SHIP_VALUE_B);
+        let mut cells = vec![
+            (FLAGSHIP, is_flagship),
+            (TYPE, kind),
+            (SITUATION, i32::from(is_flagship != 0)),
+            (COLUMN, 2 - place % 3),
+            (LINE, place / 3),
+        ];
+        cells.extend(CREW_COLUMNS.iter().enumerate().map(|(at, id)| {
+            let member = number(CREW + at * 4);
+            (*id, if member == -1 { 0 } else { member })
+        }));
+
+        let class = ships(SHIP_CLASS);
+        let [mut room, mut quarters] = [0, 0];
+        let mut fitted = [0; MODULE_COLUMNS.len()];
+        for at in 0..MODULE_COUNT {
+            let module = number(MODULES + at * 4);
+            if module <= 0 {
+                continue;
+            }
+
+            let kind = modules(module, MODULE_KIND);
+            let size = class * modules(module, MODULE_ROOM);
+            let value = modules(module, MODULE_VALUE);
+            let Some(cell) = usize::try_from(kind).ok().and_then(|at| fitted.get_mut(at)) else {
+                continue;
+            };
+            match kind {
+                HANGAR => {
+                    room += size;
+                    *cell += value;
+                }
+                STORE => *cell += size,
+                QUARTERS => {
+                    quarters += size;
+                    *cell += value;
+                }
+                _ => *cell = module,
+            }
+        }
+        cells.extend(MODULE_COLUMNS.into_iter().zip(fitted));
+        cells.push((CREW_LIMIT, ships(SHIP_CREW) + quarters));
+
+        let fighters = number(FIGHTERS).max(0);
+        let size = self.table(Table::Cv).get(fighters, column(FIGHTER_SIZE));
+        let limit = room.checked_div(size.into()).unwrap_or_default();
+        cells.push((FIGHTER_TYPE, fighters));
+        cells.push((
+            FIGHTERS_ON_BOARD,
+            if fighters == 0 {
+                0
+            } else {
+                number(FIGHTER_COUNT).max(0).min(limit)
+            },
+        ));
+        cells.extend(
+            UNIDENTIFIED_COLUMNS
+                .into_iter()
+                .zip(self.unidentified.map(|value| value.max(0))),
+        );
+
+        let party = self.table_mut(Table::Party);
+        for (id, value) in cells {
+            party.set(row, column(id), value as u16);
         }
     }
 

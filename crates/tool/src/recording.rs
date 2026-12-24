@@ -139,10 +139,11 @@ pub fn recorded_scenes(prefix: &str) -> Result<Vec<Vec<Vec<Command>>>, Box<dyn E
     Ok(scenes)
 }
 
-/// Reads the commands of each pass of the first voyage that starts in a recording.
+/// Reads the commands of each pass of the scene that starts in a recording.
 ///
-/// The hardware is only cleared as thoroughly as before its first pass when a scene starts.
-pub fn recorded_voyage(prefix: &str) -> Result<Vec<Vec<Command>>, Box<dyn Error>> {
+/// This is for scenes that set their lights in every pass. The hardware is only cleared as
+/// thoroughly as before their first pass when a scene starts.
+pub fn recorded_scene(prefix: &str) -> Result<Vec<Vec<Command>>, Box<dyn Error>> {
     let commands = read(prefix)?.into_iter().filter_map(|entry| match entry {
         Entry::Command(command) => Some(command),
         Entry::Picture { .. } => None,
@@ -150,16 +151,19 @@ pub fn recorded_voyage(prefix: &str) -> Result<Vec<Vec<Command>>, Box<dyn Error>
     let commands: Vec<_> = commands.collect();
     let lit = |command: &Command| matches!(command, Command::LightDirection(..));
 
-    let Some(voyage) = commands
+    let Some(scene) = commands
         .split(|command| *command == Command::Nothing)
         .filter(|scene| scene.iter().any(lit))
         .nth(1)
     else {
         return Ok(Vec::new());
     };
-    let start = voyage.iter().position(lit).unwrap_or_default();
+    let start = scene.iter().position(lit).unwrap_or_default();
+    let has_viewport = scene[..start]
+        .last()
+        .is_some_and(|command| matches!(command, Command::Viewport(_)));
 
-    Ok(voyage[start..]
+    Ok(scene[start - usize::from(has_viewport)..]
         .split_inclusive(|command| *command == Command::Swap)
         .map(<[_]>::to_vec)
         .collect())

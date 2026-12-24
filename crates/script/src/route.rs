@@ -22,6 +22,10 @@ pub enum Scene {
     Ranking,
     Save,
     Movie,
+    CrewEdit,
+    Status,
+    Config,
+    NetPlay,
 }
 
 impl Display for Scene {
@@ -45,6 +49,10 @@ impl Display for Scene {
             Self::Ranking => "RANKING",
             Self::Save => "SAVE",
             Self::Movie => "MOVIE",
+            Self::CrewEdit => "CHREDIT",
+            Self::Status => "STATUS",
+            Self::Config => "CONFIG",
+            Self::NetPlay => "NETPALY2",
         })
     }
 }

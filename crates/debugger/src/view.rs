@@ -432,11 +432,8 @@ impl<'session> Describer<'session> {
                         "The battle is a stub. Its result is chosen here, and nothing is fought."
                             .to_owned(),
                     );
-                } else if choices.is_empty() {
-                    notices.push(format!(
-                        "{} does not run yet. Its scripts can be started by hand.",
-                        self.record.scene
-                    ));
+                } else if is_missing(&self.before, &choices) {
+                    notices.push(format!("{} does not run yet.", self.record.scene));
                 }
             }
             _ => {}
@@ -671,7 +668,7 @@ impl<'session> Describer<'session> {
         }
 
         let line = match game.pending(&self.session.data) {
-            Pending::Choice(choices) if choices.is_empty() => "does not run yet".to_owned(),
+            Pending::Choice(choices) if is_missing(game, &choices) => "does not run yet".to_owned(),
             Pending::Choice(choices) => {
                 let choices: Vec<_> = choices.iter().map(ToString::to_string).collect();
                 format!("waits for the player: {}", choices.join(", "))
@@ -925,6 +922,11 @@ impl<'session> Describer<'session> {
             text: format!("set {scene}, {place}"),
         }
     }
+}
+
+/// Tells whether a game is in a scene that can only be left.
+fn is_missing(game: &Game, choices: &[Choice]) -> bool {
+    !game.is_live() && choices.iter().all(|choice| *choice == Choice::Back)
 }
 
 /// Reads what a command writes to, if it writes a single value.

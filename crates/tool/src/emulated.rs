@@ -4,7 +4,7 @@ use perihelion_script::{
     Effect, NativeField, Random, ScriptHost, ScriptState, Table, Variable, VariableKind,
 };
 
-const TABLES: u32 = 0x020d_bb0c;
+const TABLE_POINTERS: u32 = 0x020d_bb0c;
 const GAME_STATE: u32 = 0x020d_dbec;
 const VARIABLES: u32 = GAME_STATE + 0x24;
 const VARIABLE_COUNT: u32 = 2096;
@@ -17,6 +17,10 @@ const ROUTE_NODES: u32 = 0x020d_bb50;
 const ROUTE_LEGS: u32 = 0x020d_bbd0;
 const SHOWS_FLEET: u32 = 0x027e_00b8;
 const SHOWS_FILM: u32 = 0x027e_00bc;
+const SHIP_COUNT: u32 = 10;
+/// Where a ship's type is in its record.
+const SHIP_TYPE: u32 = 0x0c;
+const UNIDENTIFIED_COUNT: i32 = 35;
 /// The variable with the number of the region of space.
 const AREA: usize = 220;
 
@@ -25,6 +29,27 @@ const UNIDENTIFIED_POINTER: u32 = 0x0203_5284;
 const SHIP_TYPE_POINTER: u32 = 0x0203_5288;
 const SHIP_VALUE_A_POINTER: u32 = 0x0203_528c;
 const SHIP_VALUE_B_POINTER: u32 = 0x0203_5290;
+
+/// The tables that scripts use, in the order of their numbers.
+pub const TABLES: [Table; TABLE_COUNT as usize] = [
+    Table::Party,
+    Table::Ship,
+    Table::Cv,
+    Table::Weapon,
+    Table::Character,
+    Table::Module,
+    Table::Model,
+    Table::ModelWeapon,
+    Table::BattleEvent,
+    Table::MapS,
+    Table::MapL,
+    Table::Skill,
+    Table::Encounter,
+    Table::Exp,
+    Table::Rank,
+    Table::MapSEffect,
+    Table::Ss,
+];
 
 /// The rest of the game, backed by the memory of a save state.
 ///
@@ -63,26 +88,6 @@ impl EmulatedHost {
 
     /// Copies the tables, the region of space, and the route in memory to a world.
     pub fn restore(&self, data: &GameData, world: &mut World) {
-        const TABLES: [Table; TABLE_COUNT as usize] = [
-            Table::Party,
-            Table::Ship,
-            Table::Cv,
-            Table::Weapon,
-            Table::Character,
-            Table::Module,
-            Table::Model,
-            Table::ModelWeapon,
-            Table::BattleEvent,
-            Table::MapS,
-            Table::MapL,
-            Table::Skill,
-            Table::Encounter,
-            Table::Exp,
-            Table::Rank,
-            Table::MapSEffect,
-            Table::Ss,
-        ];
-
         for table in TABLES {
             let size = [world.table(table).rows(), world.table(table).columns()];
             let [rows, columns] = size.map(|size| i32::try_from(size).unwrap_or(i32::MAX));
@@ -101,6 +106,21 @@ impl EmulatedHost {
         let is_set = |address: u32| self.memory.u32(address) == 1;
         world.shows_fleet = is_set(SHOWS_FLEET);
         world.shows_outside = !is_set(SHOWS_FILM);
+
+        let ships = self.memory.u32(SHIP_TYPE_POINTER) - SHIP_TYPE;
+        for record in 0..SHIP_COUNT {
+            let start = ships + record * SHIP_RECORD_SIZE;
+            let halves = (start..start + SHIP_RECORD_SIZE).step_by(2);
+            let bytes: Vec<_> = halves
+                .flat_map(|at| self.memory.u16(at).to_le_bytes())
+                .collect();
+            world.restore_ship(record.cast_signed(), &bytes);
+        }
+        for index in 0..UNIDENTIFIED_COUNT {
+            let field = NativeField::Unidentified(index);
+            let value = self.native_field(field);
+            WorldHost::new(data, world).set_native_field(field, value);
+        }
 
         world.route = Route {
             nodes: words(ROUTE_NODES),
@@ -122,7 +142,7 @@ impl EmulatedHost {
         let seed = state.random.seed.to_le_bytes();
 
         let tables = (0..TABLE_COUNT).flat_map(|table| {
-            let base = self.memory.u32(TABLES + table * 4);
+            let base = self.memory.u32(TABLE_POINTERS + table * 4);
             let size =
                 4 + u32::from(self.memory.u16(base)) * u32::from(self.memory.u16(base + 2)) * 2;
             self.region(base, size)
@@ -152,7 +172,7 @@ impl EmulatedHost {
     }
 
     fn row(&self, table: Table, row: i32) -> u32 {
-        let base = self.memory.u32(TABLES + table as u32 * 4);
+        let base = self.memory.u32(TABLE_POINTERS + table as u32 * 4);
         let columns = i32::from(self.memory.u16(base));
         base.wrapping_add_signed(row.wrapping_mul(columns).wrapping_mul(2).wrapping_add(4))
     }
@@ -183,7 +203,7 @@ impl ScriptHost for EmulatedHost {
     }
 
     fn copy_party_row(&mut self, from: i32, to: i32) {
-        let columns = self.memory.u16(self.memory.u32(TABLES));
+        let columns = self.memory.u16(self.memory.u32(TABLE_POINTERS));
         let source: Vec<_> = self
             .region(self.row(Table::Party, from), u32::from(columns) * 2)
             .collect();

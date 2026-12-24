@@ -81,6 +81,8 @@ pub struct Area {
     pub highlights: [u16; 32],
     /// Light on what is in space.
     pub light: Light,
+    /// Light on what is outside of a space port, besides the port's own.
+    pub port_light: Light,
     /// Lights in the cockpit. The direction of the first is not fixed.
     pub cockpit_lights: [Light; 2],
     /// Number of the effect that shows movement, and the time between two chances for it.
@@ -112,12 +114,14 @@ impl Area {
     pub(crate) fn load(data: &GameData, id: i32) -> Option<Self> {
         const HIGHLIGHTS: usize = 0x10;
         const LIGHT: usize = 0x50;
+        const PORT_LIGHT: usize = 0x68;
         const COCKPIT_LIGHTS: usize = 0x8c;
 
         let file = data.file(&format!("/data/Config/AREA{id:03}.dat")).ok()?;
         let [first, second, effect, speeds] = numbers(file)?;
         let highlights = file.get(HIGHLIGHTS..)?.as_chunks().0.first_chunk()?;
         let [x, y, z, red, green, blue] = numbers(file.get(LIGHT..)?)?;
+        let port: [i32; 6] = numbers(file.get(PORT_LIGHT..)?)?;
         let [
             first_red,
             first_green,
@@ -133,6 +137,7 @@ impl Area {
             speeds: [speed(0), speed(3)],
             highlights: highlights.map(u16::from_le_bytes),
             light: Light::new([x, y, z], [red, green, blue]),
+            port_light: Light::new([port[0], port[1], port[2]], [port[3], port[4], port[5]]),
             cockpit_lights: [
                 Light::new([0; 3], [first_red, first_green, first_blue]),
                 Light::new([second_x, second_y, second_z], [0; 3]),
@@ -384,7 +389,7 @@ const fn turn(from: i32, to: i32) -> i32 {
 }
 
 /// Reads the words at the start of a record.
-fn numbers<const COUNT: usize>(record: &[u8]) -> Option<[i32; COUNT]> {
+pub(crate) fn numbers<const COUNT: usize>(record: &[u8]) -> Option<[i32; COUNT]> {
     let words = record.as_chunks().0.first_chunk::<COUNT>()?;
     Some(words.map(i32::from_le_bytes))
 }

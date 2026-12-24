@@ -379,18 +379,15 @@ impl Session {
     /// Scenes that do not work yet offer the scripts they are known to run.
     pub(crate) fn choices(&self) -> Vec<Choice> {
         let game = self.game();
-        let Pending::Choice(choices) = game.pending(&self.data) else {
+        let Pending::Choice(mut choices) = game.pending(&self.data) else {
             return Vec::new();
         };
 
-        if !choices.is_empty() || game.segment().is_some() {
-            return choices;
+        if game.segment().is_none() {
+            let scripts = scene_scripts(game.scene()).iter();
+            choices.extend(scripts.map(|group| Choice::RunGroup(*group)));
         }
-
-        scene_scripts(game.scene())
-            .iter()
-            .map(|group| Choice::RunGroup(*group))
-            .collect()
+        choices
     }
 
     fn choose(&mut self, choice: Choice) {
@@ -439,7 +436,6 @@ impl Session {
 /// Lists the scripts that a scene is known to run, for scenes that do not work yet.
 const fn scene_scripts(scene: Scene) -> &'static [u16] {
     match scene {
-        Scene::Spaceport => &[0x129, 0x1a4],
         Scene::Map4 => &[0x1b4],
         Scene::Plan => &[0x1d4],
         _ => &[],

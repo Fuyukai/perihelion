@@ -7,7 +7,7 @@ use perihelion_view::{GameView, Moment};
 
 use crate::{
     emulated::EmulatedHost,
-    recording::{compare, pixels, recorded_scenes, recorded_voyage},
+    recording::{compare, pixels, recorded_scene, recorded_scenes},
 };
 
 /// What to compare with the original.
@@ -22,6 +22,8 @@ pub struct Replay<'argument> {
     pub pictures: Option<&'argument Path>,
     /// Recording of the original's geometry.
     pub recording: Option<&'argument str>,
+    /// Save state of the original from after the scene.
+    pub after: Option<&'argument Path>,
 }
 
 impl Replay<'_> {
@@ -35,7 +37,7 @@ impl Replay<'_> {
         let recorded = self
             .recording
             .map(|prefix| match self.scene {
-                Scene::Navi => recorded_voyage(prefix),
+                Scene::Navi => recorded_scene(prefix),
                 _ => Ok(recorded_scenes(prefix)?
                     .into_iter()
                     .nth(1)
@@ -146,6 +148,6 @@ fn describe_voyage(world: &World, voyage: &Voyage) -> String {
 }
 
 /// Reads the numbers in a line, whose first word is a name.
-fn numbers(line: &str) -> Result<Vec<i64>, std::num::ParseIntError> {
+pub fn numbers(line: &str) -> Result<Vec<i64>, std::num::ParseIntError> {
     line.split_whitespace().skip(1).map(str::parse).collect()
 }
