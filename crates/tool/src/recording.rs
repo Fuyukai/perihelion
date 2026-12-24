@@ -163,10 +163,15 @@ pub fn compare(index: usize, original: &[Command], ours: &[Command]) {
     }
 }
 
-/// Returns a frame as bytes for red, green, and blue.
+/// Returns a frame as bytes for red, green, and blue, followed by its copy.
+///
+/// The copy is left out during a fade, because the brightness changes before it shows.
 pub fn pixels(frame: &Frame) -> Vec<u8> {
+    let copy = (frame.whiteness == 0).then(|| frame.copied());
+
     frame
-        .iter()
+        .drawn()
+        .chain(copy.into_iter().flatten())
         .flatten()
         .map(|component| component << 2 | component >> 4)
         .collect()

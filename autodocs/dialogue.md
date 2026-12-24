@@ -147,6 +147,10 @@ pictures.py compare trace ours shots/m
 On 2026-12-24, all of the 3,669 pictures of segments 18, 22, 163, 164, 1934, 2678, 4160,
 5821, 8681, and 9496 matched. Segments 163 and 164 leave the scene.
 
+These were pictures as they are drawn. Their copies with fewer colours, compared later, match
+too, except for one at the start of the closing fade in segments 18, 163, and 164: the brightness
+has changed by the time the original shows it.
+
 Once in every recording from the same save state, a pass ends a frame late, although its
 picture is on time. `pictures.py` allows for this.
 

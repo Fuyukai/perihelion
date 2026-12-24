@@ -18,6 +18,24 @@ Only what the dialogue scenes use is implemented. In 7 segments, that was:
 - No fog, outlines, shadows, shininess table, or generated texture points. Drawing
   must be extended if a later scene needs them.
 
+### Renderers of melonDS
+
+The software renderer of melonDS and its OpenGL renderer with compute shaders fill the
+edges of polygons as the DS does, and ours follows them. Its classic OpenGL renderer leaves
+that to the graphics card, so thin polygons come out thinner. The names on the star map show
+this best. Pictures from the classic renderer, including the one inside save state 7, are no
+reference for shapes.
+
+## Colours on screen
+
+The original shows each picture as it is drawn, with six bits per component, until
+the next pass ends. Then it shows a copy from display capture, which keeps five bits, while the 3D
+hardware draws the other screen. So colours alternate slightly: the background
+of the star map is 12 of 255 blue in one and 8 in the other.
+
+`Frame` gives both. The window shows only the copy, because the alternation would flicker.
+The brightness of the whole screen applies after the copy is made.
+
 ## Comparison with the original
 
 `geometry` in [tools/melon](tools/melon/README.md) records the commands of the

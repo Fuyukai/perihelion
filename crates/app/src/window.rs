@@ -296,9 +296,10 @@ fn arrange(area: Rect, density: f32) -> [Rect; 2] {
 
 fn image(frame: &Frame) -> ColorImage {
     let widen = |component: u8| component << 2 | component >> 4;
+    // The original alternates between both. The copy is steady, and also what it shows last.
     let pixels = frame
-        .iter()
-        .map(|[red, green, blue]| Color32::from_rgb(widen(*red), widen(*green), widen(*blue)))
+        .copied()
+        .map(|[red, green, blue]| Color32::from_rgb(widen(red), widen(green), widen(blue)))
         .collect();
 
     ColorImage::new([WIDTH, HEIGHT], pixels)

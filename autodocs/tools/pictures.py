@@ -8,7 +8,9 @@
 the first FRAMES frames after the trace starts. `compare` takes the trace that
 this probe prints, and the directory from `perihelion-tool` with `--pictures`.
 FIRST is the number of passes in the trace before the first one that is compared.
-Each pass draws one of the screens, which is the one that is compared.
+Each pass draws one of the screens, which is the one that is compared. The original
+shows it as drawn until the next pass ends, and then a copy with fewer colours, so both
+are compared. During a fade, our files have no copy.
 It needs numpy.
 """
 
@@ -50,34 +52,46 @@ def compare(trace: str, ours: str, prefix: str, first: int) -> None:
     ends = [int(line.split()[1]) for line in lines[1:]]
     lower = [is_lower(line) for line in lines]
     compared = [0, 0]
+    copies = 0
     wrong = [0, 0]
+
+    def shown_from(index: int) -> int:
+        # When a pass ends late, the next one ends in the same frame. Its picture was on time.
+        is_late = ends[index + 1 : index + 2] == [ends[index]]
+        return ends[index] + DISPLAY_DELAY - is_late
 
     for path in sorted(Path(ours).glob("*.rgb")):
         index = int(path.stem)
         if index >= len(ends):
             continue
 
-        # When a pass ends late, the next one ends in the same frame. Its picture was on time.
-        is_late = ends[index + 1 : index + 2] == [ends[index]]
-        frame = ends[index] + DISPLAY_DELAY - is_late
-        screenshot = Path(f"{prefix}{frame:05d}.ppm")
-        if not screenshot.exists():
-            continue
+        pictures = np.fromfile(path, np.uint8).reshape(-1, HEIGHT, WIDTH, 3)
+        for is_copy, picture in enumerate(pictures):
+            if index + is_copy >= len(ends):
+                continue
 
-        size = WIDTH * HEIGHT * 2 * 3
-        screens = np.frombuffer(screenshot.read_bytes()[-size:], np.uint8)
-        original = screens.reshape(2, HEIGHT, WIDTH, 3)[int(lower[index])]
-        picture = np.fromfile(path, np.uint8).reshape(HEIGHT, WIDTH, 3)
+            frame = shown_from(index + is_copy)
+            screenshot = Path(f"{prefix}{frame:05d}.ppm")
+            if not screenshot.exists():
+                continue
 
-        different = (original != picture).any(2)
-        compared[lower[index]] += 1
-        if different.any():
-            wrong[lower[index]] += 1
-            y, x = np.argwhere(different)[0]
-            name = "lower" if lower[index] else "upper"
-            print(f"pass {index} frame {frame}: {name}, {int(different.sum())} pixels differ, first at {x}, {y}")
+            size = WIDTH * HEIGHT * 2 * 3
+            screens = np.frombuffer(screenshot.read_bytes()[-size:], np.uint8)
+            original = screens.reshape(2, HEIGHT, WIDTH, 3)[int(lower[index])]
 
-    print(f"{wrong[1]} of {compared[1]} lower and {wrong[0]} of {compared[0]} upper pictures differ")
+            different = (original != picture).any(2)
+            compared[lower[index]] += 1
+            copies += is_copy
+            if different.any():
+                wrong[lower[index]] += 1
+                y, x = np.argwhere(different)[0]
+                name = ("lower" if lower[index] else "upper") + (" copy" if is_copy else "")
+                print(f"pass {index} frame {frame}: {name}, {int(different.sum())} pixels differ, first at {x}, {y}")
+
+    print(
+        f"{wrong[1]} of {compared[1]} lower and {wrong[0]} of {compared[0]} upper pictures differ"
+        f" ({copies} are copies)"
+    )
 
 
 def is_lower(line: str) -> bool:

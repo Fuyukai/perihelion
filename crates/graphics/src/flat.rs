@@ -223,13 +223,46 @@ pub struct Picture {
     pub whiteness: i32,
 }
 
-/// The pixels of a screen, row by row.
-pub type Frame = Vec<Colour>;
+/// A screen as the scenes draw it.
+///
+/// The original shows each one twice in a row: as it is drawn, and as a copy that keeps
+/// only five bits of each component.
+#[derive(Debug, Clone, Default)]
+pub struct Frame {
+    /// Pixels row by row, without the brightness of the whole screen.
+    pixels: Vec<Colour>,
+    /// Sixteenths of the way to white, for the whole screen.
+    pub whiteness: i32,
+}
+
+impl Frame {
+    /// Returns the pixels as they are drawn, row by row.
+    pub fn drawn(&self) -> impl Iterator<Item = Colour> {
+        self.pixels.iter().map(|colour| self.whiten(*colour))
+    }
+
+    /// Returns the pixels of the copy, row by row.
+    pub fn copied(&self) -> impl Iterator<Item = Colour> {
+        self.pixels
+            .iter()
+            .map(|colour| self.whiten(colour.map(|component| component & !1)))
+    }
+
+    /// Changes a colour as the brightness of the whole screen does.
+    fn whiten(&self, colour: Colour) -> Colour {
+        colour.map(|component| {
+            let component = i32::from(component);
+            let changed = component + (((63 - component) * self.whiteness) >> 4);
+
+            u8::try_from(changed).unwrap_or_default()
+        })
+    }
+}
 
 impl Picture {
     /// Draws the picture over a scene in three dimensions.
     pub fn draw(&self, scene: &SpaceFrame) -> Frame {
-        let mut frame = Vec::with_capacity(WIDTH * HEIGHT);
+        let mut pixels = Vec::with_capacity(WIDTH * HEIGHT);
         for y in 0..HEIGHT {
             let objects: Vec<_> = self
                 .objects
@@ -247,21 +280,14 @@ impl Picture {
                         .or(covered.map(|(_, colour)| colour)),
                 };
                 let colour = colour.unwrap_or_else(|| self.plane_palette.colour(0, 0));
-                frame.push(self.whiten(colour));
+                pixels.push(colour);
             }
         }
 
-        frame
-    }
-
-    /// Changes a colour as the brightness of the whole screen does.
-    fn whiten(&self, colour: Colour) -> Colour {
-        colour.map(|component| {
-            let component = i32::from(component);
-            let changed = component + (((63 - component) * self.whiteness) >> 4);
-
-            u8::try_from(changed).unwrap_or_default()
-        })
+        Frame {
+            pixels,
+            whiteness: self.whiteness,
+        }
     }
 
     /// Returns the colour of the scene in three dimensions, unless it is transparent.

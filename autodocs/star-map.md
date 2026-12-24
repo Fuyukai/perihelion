@@ -53,7 +53,9 @@ of a pass appears two frames after the frame that ends it.
   earlier model is still in place. This has not been checked yet. The geometry engine keeps
   its matrices between commands, so the lights have to be sent at the same point as in the
   original.
-- Names of places exist only as models, not as text.
+- Names of places exist only as models, not as text. Their letters, the rings around places, and
+  the dots between places are thin polygons, so they show how a renderer treats edges. See
+  [rendering.md](rendering.md).
 
 ## Comparison with the original
 
@@ -76,6 +78,7 @@ pictures.py compare raw ours shots/s FIRST
 ```
 
 On 2026-12-24, five recordings with 1,000 pictures matched in state, in every geometry
-command, and in every pixel. They cover all four ways to open the map, two star systems
+command, and in every pixel. Their copies with fewer colours, which the original shows
+in turn with them, matched too outside of fades (see [rendering.md](rendering.md)). They cover all four ways to open the map, two star systems
 besides the first, picking, turning around, changing layers with keys and touches, launching,
 and returning. They were made by changing variables in save state 7, not by playing.
