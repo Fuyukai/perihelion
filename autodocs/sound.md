@@ -52,7 +52,10 @@ recording in its place, which no other music or recording interrupts.
 
 Scenes answer the player with effect `0x13` (chosen), `0x14` (done), `0x15` (taken back),
 or `0x16` (pressed). LIBRARY has music 14, and TITLE music 15, or recording 119 once
-`PB_CLEAR_FG` is 2. Loading a game starts its music again.
+`PB_CLEAR_FG` is 2. Loading a game
+starts its music again, in the pass that restores the game: the first in which "Loading..." has
+arrived. Saves that ours made before it had sound have no number, and stay silent until the space
+port opens, in the original too.
 
 ## Voices of the crew
 

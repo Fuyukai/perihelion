@@ -32,7 +32,10 @@ melonDS works as ours, and the other way round. Anything after the first 256 KB 
 - Entering runs `0x48` for each of the player's ships.
 - If `PS_2ND_INIT` (241) is 1, the game is finished. The player cannot go back without saving,
   and leaving resets the program. Loading such a save starts a new game with `0x1d6`, which keeps
-  the crew and four variables.
+  the crew and four variables. Its route leads to TEXT, so the list closes while "Loading..." slides away,
+  and the space port never opens.
+- The game is restored, and its music starts, in the first pass in which "Loading..." has arrived. The
+  original does all of it there (`0x02049920`), the script of a new game included.
 - A save at place `0x1cf` can only be loaded from the title.
 
 ## The screen
@@ -95,4 +98,9 @@ Saves with random damage but valid checksums were loaded about 990 times, and pl
 input. Two problems showed up, and are solved: scripts that go around forever now stop with a
 fault, and the clipping of polygons no longer overflows.
 
-Not compared: a finished game, and a save at place `0x1cf`.
+Later that day, three more recordings of loading, with 2,069 passes, matched in state, geometry, and
+sounds: an ordinary save, one without music, and one of a finished game. The variables, tables,
+and card were equal after the first and the last. The finished game was made by setting
+`PS_2ND_INIT` before saving.
+
+Not compared: a save at place `0x1cf`.

@@ -13,6 +13,7 @@
 | [database.md](database.md) | How the database works, and how ours was checked |
 | [saving.md](saving.md) | How saving works, what a save contains, and how ours was checked |
 | [cutscenes.md](cutscenes.md) | How cutscenes and their effects work, and how ours were checked |
+| [original-bugs.md](original-bugs.md) | Bugs and oddities of the original, for readers |
 | [sound.md](sound.md) | How music, effects, and recordings play, what asks for them, and how ours were checked |
 | [rendering.md](rendering.md) | How pictures are drawn, and how the renderer was checked |
 | [scenes.md](scenes.md) | Which scenes run, how they start their scripts, and what is missing |

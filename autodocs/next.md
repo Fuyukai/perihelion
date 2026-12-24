@@ -47,7 +47,7 @@ It matches the original in seven recordings. See [space-port.md](space-port.md).
 
 It matches the original in five recordings. See [saving.md](saving.md). Still open:
 
-- Saving a finished game, and loading it, have not been compared.
+- A save at place `0x1cf`, where finished games are saved, has not been compared.
 
 ## TITMENU scene
 

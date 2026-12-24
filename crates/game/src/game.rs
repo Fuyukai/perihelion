@@ -189,8 +189,6 @@ enum Exit {
     Enter(Scene),
     /// The scene looks at the player's ships from this one on, before it opens.
     Inspect(usize),
-    /// The scene has loaded the end of a finished game, and has set up a new one.
-    Renew,
     /// The scene follows it if there is one, and otherwise goes to the space port.
     Return,
 }
@@ -734,11 +732,16 @@ impl Game {
                 if let Stage::Saves(saves) = &mut self.stage {
                     saves.report(is_readable);
                 }
-                if is_readable {
-                    vec![Event::from(Choice::Load(slot))]
-                } else {
-                    Vec::new()
+                if !is_readable {
+                    return Vec::new();
                 }
+
+                let mut events = vec![Event::from(Choice::Load(slot))];
+                // The player sees that a game is loaded, but not that a new one starts.
+                if self.activity == Activity::Script(Exit::Follow) {
+                    events.extend(self.run_through(data));
+                }
+                events
             }
             SaveWish::Finish => self.run_through(data),
         }
@@ -1024,13 +1027,6 @@ impl Game {
                 self.inspect_ships(data, record);
                 false
             }
-            (_, Exit::Renew) => {
-                let card = Arc::clone(&self.world.card);
-                card.load_progress(&mut self.script, &mut self.world);
-                self.world.sounds.restart_music(&mut self.script);
-                self.return_to_port(data, Errand::Load);
-                false
-            }
             (Next::Scene { route, .. }, Exit::Return) if !ends_here(step) => {
                 self.follow(data, route)
             }
@@ -1121,13 +1117,13 @@ impl Game {
             return false;
         }
 
-        match card.load(slot, &mut self.script, &mut self.world) {
-            Loaded::Game => {
-                card.load_progress(&mut self.script, &mut self.world);
-                self.world.sounds.restart_music(&mut self.script);
-                self.return_to_port(data, Errand::Load);
-            }
-            Loaded::Legacy => self.start(data, NEW_GAME_SCRIPT, Exit::Renew),
+        let loaded = card.load(slot, &mut self.script, &mut self.world);
+        card.load_progress(&mut self.script, &mut self.world);
+        self.world.sounds.restart_music(&mut self.script);
+
+        match loaded {
+            Loaded::Game => self.return_to_port(data, Errand::Load),
+            Loaded::Legacy => self.start(data, NEW_GAME_SCRIPT, Exit::Follow),
         }
         true
     }

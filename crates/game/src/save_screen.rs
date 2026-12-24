@@ -357,11 +357,9 @@ impl SaveScreen {
         let is_over = match notice.message {
             Message::Overwrite | Message::Load if touched == YES => {
                 notice.is_confirmed = true;
-                let slot = self.selected?;
-                wish = Some(match notice.message {
-                    Message::Load => SaveWish::Load(slot),
-                    _ => SaveWish::Save(slot),
-                });
+                if notice.message == Message::Overwrite {
+                    wish = self.selected.map(SaveWish::Save);
+                }
                 self.use_card();
                 true
             }
@@ -371,6 +369,9 @@ impl SaveScreen {
                 // The original finds out step by step whether everything has worked.
                 let needed = if self.is_readable { 3 } else { 2 };
                 self.polls += 1;
+                if notice.message == Message::Loading && self.polls == 1 {
+                    wish = self.selected.map(SaveWish::Load);
+                }
                 self.polls >= needed && self.busy >= delay
             }
             Message::Saved | Message::Loaded => {
