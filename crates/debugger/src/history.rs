@@ -2,6 +2,7 @@ use std::{collections::BTreeSet, sync::Arc};
 
 use perihelion_game::{Card, Choice, Dice, Event, Game, GameData, Pending, PlayTime};
 use perihelion_script::{Operand, Scene, Step, StepReason, TextPart};
+use perihelion_sound::Request as SoundRequest;
 
 const CHECKPOINT_INTERVAL: usize = 64;
 
@@ -29,6 +30,8 @@ pub struct Record {
     pub writes: Vec<u16>,
     /// First cutscene shown that says something about the scene.
     pub cutscene: Option<i32>,
+    /// What was to be heard from then on.
+    pub sounds: Vec<SoundRequest>,
     entered: bool,
     /// How long the player had been playing.
     played: PlayTime,
@@ -38,10 +41,10 @@ impl Record {
     /// Continues from a moment, and describes what happened.
     fn make(data: &GameData, before: &Game, choice: Option<Choice>, visit: usize) -> (Self, Game) {
         let mut after = before.clone();
+        after.world.sounds.take();
         let pending = before.pending(data);
         let Event { step, entered, .. } = after.advance(data, choice);
-        // Nobody hears what is only worked out.
-        after.world.sounds.take();
+        let sounds = after.world.sounds.take();
 
         let guarded = step.is_some_and(|step| {
             let branches = &data.script.segments()[step.decider()].branches;
@@ -76,6 +79,7 @@ impl Record {
             decides: guarded || pending != Pending::Nothing,
             writes: writes.into_iter().collect(),
             cutscene: before.segment().and_then(|segment| cutscene(data, segment)),
+            sounds,
             entered,
             played: before.world.played,
         };

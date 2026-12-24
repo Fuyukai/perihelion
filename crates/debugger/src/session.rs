@@ -284,11 +284,19 @@ impl Session {
 
     /// Runs a script of a scene that does not work yet, until it ends or leaves for another scene.
     fn run_script(&mut self) {
-        let visit = self.history.records()[self.position].visit;
+        let start = self.position;
+        let visit = self.history.records()[start].visit;
         self.onward_until(|session| session.history.records()[session.position].visit != visit);
 
         if self.gave_up {
             self.playback = Playback::Paused;
+        } else {
+            let records = &self.history.records()[start..self.position];
+            let sounds = records.iter().flat_map(|record| &record.sounds);
+            self.sounds.extend(sounds.cloned());
+
+            let game = self.game();
+            self.music = game.world.sounds.music(&game.script);
         }
         self.outdate();
     }

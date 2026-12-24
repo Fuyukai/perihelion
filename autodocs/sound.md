@@ -57,6 +57,10 @@ starts its music again, in the pass that restores the game: the first in which "
 arrived. Saves that ours made before it had sound have no number, and stay silent until the space
 port opens, in the original too.
 
+The debugger's history runs the script that opens a scene, so each record keeps what it asked for, and the session
+passes that on while the game runs by itself. `perihelion-tool` runs the game without the history, so it cannot show
+whether a sound gets lost there. The alarm of ENCOUNTER, recording 50, once did.
+
 ## Voices of the crew
 
 Event 6 of a cutscene lets one of the bridge crew speak. Only cutscenes of battles have
