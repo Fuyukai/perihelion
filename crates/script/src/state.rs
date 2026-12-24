@@ -27,6 +27,18 @@ impl From<u16> for VariableKind {
     }
 }
 
+impl From<VariableKind> for u16 {
+    fn from(kind: VariableKind) -> Self {
+        match kind {
+            VariableKind::Number => 0,
+            VariableKind::Flag => 0x04,
+            VariableKind::Constant => 0x08,
+            VariableKind::Raw => 0x10,
+            VariableKind::Random => 0x20,
+        }
+    }
+}
+
 /// A script variable.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Variable {

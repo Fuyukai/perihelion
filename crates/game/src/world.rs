@@ -2,14 +2,28 @@ use std::sync::Arc;
 
 use perihelion_script::{Effect, NativeField, Operand, ScriptHost, ScriptState, Table};
 
-use crate::{Area, DataTable, Dice, GameData, Route, cutscene::Setting};
+use crate::{Area, Card, DataTable, Dice, Errand, GameData, PlayTime, Route, cutscene::Setting};
 
 const UNIDENTIFIED_COUNT: usize = 35;
-const SHIP_COUNT: usize = 10;
-const SHIP_SIZE: usize = 0x174;
+/// Ships that the player can have.
+pub(crate) const SHIP_COUNT: usize = 10;
+/// Size of the record of a ship.
+pub(crate) const SHIP_SIZE: usize = 0x174;
 const SHIP_TYPE: usize = 0x0c;
 const SHIP_VALUE_A: usize = 0x10;
 const SHIP_VALUE_B: usize = 0x14;
+
+/// The first row of the party table for the player's own ships, where a script finds them.
+pub(crate) const FIRST_MUSTERED: i32 = 10;
+
+/// What the player's ships are entered in the party table for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Muster {
+    /// To travel. Only ships with a place in the fleet take part.
+    Voyage,
+    /// To look at them. All of them take part.
+    Inspection,
+}
 
 const FIRST_ENEMY: usize = 5;
 const PARTY_ROWS: usize = 10;
@@ -18,8 +32,8 @@ const PARTY_ROWS: usize = 10;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct World {
     tables: Vec<Arc<DataTable>>,
-    unidentified: [i32; UNIDENTIFIED_COUNT],
-    ships: Arc<[[u8; SHIP_SIZE]; SHIP_COUNT]>,
+    pub(crate) unidentified: [i32; UNIDENTIFIED_COUNT],
+    pub(crate) ships: Arc<[[u8; SHIP_SIZE]; SHIP_COUNT]>,
     /// The region of space in which the game takes place.
     pub area: Area,
     /// The random numbers that effects use.
@@ -36,11 +50,21 @@ pub struct World {
     pub port_view: u8,
     /// Whether the fleet has left a space port since the last arrival at one.
     pub has_departed: bool,
+    /// Number of the model of the last space port.
+    pub station: u32,
+    /// What the player wants from the list of saves.
+    pub errand: Errand,
+    /// The saves.
+    pub card: Arc<Card>,
+    /// Passes that saving and loading take at least.
+    pub card_delay: u32,
+    /// How long the player has been playing.
+    pub played: PlayTime,
 }
 
 impl World {
     /// Creates the world of a newly started game.
-    pub fn new(data: &GameData) -> Self {
+    pub fn new(data: &GameData, card: Arc<Card>) -> Self {
         /// The area that the title scenes load in a new game.
         const FIRST_AREA: i32 = 1;
         /// Any state will do. The original's depends on when the console was switched on.
@@ -61,6 +85,11 @@ impl World {
             shows_outside: false,
             port_view: 0,
             has_departed: true,
+            station: 0,
+            errand: Errand::Save,
+            card,
+            card_delay: 0,
+            played: PlayTime::default(),
         }
     }
 
@@ -122,7 +151,7 @@ impl World {
         })
     }
 
-    fn table_mut(&mut self, table: Table) -> &mut DataTable {
+    pub(crate) fn table_mut(&mut self, table: Table) -> &mut DataTable {
         Arc::make_mut(&mut self.tables[table as usize])
     }
 
@@ -161,12 +190,24 @@ impl World {
 
     /// Writes the player's ships to the last rows of the party table, where a script finds them.
     pub(crate) fn muster(&mut self, data: &GameData) {
-        const FIRST_ROW: i32 = 10;
-
-        let ships = Arc::clone(&self.ships);
-        for (row, ship) in (FIRST_ROW..).zip(ships.iter()) {
-            self.muster_ship(data, row, ship);
+        for record in 0..SHIP_COUNT {
+            self.muster_ship(data, record, Muster::Voyage);
         }
+    }
+
+    /// Writes one of the player's ships to its row, and returns the row if there is a ship.
+    pub(crate) fn muster_ship(
+        &mut self,
+        data: &GameData,
+        record: usize,
+        muster: Muster,
+    ) -> Option<i32> {
+        let row = FIRST_MUSTERED + i32::try_from(record).ok()?;
+        let ships = Arc::clone(&self.ships);
+        let ship = ships.get(record)?;
+        self.enter_ship(data, row, ship, muster);
+
+        (ship_number(ship, SHIP_TYPE) > 0).then_some(row)
     }
 
     #[expect(
@@ -174,7 +215,7 @@ impl World {
         clippy::cast_sign_loss,
         reason = "cells have sixteen bits"
     )]
-    fn muster_ship(&mut self, data: &GameData, row: i32, ship: &[u8; SHIP_SIZE]) {
+    fn enter_ship(&mut self, data: &GameData, row: i32, ship: &[u8; SHIP_SIZE], muster: Muster) {
         // Offsets in the record of a ship.
         const CREW: usize = 0x18;
         const FIGHTERS: usize = 0x2c;
@@ -230,7 +271,10 @@ impl World {
         let mut cells = vec![
             (FLAGSHIP, is_flagship),
             (TYPE, kind),
-            (SITUATION, i32::from(is_flagship != 0)),
+            (
+                SITUATION,
+                i32::from(muster == Muster::Inspection || is_flagship != 0),
+            ),
             (COLUMN, 2 - place % 3),
             (LINE, place / 3),
         ];
@@ -240,7 +284,7 @@ impl World {
         }));
 
         let class = ships(SHIP_CLASS);
-        let [mut room, mut quarters] = [0, 0];
+        let [mut room, mut quarters] = [0_i32, 0_i32];
         let mut fitted = [0; MODULE_COLUMNS.len()];
         for at in 0..MODULE_COUNT {
             let module = number(MODULES + at * 4);
@@ -249,26 +293,26 @@ impl World {
             }
 
             let kind = modules(module, MODULE_KIND);
-            let size = class * modules(module, MODULE_ROOM);
+            let size = class.wrapping_mul(modules(module, MODULE_ROOM));
             let value = modules(module, MODULE_VALUE);
             let Some(cell) = usize::try_from(kind).ok().and_then(|at| fitted.get_mut(at)) else {
                 continue;
             };
             match kind {
                 HANGAR => {
-                    room += size;
+                    room = room.wrapping_add(size);
                     *cell += value;
                 }
-                STORE => *cell += size,
+                STORE => *cell = cell.wrapping_add(size),
                 QUARTERS => {
-                    quarters += size;
+                    quarters = quarters.wrapping_add(size);
                     *cell += value;
                 }
                 _ => *cell = module,
             }
         }
         cells.extend(MODULE_COLUMNS.into_iter().zip(fitted));
-        cells.push((CREW_LIMIT, ships(SHIP_CREW) + quarters));
+        cells.push((CREW_LIMIT, ships(SHIP_CREW).wrapping_add(quarters)));
 
         let fighters = number(FIGHTERS).max(0);
         let size = self.table(Table::Cv).get(fighters, column(FIGHTER_SIZE));
@@ -282,11 +326,12 @@ impl World {
                 number(FIGHTER_COUNT).max(0).min(limit)
             },
         ));
-        cells.extend(
-            UNIDENTIFIED_COLUMNS
-                .into_iter()
-                .zip(self.unidentified.map(|value| value.max(0))),
-        );
+        cells.extend(UNIDENTIFIED_COLUMNS.into_iter().zip(self.unidentified.map(
+            |value| match muster {
+                Muster::Voyage => value.max(0),
+                Muster::Inspection => 0,
+            },
+        )));
 
         let party = self.table_mut(Table::Party);
         for (id, value) in cells {

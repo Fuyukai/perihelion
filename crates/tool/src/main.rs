@@ -5,6 +5,7 @@ mod emulated;
 mod geometry;
 mod port;
 mod recording;
+mod saves;
 mod travel;
 
 use std::{
@@ -39,8 +40,8 @@ struct Arguments {
 struct Travel {
     /// melonDS save state from just before the scene.
     state: PathBuf,
-    /// Trace written by `map_trace.py`, `navi_trace.py`, or `port_trace.py` in
-    /// `autodocs/tools`.
+    /// Trace written by `map_trace.py`, `navi_trace.py`, `port_trace.py`, or `save_trace.py`
+    /// in `autodocs/tools`.
     trace: PathBuf,
     /// Directory that receives the screen that each pass draws.
     #[arg(long)]
@@ -49,9 +50,12 @@ struct Travel {
     #[arg(long)]
     recording: Option<String>,
     /// Save state of the original from after the scene, whose variables and tables are
-    /// compared with ours. This works for the space port.
+    /// compared with ours. This works for the space port and the list of saves.
     #[arg(long)]
     after: Option<PathBuf>,
+    /// Passes that the original took to use its card.
+    #[arg(long, default_value_t = 0)]
+    delay: u32,
 }
 
 impl Travel {
@@ -64,11 +68,13 @@ impl Travel {
             pictures: self.pictures.as_deref(),
             recording: self.recording.as_deref(),
             after: self.after.as_deref(),
+            delay: self.delay,
         };
 
         let data = GameData::load(rom)?;
         match scene {
             Scene::Spaceport => port::run(&replay, &data),
+            Scene::Save => saves::run(&replay, &data),
             _ => replay.run(&data),
         }
     }
@@ -110,6 +116,8 @@ enum Action {
     Voyage(Travel),
     /// Replays a trace of the original's space port, for comparison.
     Port(Travel),
+    /// Replays a trace of the original's list of saves, for comparison.
+    Saves(Travel),
     /// Draws recorded geometry commands, and compares the pictures with the original's.
     Geometry {
         /// What `geometry` was given in the script of `autodocs/tools/melon`.
@@ -179,6 +187,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         Action::Map(travel) => travel.replay(rom, Scene::Map3)?,
         Action::Voyage(travel) => travel.replay(rom, Scene::Navi)?,
         Action::Port(travel) => travel.replay(rom, Scene::Spaceport)?,
+        Action::Saves(travel) => travel.replay(rom, Scene::Save)?,
         Action::Geometry { prefix, pictures } => geometry::compare(&prefix, pictures.as_deref())?,
         Action::Film { path, pictures } => decode_film(rom.file(&path)?, pictures.as_deref())?,
         Action::RunAll { state, limit } => run_all(&script, &Memory::open(&state)?, limit),

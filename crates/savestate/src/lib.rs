@@ -14,6 +14,9 @@ const DTCM_BASE: u32 = 0x027e_0000;
 const DTCM_SIZE: usize = 0x4000;
 /// Size of the CP15 registers that precede the tightly coupled memories.
 const CP15_REGISTERS: usize = 12;
+/// Size of what precedes the backup memory of the game card.
+const CARD_REGISTERS: usize = 16;
+const CARD_SIZE: usize = 0x4_0000;
 
 /// An error raised while opening a save state.
 #[derive(Debug, Error)]
@@ -38,6 +41,7 @@ pub struct Memory {
     main: Vec<u8>,
     itcm: Vec<u8>,
     dtcm: Vec<u8>,
+    card: Vec<u8>,
 }
 
 impl Memory {
@@ -62,11 +66,19 @@ impl Memory {
         let itcm = section(state, "CP15", CP15_REGISTERS, ITCM_SIZE)?;
         let dtcm = section(state, "CP15", CP15_REGISTERS + ITCM_SIZE, DTCM_SIZE)?;
 
+        let card = section(state, "NDCS", CARD_REGISTERS, CARD_SIZE)?;
+
         Ok(Self {
+            card: card.to_vec(),
             main: main.to_vec(),
             itcm: itcm.to_vec(),
             dtcm: dtcm.to_vec(),
         })
+    }
+
+    /// Returns the backup memory of the game card.
+    pub fn card(&self) -> &[u8] {
+        &self.card
     }
 
     /// Returns the bytes from an address to the end of its memory region.

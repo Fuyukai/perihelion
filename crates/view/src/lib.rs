@@ -8,6 +8,7 @@ mod map;
 mod panel;
 mod port;
 mod props;
+mod saves;
 mod stage;
 mod voyage;
 

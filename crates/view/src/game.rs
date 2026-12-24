@@ -4,8 +4,8 @@ use perihelion_game::{Dialogue, Game, GameData};
 use perihelion_graphics::{Command, Fade, Frame, Picture};
 
 use crate::{
-    Moment, ViewError, cutscene::CutsceneView, map::MapView, port::PortView, stage::StageView,
-    voyage::VoyageView,
+    Moment, ViewError, cutscene::CutsceneView, map::MapView, port::PortView, saves::SavesView,
+    stage::StageView, voyage::VoyageView,
 };
 
 const SCENE_PRIORITY: u8 = 3;
@@ -18,6 +18,7 @@ pub struct GameView {
     map: MapView,
     voyage: VoyageView,
     port: PortView,
+    saves: SavesView,
 }
 
 impl GameView {
@@ -29,6 +30,7 @@ impl GameView {
             map: MapView::new(data)?,
             voyage: VoyageView::new(data)?,
             port: PortView::new(data)?,
+            saves: SavesView::new(data)?,
         })
     }
 
@@ -75,6 +77,8 @@ impl GameView {
                 view.voyage.draw(layer)
             } else if game.port().is_some() {
                 view.port.draw(layer)
+            } else if game.saves().is_some() {
+                view.saves.draw(layer)
             } else {
                 view.cutscenes.draw(&game.world, layer)
             };
@@ -122,6 +126,9 @@ impl GameView {
         }
         if let Some(port) = game.port().filter(|_| moment == Moment::Now) {
             return self.port.arrange(data, game, port, layer).map(Some);
+        }
+        if let Some(saves) = game.saves().filter(|_| moment == Moment::Now) {
+            return self.saves.arrange(data, game, saves, layer).map(Some);
         }
 
         let Some(dialogue) = game.dialogue() else {
@@ -172,6 +179,9 @@ impl GameView {
         }
         if let Some(port) = game.port() {
             return self.port.commands(data, game, port, layer);
+        }
+        if let Some(saves) = game.saves() {
+            return self.saves.commands(data, game, saves, layer);
         }
         let Some(dialogue) = game.dialogue() else {
             return Ok(Vec::new());

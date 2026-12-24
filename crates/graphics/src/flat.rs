@@ -62,6 +62,8 @@ pub struct Plane {
     /// How bright the plane shows together with the scene in three dimensions behind it, and
     /// how bright that scene shows, in sixteenths. The plane hides the scene without this.
     pub glow: Option<[i32; 2]>,
+    /// The part of the screen in which it shows, as columns and rows, if not everywhere.
+    pub window: Option<[Range<usize>; 2]>,
     pub(crate) map: Vec<u16>,
     /// Number of blocks of the map that are next to each other.
     blocks: usize,
@@ -84,6 +86,7 @@ impl Plane {
             priority,
             scroll: [0; 2],
             glow: None,
+            window: None,
             map: vec![0; cells.max(MAP_SIZE * MAP_SIZE)],
             blocks: columns.div_ceil(MAP_SIZE).max(1),
             bank,
@@ -94,6 +97,12 @@ impl Plane {
     /// Returns the bank and the index of the colour of a pixel, unless it is transparent.
     fn pixel(&self, x: usize, y: usize) -> Option<(u16, u8)> {
         const BLOCK_SIZE: usize = MAP_SIZE * 8;
+
+        if let Some([columns, rows]) = &self.window
+            && !(columns.contains(&x) && rows.contains(&y))
+        {
+            return None;
+        }
 
         let columns = self.blocks * MAP_SIZE;
         let rows = self.map.len() / columns;

@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use perihelion_game::{Choice, Game, GameData, Input, Pending, TextSpeed};
+use perihelion_game::{Card, Choice, Game, GameData, Input, Pending, PlayTime, TextSpeed};
 use perihelion_script::{Listing, Phrasing, Scene};
 use serde::{Deserialize, Serialize};
 
@@ -114,10 +114,10 @@ pub struct Session {
 }
 
 impl Session {
-    /// Starts a game. The phrasing decides the names that are shown.
-    pub fn new(data: Arc<GameData>, phrasing: Phrasing) -> Self {
-        let history = History::new(&data);
-        let shown = Game::new(&data);
+    /// Starts a game with a card for its saves. The phrasing decides the names that are shown.
+    pub fn new(data: Arc<GameData>, phrasing: Phrasing, card: Arc<Card>) -> Self {
+        let shown = Game::new(&data, Arc::clone(&card));
+        let history = History::new(&data, card);
 
         Self {
             data,
@@ -156,6 +156,11 @@ impl Session {
     /// Returns the game as it is to be shown.
     pub const fn shown(&self) -> &Game {
         &self.shown
+    }
+
+    /// Returns the card with everything that was saved.
+    pub const fn card(&self) -> &Arc<Card> {
+        self.history.card()
     }
 
     /// Returns whether the game goes on by itself.
@@ -340,7 +345,7 @@ impl Session {
             }
             Request::Run { group } => self.choose(Choice::RunGroup(group)),
             Request::Restart => {
-                self.history = History::new(&self.data);
+                self.history = History::new(&self.data, Arc::clone(self.history.card()));
                 self.position = 0;
             }
         }
@@ -393,7 +398,9 @@ impl Session {
     fn choose(&mut self, choice: Choice) {
         let taken = self.history.records()[self.position].choice;
         if taken != Some(choice) {
-            self.history.choose(&self.data, self.position, choice);
+            let played = self.played();
+            self.history
+                .choose(&self.data, self.position, choice, played);
         }
 
         self.position += 1;
@@ -401,12 +408,18 @@ impl Session {
 
     /// Moves one step onward, and returns whether that was possible.
     fn onward(&mut self) -> bool {
-        if self.position == self.history.now() && !self.history.advance(&self.data) {
+        let played = self.played();
+        if self.position == self.history.now() && !self.history.advance(&self.data, played) {
             return false;
         }
 
         self.position += 1;
         true
+    }
+
+    /// Returns how long the player has been playing, if the game is being played right now.
+    fn played(&self) -> Option<PlayTime> {
+        (self.showing == Showing::Live).then_some(self.shown.world.played)
     }
 
     fn onward_until(&mut self, arrived: impl Fn(&Self) -> bool) {

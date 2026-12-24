@@ -295,7 +295,13 @@ int main(int count, char** arguments)
         std::istringstream words(line);
         std::string command, path;
         if (!(words >> command) || command[0] == '#') continue;
-        auto number = [&] { std::string word; words >> word; return u32(std::stoul(word, nullptr, 0)); };
+        auto number = [&]
+        {
+            std::string word;
+            words >> word;
+            if (word.empty() || word[0] == '-') { fprintf(stderr, "bad number in: %s\n", line.c_str()); exit(1); }
+            return u32(std::stoul(word, nullptr, 0));
+        };
 
         if (command == "load")
         {

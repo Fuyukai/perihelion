@@ -1,6 +1,7 @@
 //! Runs the game, with its debugger on a local web page.
 
 mod names;
+mod storage;
 mod window;
 
 use std::{
@@ -17,6 +18,8 @@ use perihelion_game::GameData;
 use perihelion_rom::Rom;
 use perihelion_script::Phrasing;
 
+use crate::storage::Storage;
+
 #[derive(Debug, Parser)]
 #[command(about)]
 struct Arguments {
@@ -29,7 +32,10 @@ struct Arguments {
     /// Address at which the debugger can be opened.
     #[arg(long, default_value = "127.0.0.1:7270")]
     address: SocketAddr,
-    /// Serve the debugger only, without a window to play in.
+    /// File with the saves, as emulators keep it. There is one for the current user by default.
+    #[arg(long, env = "PERIHELION_SAVE")]
+    save: Option<PathBuf>,
+    /// Serve the debugger only, without a window to play in. Nothing is saved to the file.
     #[arg(long)]
     headless: bool,
 }
@@ -48,9 +54,19 @@ fn main() -> Result<(), Box<dyn Error>> {
         speakers: data.speakers.clone(),
         labels,
     };
-    let data = Arc::new(data);
-    let session = Arc::new(Mutex::new(Session::new(Arc::clone(&data), phrasing)));
+    let path = arguments
+        .save
+        .or_else(storage::default_path)
+        .ok_or("there is no place for saves, so --save has to give one")?;
+    let storage =
+        Storage::open(path).map_err(|problem| format!("The saves cannot be read: {problem}"))?;
 
+    let data = Arc::new(data);
+    let card = Arc::clone(storage.card());
+    let session = Session::new(Arc::clone(&data), phrasing, card);
+    let session = Arc::new(Mutex::new(session));
+
+    println!("Saves are in {}", storage.path().display());
     println!("The debugger is at http://{}/", arguments.address);
     if arguments.headless {
         serve(&session, arguments.address)?;
@@ -64,5 +80,5 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
     });
 
-    window::open(session, data)
+    window::open(session, data, storage)
 }

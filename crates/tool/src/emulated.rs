@@ -1,4 +1,6 @@
-use perihelion_game::{GameData, Route, World, WorldHost};
+use std::sync::Arc;
+
+use perihelion_game::{Card, GameData, Route, World, WorldHost};
 use perihelion_savestate::Memory;
 use perihelion_script::{
     Effect, NativeField, Random, ScriptHost, ScriptState, Table, Variable, VariableKind,
@@ -17,6 +19,7 @@ const ROUTE_NODES: u32 = 0x020d_bb50;
 const ROUTE_LEGS: u32 = 0x020d_bbd0;
 const SHOWS_FLEET: u32 = 0x027e_00b8;
 const SHOWS_FILM: u32 = 0x027e_00bc;
+const STATION: u32 = 0x020d_3e68;
 const SHIP_COUNT: u32 = 10;
 /// Where a ship's type is in its record.
 const SHIP_TYPE: u32 = 0x0c;
@@ -86,7 +89,7 @@ impl EmulatedHost {
         }
     }
 
-    /// Copies the tables, the region of space, and the route in memory to a world.
+    /// Copies the tables, the region of space, the route, and the saves to a world.
     pub fn restore(&self, data: &GameData, world: &mut World) {
         for table in TABLES {
             let size = [world.table(table).rows(), world.table(table).columns()];
@@ -106,6 +109,8 @@ impl EmulatedHost {
         let is_set = |address: u32| self.memory.u32(address) == 1;
         world.shows_fleet = is_set(SHOWS_FLEET);
         world.shows_outside = !is_set(SHOWS_FILM);
+        world.station = self.memory.u32(STATION);
+        world.card = Arc::new(self.card());
 
         let ships = self.memory.u32(SHIP_TYPE_POINTER) - SHIP_TYPE;
         for record in 0..SHIP_COUNT {
@@ -127,6 +132,11 @@ impl EmulatedHost {
             legs: words(ROUTE_LEGS),
             length: self.memory.u32(ROUTE_LENGTH) as usize,
         };
+    }
+
+    /// Returns the saves on the game card.
+    pub fn card(&self) -> Card {
+        Card::from_bytes(self.memory.card())
     }
 
     /// Computes a digest of the script state, tables, and native fields.

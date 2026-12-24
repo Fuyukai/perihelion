@@ -33,6 +33,9 @@ const LABEL_ROWS: usize = 6;
 const PANEL_REST: i32 = 0x2e;
 const JOURNEY_REST: i32 = 0x5c;
 
+/// How far a sign is from its place while it is out of view.
+const SIGN_AWAY: f32 = 256.0;
+
 /// The place of the station and of the planet's centre when the scene starts from afar.
 const AFAR: Outlook = Outlook {
     station: [0x1000, 0x1000, -0x4_0000],
@@ -319,7 +322,7 @@ pub struct Entry {
 
 /// The button that has moved to the top while its panel is open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Card {
+pub struct Header {
     /// Its row in the menu.
     pub row: usize,
     /// Its upper left corner.
@@ -333,6 +336,10 @@ pub struct Card {
 enum Departure {
     /// It stays.
     None,
+    /// The game is to be saved first.
+    Start,
+    /// The game is being saved.
+    Saving,
     /// The way is free.
     Ready,
     /// It is on its way out.
@@ -388,7 +395,7 @@ pub struct Port {
     /// Items on the ground.
     town: Vec<Offer>,
     /// The button that has moved to the top, or is on its way back.
-    pub card: Option<Card>,
+    pub card: Option<Header>,
     /// How far the menu is to the right.
     pub slide: i32,
     /// How far the panel's opening has come.
@@ -398,6 +405,10 @@ pub struct Port {
     /// Passes for which nothing can be touched.
     pub rest: i32,
     departure: Departure,
+    /// How far the sign that says that the game is being saved is from its place.
+    sign: f32,
+    /// Passes since saving started, for as long as the sign shows.
+    signed_for: u32,
 }
 
 impl Port {
@@ -459,7 +470,10 @@ impl Port {
             last_hit: 0,
             rest: 0,
             departure: Departure::None,
+            sign: SIGN_AWAY,
+            signed_for: 0,
         };
+        world.station = port.site.orbit.station;
         if let Mode::Panel(panel, _) = port.mode {
             port.lift_card(panel, 0);
         }
@@ -545,19 +559,56 @@ impl Port {
         self.mode = Mode::Ascent;
     }
 
-    /// Lets the fleet leave.
-    pub(crate) const fn cast_off(&mut self) {
-        self.departure = Departure::Ready;
+    /// Lets the fleet leave, once the game is saved if that is asked for.
+    pub(crate) const fn cast_off(&mut self, saves: bool) {
+        self.departure = if saves {
+            Departure::Start
+        } else {
+            Departure::Ready
+        };
+    }
+
+    /// Returns where the sign is that says that the game is being saved, and for how many
+    /// passes it has been there, if it shows.
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the original does the same"
+    )]
+    pub fn sign(&self) -> Option<(i32, u32)> {
+        matches!(self.departure, Departure::Saving | Departure::Away)
+            .then_some((self.sign as i32, self.signed_for))
     }
 
     /// Moves the departure on, and returns whether the scene ends now.
-    pub(crate) const fn part(&mut self) -> bool {
-        let leaves = matches!(self.departure, Departure::Ready);
-        if leaves {
-            self.departure = Departure::Away;
+    ///
+    /// Saving takes at least `delay` passes.
+    pub(crate) fn part(&mut self, delay: u32) -> bool {
+        const REST: f32 = 255.0;
+        const SHARE: f32 = 0.1;
+
+        match self.departure {
+            Departure::None => {}
+            Departure::Start => {
+                self.sign = SIGN_AWAY;
+                self.departure = Departure::Saving;
+            }
+            Departure::Saving => {
+                self.sign -= SHARE * self.sign;
+                self.signed_for += 1;
+                if self.sign < 1.0 && self.signed_for >= delay {
+                    self.departure = Departure::Ready;
+                }
+            }
+            Departure::Ready | Departure::Away => {
+                let leaves = self.departure == Departure::Ready;
+                self.sign -= SHARE * (self.sign - REST);
+                self.signed_for += 1;
+                self.departure = Departure::Away;
+                return leaves;
+            }
         }
 
-        leaves
+        false
     }
 
     /// Goes through one pass of the main loop, and returns what the player wants.
@@ -623,7 +674,7 @@ impl Port {
         input
             .tap
             .filter(|_| is_open)
-            .map_or(0, |tap| hit(data, "U000", tap).into())
+            .map_or(0, |tap| hit(data, "U000", 0, tap).into())
     }
 
     /// Moves the models towards where they rest.
@@ -645,7 +696,7 @@ impl Port {
 
         self.card = row.map(|row| {
             let place = home(row, slide);
-            Card {
+            Header {
                 row,
                 position: place,
                 target: place,
@@ -657,7 +708,7 @@ impl Port {
         const TOP: i32 = 0x10;
         const LEFT: i32 = 0x18;
 
-        let Some(Card {
+        let Some(Header {
             position: [x, y],
             target,
             ..

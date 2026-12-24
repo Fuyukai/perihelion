@@ -13,6 +13,8 @@ use perihelion_game::{Buttons, GameData, Input, TextSpeed};
 use perihelion_graphics::{Frame, HEIGHT, WIDTH};
 use perihelion_view::{GameView, Moment};
 
+use crate::storage::Storage;
+
 /// Frames that the DS shows in a second.
 const FRAME_RATE: f64 = 59.8261;
 /// Frames to catch up on at once. When more are due, the game slows down instead.
@@ -53,10 +55,17 @@ struct Window {
     /// Frames for which a touch still lasts, even if it ends sooner.
     touch_frames: u32,
     problem: Option<String>,
+    storage: Storage,
+    /// Why the last save could not be written to the file.
+    storage_problem: Option<String>,
 }
 
 /// Opens the window, and runs the session's game in it until it is closed.
-pub fn open(session: Arc<Mutex<Session>>, data: Arc<GameData>) -> Result<(), Box<dyn Error>> {
+pub fn open(
+    session: Arc<Mutex<Session>>,
+    data: Arc<GameData>,
+    storage: Storage,
+) -> Result<(), Box<dyn Error>> {
     let view = GameView::new(&data)?;
     let options = lock(&session).options();
     lock(&session).handle(Request::Play);
@@ -92,6 +101,8 @@ pub fn open(session: Arc<Mutex<Session>>, data: Arc<GameData>) -> Result<(), Box
                 input: Input::default(),
                 touch_frames: 0,
                 problem: None,
+                storage,
+                storage_problem: None,
             }))
         }),
     )?;
@@ -128,6 +139,14 @@ impl eframe::App for Window {
         if self.due <= now {
             self.due = now;
         }
+
+        let card = Arc::clone(lock(&self.session).card());
+        self.storage_problem = self
+            .storage
+            .store(&card)
+            .err()
+            .map(|problem| format!("The game could not be saved to its file: {problem}"));
+
         context.request_repaint_after(Duration::from_secs_f64(self.due - now));
     }
 
@@ -212,6 +231,9 @@ impl Window {
 
             ui.weak("Keys")
                 .on_hover_text("Z: A\nB: B\nEnter: Start\nQ: L\nW or X: R\nArrows: Up, Down");
+            if let Some(problem) = &self.storage_problem {
+                ui.colored_label(Color32::RED, problem);
+            }
         });
     }
 

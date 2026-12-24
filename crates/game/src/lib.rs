@@ -3,6 +3,7 @@
 //! A [`Game`] advances one script segment or one player's choice at a time. It is
 //! an ordinary value, so any moment of it can be kept and continued from.
 
+mod card;
 mod chart;
 mod curtain;
 mod cutscene;
@@ -13,10 +14,12 @@ mod game;
 mod input;
 mod map;
 mod port;
+mod save_screen;
 mod table;
 mod voyage;
 mod world;
 
+pub use card::{Card, PlayTime, SLOT_COUNT, Slot, Summary};
 pub use chart::{Landmark, Place, Route, Situation};
 pub use curtain::Curtain;
 pub use cutscene::{Actor, Area, CameraPose, Cutscene, Light};
@@ -29,7 +32,8 @@ pub use effects::{Dice, EffectTable, Effects, Particle};
 pub use game::{Choice, Event, Game, Pending};
 pub use input::{Buttons, Input};
 pub use map::{Button, Face, Sheet, Sign, StarMap, Symbol};
-pub use port::{Card, Entry, Mode, Motion, Offer, Outlook, Panel, Port, Site, Vista};
+pub use port::{Entry, Header, Mode, Motion, Offer, Outlook, Panel, Port, Site, Vista};
+pub use save_screen::{Errand, Message, Notice, Phase, SaveScreen};
 pub use table::DataTable;
 pub use voyage::{Gauges, Scenery, Unit, Voyage};
 pub use world::{World, WorldHost};

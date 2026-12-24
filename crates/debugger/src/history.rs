@@ -1,6 +1,6 @@
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, sync::Arc};
 
-use perihelion_game::{Choice, Event, Game, GameData, Pending};
+use perihelion_game::{Card, Choice, Event, Game, GameData, Pending, PlayTime};
 use perihelion_script::{Operand, Scene, Step, StepReason, TextPart};
 
 const CHECKPOINT_INTERVAL: usize = 64;
@@ -30,6 +30,8 @@ pub struct Record {
     /// First cutscene shown that says something about the scene.
     pub cutscene: Option<i32>,
     entered: bool,
+    /// How long the player had been playing.
+    played: PlayTime,
 }
 
 impl Record {
@@ -73,6 +75,7 @@ impl Record {
             writes: writes.into_iter().collect(),
             cutscene: before.segment().and_then(|segment| cutscene(data, segment)),
             entered,
+            played: before.world.played,
         };
         (record, after)
     }
@@ -98,12 +101,14 @@ pub struct History {
     checkpoints: Vec<Game>,
     now: Game,
     next: Game,
+    /// Everything that was ever saved, even at moments that are forgotten.
+    card: Arc<Card>,
 }
 
 impl History {
-    /// Starts the history of a new game.
-    pub fn new(data: &GameData) -> Self {
-        let now = Game::new(data);
+    /// Starts the history of a new game, with a card for its saves.
+    pub fn new(data: &GameData, card: Arc<Card>) -> Self {
+        let now = Game::new(data, Arc::clone(&card));
         let (record, next) = Record::make(data, &now, None, 0);
 
         Self {
@@ -111,7 +116,13 @@ impl History {
             checkpoints: vec![now.clone()],
             now,
             next,
+            card,
         }
+    }
+
+    /// Returns the card with the latest contents of every slot.
+    pub const fn card(&self) -> &Arc<Card> {
+        &self.card
     }
 
     /// Returns the records, of which the last is still to happen.
@@ -133,26 +144,41 @@ impl History {
         let checkpoint = position / CHECKPOINT_INTERVAL;
         let mut game = self.checkpoints[checkpoint].clone();
         for record in &self.records[checkpoint * CHECKPOINT_INTERVAL..position] {
+            game.world.played = record.played;
             game.advance(data, record.choice);
         }
 
+        game.world.played = self.records[position].played;
         game
     }
 
     /// Lets the next thing happen, and returns whether it could without a choice.
-    pub fn advance(&mut self, data: &GameData) -> bool {
+    ///
+    /// `played` corrects how long the player has been playing after it.
+    pub fn advance(&mut self, data: &GameData, played: Option<PlayTime>) -> bool {
         if self.now.pending(data) != Pending::Nothing {
             return false;
         }
 
-        self.now = self.next.clone();
+        let before = std::mem::replace(&mut self.now, self.next.clone());
+        self.keep(&before);
+        self.now.world.played = played.unwrap_or(self.now.world.played);
         self.prepare(data);
         true
     }
 
     /// Makes a choice at a moment in history, and forgets everything after it.
-    pub fn choose(&mut self, data: &GameData, position: usize, choice: Choice) {
-        let before = self.game_at(data, position);
+    ///
+    /// `played` corrects how long the player has been playing before it.
+    pub fn choose(
+        &mut self,
+        data: &GameData,
+        position: usize,
+        choice: Choice,
+        played: Option<PlayTime>,
+    ) {
+        let mut before = self.game_at(data, position);
+        before.world.played = played.unwrap_or(before.world.played);
         let visit = self.records[position].visit;
         let (record, after) = Record::make(data, &before, Some(choice), visit);
 
@@ -161,7 +187,16 @@ impl History {
             .truncate(position / CHECKPOINT_INTERVAL + 1);
         self.records.push(record);
         self.now = after;
+        self.keep(&before);
         self.prepare(data);
+    }
+
+    /// Keeps what was saved since an earlier moment.
+    fn keep(&mut self, before: &Game) {
+        let [before, after] = [before, &self.now].map(|game| &game.world.card);
+        if !Arc::ptr_eq(before, after) {
+            Arc::make_mut(&mut self.card).adopt(before, after);
+        }
     }
 
     /// Works out what happens next, now that the last record has happened.

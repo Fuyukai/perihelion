@@ -60,11 +60,23 @@ impl Face {
 
 impl Button {
     /// Moves on by one step, and changes the look if the current one is over.
-    pub(crate) fn show(&mut self, face: Face) {
-        self.age += 1;
-        if face == Face::Pressed || self.age >= self.face.duration() {
+    ///
+    /// Unless it is that of a pressed button, a look stays for `steady` steps.
+    pub(crate) fn show(&mut self, face: Face, steady: u32) {
+        self.wait();
+
+        let duration = match self.face {
+            Face::Pressed => self.face.duration(),
+            Face::Ready | Face::Off => steady,
+        };
+        if face == Face::Pressed || self.age >= duration {
             *self = Self { face, age: 0 };
         }
+    }
+
+    /// Moves on by one step.
+    pub(crate) const fn wait(&mut self) {
+        self.age = self.age.saturating_add(1);
     }
 }
 
@@ -405,11 +417,12 @@ impl StarMap {
             (Spot::Shallower, self.layer != first),
         ];
         for (button, (spot, works)) in self.next_buttons.iter_mut().zip(spots) {
-            button.show(match works {
+            let face = match works {
                 false => Face::Off,
                 true if touched == spot => Face::Pressed,
                 true => Face::Ready,
-            });
+            };
+            button.show(face, Face::Ready.duration());
         }
 
         let parting = match touched {
@@ -713,7 +726,7 @@ enum Spot {
 impl Spot {
     /// Finds the part of the screen that a touch is in.
     fn at(data: &GameData, point: [i32; 2]) -> Self {
-        match hit(data, "P000", point) {
+        match hit(data, "P000", 0, point) {
             1 => Self::Launch,
             2 => Self::Return,
             3 => Self::Deeper,
@@ -752,15 +765,18 @@ fn between(from: [i32; 3], to: [i32; 3], distance: i32, whole: i32) -> [i32; 3] 
 }
 
 /// Returns the number of the part of the lower screen that a point is in, by a file of these.
-pub(crate) fn hit(data: &GameData, name: &str, [x, y]: [i32; 2]) -> u8 {
+///
+/// Some of the files have several layers, for different things on the same screen.
+pub(crate) fn hit(data: &GameData, name: &str, layer: usize, [x, y]: [i32; 2]) -> u8 {
     const CELL: i32 = 4;
     const ROW: i32 = 64;
+    const LAYER_SIZE: usize = 0xc00;
 
     let cell = usize::try_from(y / CELL * ROW + x / CELL).ok();
     let cells = data.file(&format!("/data/Cg/hit/{name}.hit"));
 
     cell.zip(cells.ok())
-        .and_then(|(cell, cells)| cells.get(cell))
+        .and_then(|(cell, cells)| cells.get(layer * LAYER_SIZE + cell))
         .copied()
         .unwrap_or_default()
 }

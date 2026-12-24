@@ -382,6 +382,9 @@ impl PortView {
     /// Returns the buttons of the menu, and the one to depart.
     fn signs(&self, port: &Port) -> Vec<Object> {
         const DEPART: usize = 0x12;
+        const IS_SAVING: usize = 0x22;
+        /// Passes from one picture of a screen to the next.
+        const PERIOD: u32 = 2;
 
         let look = match port.depart {
             Face::Ready => 0,
@@ -399,6 +402,9 @@ impl PortView {
                 None => (animation, 0),
             };
             signs.extend(self.signs.objects(animation, age, entry.position));
+        }
+        if let Some((x, passes)) = port.sign() {
+            signs.extend(self.signs.objects(IS_SAVING, passes / PERIOD, [x, 0]));
         }
 
         signs

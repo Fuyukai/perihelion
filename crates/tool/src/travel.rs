@@ -1,4 +1,4 @@
-use std::{error::Error, fs, path::Path};
+use std::{error::Error, fs, path::Path, sync::Arc};
 
 use perihelion_game::{Buttons, Game, GameData, Input, StarMap, Voyage, World};
 use perihelion_savestate::Memory;
@@ -24,6 +24,8 @@ pub struct Replay<'argument> {
     pub recording: Option<&'argument str>,
     /// Save state of the original from after the scene.
     pub after: Option<&'argument Path>,
+    /// Passes that the original takes to use its card.
+    pub delay: u32,
 }
 
 impl Replay<'_> {
@@ -48,7 +50,7 @@ impl Replay<'_> {
         let mut view = GameView::new(data)?;
 
         let original = EmulatedHost::new(Memory::open(self.state)?);
-        let mut game = Game::new(data);
+        let mut game = Game::new(data, Arc::default());
         game.script = original.script_state();
         original.restore(data, &mut game.world);
 

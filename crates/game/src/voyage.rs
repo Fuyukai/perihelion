@@ -233,7 +233,7 @@ impl Voyage {
         let spot = |point: Option<[i32; 2]>| {
             point
                 .filter(|_| is_open)
-                .map_or(0, |point| hit(data, "E000", point))
+                .map_or(0, |point| hit(data, "E000", 0, point))
         };
         let [tapped, touched] = [spot(input.tap), spot(input.touch)];
 
@@ -246,11 +246,12 @@ impl Voyage {
 
         let presses = [opens_map, changes_monitor, changes_view];
         for (button, is_pressed) in self.buttons.iter_mut().zip(presses) {
-            button.show(if is_pressed {
+            let face = if is_pressed {
                 Face::Pressed
             } else {
                 Face::Ready
-            });
+            };
+            button.show(face, Face::Ready.duration());
         }
 
         opens_map

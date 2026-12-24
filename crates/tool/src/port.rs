@@ -1,4 +1,4 @@
-use std::{error::Error, fs};
+use std::{error::Error, fs, sync::Arc};
 
 use perihelion_game::{Buttons, Game, GameData, Input, Mode, Motion, Panel, Port, World};
 use perihelion_savestate::Memory;
@@ -23,7 +23,8 @@ pub fn run(replay: &Replay, data: &GameData) -> Result<(), Box<dyn Error>> {
     let mut view = GameView::new(data)?;
 
     let original = EmulatedHost::new(Memory::open(replay.state)?);
-    let mut game = Game::new(data);
+    let mut game = Game::new(data, Arc::default());
+    game.world.card_delay = replay.delay;
     game.script = original.script_state();
     original.restore(data, &mut game.world);
 
@@ -88,12 +89,13 @@ pub fn run(replay: &Replay, data: &GameData) -> Result<(), Box<dyn Error>> {
 }
 
 /// Goes on until the next scene has started.
-fn leave(data: &GameData, game: &mut Game) {
+pub fn leave(data: &GameData, game: &mut Game) {
     /// More passes than it takes to leave.
     const LIMIT: usize = 100;
+    let scene = game.scene();
 
     for pass in 0..LIMIT {
-        if game.port().is_none() {
+        if game.scene() != scene || !game.is_live() {
             break;
         }
         game.pass(data, Input::default(), pass % 2 == 1);
@@ -103,7 +105,7 @@ fn leave(data: &GameData, game: &mut Game) {
 }
 
 /// Prints the variables and the cells of tables that differ from the original's.
-fn report(data: &GameData, game: &Game, original: &EmulatedHost) {
+pub fn report(data: &GameData, game: &Game, original: &EmulatedHost) {
     let state = original.script_state();
     let variables = game.script.variables.iter().zip(&state.variables);
     eprintln!("the next scene is {}", game.scene());

@@ -1,14 +1,21 @@
-use std::fmt::{self, Display, Formatter};
+use std::{
+    fmt::{self, Display, Formatter},
+    sync::Arc,
+};
 
 use perihelion_script::{
     Destination, Engine, Next, Operand, Scene, ScriptFault, ScriptState, Step, Table, TextPart,
 };
 
 use crate::{
-    Curtain, Dialogue, GameData, Input, Offer, Port, StarMap, Voyage, World, WorldHost,
-    map::Parting,
+    Card, Curtain, Dialogue, Errand, GameData, Input, Offer, Port, SLOT_COUNT, SaveScreen, StarMap,
+    Voyage, World, WorldHost,
+    card::{AUTOMATIC_SLOT, Loaded},
+    map::{Parting, set},
     port::{self, Outcome, Wish},
+    save_screen::SaveWish,
     voyage::Incident,
+    world::{Muster, SHIP_COUNT},
 };
 
 const RESULT_FLAG: usize = 1866;
@@ -25,6 +32,14 @@ const ASCENT_SCRIPT: u16 = 0x1d2;
 const SAVE_CHECK_SCRIPT: u16 = 0x1cb;
 const DEPARTURE_SCRIPT: u16 = 0x1a4;
 const MUSTER_SCRIPT: u16 = 0x16a;
+const INSPECTION_SCRIPT: u16 = 0x48;
+const NEW_GAME_SCRIPT: u16 = 0x1d6;
+const SAVED_SCRIPT: u16 = 0x61;
+const LOADED_SCRIPT: u16 = 0x21d;
+/// The variable that says that a finished game waits to be saved.
+const IS_FINISHED: usize = 241;
+/// The variable that says whether the game may be saved now.
+const MAY_SAVE: usize = 1336;
 
 /// Something the player can do at a moment when the game waits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -59,6 +74,10 @@ pub enum Choice {
     Select(Offer),
     /// Leaves a space port.
     Depart,
+    /// Saves the game in one of the slots on the card.
+    Save(usize),
+    /// Loads the game from one of the slots on the card.
+    Load(usize),
     /// Goes back to where the player came from.
     Back,
     /// Runs a script group, which the player cannot do in the game itself.
@@ -83,6 +102,8 @@ impl Display for Choice {
             Self::OpenMap => write!(f, "Open the map"),
             Self::Select(item) => write!(f, "{item}"),
             Self::Depart => write!(f, "Depart"),
+            Self::Save(slot) => write!(f, "Save as file {}", slot + 1),
+            Self::Load(slot) => write!(f, "Load file {}", slot + 1),
             Self::Back => write!(f, "Back"),
             Self::RunGroup(group) => write!(f, "Run group {group:#x}"),
         }
@@ -137,12 +158,21 @@ enum Exit {
     CastOff,
     /// The scene goes on to another one after the script.
     Enter(Scene),
+    /// The scene looks at the player's ships from this one on, before it opens.
+    Inspect(usize),
+    /// The scene has loaded the end of a finished game, and has set up a new one.
+    Renew,
+    /// The scene follows it if there is one, and otherwise goes to the space port.
+    Return,
 }
 
 impl Exit {
     /// Tells whether the scene goes where the route leads, if that is another scene.
     const fn follows(self) -> bool {
-        matches!(self, Self::Follow | Self::Descend | Self::Ascend)
+        matches!(
+            self,
+            Self::Follow | Self::Descend | Self::Ascend | Self::Return
+        )
     }
 }
 
@@ -161,6 +191,7 @@ enum Stage {
     Map(Box<StarMap>),
     Voyage(Box<Voyage>),
     Port(Box<Port>),
+    Saves(Box<SaveScreen>),
 }
 
 /// How the current scene ends once it has disappeared.
@@ -189,11 +220,11 @@ pub struct Game {
 }
 
 impl Game {
-    /// Starts the game at its title screen.
-    pub fn new(data: &GameData) -> Self {
+    /// Starts the game at its title screen, with a card for its saves.
+    pub fn new(data: &GameData, card: Arc<Card>) -> Self {
         Self {
             script: ScriptState::new(&data.script),
-            world: World::new(data),
+            world: World::new(data, card),
             curtain: Curtain::default(),
             leaving: None,
             stage: Stage::None,
@@ -239,6 +270,14 @@ impl Game {
         }
     }
 
+    /// Returns the state of the list of saves, while in it.
+    pub fn saves(&self) -> Option<&SaveScreen> {
+        match &self.stage {
+            Stage::Saves(saves) => Some(saves),
+            _ => None,
+        }
+    }
+
     /// Keeps a voyage where it is, while everything else goes on.
     pub fn hold(&mut self) {
         if let Stage::Voyage(voyage) = &mut self.stage {
@@ -261,6 +300,7 @@ impl Game {
             Stage::Map(map) => map.is_still(),
             Stage::Voyage(voyage) => voyage.is_held && self.curtain.is_open(),
             Stage::Port(port) => port.is_still(),
+            Stage::Saves(saves) => saves.is_still() && self.curtain.is_open(),
         }
     }
 
@@ -324,8 +364,9 @@ impl Game {
     /// for most passes. What leaves the scene ends when the scene has disappeared.
     pub fn pass(&mut self, data: &GameData, input: Input, lower: bool) -> Vec<Event> {
         let is_over = self.leaving.is_some() && self.curtain.is_closed();
-        if self.is_live() && !lower {
-            self.world.clock = self.world.clock.wrapping_add(1);
+        if self.is_live() {
+            self.world.played.tick();
+            self.world.clock = self.world.clock.wrapping_add(u32::from(!lower));
         }
 
         let mut events = self.finish_run(data);
@@ -335,6 +376,7 @@ impl Game {
             Stage::Map(_) => self.pass_map(data, input, lower),
             Stage::Voyage(_) => self.pass_voyage(data, input, lower),
             Stage::Port(_) => self.pass_port(data, input, lower),
+            Stage::Saves(_) => self.pass_saves(data, input),
         });
 
         if is_over && let Some(departure) = self.leaving.take() {
@@ -540,7 +582,7 @@ impl Game {
         };
 
         let mut events = Vec::new();
-        if port.part() {
+        if port.part(self.world.card_delay) {
             events = self.run_through(data);
         }
         let Stage::Port(port) = &mut self.stage else {
@@ -556,6 +598,7 @@ impl Game {
             Some(Wish::Select(item)) => {
                 let event = Event::from(Choice::Select(item));
                 if let Outcome::Scene(scene) = item.result() {
+                    self.world.errand = errand(item);
                     self.leave(event, Some(scene));
                 } else {
                     events.push(event);
@@ -569,9 +612,57 @@ impl Game {
         events
     }
 
+    fn pass_saves(&mut self, data: &GameData, input: Input) -> Vec<Event> {
+        let is_open = self.curtain.is_open() && self.leaving.is_none();
+        if self.leaving.is_some() {
+            self.curtain.close();
+        } else {
+            self.curtain.open();
+        }
+
+        let Stage::Saves(saves) = &mut self.stage else {
+            return Vec::new();
+        };
+        let errand = saves.errand;
+        let Some(wish) = saves.pass(data, input, is_open, self.world.card_delay) else {
+            return Vec::new();
+        };
+
+        match wish {
+            SaveWish::Back if errand == Errand::LoadAtTitle => {
+                self.leave(Event::from(Choice::Back), Some(Scene::TitleMenu));
+                Vec::new()
+            }
+            SaveWish::Back => {
+                self.return_to_port(data, errand);
+                let mut events = vec![Event::from(Choice::Back)];
+                events.extend(self.run_through(data));
+                events
+            }
+            SaveWish::Save(slot) => {
+                self.save(slot);
+                self.return_to_port(data, errand);
+                vec![Event::from(Choice::Save(slot))]
+            }
+            SaveWish::Load(slot) => {
+                let is_readable = self.load(data, slot);
+                if let Stage::Saves(saves) = &mut self.stage {
+                    saves.report(is_readable);
+                }
+                if is_readable {
+                    vec![Event::from(Choice::Load(slot))]
+                } else {
+                    Vec::new()
+                }
+            }
+            SaveWish::Finish => self.run_through(data),
+        }
+    }
+
     /// Finishes a script that the scene itself would have run without a pause.
     fn finish_run(&mut self, data: &GameData) -> Vec<Event> {
-        let is_departing = self.port().is_some_and(Port::is_departing);
+        let is_departing = self.port().is_some_and(Port::is_departing)
+            || self.saves().is_some_and(SaveScreen::is_busy);
         let runs_scripts = matches!(self.stage, Stage::Dialogue(_));
         if runs_scripts || is_departing || self.leaving.is_some() || !self.curtain.is_open() {
             return Vec::new();
@@ -594,6 +685,7 @@ impl Game {
             };
             let scene = match exit {
                 Exit::Enter(scene) if !matches!(step.next, Next::Segment(_)) => Some(scene),
+                Exit::Return if ends_here(step) => Some(Scene::Spaceport),
                 _ => meeting(step, exit),
             };
             if scene.is_some() || exit.follows() && leads_to_scene(step) {
@@ -703,11 +795,28 @@ impl Game {
                 self.follow(data, route)
             }
             (_, Exit::Enter(scene)) => self.change(data, scene),
+            (_, Exit::Inspect(record)) => {
+                self.inspect_ships(data, record);
+                false
+            }
+            (_, Exit::Renew) => {
+                let card = Arc::clone(&self.world.card);
+                card.load_progress(&mut self.script, &mut self.world);
+                self.return_to_port(data, Errand::Load);
+                false
+            }
+            (Next::Scene { route, .. }, Exit::Return) if !ends_here(step) => {
+                self.follow(data, route)
+            }
+            (_, Exit::Return) => self.change(data, Scene::Spaceport),
             (_, Exit::CastOff) => {
-                // The original saves the game first if the script allows it.
+                let saves = self.script.variables[MAY_SAVE].value == 1;
+                if saves {
+                    self.save(AUTOMATIC_SLOT);
+                }
                 self.world.has_departed = true;
                 if let Stage::Port(port) = &mut self.stage {
-                    port.cast_off();
+                    port.cast_off(saves);
                 }
                 self.start_own(data, DEPARTURE_SCRIPT)
             }
@@ -748,9 +857,10 @@ impl Game {
                 if scene == Scene::Spaceport {
                     self.world.port_view = view.unwrap_or(self.world.port_view);
                 }
+                self.world.errand = Errand::Save;
                 return self.change(data, scene);
             }
-            Some(Destination::Reset) => *self = Self::new(data),
+            Some(Destination::Reset) => self.reset(data),
             None => {
                 self.activity = Activity::Waiting;
                 return false;
@@ -760,12 +870,86 @@ impl Game {
         true
     }
 
+    /// Starts the whole program again. Only the card stays as it is.
+    fn reset(&mut self, data: &GameData) {
+        *self = Self::new(data, Arc::clone(&self.world.card));
+    }
+
+    /// Saves the game in a slot.
+    fn save(&mut self, slot: usize) {
+        let mut card = Card::clone(&self.world.card);
+        card.save(slot, &mut self.script, &self.world);
+        self.world.card = Arc::new(card);
+    }
+
+    /// Loads the game from a slot, and starts the script for that, unless the slot is damaged.
+    fn load(&mut self, data: &GameData, slot: usize) -> bool {
+        let card = Arc::clone(&self.world.card);
+        if !card.is_intact(slot) {
+            return false;
+        }
+
+        match card.load(slot, &mut self.script, &mut self.world) {
+            Loaded::Game => {
+                card.load_progress(&mut self.script, &mut self.world);
+                self.return_to_port(data, Errand::Load);
+            }
+            Loaded::Legacy => self.start(data, NEW_GAME_SCRIPT, Exit::Renew),
+        }
+        true
+    }
+
+    /// Starts the script that decides where the player goes from the list of saves.
+    fn return_to_port(&mut self, data: &GameData, errand: Errand) {
+        const SYSTEM_PANEL: u8 = 11;
+
+        self.world.port_view = SYSTEM_PANEL;
+        let group = match errand {
+            Errand::Save => SAVED_SCRIPT,
+            Errand::Load | Errand::LoadAtTitle => LOADED_SCRIPT,
+        };
+        self.start(data, group, Exit::Return);
+    }
+
+    /// Lets a script work out the values of each of the player's ships, starting with one of
+    /// them, and then opens the list of saves.
+    fn inspect_ships(&mut self, data: &GameData, first: usize) {
+        const FROM: usize = 37;
+        const TO: usize = 35;
+
+        for record in first..SHIP_COUNT {
+            if let Some(row) = self.world.muster_ship(data, record, Muster::Inspection) {
+                set(&mut self.script, FROM, row);
+                set(&mut self.script, TO, row);
+                self.start(data, INSPECTION_SCRIPT, Exit::Inspect(record + 1));
+                return;
+            }
+        }
+
+        self.curtain.open();
+        let is_finished = self.script.variables[IS_FINISHED].value == 1;
+        let saves = SaveScreen::open(&self.world, is_finished);
+        self.stage = Stage::Saves(Box::new(saves));
+        self.activity = Activity::Waiting;
+    }
+
     /// Leaves the current scene for another, and returns whether that has already been entered.
     fn change(&mut self, data: &GameData, scene: Scene) -> bool {
         const SERVICES: usize = 1760;
         const IS_CHANGED: usize = 927;
         /// The value of the highest bits of the services at every ordinary place.
         const ORDINARY: i32 = 1;
+
+        // A finished game that has been saved is over.
+        let is_finished = self.script.variables[IS_FINISHED].value == 1;
+        if is_finished
+            && self
+                .saves()
+                .is_some_and(|saves| saves.errand == Errand::Save)
+        {
+            self.reset(data);
+            return true;
+        }
 
         let is_changed = self.script.variables[IS_CHANGED].value == 1;
         let musters = match self.stage {
@@ -815,6 +999,7 @@ impl Game {
             Scene::Encounter => self.start(data, 0x155, Exit::Ignore),
             Scene::Result => self.start(data, 0xf8, Exit::Ignore),
             Scene::Spaceport => self.start(data, MOORING_SCRIPT, Exit::Ignore),
+            Scene::Save => self.inspect_ships(data, 0),
             _ => self.activity = Activity::Waiting,
         }
     }
@@ -864,6 +1049,18 @@ impl Game {
                     let depart = self.world.has_flagship().then_some(Choice::Depart);
                     items.chain(depart).collect()
                 }
+                Stage::Saves(saves) => {
+                    let choice = match saves.errand {
+                        Errand::Save => Choice::Save,
+                        Errand::Load | Errand::LoadAtTitle => Choice::Load,
+                    };
+                    let card = &self.world.card;
+                    let slots = (0..SLOT_COUNT)
+                        .filter(|slot| saves.is_open(*slot))
+                        .filter(|slot| saves.errand == Errand::Save || card.is_intact(*slot));
+                    let back = saves.can_leave().then_some(Choice::Back);
+                    slots.map(choice).chain(back).collect()
+                }
                 _ if view_after(self.scene).is_some() => vec![Choice::Back],
                 _ => Vec::new(),
             },
@@ -875,7 +1072,7 @@ impl Game {
         match choice {
             Choice::Start => self.enter(data, Scene::TitleMenu),
             Choice::Battle => self.enter(data, Scene::Game),
-            Choice::NewGame => return self.start_own(data, 0x1d6),
+            Choice::NewGame => return self.start_own(data, NEW_GAME_SCRIPT),
             Choice::Escape => return self.start_own(data, 0x189),
             Choice::Accept => return self.start_own(data, 0x1b0),
             Choice::Win => return self.end_battle(data, 1),
@@ -907,6 +1104,23 @@ impl Game {
             }
             Choice::Select(item) => return self.select(data, item),
             Choice::Depart => return self.cast_off(data),
+            Choice::Save(slot) => {
+                self.save(slot);
+                self.return_to_port(data, Errand::Save);
+                return false;
+            }
+            Choice::Load(slot) => {
+                self.load(data, slot);
+                return false;
+            }
+            Choice::Back if let Some(errand) = self.saves().map(|saves| saves.errand) => {
+                if errand == Errand::LoadAtTitle {
+                    self.enter(data, Scene::TitleMenu);
+                    return true;
+                }
+                self.return_to_port(data, errand);
+                return false;
+            }
             Choice::Back if let Some(view) = view_after(self.scene) => {
                 self.world.port_view = view;
                 self.enter(data, Scene::Spaceport);
@@ -928,7 +1142,10 @@ impl Game {
         port::visit(&mut self.script, item);
 
         let (group, exit) = match item.result() {
-            Outcome::Scene(scene) => return self.change(data, scene),
+            Outcome::Scene(scene) => {
+                self.world.errand = errand(item);
+                return self.change(data, scene);
+            }
             Outcome::Script(group) => (group, Exit::Follow),
             Outcome::Descent(group) => (group, Exit::Descend),
             Outcome::Prepared(group, scene) => (group, Exit::Enter(scene)),
@@ -990,7 +1207,7 @@ const fn view_after(scene: Scene) -> Option<u8> {
         Scene::CrewEdit | Scene::Formation | Scene::Help | Scene::Status | Scene::Ranking => {
             Some(1)
         }
-        Scene::Save | Scene::Config => Some(11),
+        Scene::Config => Some(11),
         Scene::Plan => Some(6),
         _ => None,
     }
@@ -1009,6 +1226,23 @@ fn meeting(step: Step, exit: Exit) -> Option<Scene> {
         Incident::Arrival => None,
         Incident::Enemies => Some(Scene::Encounter),
         Incident::Story => Some(Scene::Text),
+    }
+}
+
+/// Returns what the player wants from the list of saves after choosing something at a port.
+const fn errand(item: Offer) -> Errand {
+    match item {
+        Offer::Load => Errand::Load,
+        _ => Errand::Save,
+    }
+}
+
+/// Tells whether a script ends with a step, and does not say where to go next.
+const fn ends_here(step: Step) -> bool {
+    match step.next {
+        Next::Segment(_) => false,
+        Next::Scene { route, .. } => Destination::from_route(route).is_none(),
+        Next::Stop => true,
     }
 }
 
