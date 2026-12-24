@@ -1,63 +1,16 @@
 use perihelion_game::{
-    Area, Button, Errand, Face, Game, GameData, Message, Notice, Phase, SaveScreen, Slot, Summary,
-    World,
+    Button, Errand, Face, Game, GameData, Message, Notice, Phase, SaveScreen, Slot, Summary,
 };
 use perihelion_graphics::{
     Backdrop, Command, Fade, Object, Picture, Plane, SpaceFrame, SpriteSheet,
 };
 
-use crate::{
-    ViewError,
-    glimmer::Glimmer,
-    panel::paint,
-    props::stand,
-    sky::{Sky, UPPER},
-    stage::load,
-};
-
-/// Where the station is, and how far it turns in each pass.
-const STATION: [i32; 3] = [-6096, -12_192, -120_592];
-const TURN: u16 = 10;
+use crate::{ViewError, panel::paint, sky::UPPER, stage::load, station::Station};
 
 const FRAME_PRIORITY: u8 = 0;
 const LIST_PRIORITY: u8 = 2;
 const FRAME_BANK: u8 = 0;
 const LOWER_ROW: i32 = 32;
-
-/// The models behind the list.
-#[derive(Debug)]
-struct Cast {
-    sky: Box<Sky>,
-    number: u32,
-    glimmer: Glimmer,
-}
-
-impl Cast {
-    fn load(data: &GameData, area: Area, number: u32) -> Result<Self, ViewError> {
-        let sky = Sky::load(data, area, &format!("U{number:03}"), true)?;
-
-        Ok(Self {
-            number,
-            glimmer: Glimmer::ship(&sky.memory, sky.prop.skin),
-            sky: Box::new(sky),
-        })
-    }
-
-    fn commands(&self, world: &World, saves: &SaveScreen, layer: usize) -> Vec<Command> {
-        // The original counts a picture of the upper screen after it has drawn it.
-        let clock = world.clock.wrapping_sub(u32::from(layer == UPPER));
-        let mut commands = self.sky.commands(saves.passes, clock, layer);
-
-        let station = &self.sky.prop;
-        let turned = (saves.passes as u16).wrapping_mul(TURN);
-        let poses = stand(station, None, STATION, turned.wrapping_neg());
-        station
-            .model
-            .draw(&poses, &Sky::camera(), station.skin, None, &mut commands);
-        commands.push(Command::Swap);
-        commands
-    }
-}
 
 /// Draws the list of saves.
 #[derive(Debug)]
@@ -65,7 +18,7 @@ pub struct SavesView {
     frame: Backdrop,
     list: Backdrop,
     signs: SpriteSheet,
-    cast: Option<Cast>,
+    station: Station,
 }
 
 impl SavesView {
@@ -78,7 +31,7 @@ impl SavesView {
             list: load(data, "S000BG2")?,
             signs: SpriteSheet::parse(data.file(SIGNS)?)
                 .ok_or_else(|| ViewError::Format(SIGNS.to_owned()))?,
-            cast: None,
+            station: Station::default(),
         })
     }
 
@@ -91,22 +44,14 @@ impl SavesView {
         layer: usize,
     ) -> Result<Picture, ViewError> {
         let commands = self.commands(data, game, saves, layer)?;
-        if let Some(cast) = &mut self.cast {
-            // The colours only change along with the lower screen.
-            let clock = game.world.clock.wrapping_sub(u32::from(layer == UPPER));
-            cast.glimmer.show(&mut cast.sky.memory, Some(clock));
-            cast.sky.prepare(&commands, layer);
-        }
+        self.station.prepare(&game.world, &commands, layer);
 
         Ok(self.picture(saves, layer))
     }
 
     /// Draws a screen as it was prepared last.
     pub fn draw(&self, layer: usize) -> SpaceFrame {
-        self.cast
-            .as_ref()
-            .map(|cast| cast.sky.draw(layer))
-            .unwrap_or_default()
+        self.station.draw(layer)
     }
 
     /// Returns the commands that draw a screen.
@@ -117,13 +62,8 @@ impl SavesView {
         saves: &SaveScreen,
         layer: usize,
     ) -> Result<Vec<Command>, ViewError> {
-        let world = &game.world;
-        let cast = match self.cast.take() {
-            Some(cast) if cast.sky.area == world.area && cast.number == saves.station => cast,
-            _ => Cast::load(data, world.area, saves.station)?,
-        };
-
-        Ok(self.cast.insert(cast).commands(world, saves, layer))
+        self.station
+            .commands(data, &game.world, saves.station, saves.passes, layer)
     }
 
     fn picture(&self, saves: &SaveScreen, layer: usize) -> Picture {

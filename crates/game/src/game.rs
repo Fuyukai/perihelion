@@ -8,8 +8,8 @@ use perihelion_script::{
 };
 
 use crate::{
-    Area, Card, Category, Curtain, Dialogue, Errand, GameData, Input, Offer, Port, SLOT_COUNT,
-    SaveScreen, StarMap, TitleMenu, Voyage, World, WorldHost,
+    Area, Card, Category, ConfigScreen, Curtain, Dialogue, Errand, GameData, Input, Offer, Port,
+    SLOT_COUNT, SaveScreen, SettingOption, StarMap, TitleMenu, Voyage, World, WorldHost,
     card::{AUTOMATIC_SLOT, Loaded},
     map::{Parting, set},
     port::{self, Outcome, Wish},
@@ -37,6 +37,8 @@ const NEW_GAME_SCRIPT: u16 = 0x1d6;
 const EXTRA_MODE_SCRIPT: u16 = 0x36;
 const SAVED_SCRIPT: u16 = 0x61;
 const LOADED_SCRIPT: u16 = 0x21d;
+/// The view of a space port that shows the panel for saving and the settings.
+const SYSTEM_PANEL: u8 = 11;
 /// The variable that says that a finished game waits to be saved.
 const IS_FINISHED: usize = 241;
 /// The variable that says whether the game may be saved now.
@@ -85,6 +87,12 @@ pub enum Choice {
     Save(usize),
     /// Loads the game from one of the slots on the card.
     Load(usize),
+    /// Chooses an option in the settings.
+    Set(SettingOption),
+    /// Chooses the usual options in the settings.
+    Defaults,
+    /// Leaves the settings, and keeps the options.
+    Done,
     /// Goes back to where the player came from.
     Back,
     /// Runs a script group, which the player cannot do in the game itself.
@@ -114,6 +122,9 @@ impl Display for Choice {
             Self::Depart => write!(f, "Depart"),
             Self::Save(slot) => write!(f, "Save as file {}", slot + 1),
             Self::Load(slot) => write!(f, "Load file {}", slot + 1),
+            Self::Set(option) => write!(f, "{option}"),
+            Self::Defaults => write!(f, "Default"),
+            Self::Done => write!(f, "Done"),
             Self::Back => write!(f, "Back"),
             Self::RunGroup(group) => write!(f, "Run group {group:#x}"),
         }
@@ -203,6 +214,7 @@ enum Stage {
     Port(Box<Port>),
     Saves(Box<SaveScreen>),
     TitleMenu(Box<TitleMenu>),
+    Config(Box<ConfigScreen>),
 }
 
 /// How the current scene ends once it has disappeared.
@@ -303,6 +315,14 @@ impl Game {
         }
     }
 
+    /// Returns the state of the settings, while in them.
+    pub fn config(&self) -> Option<&ConfigScreen> {
+        match &self.stage {
+            Stage::Config(config) => Some(config),
+            _ => None,
+        }
+    }
+
     /// Keeps a voyage where it is, while everything else goes on.
     pub fn hold(&mut self) {
         if let Stage::Voyage(voyage) = &mut self.stage {
@@ -327,6 +347,7 @@ impl Game {
             Stage::Port(port) => port.is_still(),
             Stage::Saves(saves) => saves.is_still() && self.curtain.is_open(),
             Stage::TitleMenu(menu) => menu.is_still() && self.curtain.is_open(),
+            Stage::Config(_) => self.curtain.is_open(),
         }
     }
 
@@ -404,6 +425,7 @@ impl Game {
             Stage::Port(_) => self.pass_port(data, input, lower),
             Stage::Saves(_) => self.pass_saves(data, input),
             Stage::TitleMenu(_) => self.pass_title_menu(data, input, lower),
+            Stage::Config(_) => self.pass_config(data, input),
         });
 
         if is_over && let Some(departure) = self.leaving.take() {
@@ -711,6 +733,44 @@ impl Game {
         events
     }
 
+    fn pass_config(&mut self, data: &GameData, input: Input) -> Vec<Event> {
+        let is_open = self.curtain.is_open() && self.leaving.is_none();
+        if self.leaving.is_some() {
+            self.curtain.close();
+        } else {
+            self.curtain.open();
+        }
+
+        let Stage::Config(config) = &mut self.stage else {
+            return Vec::new();
+        };
+        let Some(choice) = config.pass(data, input, is_open) else {
+            return Vec::new();
+        };
+
+        self.configure(choice);
+        if matches!(choice, Choice::Set(_) | Choice::Defaults) {
+            return vec![Event::from(choice)];
+        }
+        self.world.port_view = SYSTEM_PANEL;
+        self.leave(Event::from(choice), Some(Scene::Spaceport));
+        Vec::new()
+    }
+
+    /// Carries out a choice in the settings, except for leaving them.
+    fn configure(&mut self, choice: Choice) {
+        let Stage::Config(config) = &mut self.stage else {
+            return;
+        };
+
+        match choice {
+            Choice::Set(option) => config.set(option),
+            Choice::Defaults => config.restore(),
+            Choice::Done => config.apply(&mut self.script),
+            _ => {}
+        }
+    }
+
     /// Returns the scene to which a choice in the title menu leads, unless a script decides that.
     fn scene_after_menu(&mut self, choice: Choice) -> Option<Scene> {
         match choice {
@@ -971,8 +1031,6 @@ impl Game {
 
     /// Starts the script that decides where the player goes from the list of saves.
     fn return_to_port(&mut self, data: &GameData, errand: Errand) {
-        const SYSTEM_PANEL: u8 = 11;
-
         self.world.port_view = SYSTEM_PANEL;
         let group = match errand {
             Errand::Save => SAVED_SCRIPT,
@@ -1066,6 +1124,10 @@ impl Game {
                 let menu = TitleMenu::open(data, &mut self.world, &self.script);
                 Stage::TitleMenu(Box::new(menu))
             }
+            Scene::Config => {
+                self.curtain.open();
+                Stage::Config(Box::new(ConfigScreen::open(&self.script)))
+            }
             _ => Stage::None,
         };
 
@@ -1156,6 +1218,7 @@ impl Game {
                     slots.map(choice).chain(back).collect()
                 }
                 Stage::TitleMenu(menu) => menu.choices(),
+                Stage::Config(config) => config.choices(),
                 _ if self.scene == Scene::Library || view_after(self.scene).is_some() => {
                     vec![Choice::Back]
                 }
@@ -1217,6 +1280,10 @@ impl Game {
                 self.load(data, slot);
                 return false;
             }
+            Choice::Set(_) | Choice::Defaults => {
+                self.configure(choice);
+                return false;
+            }
             Choice::Back if self.title_menu().is_some() => self.enter(data, Scene::Title),
             Choice::Back if self.scene == Scene::Library => {
                 self.world.opens_database = true;
@@ -1230,7 +1297,8 @@ impl Game {
                 self.return_to_port(data, errand);
                 return false;
             }
-            Choice::Back if let Some(view) = view_after(self.scene) => {
+            Choice::Done | Choice::Back if let Some(view) = view_after(self.scene) => {
+                self.configure(choice);
                 self.world.port_view = view;
                 self.enter(data, Scene::Spaceport);
             }
@@ -1240,7 +1308,7 @@ impl Game {
                 };
                 self.enter(data, scene);
             }
-            Choice::Reply(_) | Choice::RunGroup(_) => return false,
+            Choice::Done | Choice::Reply(_) | Choice::RunGroup(_) => return false,
         }
 
         true
@@ -1309,14 +1377,14 @@ impl Game {
     }
 }
 
-/// Returns the view with which a space port opens after a scene that does not work yet.
+/// Returns the view with which a space port opens after a scene without a script.
 const fn view_after(scene: Scene) -> Option<u8> {
     match scene {
         Scene::NetPlay | Scene::ShipMenu => Some(0),
         Scene::CrewEdit | Scene::Formation | Scene::Help | Scene::Status | Scene::Ranking => {
             Some(1)
         }
-        Scene::Config => Some(11),
+        Scene::Config => Some(SYSTEM_PANEL),
         Scene::Plan => Some(6),
         _ => None,
     }

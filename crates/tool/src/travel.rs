@@ -1,6 +1,7 @@
 use std::{error::Error, fs, path::Path, sync::Arc};
 
 use perihelion_game::{Buttons, Game, GameData, Input, StarMap, Voyage, World};
+use perihelion_graphics::Command;
 use perihelion_savestate::Memory;
 use perihelion_script::Scene;
 use perihelion_view::{GameView, Moment};
@@ -35,7 +36,7 @@ impl Replay<'_> {
     /// route at the start, and then one for each pass. If `pictures` names a directory, it
     /// receives the screen that each pass draws, named after the pass. Differences from the
     /// recorded geometry commands go to the standard error stream.
-    pub fn run(self, data: &GameData) -> Result<(), Box<dyn Error>> {
+    pub fn run(&self, data: &GameData) -> Result<(), Box<dyn Error>> {
         let recorded = self
             .recording
             .map(|prefix| match self.scene {
@@ -47,12 +48,7 @@ impl Replay<'_> {
             })
             .transpose()?
             .unwrap_or_default();
-        let mut view = GameView::new(data)?;
-
-        let original = EmulatedHost::new(Memory::open(self.state)?);
-        let mut game = Game::new(data, Arc::default());
-        game.script = original.script_state();
-        original.restore(data, &mut game.world);
+        let mut game = self.restore(data)?;
 
         let trace = fs::read_to_string(self.trace)?;
         let mut lines = trace.lines();
@@ -68,6 +64,46 @@ impl Replay<'_> {
         game.world.dice.state = dice.cast_unsigned();
         game.enter(data, self.scene);
         println!("{start}");
+
+        self.follow(data, &mut game, lines, &recorded, |game| {
+            if let Some(map) = game.map().filter(|_| self.scene == Scene::Map3) {
+                return Some(describe_map(&game.world, map));
+            }
+            let voyage = game.voyage()?;
+            Some(describe_voyage(&game.world, voyage))
+        })
+    }
+
+    /// Returns a game with the variables and tables of the save state.
+    pub fn restore(&self, data: &GameData) -> Result<Game, Box<dyn Error>> {
+        let original = EmulatedHost::new(Memory::open(self.state)?);
+        let mut game = Game::new(data, Arc::default());
+
+        game.script = original.script_state();
+        original.restore(data, &mut game.world);
+        game.world.card_delay = self.delay;
+        Ok(game)
+    }
+
+    /// Reads the longest scene of the recording, if there is one.
+    pub fn longest_scene(&self) -> Result<Vec<Vec<Command>>, Box<dyn Error>> {
+        let scenes = self.recording.map(recorded_scenes).transpose()?;
+        let longest = scenes.and_then(|scenes| scenes.into_iter().max_by_key(Vec::len));
+        Ok(longest.unwrap_or_default())
+    }
+
+    /// Replays the passes of a trace in a scene that has just started, and prints our own.
+    ///
+    /// This ends early once `describe` finds that the scene is over.
+    pub fn follow<'line>(
+        &self,
+        data: &GameData,
+        game: &mut Game,
+        lines: impl Iterator<Item = &'line str>,
+        recorded: &[Vec<Command>],
+        describe: impl Fn(&Game) -> Option<String>,
+    ) -> Result<(), Box<dyn Error>> {
+        let mut view = GameView::new(data)?;
 
         for (index, line) in lines.enumerate() {
             let shown = line.split(" | ").next().unwrap_or_default();
@@ -85,23 +121,19 @@ impl Replay<'_> {
             };
             game.pass(data, input, phase == 1);
 
-            let state = if let Some(map) = game.map().filter(|_| self.scene == Scene::Map3) {
-                describe_map(&game.world, map)
-            } else if let Some(voyage) = game.voyage() {
-                describe_voyage(&game.world, voyage)
-            } else {
-                return Ok(());
+            let Some(state) = describe(game) else {
+                break;
             };
             println!("{shown} | {state}");
 
             let layer = usize::from(phase == 0);
             if let Some(original) = recorded.get(index) {
-                compare(index, original, &view.commands(data, &game, layer)?);
+                compare(index, original, &view.commands(data, game, layer)?);
             }
 
             if let Some(directory) = self.pictures {
                 let moments = [0, 1].map(|at| (at == layer).then_some(Moment::Now));
-                let frames = view.draw(data, &game, moments)?;
+                let frames = view.draw(data, game, moments)?;
                 for frame in frames.iter().flatten() {
                     fs::write(directory.join(format!("{index:05}.rgb")), pixels(frame))?;
                 }

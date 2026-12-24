@@ -1,5 +1,6 @@
 //! Turns the state of a scene into what the screens show.
 
+mod config;
 mod cutscene;
 mod effects;
 mod game;
@@ -11,6 +12,7 @@ mod props;
 mod saves;
 mod sky;
 mod stage;
+mod station;
 mod title_menu;
 mod voyage;
 

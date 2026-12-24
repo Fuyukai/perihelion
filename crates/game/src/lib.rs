@@ -5,6 +5,7 @@
 
 mod card;
 mod chart;
+mod config;
 mod curtain;
 mod cutscene;
 mod data;
@@ -22,6 +23,7 @@ mod world;
 
 pub use card::{Card, PlayTime, SLOT_COUNT, Slot, Summary};
 pub use chart::{Landmark, Place, Route, Situation};
+pub use config::{ConfigScreen, Setting, SettingOption};
 pub use curtain::Curtain;
 pub use cutscene::{Actor, Area, CameraPose, Cutscene, Light};
 pub use data::{GameData, LoadError};

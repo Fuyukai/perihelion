@@ -9,6 +9,7 @@
 | [voyage.md](voyage.md) | How voyages and films work, and how ours were checked |
 | [space-port.md](space-port.md) | How the space port works, and how ours was checked |
 | [title-menu.md](title-menu.md) | How the title menu works, and how ours was checked |
+| [settings.md](settings.md) | How the settings work, and how ours were checked |
 | [saving.md](saving.md) | How saving works, what a save contains, and how ours was checked |
 | [cutscenes.md](cutscenes.md) | How cutscenes and their effects work, and how ours were checked |
 | [rendering.md](rendering.md) | How pictures are drawn, and how the renderer was checked |
@@ -19,6 +20,7 @@
 | [tools/drive_page.py](tools/drive_page.py) | Tries the debugger page in a browser |
 | [tools/melon](tools/melon/README.md) | Runs the original in melonDS from a script: screenshots, memory, traces |
 | [tools/script_oracle.py](tools/script_oracle.py) | Runs the original interpreter for comparison |
+| [tools/config_trace.py](tools/config_trace.py) | Condenses a trace of the original's settings |
 | [tools/menu_trace.py](tools/menu_trace.py) | Condenses a trace of the original's title menu |
 | [tools/map_trace.py](tools/map_trace.py) | Condenses a trace of the original's star map |
 | [tools/navi_trace.py](tools/navi_trace.py) | Condenses a trace of the original's voyage scene |
