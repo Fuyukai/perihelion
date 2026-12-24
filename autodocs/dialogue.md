@@ -38,6 +38,9 @@ pass, or 10 while the player skips. A code acts when its delay is below 3.
   gives is not used.
 - The loader writes the selection to the variable of `\y`, in a call at
   `0x02033e0c`.
+- The original never shows animation 3 of `T000OBJ.obd`, a box that flashes. With "Lit buttons"
+  (`Input::lights_buttons`), the chosen box plays it, and the choice counts once that is over, eight
+  lower passes later.
 
 ## Leaving
 

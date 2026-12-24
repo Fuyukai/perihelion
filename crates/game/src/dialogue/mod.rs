@@ -13,8 +13,8 @@ use perihelion_script::{
 pub use font::Font;
 use layout::Layout;
 pub use layout::{Choices, Glyph, Item, Mark};
-use stage::Marks;
 pub use stage::{Figure, Plate, Stage};
+use stage::{MARK_STEPS, Marks};
 
 use crate::{
     Buttons, Dice, Effects, GameData, Input,
@@ -29,6 +29,9 @@ const NARRATOR: i16 = -2;
 const NORMAL_RATE: i32 = 2;
 const FAST_RATE: i32 = 10;
 const PAGE_WAIT: i32 = 4;
+
+/// Steps for which a choice lights up before it counts.
+const PRESSED_STEPS: u32 = 15;
 
 /// Passes after an advance before the text can be hidden.
 const COOLDOWN: i32 = 10;
@@ -183,6 +186,8 @@ pub struct Dialogue {
     prompt: bool,
     selecting: bool,
     selected: Option<i32>,
+    /// The choice that lights up before it counts, and the age of its look.
+    pressed: Option<(i32, u32)>,
     /// The choice made in the current segment, once the page has gone.
     pub(crate) picked: Option<i32>,
     cooldown: i32,
@@ -219,6 +224,7 @@ impl Default for Dialogue {
             prompt: false,
             selecting: false,
             selected: None,
+            pressed: None,
             picked: None,
             cooldown: COOLDOWN,
             skip: false,
@@ -240,7 +246,7 @@ impl Dialogue {
 
     /// Tells whether the page is complete and waits for the player.
     pub fn is_waiting(&self) -> bool {
-        let undecided = self.selecting && self.selected.is_none();
+        let undecided = self.selecting && self.selected.is_none() && self.pressed.is_none();
         self.is_revealed() && (undecided || self.prompt && !self.advance)
     }
 
@@ -284,6 +290,8 @@ impl Dialogue {
         ship_name: &[u8],
         reply: Option<i32>,
     ) -> Result<Step, ScriptFault> {
+        self.pressed = None;
+
         loop {
             self.finish_page(engine)?;
             if self.selecting {
@@ -344,6 +352,16 @@ impl Dialogue {
             window: self.window,
             prompt: self.prompt && self.is_revealed(),
             boxes: self.layout.choices.count,
+            pressed: self.pressed,
+        });
+        self.pressed = self.pressed.and_then(|(row, age)| {
+            let age = age + MARK_STEPS;
+            if age <= PRESSED_STEPS {
+                return Some((row, age));
+            }
+
+            self.selected = Some(row);
+            None
         });
 
         if self.hidden {
@@ -402,6 +420,10 @@ impl Dialogue {
             return;
         }
 
+        if self.pressed.is_some() {
+            return;
+        }
+
         let can_hide = self.window && revealed && self.prompt || self.layout.choices.count != 0;
         if start && self.cooldown == 0 && can_hide {
             self.hidden = true;
@@ -430,7 +452,11 @@ impl Dialogue {
         if let Some(touch) = input.tap.filter(|_| revealed)
             && let Some(row) = self.choice_at(touch)
         {
-            self.selected = Some(row);
+            if input.lights_buttons {
+                self.pressed = Some((row, 0));
+            } else {
+                self.selected = Some(row);
+            }
             self.cooldown = COOLDOWN;
         }
     }

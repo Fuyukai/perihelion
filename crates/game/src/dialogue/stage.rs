@@ -13,7 +13,7 @@ const SLIDE_START: i32 = 8;
 const SLIDE_RATE: f32 = 0.35;
 
 /// Steps that the moving marks make in one pass.
-const MARK_STEPS: u32 = 2;
+pub(super) const MARK_STEPS: u32 = 2;
 
 /// Everything on the lower screen that is not in three dimensions.
 #[derive(Debug, Clone, Default)]
@@ -26,6 +26,8 @@ pub struct Stage {
     pub window: bool,
     /// Number of choices that have a box.
     pub boxes: i32,
+    /// Row of the choice that has been pressed, and the age of its look.
+    pub pressed: Option<(i32, u32)>,
     /// Age of the mark that invites the player to continue, if it shows.
     pub prompt: Option<u32>,
     /// Age of the mark that shows while the dialogue is hidden.
@@ -73,6 +75,7 @@ pub(super) struct Marks {
     pub window: bool,
     pub prompt: bool,
     pub boxes: i32,
+    pub pressed: Option<(i32, u32)>,
 }
 
 impl Stage {
@@ -82,6 +85,7 @@ impl Stage {
 
         self.window = marks.window && !marks.hidden;
         self.boxes = if marks.hidden { 0 } else { marks.boxes };
+        self.pressed = marks.pressed;
         self.prompt = age(self.prompt).filter(|_| self.window && marks.prompt);
         self.resume = age(self.resume).filter(|_| marks.hidden);
     }

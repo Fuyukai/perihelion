@@ -388,8 +388,8 @@ pub struct Port {
     pub labels: [(Option<Offer>, Button); LABEL_ROWS],
     /// Buttons of the menu.
     pub entries: Vec<Entry>,
-    /// The button to depart.
-    pub depart: Face,
+    /// The button to depart, whose age counts pictures of the lower screen.
+    pub depart: Button,
     /// Items of the menu, some of which are empty.
     menu: Vec<Option<Offer>>,
     /// Items on the ground.
@@ -461,7 +461,10 @@ impl Port {
                 },
             ); LABEL_ROWS],
             entries: Vec::new(),
-            depart: Face::Off,
+            depart: Button {
+                face: Face::Off,
+                age: 0,
+            },
             menu,
             town,
             card: None,
@@ -640,11 +643,23 @@ impl Port {
         }
         if lower {
             self.arrange();
-            self.depart = match (can_depart, departs) {
-                (false, _) => Face::Off,
-                (true, false) => Face::Ready,
-                (true, true) => Face::Pressed,
-            };
+            self.depart.age += 1;
+            let is_lit = input.lights_buttons
+                && self.depart.face == Face::Pressed
+                && self.depart.age < Face::Pressed.duration();
+            if !is_lit {
+                self.depart = Button {
+                    face: match (can_depart, departs) {
+                        (false, _) => Face::Off,
+                        (true, false) => Face::Ready,
+                        (true, true) => Face::Pressed,
+                    },
+                    age: 0,
+                };
+            }
+        }
+        if input.lights_buttons {
+            self.light_up(touched, departs);
         }
 
         let selected = self.step(touched, world.clock, lower);
@@ -742,6 +757,24 @@ impl Port {
             *x += (LEFT - 4 - *x) >> 2;
         } else {
             *x = LEFT;
+        }
+    }
+
+    /// Shows what is touched as pressed, whichever screen this pass is for.
+    fn light_up(&mut self, touched: usize, departs: bool) {
+        if departs {
+            self.depart = Button {
+                face: Face::Pressed,
+                age: 0,
+            };
+        }
+
+        let entry = touched
+            .checked_sub(1)
+            .filter(|_| self.mode == Mode::Menu)
+            .and_then(|row| self.entries.get_mut(row));
+        if let Some(entry) = entry {
+            entry.pressed = Some(0);
         }
     }
 

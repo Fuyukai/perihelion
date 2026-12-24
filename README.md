@@ -15,7 +15,8 @@ cargo run --release -p perihelion
 ```
 
 This opens the window: Z is A, B is B, Enter is Start, Q is L, W or X is R, the arrows are Up
-and Down, and the mouse touches the lower screen. Holding X skips dialogue. "Smooth" adds pictures between the original's 30 a second. The
+and Down, and the mouse touches the lower screen. Holding X skips dialogue. "Smooth" adds pictures between the original's 30 a second. "Lit buttons" lets
+buttons light up whenever they are pressed, which the original often leaves out. The
 debugger is at <http://127.0.0.1:7270/>. `PERIHELION_NAMES` can name a directory with
 translated names for scripts and cutscenes.
 

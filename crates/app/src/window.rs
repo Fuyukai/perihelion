@@ -71,6 +71,7 @@ pub fn open(
     lock(&session).handle(Request::Play);
     lock(&session).text_speed = TextSpeed::Fast;
     lock(&session).is_smooth = true;
+    lock(&session).lights_buttons = true;
 
     let size = vec2(SCREEN.x * 2.0, SCREEN.y * 4.0 + 36.0);
     let native = eframe::NativeOptions {
@@ -223,6 +224,8 @@ impl Window {
 
             let session = &mut *lock(&self.session);
             ui.checkbox(&mut session.is_smooth, "Smooth");
+            ui.checkbox(&mut session.lights_buttons, "Lit buttons")
+                .on_hover_text("Buttons light up whenever they are pressed");
             let speed = &mut session.text_speed;
             ui.label("Text");
             ui.selectable_value(speed, TextSpeed::Original, "Original");

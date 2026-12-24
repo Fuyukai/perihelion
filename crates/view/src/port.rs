@@ -386,12 +386,15 @@ impl PortView {
         /// Passes from one picture of a screen to the next.
         const PERIOD: u32 = 2;
 
-        let look = match port.depart {
+        let look = match port.depart.face {
             Face::Ready => 0,
             Face::Pressed => 1,
             Face::Off => 2,
         };
-        let mut signs: Vec<_> = self.signs.objects(DEPART + look, 0, [0, 0]).collect();
+        let mut signs: Vec<_> = self
+            .signs
+            .objects(DEPART + look, port.depart.age, [0, 0])
+            .collect();
 
         for entry in &port.entries {
             let Some(animation) = entry.offer.and_then(button) else {

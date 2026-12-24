@@ -70,8 +70,7 @@ about 6 ms in a release build, and 9 ms in a debug build.
 
 ## After that
 
-An option that shows buttons as pressed at the space port and in dialogue, for which the
-sprite sheets have pictures that the original does not use. After that, the other scenes that a space
+The other scenes that a space
 port opens, and MAP4; rendering controls in egui; audio (ffmpeg for ADX,
 vgmtrans-cli for Nitro music on first boot, stored as Opus); the battle last.
 

@@ -14,6 +14,7 @@ const PORTRAIT_PRIORITY: u8 = 2;
 
 const WINDOW: usize = 1;
 const CHOICE_BOX: usize = 2;
+const PRESSED_BOX: usize = 3;
 const RESUME: usize = 9;
 const PROMPT: usize = 10;
 const MARK_TOP: i32 = 4;
@@ -121,7 +122,11 @@ impl StageView {
                 show(PROMPT, age, [0, MARK_TOP]);
             }
             for row in 0..stage.boxes.min(4) {
-                show(CHOICE_BOX, 0, [BOX_LEFT, 68 - stage.boxes * 16 + row * 32]);
+                let (animation, age) = match stage.pressed {
+                    Some((pressed, age)) if pressed == row => (PRESSED_BOX, age),
+                    _ => (CHOICE_BOX, 0),
+                };
+                show(animation, age, [BOX_LEFT, 68 - stage.boxes * 16 + row * 32]);
             }
         }
 

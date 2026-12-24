@@ -32,6 +32,9 @@ The game calls this scene SPACEPORT. It covers the station in orbit and the grou
 - Nobody can depart without a flagship.
 - A touch is remembered until the next pass. An upper pass always replaces it, and a lower one only
   with another touch.
+- Buttons on the menu light up in the original only if the touch falls on a lower pass, and Depart for one
+  picture of the lower screen at most. With "Lit buttons" (`Input::lights_buttons`) they always do, for
+  as long as their animations last. Labels on the panel always light up.
 - The game saves when the fleet departs, if `0x1cb` allows it. "NOW AUTO SAVING" slides in while the
   card is written. See [saving.md](saving.md).
 

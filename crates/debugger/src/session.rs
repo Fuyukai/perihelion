@@ -105,6 +105,8 @@ pub struct Session {
     pub is_smooth: bool,
     /// How fast text appears while the game runs.
     pub text_speed: TextSpeed,
+    /// Whether buttons light up in any case when they are pressed.
+    pub lights_buttons: bool,
     pub(crate) playback: Playback,
     pub(crate) revision: u64,
     pub(crate) shown: Game,
@@ -127,6 +129,7 @@ impl Session {
             gave_up: false,
             is_smooth: false,
             text_speed: TextSpeed::Original,
+            lights_buttons: false,
             playback: Playback::Unavailable,
             revision: 0,
             shown,
@@ -202,6 +205,7 @@ impl Session {
             .map(|dialogue| dialogue.page().clone());
         let input = Input {
             text_speed: self.text_speed,
+            lights_buttons: self.lights_buttons,
             ..input
         };
         let lower = self.lower;

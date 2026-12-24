@@ -42,4 +42,7 @@ pub struct Input {
     pub touch: Option<[i32; 2]>,
     /// How fast the player wants text to appear.
     pub text_speed: TextSpeed,
+    /// Whether buttons light up in any case when they are pressed. The original has pictures for
+    /// that which it does not always show.
+    pub lights_buttons: bool,
 }
