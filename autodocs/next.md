@@ -38,7 +38,9 @@ vgmtrans-cli for Nitro music on first boot, stored as Opus); the battle last.
 
 ## Also open
 
-- RESULT is implemented but no run has reached it.
+- RESULT runs its script after a defeat, but has not been compared with the original.
+- NAVI's scripts expect a caller. Run by hand, they can go around forever at segment 0,
+  which the debugger stops after 200,000 segments.
 - The run from New Game to MAP3 has not been compared step by step with the
   original.
 - Native effects that are missing are listed in [scenes.md](scenes.md).
