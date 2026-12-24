@@ -31,7 +31,7 @@ window, and serves one page. With `--headless` there is only the page, and nothi
   looks once it waits for the player. Playing from there starts the segment anew.
 - The page asks for the revision four times a second, and marks the lines on screen.
 - Scenes that are not drawn show their name and choices as buttons.
-- Keys: Z for A, B for B, Enter for Start, Q for L, W or X for R, and the arrows for Up and Down.
+- Keys: Z for A, B for B, Enter for Start, Q for L, W or X for R, A for Y, and the arrows for Up and Down.
   A click on the lower screen is a touch.
 
 On 2026-12-24, four runs with random input from New Game were compared with the replay

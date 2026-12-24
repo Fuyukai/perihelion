@@ -1,14 +1,13 @@
 # The battle
 
-The game calls it GAME: scene `0x1a`, in overlay 0 (`0x020ecb40`, 37,440 bytes). It does not run yet.
-This page is the survey that comes before it. "Confirmed" means seen in the running original; a lead is
+The game calls it GAME: scene `0x1a`, in overlay 0 (`0x020ecb40`, 37,440 bytes). It can be played, with its
+labels, gauges, and buttons. Ships, attacks, and the crews of a melee are not drawn yet. "Confirmed" means seen in the running original; a lead is
 only read from its code, or from `reveng/battle/` in `perihelion-docs`, and is still to be checked.
 
 ## The rules are scripts
 
 Confirmed. Hits, damage, the enemy's decisions, command gauges, fighters, melee, and the outcome are all in
-script group `0x137` and what it calls. Our interpreter already runs them as the original does. What is
-missing is what surrounds them: input, pictures, effects, and sound.
+script group `0x137` and what it calls. Our interpreter runs them as the original does.
 
 | Recording | Steps | Steps that differ |
 |---|---|---|
@@ -48,12 +47,18 @@ columns 1 and 2. Setting these to 171 and 200 meets the carrier group.
 | Variable | Contents |
 |---|---|
 | `PB_PCMD_IN` (1230) | 1 Barrage, 2 Normal, 3 Dodge, 4 Melee, 5 Fighters, 6 AA, 7 to 9 special |
-| `PB_PCMD_MOV_IN` (1233) | 10 Stand By, 11 Forward, 12 Back |
-| `PB_HB_PCMD_IN` (1236) | in a melee: 1 Leader, 2 Slash, 3 Shoot, 4 Retreat; lead: 5 to 7 special |
+| `PB_PCMD_MOV_IN` (1233) | 1 Stand By, 2 Forward, 3 Back |
+| `PB_HB_PCMD_IN` (1236) | in a melee: 1 Leader, 2 Slash, 3 Shoot, 4 Retreat, 5 and up a skill: `PB_HB_PSPTYPE` (806) + 4 |
 
-The scene writes them from touch, copies them before the script runs, and clears them. `W000.hit` has one
-plane for the battle and one for the melee. Leads: A, B, and Y or X give 11, 10, and 12; L, R, or touch skips an
-event camera.
+The scene writes them from touch, copies them before the script runs, and clears them. Confirmed:
+
+- Plane 0 of `W000.hit` has 1 to 9 for the commands, 10 Stand By, 11 Forward, 12 Back, 13 and 14 for the camera,
+  and 15 to 19 for the enemy's ships. B gives 10, Y 12, and A 11, in this order if several are pressed.
+- Plane 1 has the buttons of a melee in the order of their numbers, and 6 for the view.
+- A also switches the monitor of the cockpit.
+- L, R, or a new touch skips an event. Holding L or R is enough, except for damage (`IB_EV_BT_DAMAGE`). A fleet that
+  leaves (`IB_EV_BT_LEAVE`) cannot be skipped.
+- `PB_EV_KEYFLAME` (671) is the length of the event, from `+0x0c` of `EVEFF*.eve`.
 
 Melee needs a gauge above 6,000, a distance below 500 (`IB_HB_RANGE`), `PB_CAN_HB` (829), and
 `PB_CANT_HB` (218) at 0. The length of the battlefield is 6,000. The distance is what the positions of both
@@ -102,12 +107,46 @@ match is confirmed. Their meanings are leads:
 
 ## The end
 
-A lead: the script ends the battle with 1, 2, or 3 as its result. After 60 frames group `0x1d0` chooses the next
-scene.
+Confirmed: the script ends the battle with 1 for victory, 2 for defeat, or 3 for a draw. A countdown from 60 falls
+by one in each pass, on either screen. Below 0, group `0x1d0` chooses the next scene.
+
+## A melee
+
+Confirmed. When variable 1679 is set, the next pass changes the music to `PM_BGM_R_H` and starts the fade
+to white. The melee appears when that is complete. It ends in the same way, and the music of the battle returns.
+If the battle ends in it, `PS_HB_END` (572) becomes 1, and the battle does not appear again.
+
+## How ours was checked
+
+Each recording starts just before the scene, and is played by touch. In each pass, the comparison covers every
+variable, every cell of the table of parties, the random numbers, the event, the glow of the buttons, and the countdown.
+
+| Recording | Passes | That differ |
+|---|---|---|
+| New Game, without the tutorial | 3,697 | 0 |
+| New Game, first battle of the tutorial, until the way out | 713 | 0 |
+| A late fleet of four, until its victory | 1,229 | 0 |
+| The same, moving forward | 2,295 | 0 |
+| The same, until it leaves (a draw) | 1,555 | 0 |
+| The same in a melee, with Leader and Slash | 4,559 | 0 |
+| The same with Shoot | 3,652 | 0 |
+| The same with the skill, which wins the battle | 2,988 | 0 |
+| The same, retreating from the melee | 3,755 | 0 |
+| The same, losing the melee (a defeat) | 3,568 | 0 |
+| The same against a carrier group | 2,762 | 0 |
+| Three battles of other fleets | 9,975 | 0 |
+
+For the melees, `PB_CANT_HB` was set to 0 in the state before the battle.
+
+The labels were compared with screenshots in five of these. All pixels that do not depend on the missing scene match,
+apart from passes in which the original shows a sign or a label a picture earlier or later than the rest.
+
+In melonDS, the original stops for good when the single ship of an early fleet leaves a battle: it waits for
+a transfer of geometry that never ends. Until then ours matches. Whether a real DS does the same is not known.
 
 ## Parts
 
-1. **A battle that can be played.** Steps, input, labels and gauges of both screens, the outcome, and the way
+1. **A battle that can be played.** Done. Steps, input, labels and gauges of both screens, the outcome, and the way
    out. Attacks and melees take effect, but are not drawn.
 2. **The views.** Ships, backdrops, cameras, the small view of the target, the cockpit, and its monitor.
 3. **Attacks.** Orders for effects, event cameras, damage, sounds, and the voices of the crew. Fighters and
@@ -116,7 +155,34 @@ scene.
 
 ## Repeating the comparison
 
-Record from a save state in a battle, with input or `poke` between the `run` lines:
+For the scene, record from a save state in ENCOUNTER:
+
+```
+load STATE
+exec 0x020ed41c
+exec 0x020f06f8
+show 0x02074134 8
+show 0x0207414c 4
+show 0x027e0060 0x100
+show 0x020f5d80 0xd0
+show 0x022897e0 0x20c0
+show 0x021bcf00 0x2ba0
+touch 230 164
+run 6
+release
+run 60
+poke 0x020f099c 0xe3a00001 4
+run 3000
+```
+
+The `poke` lets the script run once in each pass, even after slow loading. Then:
+
+```
+tools/battle_trace.py RECORDING > TRACE
+perihelion-tool --rom ROM fight STATE TRACE [--pictures DIRECTORY]
+```
+
+The output has the format of the trace. For the rules alone, record from a save state in a battle, with input or `poke` between the `run` lines:
 
 ```
 load STATE

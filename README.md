@@ -6,8 +6,8 @@ legally dumped USA ROM.
 
 At present it runs the game's scripts from New Game onward, and shows what they
 do on a web page. The title menu, dialogue, the star map,
-voyages, space ports, saving, the settings, and the database play in a window. Other scenes show their
-choices as buttons, films are silent, and battles are a stub whose result you choose.
+voyages, space ports, saving, the settings, and the database play in a window. Battles can be fought, but
+ships and attacks are not drawn yet. Other scenes show their choices as buttons, and films are silent.
 
 ```bash
 export PERIHELION_ROM=path/to/rom.nds
@@ -16,7 +16,7 @@ cargo run --release -p perihelion
 
 On Linux, this needs the development files of ALSA (`alsa-lib` or `libasound2-dev`).
 
-This opens the window: Z is A, B is B, Enter is Start, Q is L, W or X is R, the arrows are Up
+This opens the window: Z is A, B is B, Enter is Start, Q is L, W or X is R, A is Y, the arrows are Up
 and Down, and the mouse touches the lower screen. Holding X skips dialogue. "Smooth" adds pictures between the original's 30 a second. "Lit buttons" lets
 buttons light up whenever they are pressed, which the original often leaves out. The slider sets how loud
 the sound is. The debugger is at <http://127.0.0.1:7270/>. `PERIHELION_NAMES` can name a directory with
