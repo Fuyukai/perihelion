@@ -34,7 +34,6 @@ const PAGE_WAIT: i32 = 4;
 const COOLDOWN: i32 = 10;
 
 const FULL_LEVEL: i32 = 16;
-const FULL_WHITENESS: i32 = 16;
 /// Value of the first scene parameter at which a fade moves by one level a pass.
 const FADE_BASE: i32 = 4;
 
@@ -178,9 +177,6 @@ pub struct Dialogue {
     pub hidden: bool,
     /// What the lower screen shows.
     pub stage: Stage,
-    /// How white both screens are, in sixteenths. They start white, and clear once the
-    /// upper one has a cutscene.
-    pub whiteness: i32,
     /// Counts pairs of passes. Shakes and backdrops follow it.
     pub clock: u32,
     layout: Layout,
@@ -225,7 +221,6 @@ impl Default for Dialogue {
             window: true,
             hidden: false,
             stage: Stage::default(),
-            whiteness: FULL_WHITENESS,
             clock: 0,
             layout: Layout::default(),
             page: 0..0,
@@ -351,20 +346,13 @@ impl Dialogue {
         self.stage.write(&self.items);
         self.present(engine)?;
         self.stage.settle();
-        if self.layers[1].shown.camera.is_some() {
-            self.whiteness = 0;
-        }
 
         Ok(())
     }
 
-    /// Lets the scene appear, once it is ready. A pass is shown with the brightness this leaves.
-    pub fn brighten(&mut self) {
-        self.whiteness = if self.layers[1].shown.camera.is_none() {
-            FULL_WHITENESS
-        } else {
-            (self.whiteness - 1).max(0)
-        };
+    /// Tells whether there is something to see, so that the scene can appear.
+    pub const fn is_ready(&self) -> bool {
+        self.layers[1].shown.camera.is_some()
     }
 
     /// Prepares the window and the marks for the state in which a pass finds the scene.

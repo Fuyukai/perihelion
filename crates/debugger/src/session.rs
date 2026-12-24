@@ -249,7 +249,8 @@ impl Session {
                 return game;
             }
 
-            if game.pass(&self.data, input, pass % 2 == 1).is_empty() {
+            let events = game.pass(&self.data, input, pass % 2 == 1);
+            if events.is_empty() && !game.is_leaving() {
                 continue;
             }
 

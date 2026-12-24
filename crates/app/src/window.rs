@@ -143,9 +143,6 @@ impl Window {
         };
 
         let game = session.shown();
-        let Some(dialogue) = game.dialogue() else {
-            return;
-        };
 
         // The original draws one screen at a time, which leaves room for the other.
         let fills = session.is_smooth && !is_late && layers.len() == 1;
@@ -157,7 +154,7 @@ impl Window {
             }
         });
 
-        match self.view.draw(&self.data, &game.world, dialogue, moments) {
+        match self.view.draw(&self.data, game, moments) {
             Ok(frames) => {
                 for (screen, frame) in self.screens.iter_mut().zip(&frames) {
                     if let Some(frame) = frame {

@@ -10,7 +10,7 @@ TEXT is listed below; then comes MAP3.
   was compared. See [dialogue.md](dialogue.md).
 - The 3D renderer matches melonDS on recorded commands. See [rendering.md](rendering.md).
 - Cutscenes in 3D and their effects match the original. See [cutscenes.md](cutscenes.md).
-- Whole frames of both screens match.
+- Whole frames of both screens match, from the fade in to the fade out.
 - The window and the page share one session. See [debugger.md](debugger.md).
 - Save states 2, 4, and 6 are paused in TEXT, at segments 5195, 7994, and 5201. New
   Game reaches 7994 first, which makes state 4 a good first comparison.
@@ -18,11 +18,8 @@ TEXT is listed below; then comes MAP3.
 
 Still open in it:
 
-- The fade when the scene is left (`0x027e0120` = 2) has not been studied. Ours cuts.
 - `\e,61` is ignored, and `\m,3` fades by 20 instead of by scene parameter 1.
 - Sounds, and the cutscene events 1, 2, 3, and 6, wait for audio.
-- Two pictures per recording differ: the last before the first cutscene appears, as
-  loading times are not copied, and the one of frame 298.
 - Pass 207 of segment 159 is unexplained.
 
 ## Rendering

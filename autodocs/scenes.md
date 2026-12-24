@@ -21,6 +21,21 @@ use. Those groups come from the older documents and have not been checked:
 SPACEPORT `0x129` `0x1a4`, NAVI `0x171` `0x1a2` `0x188`, MAP3 `0x1a5`,
 MAP4 `0x1b4`, PLAN `0x1d4`.
 
+## The fade between scenes
+
+All scenes share one fade through white, `Curtain`. The original moves it on every frame,
+in `0x02012f9c`.
+
+- The level of each screen (`0x027e0084` upper, `0x027e007c` lower) goes from -17,
+  closed, to 0, open. The requests (`0x027e0120`, `0x027e008c`) are 1 to open and 2 to
+  close. Both screens always move together in TEXT.
+- The level is the brightness in sixteenths, but from 15 on the screens are entirely white.
+  `0x027e0168` chooses white, and nothing sets it to anything else.
+- A scene starts closed. TEXT keeps it closed until it has something to show.
+- When a script asks for a route, `0x02032930` stores the next scene in `0x027e0134` and
+  closes. The scene goes on without input, and hands over once the level is -17.
+- The original then takes a few frames to load. Ours does not.
+
 ## Starting data
 
 At the title menu (save state 3), all 17 tables equal `/data/tbl/*.bin` and all

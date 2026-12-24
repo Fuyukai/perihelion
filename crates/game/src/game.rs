@@ -4,7 +4,7 @@ use perihelion_script::{
     Destination, Engine, Next, Operand, Scene, ScriptFault, ScriptState, Step, Table, TextPart,
 };
 
-use crate::{Dialogue, DialogueInput, GameData, World, WorldHost};
+use crate::{Curtain, Dialogue, DialogueInput, GameData, World, WorldHost};
 
 const RESULT_FLAG: usize = 1866;
 const SKIP_ENCOUNTER: usize = 1335;
@@ -96,6 +96,10 @@ pub struct Game {
     pub script: ScriptState,
     /// Everything else that scripts can change.
     pub world: World,
+    /// The fade between scenes.
+    pub curtain: Curtain,
+    /// The event that leaves the scene, once the curtain has closed.
+    leaving: Option<Event>,
     dialogue: Option<Dialogue>,
     scene: Scene,
     activity: Activity,
@@ -107,6 +111,8 @@ impl Game {
         Self {
             script: ScriptState::new(&data.script),
             world: World::new(data),
+            curtain: Curtain::default(),
+            leaving: None,
             dialogue: None,
             scene: Scene::Title,
             activity: Activity::Waiting,
@@ -121,6 +127,11 @@ impl Game {
     /// Returns the state of the dialogue scene, while in it.
     pub const fn dialogue(&self) -> Option<&Dialogue> {
         self.dialogue.as_ref()
+    }
+
+    /// Tells whether the scene is over, and only has to disappear.
+    pub const fn is_leaving(&self) -> bool {
+        self.leaving.is_some()
     }
 
     /// Returns the segment that runs next, if a script is running.
@@ -182,17 +193,22 @@ impl Game {
     /// Lets the dialogue scene go through one pass of its main loop.
     ///
     /// Passes alternate between the two screens, and text only moves on for the lower
-    /// one. Returns what happened, which is nothing for most passes.
+    /// one. Returns what happened, which is nothing for most passes. A segment that leaves
+    /// the scene ends when the scene has disappeared.
     pub fn pass(&mut self, data: &GameData, input: DialogueInput, lower: bool) -> Vec<Event> {
         let Some(dialogue) = &mut self.dialogue else {
             return Vec::new();
         };
 
+        let is_leaving = self.leaving.is_some();
+        let is_over = is_leaving && self.curtain.is_closed();
         let was_hidden = dialogue.hidden;
-        if lower {
-            dialogue.prepare();
+        if !is_leaving {
+            if lower {
+                dialogue.prepare();
+            }
+            dialogue.listen(input);
         }
-        dialogue.listen(input);
         let mut result = Ok(Vec::new());
 
         if lower {
@@ -203,7 +219,7 @@ impl Game {
                 state: &mut self.script,
                 host: &mut host,
             };
-            if !was_hidden {
+            if !was_hidden && !is_leaving {
                 result = dialogue.read(&mut engine, &data.font, &ship_name);
             }
             result = result.and_then(|steps| dialogue.present(&mut engine).map(|()| steps));
@@ -214,7 +230,15 @@ impl Game {
         dialogue.play(data, &mut self.world.dice, usize::from(!lower));
         dialogue.change(usize::from(lower), self.script.parameters[0]);
         dialogue.load(data, &self.world.setting());
-        dialogue.brighten();
+
+        if is_leaving {
+            self.curtain.close();
+        } else {
+            if !dialogue.is_ready() {
+                self.curtain.shut();
+            }
+            self.curtain.open();
+        }
 
         // Only the first segment that ends can be the one with the choice.
         let ended = result.as_ref().is_ok_and(|steps| !steps.is_empty());
@@ -224,20 +248,39 @@ impl Game {
             .and_then(|picked| i16::try_from(picked).ok())
             .map(Choice::Reply);
 
-        match result {
-            Ok(steps) => steps
-                .into_iter()
-                .map(|step| Event {
-                    step: Some(step),
-                    choice: choice.take(),
-                    entered: self.continue_after(data, step, Exit::Follow),
-                })
-                .collect(),
+        let steps = match result {
+            Ok(steps) => steps,
             Err(fault) => {
                 self.activity = Activity::Fault(fault);
-                Vec::new()
+                return Vec::new();
             }
+        };
+
+        let mut events = Vec::new();
+        for step in steps {
+            let event = Event {
+                step: Some(step),
+                choice: choice.take(),
+                entered: false,
+            };
+            if leads_to_scene(step) {
+                self.leaving = Some(event);
+                self.curtain.close();
+                break;
+            }
+
+            let entered = self.continue_after(data, step, Exit::Follow);
+            events.push(Event { entered, ..event });
         }
+
+        if let Some(event) = self.leaving.take_if(|_| is_over)
+            && let Some(step) = event.step
+        {
+            let entered = self.continue_after(data, step, Exit::Follow);
+            events.push(Event { entered, ..event });
+        }
+
+        events
     }
 
     /// Counts the choices in the dialogue of the current segment, if it has any.
@@ -271,6 +314,9 @@ impl Game {
                 let reply = reply.map(i32::from);
                 let step = dialogue.finish_segment(&mut engine, &data.font, &ship_name, reply);
                 dialogue.load(data, &self.world.setting());
+                if dialogue.is_ready() {
+                    self.curtain.clear();
+                }
                 step
             }
             None => engine.run_commands().and_then(|()| engine.choose_next()),
@@ -321,6 +367,8 @@ impl Game {
     /// Enters a scene, which starts with its opening script if it has one.
     fn enter(&mut self, data: &GameData, scene: Scene) {
         self.scene = scene;
+        self.leaving = None;
+        self.curtain = Curtain::default();
         self.dialogue = (scene == Scene::Text).then(Dialogue::default);
 
         match scene {
@@ -405,4 +453,13 @@ impl Game {
             None => Activity::Fault(ScriptFault::MissingGroup(group)),
         };
     }
+}
+
+/// Tells whether a step leads to another scene, for which the current one has to disappear.
+fn leads_to_scene(step: Step) -> bool {
+    let Next::Scene { route, .. } = step.next else {
+        return false;
+    };
+
+    matches!(Destination::from_route(route), Some(Destination::Scene(..)))
 }

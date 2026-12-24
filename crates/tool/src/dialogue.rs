@@ -67,20 +67,18 @@ impl Replay<'_> {
                 .skip(1)
                 .map(str::parse)
                 .collect::<Result<Vec<i32>, _>>()?;
-            let [phase, pressed, held, x, y, leaving] = numbers[..] else {
+            let [phase, pressed, held, x, y] = numbers[..] else {
                 return Err("a line of the trace has no input".into());
             };
 
-            if leaving == -1 {
-                let input = DialogueInput {
-                    accept: pressed & 1 != 0,
-                    start: pressed & 8 != 0,
-                    skip: held & 0x300 != 0,
-                    touch: (y != -1).then_some([x, y]),
-                    ..DialogueInput::default()
-                };
-                game.pass(data, input, phase == 1);
-            }
+            let buttons = DialogueInput {
+                accept: pressed & 1 != 0,
+                start: pressed & 8 != 0,
+                skip: held & 0x300 != 0,
+                touch: (y != -1).then_some([x, y]),
+                ..DialogueInput::default()
+            };
+            game.pass(data, buttons, phase == 1);
 
             let Some(dialogue) = game.dialogue() else {
                 return Ok(());
@@ -89,13 +87,13 @@ impl Replay<'_> {
 
             let layer = usize::from(phase == 0);
             if let Some(original) = recorded.get(index) {
-                let ours = view.commands(data, &game.world, dialogue, layer)?;
+                let ours = view.commands(data, &game, layer)?;
                 compare(index, original, &ours);
             }
 
             if let Some(directory) = pictures {
                 let moments = [0, 1].map(|at| (at == layer).then_some(Moment::Now));
-                let frames = view.draw(data, &game.world, dialogue, moments)?;
+                let frames = view.draw(data, &game, moments)?;
                 for frame in frames.iter().flatten() {
                     fs::write(directory.join(format!("{index:05}.rgb")), pixels(frame))?;
                 }

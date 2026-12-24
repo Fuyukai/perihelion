@@ -3,7 +3,7 @@
 Usage: text_trace.py TRACE > OUTPUT
 TRACE comes from tools/melon, with the probe that autodocs/dialogue.md gives.
 Output matches `perihelion-tool dialogue`: the input and the resulting state of
-each pass of the scene's main loop.
+each pass of the scene's main loop, until the scene has disappeared.
 """
 
 import re
@@ -16,6 +16,7 @@ FIELDS = {"wait": 0x22, "rate": 0x45, "hold": 0x16, "action": 0x33, "advance": 0
 
 def main():
     phase = None
+    is_leaving = False
     for line in open(sys.argv[1]):
         if not line.startswith("exec"):
             continue
@@ -32,8 +33,11 @@ def main():
         if now is None:
             continue
 
-        if word(0x134) != -1:
+        # The scene may start again after it disappeared.
+        if is_leaving and word(0x134) == -1:
             return
+
+        is_leaving = word(0x134) != -1
 
         shown = []
         for index in range(data[42]):
@@ -46,7 +50,7 @@ def main():
 
         state = " ".join(f"{name}={array[index]}" for name, index in FIELDS.items())
         print(
-            f"in {now} {half(0x64)} {half(0x68)} {word(0x78)} {word(0x74)} {word(0x134)}"
+            f"in {now} {half(0x64)} {half(0x68)} {word(0x78)} {word(0x74)}"
             f" | {array[0x4D]} {struct.unpack_from('<I', memory[CONTEXT], 4)[0]} {state} gate={data[24]}"
             f" lanes={' '.join(lanes)} | {' '.join(shown)}"
         )

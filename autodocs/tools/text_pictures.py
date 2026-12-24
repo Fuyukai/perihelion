@@ -56,7 +56,9 @@ def compare(trace: str, ours: str, prefix: str) -> None:
         if index >= len(ends):
             continue
 
-        frame = ends[index] + DISPLAY_DELAY
+        # When a pass ends late, the next one ends in the same frame. Its picture was on time.
+        is_late = ends[index + 1 : index + 2] == [ends[index]]
+        frame = ends[index] + DISPLAY_DELAY - is_late
         screenshot = Path(f"{prefix}{frame:05d}.ppm")
         if not screenshot.exists():
             continue

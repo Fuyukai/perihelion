@@ -118,8 +118,10 @@ describes the cutscenes of both.
 - A shake is `trunc(frames * sin * strength * 0.00001)`. The angle follows the frame
   counter at `0x027e00a0`, at speed 2.0 for the portrait's X, 2.1 for its Y, and
   3.5 for BG0.
-- A scene starts white, and clears by a sixteenth each pass once the upper layer has
-  its first cutscene. The brightness of a pass reaches the screen one frame before
+- The scene appears once the upper layer has its first cutscene, and disappears before
+  the next scene starts. See the fade in [scenes.md](scenes.md). Meanwhile, input, text,
+  and the marks of the window stand still, but everything else goes on.
+- The brightness of a pass reaches the screen one frame before
   its picture, so a picture appears with the brightness of the next pass.
 - When a cutscene layer is not at level 16, BG0 fades. The lower one fades to black,
   or to white if variable 1596, `PS_FADEPATTERN`, is set. The upper one fades to
@@ -142,14 +144,11 @@ perihelion-tool dialogue original.txt --segment SEGMENT --clock CLOCK --dice DIC
 text_pictures.py compare trace ours shots/m
 ```
 
-On 2026-12-24, about 3,000 pictures of segments 18, 22, 1934, 2678, 4160, 5821, 8681, and
-9496 matched, except for up to two in each:
+On 2026-12-24, all of the 3,669 pictures of segments 18, 22, 163, 164, 1934, 2678, 4160,
+5821, 8681, and 9496 matched. Segments 163 and 164 leave the scene.
 
-- The last pass before the first cutscene appears, such as pass 3 of segment 22. The
-  original reads files for 20 frames or more in the next pass, and shows the previous
-  brightness meanwhile. We do not copy loading times.
-- The pass shown in frame 298. The original shows the 15-bit capture there, in every
-  recording from the same save state. It seems to miss a frame.
+Once in every recording from the same save state, a pass ends a frame late, although its
+picture is on time. `text_pictures.py` allows for this.
 
 Segments 20, 189, and 4353 matched too, but prove little. The upper layer has no
 cutscene when they start on their own, so both screens stay white.

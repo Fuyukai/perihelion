@@ -3,6 +3,7 @@
 //! A [`Game`] advances one script segment or one player's choice at a time. It is
 //! an ordinary value, so any moment of it can be kept and continued from.
 
+mod curtain;
 mod cutscene;
 mod data;
 mod dialogue;
@@ -11,6 +12,7 @@ mod game;
 mod table;
 mod world;
 
+pub use curtain::Curtain;
 pub use cutscene::{Actor, Area, CameraPose, Cutscene};
 pub use data::{GameData, LoadError};
 pub use dialogue::{

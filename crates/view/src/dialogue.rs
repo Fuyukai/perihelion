@@ -1,6 +1,6 @@
 use std::{panic::resume_unwind, thread};
 
-use perihelion_game::{Dialogue, GameData, World};
+use perihelion_game::{Dialogue, Game, GameData};
 use perihelion_graphics::{Command, Fade, Frame, Picture};
 
 use crate::{Moment, ViewError, cutscene::CutsceneView, stage::StageView};
@@ -26,15 +26,19 @@ impl DialogueView {
     /// Draws the lower screen for layer 0, and the upper one for layer 1.
     ///
     /// `moments` says what to show of each layer, if anything. A layer without a picture
-    /// in the result keeps its last one.
+    /// in the result keeps its last one. There are none in other scenes.
     pub fn draw(
         &mut self,
         data: &GameData,
-        world: &World,
-        dialogue: &Dialogue,
+        game: &Game,
         moments: [Option<Moment>; 2],
     ) -> Result<[Option<Frame>; 2], ViewError> {
         let mut pictures = [None, None];
+        let Some(dialogue) = game.dialogue() else {
+            return Ok([None, None]);
+        };
+        let world = &game.world;
+
         for (layer, moment) in moments.into_iter().enumerate() {
             let Some(moment) = moment else {
                 continue;
@@ -44,7 +48,10 @@ impl DialogueView {
                 .cutscenes
                 .arrange(data, world, dialogue, layer, moment)?
             {
-                pictures[layer] = Some(self.picture(data, dialogue, layer)?);
+                pictures[layer] = Some(Picture {
+                    whiteness: game.curtain.whiteness(),
+                    ..self.picture(data, dialogue, layer)?
+                });
             }
         }
 
@@ -85,7 +92,6 @@ impl DialogueView {
             scene_priority: SCENE_PRIORITY,
             scene_shift: dialogue.stage.scene_shift,
             scene_fade: Fade(if turns_white { darkness } else { -darkness }),
-            whiteness: dialogue.whiteness,
             ..picture
         })
     }
@@ -94,11 +100,14 @@ impl DialogueView {
     pub fn commands(
         &mut self,
         data: &GameData,
-        world: &World,
-        dialogue: &Dialogue,
+        game: &Game,
         layer: usize,
     ) -> Result<Vec<Command>, ViewError> {
+        let Some(dialogue) = game.dialogue() else {
+            return Ok(Vec::new());
+        };
+
         self.cutscenes
-            .commands(data, world, dialogue, layer, Moment::Now)
+            .commands(data, &game.world, dialogue, layer, Moment::Now)
     }
 }
