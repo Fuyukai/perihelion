@@ -4,9 +4,9 @@ use perihelion_game::{Dialogue, Game, GameData};
 use perihelion_graphics::{Command, Fade, Frame, Picture};
 
 use crate::{
-    Moment, ViewError, config::ConfigView, cutscene::CutsceneView, encounter::EncounterView,
-    library::LibraryView, map::MapView, port::PortView, saves::SavesView, stage::StageView,
-    title::TitleView, title_menu::TitleMenuView, voyage::VoyageView,
+    Moment, ViewError, battle::BattleView, config::ConfigView, cutscene::CutsceneView,
+    encounter::EncounterView, library::LibraryView, map::MapView, port::PortView, saves::SavesView,
+    stage::StageView, title::TitleView, title_menu::TitleMenuView, voyage::VoyageView,
 };
 
 const SCENE_PRIORITY: u8 = 3;
@@ -25,6 +25,7 @@ pub struct GameView {
     config: ConfigView,
     library: LibraryView,
     encounter: EncounterView,
+    battle: BattleView,
 }
 
 impl GameView {
@@ -42,6 +43,7 @@ impl GameView {
             config: ConfigView::new(data)?,
             library: LibraryView::new(data)?,
             encounter: EncounterView::new(data)?,
+            battle: BattleView::new(data)?,
         })
     }
 
@@ -100,6 +102,8 @@ impl GameView {
                 view.library.draw(layer)
             } else if game.encounter().is_some() {
                 view.encounter.draw(layer)
+            } else if game.battle().is_some() {
+                BattleView::draw()
             } else {
                 view.cutscenes.draw(&game.world, layer)
             };
@@ -187,6 +191,10 @@ impl GameView {
                 .encounter
                 .arrange(data, game, encounter, layer)
                 .map(Some);
+        }
+
+        if let Some(battle) = game.battle().filter(|_| moment == Moment::Now) {
+            return Ok(Some(self.battle.picture(battle, layer)));
         }
 
         let Some(dialogue) = game.dialogue() else {

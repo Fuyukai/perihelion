@@ -76,7 +76,8 @@ impl Record {
             calls: before.script.calls.clone(),
             choice,
             step,
-            decides: guarded || pending != Pending::Nothing,
+            decides: guarded
+                || pending != Pending::Nothing && !choice.is_some_and(Choice::is_passive),
             writes: writes.into_iter().collect(),
             cutscene: before.segment().and_then(|segment| cutscene(data, segment)),
             sounds,

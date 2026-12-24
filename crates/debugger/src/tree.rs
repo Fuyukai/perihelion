@@ -1,5 +1,6 @@
 use std::ops::Range;
 
+use perihelion_game::Choice;
 use perihelion_script::StepReason;
 use serde::Serialize;
 
@@ -181,7 +182,9 @@ impl Outline<'_> {
 
         let reason = record.step.map(|step| step.reason);
         let jumps = matches!(reason, Some(StepReason::Jump | StepReason::ReturnToStart));
-        if at == self.position || record.decides || record.segment.is_none() || jumps {
+        let passes = record.choice.is_some_and(Choice::is_passive);
+        let is_told = record.decides || record.segment.is_none() && !passes;
+        if at == self.position || is_told || jumps {
             self.end_straight(depth);
             self.rows.push(Row::Step { depth, at });
         } else if reason != Some(StepReason::Call) {
@@ -225,10 +228,13 @@ impl Outline<'_> {
             })
     }
 
-    fn key(&self, node: &Node) -> (bool, Option<usize>) {
+    fn key(&self, node: &Node) -> (bool, Option<usize>, Option<Choice>) {
+        let record = &self.records[node.position()];
+
         (
             matches!(node, Node::Call(_)),
-            self.records[node.position()].segment,
+            record.segment,
+            record.choice.filter(|_| record.segment.is_none()),
         )
     }
 

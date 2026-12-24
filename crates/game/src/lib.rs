@@ -3,6 +3,7 @@
 //! A [`Game`] advances one script segment or one player's choice at a time. It is
 //! an ordinary value, so any moment of it can be kept and continued from.
 
+mod battle;
 mod card;
 mod chart;
 mod config;
@@ -28,6 +29,10 @@ mod title_menu;
 mod voyage;
 mod world;
 
+pub use battle::{
+    Battle, BattleEvent, Board, Command, EventLabel, Field, Foe, Key, Melee, MeleeOrder, Movement,
+    Orders, Outcome, Retreat, Vessel, Weapon,
+};
 pub use card::{Card, PlayTime, SLOT_COUNT, Slot, Summary};
 pub use chart::{Landmark, Place, Route, Situation};
 pub use config::{ConfigScreen, Setting, SettingOption};

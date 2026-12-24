@@ -252,7 +252,10 @@ impl Session {
         }
 
         let now = self.shown.dialogue().map(|dialogue| dialogue.page());
-        if !events.is_empty() || now != page.as_ref() {
+        let happened = events
+            .iter()
+            .any(|event| !event.choice.is_some_and(Choice::is_passive));
+        if happened || now != page.as_ref() {
             self.revision += 1;
         }
 

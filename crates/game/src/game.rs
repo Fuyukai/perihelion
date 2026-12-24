@@ -8,14 +8,14 @@ use perihelion_script::{
 };
 
 use crate::{
-    Bookmark, Card, Category, ConfigScreen, Curtain, Dialogue, Dice, Encounter, Errand, GameData,
-    Input, Library, Offer, Port, Reel, SLOT_COUNT, SaveScreen, SettingOption, StarMap, Title,
-    TitleMenu, Voyage, World, WorldHost,
+    Battle, Bookmark, Card, Category, ConfigScreen, Curtain, Dialogue, Dice, Encounter, Errand,
+    GameData, Input, Library, Offer, Orders, Outcome, Port, Reel, SLOT_COUNT, SaveScreen,
+    SettingOption, StarMap, Title, TitleMenu, Voyage, World, WorldHost,
     card::{AUTOMATIC_SLOT, Loaded},
     encounter::can_escape,
     library::{self, LibraryWish},
     map::{Parting, set},
-    port::{self, Outcome, Wish},
+    port::{self, Wish},
     save_screen::SaveWish,
     sounds::{Reply, recording},
     title::is_finished_twice,
@@ -23,7 +23,7 @@ use crate::{
     world::{Muster, SHIP_COUNT},
 };
 
-const RESULT_FLAG: usize = 1866;
+pub(crate) const BATTLE_RESULT: usize = 1866;
 const SKIP_ENCOUNTER: usize = 1335;
 const DEPARTS: usize = 1227;
 const HERE: usize = 1165;
@@ -33,6 +33,7 @@ const TRAVEL_SCRIPT: u16 = 0x171;
 const ARRIVAL_SCRIPT: u16 = 0x1a2;
 const ENEMY_SCRIPT: u16 = 0x155;
 const ESCAPE_SCRIPT: u16 = 0x189;
+const AFTERMATH_SCRIPT: u16 = 0x1d0;
 const MOORING_SCRIPT: u16 = 0x129;
 const ASCENT_SCRIPT: u16 = 0x1d2;
 const SAVE_CHECK_SCRIPT: u16 = 0x1cb;
@@ -81,12 +82,12 @@ pub enum Choice {
     Battle,
     /// Flees before a battle.
     Escape,
-    /// Ends the battle with a victory.
-    Win,
-    /// Ends the battle with a defeat.
-    Lose,
-    /// Ends the battle with a draw.
-    Draw,
+    /// Lets a step of the battle happen, with what the player orders before it.
+    Fight(Orders),
+    /// Leaves a battle that has ended.
+    LeaveBattle,
+    /// Ends a battle at once, which the player cannot do in the game itself.
+    EndBattle(Outcome),
     /// Dismisses the results of a battle.
     Accept,
     /// Picks a place on the star map, by its row in the table of places.
@@ -117,6 +118,13 @@ pub enum Choice {
     RunGroup(u16),
 }
 
+impl Choice {
+    /// Tells whether the player only lets the game go on with this.
+    pub fn is_passive(self) -> bool {
+        matches!(self, Self::Fight(orders) if orders.is_empty())
+    }
+}
+
 impl Display for Choice {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match self {
@@ -131,9 +139,9 @@ impl Display for Choice {
             Self::Read(row) => write!(f, "Read about record {row}"),
             Self::Battle => write!(f, "Battle"),
             Self::Escape => write!(f, "Escape"),
-            Self::Win => write!(f, "Victory"),
-            Self::Lose => write!(f, "Defeat"),
-            Self::Draw => write!(f, "Draw"),
+            Self::Fight(orders) => write!(f, "{orders}"),
+            Self::LeaveBattle => write!(f, "Leave the battle"),
+            Self::EndBattle(outcome) => write!(f, "{outcome:?} at once"),
             Self::Accept => write!(f, "Accept"),
             Self::Pick(row) => write!(f, "Pick place {row}"),
             Self::Launch => write!(f, "Launch"),
@@ -237,6 +245,7 @@ enum Stage {
     Config(Box<ConfigScreen>),
     Library(Box<Library>),
     Encounter(Box<Encounter>),
+    Battle(Box<Battle>),
 }
 
 /// How the current scene ends once it has disappeared.
@@ -347,6 +356,14 @@ impl Game {
         }
     }
 
+    /// Returns the state of the battle, while in one.
+    pub fn battle(&self) -> Option<&Battle> {
+        match &self.stage {
+            Stage::Battle(battle) => Some(battle),
+            _ => None,
+        }
+    }
+
     /// Returns the state of the title menu, while in it.
     pub fn title_menu(&self) -> Option<&TitleMenu> {
         match &self.stage {
@@ -371,8 +388,11 @@ impl Game {
         }
     }
 
-    /// Keeps a voyage where it is, while everything else goes on.
+    /// Keeps a voyage or a battle where it is, while everything else goes on.
     pub fn hold(&mut self) {
+        if let Stage::Battle(battle) = &mut self.stage {
+            battle.is_held = true;
+        }
         if let Stage::Voyage(voyage) = &mut self.stage {
             voyage.measure(&self.world, &self.script);
             voyage.heed(&self.script, Voyage::interval(&self.script));
@@ -395,6 +415,7 @@ impl Game {
             Stage::Port(port) => port.is_still(),
             Stage::Saves(saves) => saves.is_still() && self.curtain.is_open(),
             Stage::TitleMenu(menu) => menu.is_still() && self.curtain.is_open(),
+            Stage::Battle(battle) => battle.is_still() && self.curtain.is_open(),
             Stage::Title(_) | Stage::Config(_) | Stage::Library(_) | Stage::Encounter(_) => {
                 self.curtain.is_open()
             }
@@ -479,6 +500,7 @@ impl Game {
             Stage::Config(_) => self.pass_config(data, input),
             Stage::Library(_) => self.pass_library(data, input, lower),
             Stage::Encounter(_) => self.pass_encounter(data, input, lower),
+            Stage::Battle(_) => self.pass_battle(data, input, lower),
         });
 
         if is_over && let Some(departure) = self.leaving.take() {
@@ -707,15 +729,15 @@ impl Game {
             Some(Wish::Select(item)) => {
                 let event = Event::from(Choice::Select(item));
                 let is_undecided = match item.result() {
-                    Outcome::Descent(_) => true,
-                    Outcome::Return => port.is_in_town(),
+                    port::Outcome::Descent(_) => true,
+                    port::Outcome::Return => port.is_in_town(),
                     _ => false,
                 };
                 if !is_undecided {
                     self.world.sounds.reply(Reply::Press);
                 }
 
-                if let Outcome::Scene(scene) = item.result() {
+                if let port::Outcome::Scene(scene) = item.result() {
                     self.world.errand = errand(item);
                     self.leave(event, Some(scene));
                 } else {
@@ -915,6 +937,57 @@ impl Game {
         self.world.sounds.stop_recording(&self.script);
 
         events
+    }
+
+    fn pass_battle(&mut self, data: &GameData, input: Input, lower: bool) -> Vec<Event> {
+        let is_open = self.curtain.is_open() && self.leaving.is_none();
+        if self.leaving.is_some() {
+            self.curtain.close();
+            return Vec::new();
+        }
+
+        let Stage::Battle(battle) = &mut self.stage else {
+            return Vec::new();
+        };
+
+        let orders = (!lower && !battle.is_held).then(|| battle.take_orders());
+        let mut events: Vec<_> = orders
+            .map(Choice::Fight)
+            .map(Event::from)
+            .into_iter()
+            .collect();
+        self.fight(data, orders);
+
+        let curtain = self.curtain;
+        let Stage::Battle(battle) = &mut self.stage else {
+            return events;
+        };
+        battle.listen(data, &mut self.world, &self.script, input, is_open);
+        if !battle.is_held && battle.is_over(curtain) {
+            events.push(Event::from(Choice::LeaveBattle));
+            self.start_own(data, AFTERMATH_SCRIPT);
+            events.extend(self.run_through(data));
+        }
+
+        events
+    }
+
+    /// Lets a battle go through a pass, in which orders are carried out if there are any.
+    fn fight(&mut self, data: &GameData, orders: Option<Orders>) {
+        let Stage::Battle(battle) = &mut self.stage else {
+            return;
+        };
+
+        let result = battle.pass(
+            data,
+            &mut self.world,
+            &mut self.script,
+            &mut self.curtain,
+            orders,
+        );
+        if let Err(fault) = result {
+            self.activity = Activity::Fault(fault);
+        }
     }
 
     /// Prepares to leave the database, and returns the scene that comes next.
@@ -1346,6 +1419,11 @@ impl Game {
                     .play_music(&mut self.script, LIBRARY_MUSIC);
                 Stage::Library(Box::new(Library::open(data, &self.world)))
             }
+            Scene::Game => {
+                self.curtain.open();
+                let battle = Battle::open(data, &mut self.world, &mut self.script);
+                Stage::Battle(Box::new(battle))
+            }
             _ => Stage::None,
         };
 
@@ -1414,7 +1492,6 @@ impl Game {
                 vec![Choice::Battle, Choice::Escape]
             }
             Scene::Encounter => vec![Choice::Battle],
-            Scene::Game => vec![Choice::Win, Choice::Lose, Choice::Draw],
             Scene::Result => vec![Choice::Accept],
             _ => match &self.stage {
                 Stage::Map(map) => map.choices(data, &self.world),
@@ -1438,6 +1515,11 @@ impl Game {
                 }
                 Stage::TitleMenu(menu) => menu.choices(),
                 Stage::Config(config) => config.choices(),
+                Stage::Battle(battle) => {
+                    let orders = battle.choices(&self.script).into_iter().map(Choice::Fight);
+                    let outcomes = [Outcome::Victory, Outcome::Defeat, Outcome::Draw];
+                    orders.chain(outcomes.map(Choice::EndBattle)).collect()
+                }
                 Stage::Library(library) => library.choices(),
                 _ if view_after(self.scene).is_some() => vec![Choice::Back],
                 _ => Vec::new(),
@@ -1471,9 +1553,17 @@ impl Game {
             }
             Choice::Escape => return self.start_own(data, ESCAPE_SCRIPT),
             Choice::Accept => return self.start_own(data, 0x1b0),
-            Choice::Win => return self.end_battle(data, 1),
-            Choice::Lose => return self.end_battle(data, 2),
-            Choice::Draw => return self.end_battle(data, 3),
+            Choice::Fight(orders) => {
+                // A step takes a pass of each screen.
+                self.fight(data, Some(orders));
+                self.fight(data, None);
+                return false;
+            }
+            Choice::LeaveBattle => return self.start_own(data, AFTERMATH_SCRIPT),
+            Choice::EndBattle(outcome) => {
+                set(&mut self.script, BATTLE_RESULT, outcome as i32);
+                return self.start_own(data, AFTERMATH_SCRIPT);
+            }
             Choice::Pick(row) => {
                 if let Stage::Map(map) = &mut self.stage {
                     map.pick(&mut self.world.route, row.into());
@@ -1555,14 +1645,14 @@ impl Game {
         port::visit(&mut self.script, item);
 
         let (group, exit) = match item.result() {
-            Outcome::Scene(scene) => {
+            port::Outcome::Scene(scene) => {
                 self.world.errand = errand(item);
                 return self.change(data, scene);
             }
-            Outcome::Script(group) => (group, Exit::Follow),
-            Outcome::Descent(group) => (group, Exit::Descend),
-            Outcome::Prepared(group, scene) => (group, Exit::Enter(scene)),
-            Outcome::Panel | Outcome::Return => {
+            port::Outcome::Script(group) => (group, Exit::Follow),
+            port::Outcome::Descent(group) => (group, Exit::Descend),
+            port::Outcome::Prepared(group, scene) => (group, Exit::Enter(scene)),
+            port::Outcome::Panel | port::Outcome::Return => {
                 let Stage::Port(port) = &mut self.stage else {
                     return false;
                 };
@@ -1587,12 +1677,6 @@ impl Game {
         self.script.variables[DEPARTS].value = 0;
         self.start(data, SAVE_CHECK_SCRIPT, Exit::CastOff);
         false
-    }
-
-    /// Stands in for the battle, which does not exist yet, by setting its result.
-    fn end_battle(&mut self, data: &GameData, result: i16) -> bool {
-        self.script.variables[RESULT_FLAG].value = result;
-        self.start_own(data, 0x1d0)
     }
 
     /// Starts one of the current scene's own scripts, without leaving the scene.

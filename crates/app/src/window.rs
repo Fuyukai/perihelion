@@ -21,8 +21,9 @@ const FRAME_RATE: f64 = 59.8261;
 const MOST_FRAMES: usize = 4;
 
 /// Keys, and the buttons they stand for.
-const KEYS: [(Key, Buttons); 8] = [
+const KEYS: [(Key, Buttons); 9] = [
     (Key::Z, Buttons::A),
+    (Key::A, Buttons::Y),
     (Key::B, Buttons::B),
     (Key::Enter, Buttons::START),
     (Key::Q, Buttons::L),

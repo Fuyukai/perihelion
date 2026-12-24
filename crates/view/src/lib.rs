@@ -1,5 +1,6 @@
 //! Turns the state of a scene into what the screens show.
 
+mod battle;
 mod config;
 mod cutscene;
 mod effects;

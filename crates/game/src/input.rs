@@ -16,6 +16,7 @@ impl Buttons {
     pub const DOWN: Self = Self(1 << 7);
     pub const R: Self = Self(1 << 8);
     pub const L: Self = Self(1 << 9);
+    pub const Y: Self = Self(1 << 11);
 
     /// Returns the buttons of two sets.
     #[must_use]

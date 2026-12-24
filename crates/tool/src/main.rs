@@ -5,6 +5,7 @@ mod config;
 mod dialogue;
 mod emulated;
 mod encounter;
+mod fight;
 mod geometry;
 mod library;
 mod port;
@@ -92,6 +93,7 @@ impl Travel {
             Scene::Config => config::run(&replay, &data),
             Scene::Library => library::run(&replay, &data),
             Scene::Encounter => encounter::run(&replay, &data),
+            Scene::Game => fight::run(&replay, &data),
             _ => replay.run(&data),
         }
     }
@@ -143,6 +145,8 @@ enum Action {
     Saves(Travel),
     /// Replays a trace of the original's screen before a battle, for comparison.
     Encounter(Travel),
+    /// Replays a trace of the original's battle scene, for comparison.
+    Fight(Travel),
     /// Replays a trace of the original's title screen, for comparison.
     Title(Travel),
     /// Replays a trace of the original's title menu, for comparison.
@@ -247,6 +251,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         Action::Port(travel) => travel.replay(rom, Scene::Spaceport)?,
         Action::Saves(travel) => travel.replay(rom, Scene::Save)?,
         Action::Encounter(travel) => travel.replay(rom, Scene::Encounter)?,
+        Action::Fight(travel) => travel.replay(rom, Scene::Game)?,
         Action::Title(travel) => travel.replay(rom, Scene::Title)?,
         Action::Menu(travel) => travel.replay(rom, Scene::TitleMenu)?,
         Action::Config(travel) => travel.replay(rom, Scene::Config)?,

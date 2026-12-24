@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use perihelion_game::{Choice, Game, Pending, WorldHost};
+use perihelion_game::{Battle, Choice, Game, Melee, Pending, WorldHost};
 use perihelion_script::{
     Command, Comparison, Condition, Engine, Join, Line, Next, Operand, Segment, StepReason,
     TextPart, Transfer, VariableKind,
@@ -303,6 +303,7 @@ impl<'session> Describer<'session> {
 
         let choice = visit.iter().find_map(|record| match record.choice {
             Some(Choice::Reply(_) | Choice::RunGroup(_)) | None => None,
+            Some(choice) if choice.is_passive() => None,
             Some(choice) => Some(choice.to_string()),
         });
         if let Some(choice) = choice {
@@ -426,15 +427,10 @@ impl<'session> Describer<'session> {
             Pending::Fault(fault) => {
                 notices.push(format!("The original game stops here: {fault}."));
             }
-            Pending::Choice(choices) if self.record.segment.is_none() => {
-                if self.record.scene == perihelion_script::Scene::Game {
-                    notices.push(
-                        "The battle is a stub. Its result is chosen here, and nothing is fought."
-                            .to_owned(),
-                    );
-                } else if is_missing(&self.before, &choices) {
-                    notices.push(format!("{} does not run yet.", self.record.scene));
-                }
+            Pending::Choice(choices)
+                if self.record.segment.is_none() && is_missing(&self.before, &choices) =>
+            {
+                notices.push(format!("{} does not run yet.", self.record.scene));
             }
             _ => {}
         }
@@ -473,6 +469,10 @@ impl<'session> Describer<'session> {
     }
 
     fn lead(&self) -> Option<String> {
+        if let Some(battle) = self.before.battle() {
+            return Some(battle_text(battle));
+        }
+
         let step = self.record.step?;
         let owner = step.decider();
 
@@ -669,6 +669,9 @@ impl<'session> Describer<'session> {
 
         let line = match game.pending(&self.session.data) {
             Pending::Choice(choices) if is_missing(game, &choices) => "does not run yet".to_owned(),
+            Pending::Choice(_) if game.battle().is_some() => {
+                game.battle().map(battle_text).unwrap_or_default()
+            }
             Pending::Choice(choices) => {
                 let choices: Vec<_> = choices.iter().map(ToString::to_string).collect();
                 format!("waits for the player: {}", choices.join(", "))
@@ -913,6 +916,33 @@ impl<'session> Describer<'session> {
             text: format!("set {scene}, {place}"),
         }
     }
+}
+
+/// Says how a battle is going.
+fn battle_text(battle: &Battle) -> String {
+    if let Some(outcome) = battle.outcome {
+        return format!("The battle has ended: {outcome:?}");
+    }
+
+    let board = &battle.board;
+    let ships: Vec<_> = board
+        .vessels
+        .iter()
+        .flatten()
+        .map(|vessel| vessel.health[0].to_string())
+        .collect();
+    let situation = match battle.event {
+        Some(event) => format!("Shows event {}", event.kind),
+        None if battle.melee != Melee::None => "The crews fight".to_owned(),
+        None => "The fleets fight".to_owned(),
+    };
+
+    format!(
+        "{situation} · power {} of {} · durability {}",
+        board.gauge[0],
+        board.gauge[1],
+        ships.join(", ")
+    )
 }
 
 /// Tells whether a game is in a scene that can only be left.

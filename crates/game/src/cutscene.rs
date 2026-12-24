@@ -283,6 +283,16 @@ impl Cutscene {
         }
     }
 
+    /// Returns how many steps the events in a file take, which only those of a battle say.
+    pub(crate) fn length(data: &GameData, events: i32) -> Option<i32> {
+        const LENGTH: usize = 0x0c;
+
+        let file = data
+            .file(&format!("/data/Cg/Scene/EVEFF{events:05}.eve"))
+            .ok()?;
+        numbers(file.get(LENGTH..)?).map(|[length]| length)
+    }
+
     /// Moves the camera on by one step along a path that repeats, and returns where it is.
     pub(crate) fn film(&mut self) -> Option<CameraPose> {
         self.play(&mut CameraPose::default(), true);
