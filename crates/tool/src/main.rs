@@ -1,5 +1,6 @@
 //! Command-line access to the game's scripts.
 
+mod battle;
 mod config;
 mod dialogue;
 mod emulated;
@@ -150,6 +151,13 @@ enum Action {
     Config(Travel),
     /// Replays a trace of the original's database, for comparison.
     Library(Travel),
+    /// Runs the rules of a battle from a trace of the original, for comparison.
+    Battle {
+        /// melonDS save state from which the trace was recorded.
+        state: PathBuf,
+        /// What the script in `autodocs/battle.md` printed.
+        trace: PathBuf,
+    },
     /// Draws recorded geometry commands, and compares the pictures with the original's.
     Geometry {
         /// What `geometry` was given in the script of `autodocs/tools/melon`.
@@ -243,6 +251,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         Action::Menu(travel) => travel.replay(rom, Scene::TitleMenu)?,
         Action::Config(travel) => travel.replay(rom, Scene::Config)?,
         Action::Library(travel) => travel.replay(rom, Scene::Library)?,
+        Action::Battle { state, trace } => {
+            battle::run(&Arc::new(GameData::load(Arc::new(rom))?), &state, &trace)?;
+        }
         Action::Geometry { prefix, pictures } => geometry::compare(&prefix, pictures.as_deref())?,
         Action::Film { path, pictures } => decode_film(rom.file(&path)?, pictures.as_deref())?,
         Action::Sound { cues, length, out } => sound::run(rom, &cues, length, &out)?,

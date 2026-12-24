@@ -97,7 +97,8 @@ about 6 ms in a release build, and 9 ms in a debug build.
 
 ## After that
 
-The battle comes next: GAME, then RESULT. The game starts with a battle that cannot be
+The battle comes next: GAME, then RESULT. GAME has been surveyed, and its rules already run as in the
+original. [battle.md](battle.md) has the four parts to build. The game starts with a battle that cannot be
 avoided, so until then the money and the fame at the first space port are wrong.
 
 Then SHIPMENU, FORMATION, and the other scenes that a space port opens, which are easier to try with
