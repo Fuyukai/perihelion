@@ -8,8 +8,8 @@ use perihelion_script::{
 };
 
 use crate::{
-    Card, Curtain, Dialogue, Errand, GameData, Input, Offer, Port, SLOT_COUNT, SaveScreen, StarMap,
-    Voyage, World, WorldHost,
+    Area, Card, Category, Curtain, Dialogue, Errand, GameData, Input, Offer, Port, SLOT_COUNT,
+    SaveScreen, StarMap, TitleMenu, Voyage, World, WorldHost,
     card::{AUTOMATIC_SLOT, Loaded},
     map::{Parting, set},
     port::{self, Outcome, Wish},
@@ -34,6 +34,7 @@ const DEPARTURE_SCRIPT: u16 = 0x1a4;
 const MUSTER_SCRIPT: u16 = 0x16a;
 const INSPECTION_SCRIPT: u16 = 0x48;
 const NEW_GAME_SCRIPT: u16 = 0x1d6;
+const EXTRA_MODE_SCRIPT: u16 = 0x36;
 const SAVED_SCRIPT: u16 = 0x61;
 const LOADED_SCRIPT: u16 = 0x21d;
 /// The variable that says that a finished game waits to be saved.
@@ -50,6 +51,12 @@ pub enum Choice {
     Start,
     /// Starts a new game.
     NewGame,
+    /// Starts the game's Extra Mode.
+    ExtraMode,
+    /// Opens the list of saves from the title menu.
+    LoadGame,
+    /// Opens a part of the database.
+    Browse(Category),
     /// Enters battle.
     Battle,
     /// Flees before a battle.
@@ -90,6 +97,9 @@ impl Display for Choice {
             Self::Reply(reply) => write!(f, "Reply {reply}"),
             Self::Start => write!(f, "Start"),
             Self::NewGame => write!(f, "New Game"),
+            Self::ExtraMode => write!(f, "Extra Mode"),
+            Self::LoadGame => write!(f, "Load Game"),
+            Self::Browse(category) => write!(f, "Browse {category}"),
             Self::Battle => write!(f, "Battle"),
             Self::Escape => write!(f, "Escape"),
             Self::Win => write!(f, "Victory"),
@@ -192,6 +202,7 @@ enum Stage {
     Voyage(Box<Voyage>),
     Port(Box<Port>),
     Saves(Box<SaveScreen>),
+    TitleMenu(Box<TitleMenu>),
 }
 
 /// How the current scene ends once it has disappeared.
@@ -222,15 +233,21 @@ pub struct Game {
 impl Game {
     /// Starts the game at its title screen, with a card for its saves.
     pub fn new(data: &GameData, card: Arc<Card>) -> Self {
-        Self {
-            script: ScriptState::new(&data.script),
-            world: World::new(data, card),
+        let mut script = ScriptState::new(&data.script);
+        let mut world = World::new(data, Arc::clone(&card));
+        card.load_progress(&mut script, &mut world);
+
+        let mut game = Self {
+            script,
+            world,
             curtain: Curtain::default(),
             leaving: None,
             stage: Stage::None,
             scene: Scene::Title,
             activity: Activity::Waiting,
-        }
+        };
+        game.enter(data, Scene::Title);
+        game
     }
 
     /// Returns the current scene.
@@ -278,6 +295,14 @@ impl Game {
         }
     }
 
+    /// Returns the state of the title menu, while in it.
+    pub fn title_menu(&self) -> Option<&TitleMenu> {
+        match &self.stage {
+            Stage::TitleMenu(menu) => Some(menu),
+            _ => None,
+        }
+    }
+
     /// Keeps a voyage where it is, while everything else goes on.
     pub fn hold(&mut self) {
         if let Stage::Voyage(voyage) = &mut self.stage {
@@ -301,6 +326,7 @@ impl Game {
             Stage::Voyage(voyage) => voyage.is_held && self.curtain.is_open(),
             Stage::Port(port) => port.is_still(),
             Stage::Saves(saves) => saves.is_still() && self.curtain.is_open(),
+            Stage::TitleMenu(menu) => menu.is_still() && self.curtain.is_open(),
         }
     }
 
@@ -377,6 +403,7 @@ impl Game {
             Stage::Voyage(_) => self.pass_voyage(data, input, lower),
             Stage::Port(_) => self.pass_port(data, input, lower),
             Stage::Saves(_) => self.pass_saves(data, input),
+            Stage::TitleMenu(_) => self.pass_title_menu(data, input, lower),
         });
 
         if is_over && let Some(departure) = self.leaving.take() {
@@ -656,6 +683,44 @@ impl Game {
                 }
             }
             SaveWish::Finish => self.run_through(data),
+        }
+    }
+
+    fn pass_title_menu(&mut self, data: &GameData, input: Input, lower: bool) -> Vec<Event> {
+        let is_open = self.curtain.is_open() && self.leaving.is_none();
+        if self.leaving.is_some() {
+            self.curtain.close();
+        } else {
+            self.curtain.open();
+        }
+
+        let Stage::TitleMenu(menu) = &mut self.stage else {
+            return Vec::new();
+        };
+        let Some(choice) = menu.pass(data, input, is_open, lower) else {
+            return Vec::new();
+        };
+
+        if let Some(scene) = self.scene_after_menu(choice) {
+            self.leave(Event::from(choice), Some(scene));
+            return Vec::new();
+        }
+        self.choose(data, choice);
+        let mut events = vec![Event::from(choice)];
+        events.extend(self.run_through(data));
+        events
+    }
+
+    /// Returns the scene to which a choice in the title menu leads, unless a script decides that.
+    fn scene_after_menu(&mut self, choice: Choice) -> Option<Scene> {
+        match choice {
+            Choice::LoadGame => {
+                self.world.errand = Errand::LoadAtTitle;
+                Some(Scene::Save)
+            }
+            Choice::Browse(_) => Some(Scene::Library),
+            Choice::Back => Some(Scene::Title),
+            _ => None,
         }
     }
 
@@ -996,8 +1061,17 @@ impl Game {
                 let voyage = Voyage::open(data, &self.world, &self.script);
                 Stage::Voyage(Box::new(voyage))
             }
+            Scene::TitleMenu => {
+                self.curtain.open();
+                let menu = TitleMenu::open(data, &mut self.world, &self.script);
+                Stage::TitleMenu(Box::new(menu))
+            }
             _ => Stage::None,
         };
+
+        if scene == Scene::Title {
+            self.pick_area(data);
+        }
 
         match scene {
             Scene::Text => self.start(data, 0x1d7, Exit::Follow),
@@ -1006,6 +1080,22 @@ impl Game {
             Scene::Spaceport => self.start(data, MOORING_SCRIPT, Exit::Ignore),
             Scene::Save => self.inspect_ships(data, 0),
             _ => self.activity = Activity::Waiting,
+        }
+    }
+
+    /// Chooses what the title scenes show behind everything. It changes once the game was finished.
+    fn pick_area(&mut self, data: &GameData) {
+        const HAS_FINISHED: usize = 1744;
+        const FIRST_AREA: i32 = 1;
+        const AREA_COUNT: u32 = 33;
+
+        let other = if self.script.variables[HAS_FINISHED].value == 0 {
+            0
+        } else {
+            self.world.dice.below(AREA_COUNT).cast_signed()
+        };
+        if let Some(area) = Area::load(data, FIRST_AREA + other) {
+            self.world.area = area;
         }
     }
 
@@ -1030,7 +1120,6 @@ impl Game {
     fn scene_choices(&self, data: &GameData) -> Vec<Choice> {
         match self.scene {
             Scene::Title => vec![Choice::Start],
-            Scene::TitleMenu => vec![Choice::NewGame],
             Scene::Encounter => {
                 let column = data.script.variables()[CANNOT_LEAVE].value;
                 let held = self
@@ -1066,7 +1155,10 @@ impl Game {
                     let back = saves.can_leave().then_some(Choice::Back);
                     slots.map(choice).chain(back).collect()
                 }
-                _ if view_after(self.scene).is_some() => vec![Choice::Back],
+                Stage::TitleMenu(menu) => menu.choices(),
+                _ if self.scene == Scene::Library || view_after(self.scene).is_some() => {
+                    vec![Choice::Back]
+                }
                 _ => Vec::new(),
             },
         }
@@ -1078,6 +1170,13 @@ impl Game {
             Choice::Start => self.enter(data, Scene::TitleMenu),
             Choice::Battle => self.enter(data, Scene::Game),
             Choice::NewGame => return self.start_own(data, NEW_GAME_SCRIPT),
+            Choice::ExtraMode => return self.start_own(data, EXTRA_MODE_SCRIPT),
+            Choice::LoadGame | Choice::Browse(_) => {
+                let Some(scene) = self.scene_after_menu(choice) else {
+                    return false;
+                };
+                self.enter(data, scene);
+            }
             Choice::Escape => return self.start_own(data, 0x189),
             Choice::Accept => return self.start_own(data, 0x1b0),
             Choice::Win => return self.end_battle(data, 1),
@@ -1117,6 +1216,11 @@ impl Game {
             Choice::Load(slot) => {
                 self.load(data, slot);
                 return false;
+            }
+            Choice::Back if self.title_menu().is_some() => self.enter(data, Scene::Title),
+            Choice::Back if self.scene == Scene::Library => {
+                self.world.opens_database = true;
+                self.enter(data, Scene::TitleMenu);
             }
             Choice::Back if let Some(errand) = self.saves().map(|saves| saves.errand) => {
                 if errand == Errand::LoadAtTitle {

@@ -112,12 +112,16 @@ impl Light {
 impl Area {
     /// Loads an area by number.
     pub(crate) fn load(data: &GameData, id: i32) -> Option<Self> {
+        Self::parse(data.file(&format!("/data/Config/AREA{id:03}.dat")).ok()?)
+    }
+
+    /// Reads an area from its file.
+    pub fn parse(file: &[u8]) -> Option<Self> {
         const HIGHLIGHTS: usize = 0x10;
         const LIGHT: usize = 0x50;
         const PORT_LIGHT: usize = 0x68;
         const COCKPIT_LIGHTS: usize = 0x8c;
 
-        let file = data.file(&format!("/data/Config/AREA{id:03}.dat")).ok()?;
         let [first, second, effect, speeds] = numbers(file)?;
         let highlights = file.get(HIGHLIGHTS..)?.as_chunks().0.first_chunk()?;
         let [x, y, z, red, green, blue] = numbers(file.get(LIGHT..)?)?;

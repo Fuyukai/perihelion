@@ -9,7 +9,9 @@ mod panel;
 mod port;
 mod props;
 mod saves;
+mod sky;
 mod stage;
+mod title_menu;
 mod voyage;
 
 use perihelion_rom::RomError;

@@ -46,6 +46,12 @@ impl Dice {
         self.state.cast_signed() < 0
     }
 
+    /// Returns a random number from zero up to a limit, which it does not reach.
+    pub(crate) fn below(&mut self, limit: u32) -> u32 {
+        self.turn();
+        (((self.state >> 32) * u64::from(limit)) >> 32) as u32
+    }
+
     /// Returns a random number between plus and minus half of a limit.
     fn throw(&mut self, limit: u32) -> i32 {
         self.turn();

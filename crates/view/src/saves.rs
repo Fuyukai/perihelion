@@ -1,47 +1,24 @@
-use std::collections::BTreeMap;
-
 use perihelion_game::{
-    Area, Button, Errand, Face, Game, GameData, Light, Message, Notice, Phase, SaveScreen, Slot,
-    Summary, World,
+    Area, Button, Errand, Face, Game, GameData, Message, Notice, Phase, SaveScreen, Slot, Summary,
+    World,
 };
 use perihelion_graphics::{
-    Backdrop, Backing, Camera, Command, Fade, Geometry, Lens, Object, Picture, Plane, Pose,
-    SpaceFrame, SpriteSheet, TextureMemory, draw,
+    Backdrop, Command, Fade, Object, Picture, Plane, SpaceFrame, SpriteSheet,
 };
 
 use crate::{
     ViewError,
     glimmer::Glimmer,
     panel::paint,
-    props::{BACKDROP_SIZE, Prop, Shelf, aim, drift, load_prop, look_through, reset, shine, stand},
+    props::stand,
+    sky::{Sky, UPPER},
     stage::load,
 };
-
-const UPPER: usize = 1;
-
-const LENS: Lens = Lens {
-    angle: [0x92d, 0xd1b],
-    range: [0x200, 0x12_c000],
-    scale: 0xa000,
-    aspect: 0x1555,
-    shift: -75,
-};
-/// How far the picture of the lower screen is below that of the upper one.
-const LOWER_SHIFT: i32 = -784;
-
-/// Where the camera looks, how it is turned, and how far away it is.
-const TARGET: [i32; 3] = [-8370, 43_200, -17_912];
-const ANGLES: [u16; 2] = [0x1e78, 0x9430];
-const DISTANCE: i32 = 0xffff;
 
 /// Where the station is, and how far it turns in each pass.
 const STATION: [i32; 3] = [-6096, -12_192, -120_592];
 const TURN: u16 = 10;
 
-const LIGHT_DIRECTION: [i32; 3] = [0x999, -0xb33, 0x800 - 0x999];
-const LIGHT_COLOUR: [i32; 3] = [31; 3];
-
-const WHOLE_SCREEN: [u8; 4] = [0, 0, 255, 191];
 const FRAME_PRIORITY: u8 = 0;
 const LIST_PRIORITY: u8 = 2;
 const FRAME_BANK: u8 = 0;
@@ -50,87 +27,33 @@ const LOWER_ROW: i32 = 32;
 /// The models behind the list.
 #[derive(Debug)]
 struct Cast {
-    area: Area,
+    sky: Box<Sky>,
     number: u32,
-    station: Prop,
-    backdrops: Vec<Prop>,
     glimmer: Glimmer,
-    memory: TextureMemory,
-    engine: Geometry,
 }
 
 impl Cast {
     fn load(data: &GameData, area: Area, number: u32) -> Result<Self, ViewError> {
-        let mut memory = TextureMemory::default();
-        let mut shelf = Shelf {
-            texels: 0,
-            palette: 0,
-            is_reversed: false,
-        };
-        let mut skins = BTreeMap::new();
-        let mut get = |series: char, id: u32| {
-            let name = format!("{series}{id:03}");
-            load_prop(data, &name, false, &mut memory, &mut shelf, &mut skins)
-        };
-
-        let station = get('U', number)?;
-        let backdrops = area
-            .backdrops
-            .iter()
-            .map(|id| get('P', *id))
-            .collect::<Result<_, _>>()?;
-
-        // The scene is lit once, before the camera turns anything.
-        let mut engine = Geometry::default();
-        for command in shine(0, Light::new(LIGHT_DIRECTION, LIGHT_COLOUR)) {
-            engine.run(&command);
-        }
+        let sky = Sky::load(data, area, &format!("U{number:03}"), true)?;
 
         Ok(Self {
-            area,
             number,
-            backdrops,
-            glimmer: Glimmer::ship(&memory, station.skin),
-            station,
-            memory,
-            engine,
+            glimmer: Glimmer::ship(&sky.memory, sky.prop.skin),
+            sky: Box::new(sky),
         })
     }
 
     fn commands(&self, world: &World, saves: &SaveScreen, layer: usize) -> Vec<Command> {
-        let camera = Camera::around(TARGET, ANGLES, DISTANCE);
-        let shift = if layer == UPPER { 0 } else { LOWER_SHIFT };
-        let lens = Lens {
-            shift: LENS.shift + shift,
-            ..LENS
-        };
-
-        let mut commands = vec![Command::Viewport(WHOLE_SCREEN)];
-        commands.extend(look_through(&lens));
-        commands.extend(reset());
-        commands.extend(aim(&camera));
-
         // The original counts a picture of the upper screen after it has drawn it.
         let clock = world.clock.wrapping_sub(u32::from(layer == UPPER));
-        for (index, prop) in self.backdrops.iter().enumerate() {
-            let steps = saves.passes.cast_signed();
-            let mut poses = prop.model.rest.clone();
-            if let Some(root) = poses.first_mut() {
-                *root = Pose {
-                    scale: [BACKDROP_SIZE; 3],
-                    angles: drift(index, self.area.speeds[index], steps, clock),
-                    position: camera.eye,
-                };
-            }
-            prop.model
-                .draw(&poses, &camera, prop.skin, None, &mut commands);
-        }
+        let mut commands = self.sky.commands(saves.passes, clock, layer);
 
+        let station = &self.sky.prop;
         let turned = (saves.passes as u16).wrapping_mul(TURN);
-        let poses = stand(&self.station, None, STATION, turned.wrapping_neg());
-        self.station
+        let poses = stand(station, None, STATION, turned.wrapping_neg());
+        station
             .model
-            .draw(&poses, &camera, self.station.skin, None, &mut commands);
+            .draw(&poses, &Sky::camera(), station.skin, None, &mut commands);
         commands.push(Command::Swap);
         commands
     }
@@ -143,8 +66,6 @@ pub struct SavesView {
     list: Backdrop,
     signs: SpriteSheet,
     cast: Option<Cast>,
-    /// The geometry engine with the polygons of each screen.
-    prepared: [Geometry; 2],
 }
 
 impl SavesView {
@@ -158,7 +79,6 @@ impl SavesView {
             signs: SpriteSheet::parse(data.file(SIGNS)?)
                 .ok_or_else(|| ViewError::Format(SIGNS.to_owned()))?,
             cast: None,
-            prepared: <[Geometry; 2]>::default(),
         })
     }
 
@@ -172,13 +92,10 @@ impl SavesView {
     ) -> Result<Picture, ViewError> {
         let commands = self.commands(data, game, saves, layer)?;
         if let Some(cast) = &mut self.cast {
-            for command in &commands {
-                cast.engine.run(command);
-            }
             // The colours only change along with the lower screen.
             let clock = game.world.clock.wrapping_sub(u32::from(layer == UPPER));
-            cast.glimmer.show(&mut cast.memory, Some(clock));
-            self.prepared[layer].clone_from(&cast.engine);
+            cast.glimmer.show(&mut cast.sky.memory, Some(clock));
+            cast.sky.prepare(&commands, layer);
         }
 
         Ok(self.picture(saves, layer))
@@ -186,18 +103,10 @@ impl SavesView {
 
     /// Draws a screen as it was prepared last.
     pub fn draw(&self, layer: usize) -> SpaceFrame {
-        const BLACK: u16 = 0;
-
-        let Some(cast) = &self.cast else {
-            return SpaceFrame::default();
-        };
-        let backing = Backing {
-            colour: BLACK,
-            alpha: 31,
-            highlights: cast.area.highlights,
-        };
-
-        draw(&self.prepared[layer], &cast.memory, &backing)
+        self.cast
+            .as_ref()
+            .map(|cast| cast.sky.draw(layer))
+            .unwrap_or_default()
     }
 
     /// Returns the commands that draw a screen.
@@ -210,7 +119,7 @@ impl SavesView {
     ) -> Result<Vec<Command>, ViewError> {
         let world = &game.world;
         let cast = match self.cast.take() {
-            Some(cast) if cast.area == world.area && cast.number == saves.station => cast,
+            Some(cast) if cast.sky.area == world.area && cast.number == saves.station => cast,
             _ => Cast::load(data, world.area, saves.station)?,
         };
 

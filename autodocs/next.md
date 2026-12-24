@@ -1,7 +1,7 @@
 # Where to continue
 
 Last updated 2026-12-24. The script debugger works and has been tried by the
-owner. TEXT, MAP3, NAVI, SPACEPORT, and SAVE play in a window, and the page follows them.
+owner. TITMENU, TEXT, MAP3, NAVI, SPACEPORT, and SAVE play in a window, and the page follows them.
 
 ## TEXT scene
 
@@ -51,9 +51,16 @@ It matches the original in seven recordings. See [space-port.md](space-port.md).
 
 It matches the original in five recordings. See [saving.md](saving.md). Still open:
 
-- Loading from the title needs TITMENU, which comes next.
 - Saving a finished game, and loading it, have not been compared.
 - Sounds wait for audio.
+
+## TITMENU scene
+
+It matches the original in seven recordings. See [title-menu.md](title-menu.md). Still open:
+
+- TITLE before it, and LIBRARY behind its database, do not run yet.
+- Sounds wait for audio.
+- The smooth mode adds no pictures between those of the original here.
 
 ## Rendering
 
@@ -63,7 +70,7 @@ about 6 ms in a release build, and 9 ms in a debug build.
 
 ## After that
 
-TITMENU. Then an option that shows buttons as pressed at the space port and in dialogue, for which the
+An option that shows buttons as pressed at the space port and in dialogue, for which the
 sprite sheets have pictures that the original does not use. After that, the other scenes that a space
 port opens, and MAP4; rendering controls in egui; audio (ffmpeg for ADX,
 vgmtrans-cli for Nitro music on first boot, stored as Opus); the battle last.

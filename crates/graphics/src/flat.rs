@@ -59,8 +59,8 @@ pub struct Plane {
     pub priority: u8,
     /// How far the picture moves to the left and up.
     pub scroll: [i32; 2],
-    /// How bright the plane shows together with the scene in three dimensions behind it, and
-    /// how bright that scene shows, in sixteenths. The plane hides the scene without this.
+    /// How bright the plane shows together with what is right behind it, and how bright that
+    /// shows, in sixteenths. The plane hides everything behind it without this.
     pub glow: Option<[i32; 2]>,
     /// The part of the screen in which it shows, as columns and rows, if not everywhere.
     pub window: Option<[Range<usize>; 2]>,
@@ -261,6 +261,8 @@ struct Cover {
     priority: u8,
     colour: Colour,
     glow: Option<[i32; 2]>,
+    /// Number of the plane, unless it is a sprite.
+    plane: Option<usize>,
 }
 
 /// Adds two colours, each with a brightness in sixteenths.
@@ -346,17 +348,16 @@ impl Picture {
                     &[]
                 };
                 let behind = || self.scene_colour(scene, x, y);
-                let colour = match self.pixel(objects, x, y) {
-                    Some(Cover {
-                        priority,
-                        colour,
-                        glow,
-                    }) if priority < self.scene_priority => Some(
-                        glow.and_then(|glow| Some(mix([colour, behind()?], glow)))
-                            .unwrap_or(colour),
-                    ),
-                    covered => behind().or(covered.map(|cover| cover.colour)),
-                };
+                let front = self.pixel(objects, [x, y], None);
+                let colour = front
+                    .filter(|front| front.priority < self.scene_priority)
+                    .and_then(|front| {
+                        let glow = front.glow?;
+                        let next = self.pixel(objects, [x, y], front.plane);
+                        let next = self.foremost(next, behind)?;
+                        Some(mix([front.colour, next], glow))
+                    })
+                    .or_else(|| self.foremost(front, behind));
                 let colour = colour.unwrap_or_else(|| self.plane_palette.colour(0, 0));
                 pixels.push(colour);
             }
@@ -376,10 +377,27 @@ impl Picture {
         (pixel.alpha != 0).then(|| self.scene_fade.apply(pixel.colour))
     }
 
-    /// Returns the foremost pixel of planes and sprites.
+    /// Returns the colour of a pixel or of the scene in three dimensions, whichever is in front.
+    fn foremost(
+        &self,
+        cover: Option<Cover>,
+        scene: impl FnOnce() -> Option<Colour>,
+    ) -> Option<Colour> {
+        match cover {
+            Some(cover) if cover.priority < self.scene_priority => Some(cover.colour),
+            cover => scene().or(cover.map(|cover| cover.colour)),
+        }
+    }
+
+    /// Returns the foremost pixel of planes and sprites, leaving out one of the planes.
     ///
     /// Only the given sprites are considered.
-    fn pixel(&self, objects: &[&Object], x: usize, y: usize) -> Option<Cover> {
+    fn pixel(
+        &self,
+        objects: &[&Object],
+        [x, y]: [usize; 2],
+        without: Option<usize>,
+    ) -> Option<Cover> {
         let object = objects
             .iter()
             .filter_map(|object| Some((object, object.pixel(&self.object_tiles, x, y)?)))
@@ -387,7 +405,9 @@ impl Picture {
         let plane = self
             .planes
             .iter()
-            .filter_map(|(plane, fade)| Some((plane, fade, plane.pixel(x, y)?)))
+            .enumerate()
+            .filter(|(number, _)| Some(*number) != without)
+            .filter_map(|(number, (plane, fade))| Some((plane, fade, number, plane.pixel(x, y)?)))
             .min_by_key(|(plane, ..)| plane.priority);
 
         if let Some((object, index)) = object
@@ -399,15 +419,17 @@ impl Picture {
                 priority: object.priority,
                 colour: self.object_palette.colour(object.bank, index),
                 glow: None,
+                plane: None,
             });
         }
 
-        plane.map(|(plane, fade, (bank, index))| {
+        plane.map(|(plane, fade, number, (bank, index))| {
             let colour = self.plane_palette.colour(bank, index);
             Cover {
                 priority: plane.priority,
                 colour: fade.apply(colour),
                 glow: plane.glow,
+                plane: Some(number),
             }
         })
     }

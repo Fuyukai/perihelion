@@ -16,6 +16,7 @@ mod map;
 mod port;
 mod save_screen;
 mod table;
+mod title_menu;
 mod voyage;
 mod world;
 
@@ -35,5 +36,6 @@ pub use map::{Button, Face, Sheet, Sign, StarMap, Symbol};
 pub use port::{Entry, Header, Mode, Motion, Offer, Outlook, Panel, Port, Site, Vista};
 pub use save_screen::{Errand, Message, Notice, Phase, SaveScreen};
 pub use table::DataTable;
+pub use title_menu::{Category, Label, Page, TitleMenu};
 pub use voyage::{Gauges, Scenery, Unit, Voyage};
 pub use world::{World, WorldHost};

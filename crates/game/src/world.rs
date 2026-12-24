@@ -54,6 +54,8 @@ pub struct World {
     pub station: u32,
     /// What the player wants from the list of saves.
     pub errand: Errand,
+    /// Whether the title menu opens with the database.
+    pub opens_database: bool,
     /// The saves.
     pub card: Arc<Card>,
     /// Passes that saving and loading take at least.
@@ -65,8 +67,6 @@ pub struct World {
 impl World {
     /// Creates the world of a newly started game.
     pub fn new(data: &GameData, card: Arc<Card>) -> Self {
-        /// The area that the title scenes load in a new game.
-        const FIRST_AREA: i32 = 1;
         /// Any state will do. The original's depends on when the console was switched on.
         const FIRST_STATE: u64 = 1;
 
@@ -77,7 +77,7 @@ impl World {
             tables: data.tables.clone(),
             unidentified: [0; UNIDENTIFIED_COUNT],
             ships: Arc::new([ship; SHIP_COUNT]),
-            area: Area::load(data, FIRST_AREA).unwrap_or_default(),
+            area: Area::default(),
             dice: Dice { state: FIRST_STATE },
             route: Route::default(),
             clock: 0,
@@ -87,6 +87,7 @@ impl World {
             has_departed: true,
             station: 0,
             errand: Errand::Save,
+            opens_database: false,
             card,
             card_delay: 0,
             played: PlayTime::default(),

@@ -9,7 +9,7 @@ passes through `Game::follow`, so no scene knows which one comes next.
 | Scene | On entry | Player's choices |
 |---|---|---|
 | TITLE | waits | Start |
-| TITMENU | waits | New Game: `0x1d6` |
+| TITMENU | none | New Game: `0x1d6`; Extra Mode: `0x36`; Load Game: SAVE; the database: LIBRARY; Back: TITLE. See [title-menu.md](title-menu.md) |
 | TEXT | `0x1d7` | replies in dialogue |
 | MAP3 | none | places to pick; Launch: `0x1a5`; Back: NAVI, SPACEPORT, or MAP4. See [star-map.md](star-map.md) |
 | NAVI | none; `0x171` as the fleet travels, `0x1a2` on arrival | Travel on; Open the map: MAP3. See [voyage.md](voyage.md) |
@@ -19,6 +19,7 @@ passes through `Game::follow`, so no scene knows which one comes next.
 | GAME (stub) | waits | sets `PC_RESULT_FG` to 1, 2, or 3, then `0x1d0` |
 | RESULT | `0xf8`, exit ignored | Accept: `0x1b0` |
 | other scenes that a space port opens | wait, and do not run yet | Back: SPACEPORT |
+| LIBRARY | waits, and does not run yet | Back: TITMENU |
 | others | wait, and do not run yet | none |
 
 For scenes that do not run yet, the debugger offers the groups they are known to

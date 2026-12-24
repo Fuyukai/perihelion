@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use perihelion_game::{Card, GameData, Route, World, WorldHost};
+use perihelion_game::{Area, Card, GameData, Route, World, WorldHost};
 use perihelion_savestate::Memory;
 use perihelion_script::{
     Effect, NativeField, Random, ScriptHost, ScriptState, Table, Variable, VariableKind,
@@ -24,8 +24,9 @@ const SHIP_COUNT: u32 = 10;
 /// Where a ship's type is in its record.
 const SHIP_TYPE: u32 = 0x0c;
 const UNIDENTIFIED_COUNT: i32 = 35;
-/// The variable with the number of the region of space.
-const AREA: usize = 220;
+/// The file about the region of space.
+const AREA: u32 = 0x020d_3ed4;
+const AREA_SIZE: u32 = 0x100;
 
 // Addresses of the pointers that the original command handler uses.
 const UNIDENTIFIED_POINTER: u32 = 0x0203_5284;
@@ -103,9 +104,11 @@ impl EmulatedHost {
         let words = |start: u32| {
             std::array::from_fn(|at| self.memory.u32(start + at as u32 * 4).cast_signed())
         };
-        let mut script = self.script_state();
-        let area = script.variables[AREA].value;
-        WorldHost::new(data, world).perform(Effect::LoadArea(area.into()), &mut script);
+        let area: Vec<_> = (AREA..AREA + AREA_SIZE)
+            .step_by(2)
+            .flat_map(|at| self.memory.u16(at).to_le_bytes())
+            .collect();
+        world.area = Area::parse(&area).unwrap_or(world.area);
         let is_set = |address: u32| self.memory.u32(address) == 1;
         world.shows_fleet = is_set(SHOWS_FLEET);
         world.shows_outside = !is_set(SHOWS_FILM);
