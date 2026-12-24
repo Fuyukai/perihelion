@@ -111,6 +111,39 @@ battle, so these are right. The scene itself is not drawn.
 Then SHIPMENU, FORMATION, and the other scenes that a space port opens, which are easier to try with
 battles; MAP4; rendering controls in egui.
 
+## Polish, and later ideas
+
+Asked for by the owner on 2026-12-24. The estimates come from reading the code, not from trials.
+
+Polish, after RESULT:
+
+1. **60 pictures per second outside cutscenes** (SPACEPORT, NAVI, MAP3, GAME, and the rest).
+   Feasible, a scene at a time. Cutscenes can be asked for a pose between two steps; the other
+   scenes only know their last pass. They need the positions of cameras and models of two passes,
+   and a picture between them. The rules keep their timing. Cuts, jumps, and models that appear
+   must not be blended. NAVI and SPACEPORT are good first ones, and GAME is the hardest, because of
+   its particles and cameras. The picture is late by up to one pass.
+2. **The state of the game in the debugger**: party, ships, script variables, and tables. Feasible,
+   and the easiest of these. `World` and `ScriptState` hold all of it, and every moment in the
+   history has its own copy, so the page can also show what changed between two moments. The work is
+   in names for the fields, and in search. Only what the page shows should be sent, as tables are large.
+   Looking comes first; changing values is a separate decision.
+
+Later:
+
+3. **A wgpu renderer for higher resolutions.** Feasible, and the largest of these. The commands and
+   the geometry can stay, and only `raster.rs` needs a counterpart. The rules of the DS for edges,
+   fog, translucent polygons, and depth need care in shaders. The software renderer stays as the reference for
+   comparisons. The flat layers stay at their own size, or are scaled. The window uses
+   `glow` now, and `eframe` can use `wgpu` instead.
+4. **The game in the browser, next to the debugger.** Feasible. The crates below `app` and
+   `debugger` are plain Rust with little that depends on the system, and `eframe`, `wgpu`, and `cpal` all have
+   web versions. To be replaced: files (the player picks a ROM, which stays in the browser, and
+   saves go to its storage), the server (the page calls the session directly), and threads. Open
+   questions are the speed of the software renderer in WebAssembly, and the memory that the history
+   takes. A first trial is to build `game` and `view` for `wasm32-unknown-unknown` and to time a
+   pass. It does not need the wgpu renderer.
+
 ## Also open
 
 - GAME and RESULT use the search for white spots that
