@@ -1,7 +1,7 @@
 # Debugger
 
-`perihelion --rom ROM [--names DIR] [--address HOST:PORT] [--headless]` opens the
-window, and serves one page. With `--headless` there is only the page, and nothing plays.
+`perihelion --rom ROM [--names DIR] [--address HOST:PORT] [--save FILE] [--headless]` opens the
+window, and serves one page. With `--headless` there is only the page, and nothing plays or is saved.
 
 - `History` keeps a record per step, and a copy of the game every 64 steps. An
   earlier moment is recreated from the nearest copy, by repeating the recorded
@@ -22,7 +22,7 @@ window, and serves one page. With `--headless` there is only the page, and nothi
 `Session` owns the running game, and both the window and the page use it.
 
 - The window calls `frame` 59.8261 times a second, with the player's input. In dialogue,
-  on the star map, on voyages, and at space ports, that is one pass of the scene, which draws one of the two screens. For each segment
+  on the star map, on voyages, at space ports, and in the list of saves, that is one pass of the scene, which draws one of the two screens. For each segment
   that ends, the history moves on by one step.
 - Scripts of other scenes run through at once, until they need the player or leave.
 - When a scene is entered, the shown game is recreated from the history, so the history

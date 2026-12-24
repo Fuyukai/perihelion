@@ -695,6 +695,11 @@ impl Game {
 
             let entered = self.continue_after(data, step, exit);
             events.push(Event { entered, ..event });
+            if events.len() >= ScriptFault::LONGEST_RUN {
+                let segment = self.script.segment;
+                self.activity = Activity::Fault(ScriptFault::Endless(segment));
+                break;
+            }
             if self.port().is_some_and(Port::is_departing) && exit == Exit::CastOff {
                 break;
             }

@@ -1,7 +1,7 @@
 # Where to continue
 
 Last updated 2026-12-24. The script debugger works and has been tried by the
-owner. TEXT, MAP3, NAVI, and SPACEPORT play in a window, and the page follows them.
+owner. TEXT, MAP3, NAVI, SPACEPORT, and SAVE play in a window, and the page follows them.
 
 ## TEXT scene
 
@@ -41,12 +41,19 @@ It matches the original in six recordings. See [voyage.md](voyage.md). Still ope
 
 ## SPACEPORT scene
 
-It matches the original in six recordings. See [space-port.md](space-port.md). Still open:
+It matches the original in seven recordings. See [space-port.md](space-port.md). Still open:
 
-- Departing does not save, and the sign that says so is missing.
 - Sounds wait for audio, and so does `PM_BGM_NOW`, which scripts read.
 - The smooth mode adds no pictures between those of the original here.
 - The views after some scenes that do not run yet are assumed.
+
+## SAVE scene
+
+It matches the original in five recordings. See [saving.md](saving.md). Still open:
+
+- Loading from the title needs TITMENU, which comes next.
+- Saving a finished game, and loading it, have not been compared.
+- Sounds wait for audio.
 
 ## Rendering
 
@@ -56,7 +63,9 @@ about 6 ms in a release build, and 9 ms in a debug build.
 
 ## After that
 
-The scenes that a space port opens, MAP4, and saving; rendering controls in egui; audio (ffmpeg for ADX,
+TITMENU. Then an option that shows buttons as pressed at the space port and in dialogue, for which the
+sprite sheets have pictures that the original does not use. After that, the other scenes that a space
+port opens, and MAP4; rendering controls in egui; audio (ffmpeg for ADX,
 vgmtrans-cli for Nitro music on first boot, stored as Opus); the battle last.
 
 ## Also open

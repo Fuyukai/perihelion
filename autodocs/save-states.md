@@ -2,7 +2,7 @@
 
 melonDS 1.1 writes state version 13.0. A state is a list of named sections, each
 with a 16-byte header, and can be read without running the emulator. It holds
-main memory, both tightly coupled memories, video memory with its bank mapping,
+main memory, both tightly coupled memories, the memory of the card (`NDCS`), video memory with its bank mapping,
 and the state of the 3D hardware, including matrices. It does not hold the final
 image, so screenshots have to be taken by running the state in
 [tools/melon](tools/melon/README.md).

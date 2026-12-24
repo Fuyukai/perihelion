@@ -77,6 +77,14 @@ pub enum ScriptFault {
     /// Control passed to a group that does not exist.
     #[error("group {0} does not exist")]
     MissingGroup(u16),
+    /// Control went around in circles without waiting for anything.
+    #[error("segment {0} belongs to a loop that never waits")]
+    Endless(usize),
+}
+
+impl ScriptFault {
+    /// Number of segments that can run at once, before they count as endless.
+    pub const LONGEST_RUN: usize = 50_000;
 }
 
 /// Why execution moved on from a segment.

@@ -32,8 +32,8 @@ The game calls this scene SPACEPORT. It covers the station in orbit and the grou
 - Nobody can depart without a flagship.
 - A touch is remembered until the next pass. An upper pass always replaces it, and a lower one only
   with another touch.
-- The original saves when the fleet departs, if `0x1cb` allows it. For about 50 passes, "NOW AUTO
-  SAVING" slides in while the card is written. Ours leaves at once, because it cannot save yet.
+- The game saves when the fleet departs, if `0x1cb` allows it. "NOW AUTO SAVING" slides in while the
+  card is written. See [saving.md](saving.md).
 
 ## Screens
 
@@ -78,10 +78,9 @@ pictures.py compare raw ours shots/s FIRST
 With `--after STATE`, the tool leaves the scene at the end, and prints every variable and table
 cell that differs from a save state of the original in the next scene.
 
-On 2026-12-24, six recordings with 1,515 passes matched in state and in every geometry command,
-with one exception. All pictures matched, copies included, except for the copy of the last one
-before another scene opens. The exception is the time for which the original saves: 53 passes and
-17 pictures at the end of one recording.
+On 2026-12-24, seven recordings matched in state and in every geometry command. All pictures matched,
+copies included, except for the copy of the last one before another scene opens. One of them has a
+departure with a save, for which the tool needs `--delay 540`.
 
 The recordings start with each of the four views, at five places. They cover both panels,
 the way down and up, a special place, remodelling, departure with and without saving, and

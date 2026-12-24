@@ -52,11 +52,15 @@ fn cross(outside: &Vertex, inside: &Vertex, axis: usize, side: i32) -> Vertex {
     };
     let part = distance(outside);
     let whole = i64::from((part - distance(inside)) as i32);
-    let between =
-        |from: i32, to: i32| (i64::from(from) + i64::from(to - from) * part / whole) as i32;
+    // Places too far away for the numbers of the hardware give a wrong point, but no error.
+    let between = |from: i32, to: i32| {
+        let way = i64::from(to.wrapping_sub(from)).wrapping_mul(part);
+        let share = way.checked_div(whole).unwrap_or_default();
+        i64::from(from).wrapping_add(share) as i32
+    };
 
     let mut place = std::array::from_fn(|at| between(outside.place[at], inside.place[at]));
-    place[axis] = side * place[3];
+    place[axis] = side.wrapping_mul(place[3]);
 
     Vertex {
         place,

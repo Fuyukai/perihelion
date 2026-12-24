@@ -5,7 +5,7 @@ for debugging and analysing the game. It contains no game data and needs a
 legally dumped USA ROM.
 
 At present it runs the game's scripts from New Game onward, and shows what they
-do on a web page. Dialogue, the star map, voyages, and space ports play in a window. Other scenes show their
+do on a web page. Dialogue, the star map, voyages, space ports, and saving play in a window. Other scenes show their
 choices as buttons, nothing is heard yet, and battles are a stub whose result you choose.
 
 ```bash
@@ -17,6 +17,9 @@ This opens the window: Z is A, B is B, Enter is Start, Q is L, W or X is R, the 
 and Down, and the mouse touches the lower screen. Holding X skips dialogue. "Smooth" adds pictures between the original's 30 a second. The
 debugger is at <http://127.0.0.1:7270/>. `PERIHELION_NAMES` can name a directory with
 translated names for scripts and cutscenes.
+
+Saves are kept in `~/.local/share/perihelion/perihelion.sav`, or in the file that `--save` names. It has the
+format of the original's card, so a `.sav` file from an emulator works too.
 
 In the debugger, Space plays and pauses, and these keys move through the history:
 

@@ -493,6 +493,9 @@ impl Dialogue {
             if !matches!(step.next, Next::Segment(_)) {
                 return Ok(false);
             }
+            if steps.len() >= ScriptFault::LONGEST_RUN {
+                return Err(ScriptFault::Endless(engine.state.segment));
+            }
         }
     }
 
