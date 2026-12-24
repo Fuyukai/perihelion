@@ -6,6 +6,7 @@
 | [script-engine.md](script-engine.md) | How scripts work, and how our interpreter was checked |
 | [dialogue.md](dialogue.md) | How the dialogue scene works, and how ours was checked |
 | [star-map.md](star-map.md) | How the star map works, and how ours was checked |
+| [voyage.md](voyage.md) | How voyages and films work, and how ours were checked |
 | [cutscenes.md](cutscenes.md) | How cutscenes and their effects work, and how ours were checked |
 | [rendering.md](rendering.md) | How pictures are drawn, and how the renderer was checked |
 | [scenes.md](scenes.md) | Which scenes run, how they start their scripts, and what is missing |
@@ -16,6 +17,7 @@
 | [tools/melon](tools/melon/README.md) | Runs the original in melonDS from a script: screenshots, memory, traces |
 | [tools/script_oracle.py](tools/script_oracle.py) | Runs the original interpreter for comparison |
 | [tools/map_trace.py](tools/map_trace.py) | Condenses a trace of the original's star map |
+| [tools/navi_trace.py](tools/navi_trace.py) | Condenses a trace of the original's voyage scene |
 | [tools/pictures.py](tools/pictures.py) | Compares pictures of a scene with screenshots |
 | [tools/text_trace.py](tools/text_trace.py) | Condenses a trace of the original's dialogue scene |
 
@@ -25,6 +27,7 @@
 |---|---|
 | `app` | The program, `perihelion`, and its window |
 | `debugger` | History of the running game, and the web page |
+| `film` | Decodes films |
 | `fixed` | Arithmetic with whole numbers, as the game does it |
 | `game` | Tables, ships, scenes, and the shared router |
 | `graphics` | Tiles, sprites, and geometry as the DS draws them |

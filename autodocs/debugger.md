@@ -21,8 +21,8 @@ window, and serves one page. With `--headless` there is only the page, and nothi
 
 `Session` owns the running game, and both the window and the page use it.
 
-- The window calls `frame` 59.8261 times a second, with the player's input. In dialogue
-  and on the star map, that is one pass of the scene, which draws one of the two screens. For each segment
+- The window calls `frame` 59.8261 times a second, with the player's input. In dialogue,
+  on the star map, and on voyages, that is one pass of the scene, which draws one of the two screens. For each segment
   that ends, the history moves on by one step.
 - Scripts of other scenes run through at once, until they need the player or leave.
 - When a scene is entered, the shown game is recreated from the history, so the history
@@ -31,7 +31,7 @@ window, and serves one page. With `--headless` there is only the page, and nothi
   looks once it waits for the player. Playing from there starts the segment anew.
 - The page asks for the revision four times a second, and marks the lines on screen.
 - Scenes that are not drawn show their name and choices as buttons.
-- Keys: Z for A, Enter for Start, Q for L, W or X for R, and the arrows for Up and Down.
+- Keys: Z for A, B for B, Enter for Start, Q for L, W or X for R, and the arrows for Up and Down.
   A click on the lower screen is a touch.
 
 On 2026-12-24, four runs with random input from New Game were compared with the replay

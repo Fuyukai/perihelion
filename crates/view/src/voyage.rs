@@ -102,6 +102,10 @@ impl Cast {
         };
         let mut skins = BTreeMap::new();
         let mut get = |name: &str, moves: bool| {
+            // Ships of the same type do not share their colours, which glimmer.
+            if name.starts_with('S') {
+                skins.clear();
+            }
             load_prop(data, name, moves, &mut memory, &mut shelf, &mut skins)
         };
 
@@ -249,7 +253,7 @@ impl Cast {
                 continue;
             };
 
-            let across = (-50_000.0 - f64::from(-place) * 0.7 * 4.0) as i32;
+            let across = (-50_000.0 - f64::from(place) * 0.7 * 4.0) as i32;
             let [x, y, z] = bob(clock.wrapping_add(delay * DELAY));
             let position = [across + x, y, z - 100_000];
             let motion = Some((MOTION, parade));
@@ -520,7 +524,9 @@ impl VoyageView {
         paint(&self.frame, plane, hurry, 0, [0, 0]);
 
         let age = voyage.passes.saturating_sub(1);
-        for display in DISPLAYS {
+        // The fighters of the last ship take the place of the first display in the original.
+        let first = usize::from(voyage.gauges.units[4].is_some());
+        for display in DISPLAYS.skip(first) {
             play(&self.frame, plane, display, age);
         }
     }

@@ -49,8 +49,8 @@ of a pass appears two frames after the frame that ends it.
   what the place before it had.
 - The light comes from the AREA file, words `0x50` to `0x64`, and is set once on entry.
   Its direction matches here.
-- NAVI and SPACEPORT are said to set lights on every pass, while the matrix of an
-  earlier model is still in place. This has not been checked yet. The geometry engine keeps
+- NAVI sets its light on every pass, while the matrix of an earlier model is still in place.
+  SPACEPORT is said to do the same. The geometry engine keeps
   its matrices between commands, so the lights have to be sent at the same point as in the
   original.
 - Names of places exist only as models, not as text. Their letters, the rings around places, and

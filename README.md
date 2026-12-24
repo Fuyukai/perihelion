@@ -5,7 +5,7 @@ for debugging and analysing the game. It contains no game data and needs a
 legally dumped USA ROM.
 
 At present it runs the game's scripts from New Game onward, and shows what they
-do on a web page. Dialogue and the star map play in a window. Other scenes show their
+do on a web page. Dialogue, the star map, and voyages play in a window. Other scenes show their
 choices as buttons, nothing is heard yet, and battles are a stub whose result you choose.
 
 ```bash
@@ -13,7 +13,7 @@ export PERIHELION_ROM=path/to/rom.nds
 cargo run --release -p perihelion
 ```
 
-This opens the window: Z is A, Enter is Start, Q is L, W or X is R, the arrows are Up
+This opens the window: Z is A, B is B, Enter is Start, Q is L, W or X is R, the arrows are Up
 and Down, and the mouse touches the lower screen. Holding X skips dialogue. "Smooth" adds pictures between the original's 30 a second. The
 debugger is at <http://127.0.0.1:7270/>. `PERIHELION_NAMES` can name a directory with
 translated names for scripts and cutscenes.

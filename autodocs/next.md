@@ -1,7 +1,8 @@
 # Where to continue
 
 Last updated 2026-12-24. The script debugger works and has been tried by the
-owner. TEXT and MAP3 play in a window, and the page follows them. NAVI comes next.
+owner. TEXT, MAP3, and NAVI play in a window, and the page follows them. SPACEPORT comes
+next.
 
 ## TEXT scene
 
@@ -29,6 +30,16 @@ It matches the original in five recordings. See [star-map.md](star-map.md). Stil
 - The smooth mode adds no pictures between those of the original here.
 - The debugger shows places by number, because their names exist only as models.
 
+## NAVI scene
+
+It matches the original in six recordings. See [voyage.md](voyage.md). Still open:
+
+- Sounds wait for audio.
+- The smooth mode adds no pictures between those of the original here.
+- Regions other than the first, and arrival at the end of a route, have not been compared.
+- The history of the debugger grows by about 25 MB per minute while travelling, because the travel
+  script runs so often.
+
 ## Rendering
 
 There is one software renderer with the accuracy of the DS, compared pixel for pixel at
@@ -37,7 +48,7 @@ about 6 ms in a release build, and 9 ms in a debug build.
 
 ## After that
 
-NAVI and SPACEPORT, whose lights need care (see [star-map.md](star-map.md)); rendering controls in egui; audio (ffmpeg for ADX,
+SPACEPORT, whose lights are said to need the same care as in [voyage.md](voyage.md); rendering controls in egui; audio (ffmpeg for ADX,
 vgmtrans-cli for Nitro music on first boot, stored as Opus); the battle last.
 
 ## Also open

@@ -19,8 +19,9 @@ const FRAME_RATE: f64 = 59.8261;
 const MOST_FRAMES: usize = 4;
 
 /// Keys, and the buttons they stand for.
-const KEYS: [(Key, Buttons); 7] = [
+const KEYS: [(Key, Buttons); 8] = [
     (Key::Z, Buttons::A),
+    (Key::B, Buttons::B),
     (Key::Enter, Buttons::START),
     (Key::Q, Buttons::L),
     (Key::W, Buttons::R),
@@ -210,7 +211,7 @@ impl Window {
             ui.selectable_value(speed, TextSpeed::Instant, "Instant");
 
             ui.weak("Keys")
-                .on_hover_text("Z: A\nEnter: Start\nQ: L\nW or X: R\nArrows: Up, Down");
+                .on_hover_text("Z: A\nB: B\nEnter: Start\nQ: L\nW or X: R\nArrows: Up, Down");
         });
     }
 
