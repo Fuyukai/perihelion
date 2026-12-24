@@ -217,6 +217,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "perihelion-graphics"
+version = "0.1.0"
+
+[[package]]
 name = "perihelion-rom"
 version = "0.1.0"
 dependencies = [
@@ -244,9 +248,21 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "perihelion-game",
+ "perihelion-graphics",
  "perihelion-rom",
  "perihelion-savestate",
  "perihelion-script",
+ "perihelion-view",
+]
+
+[[package]]
+name = "perihelion-view"
+version = "0.1.0"
+dependencies = [
+ "perihelion-game",
+ "perihelion-graphics",
+ "perihelion-rom",
+ "thiserror",
 ]
 
 [[package]]

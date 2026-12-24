@@ -1,0 +1,268 @@
+/// Width of a screen in pixels.
+pub const WIDTH: usize = 256;
+/// Height of a screen in pixels.
+pub const HEIGHT: usize = 192;
+
+const TILE_SIZE: usize = 32;
+const BANK_SIZE: usize = 16;
+const MAP_SIZE: usize = 32;
+
+/// The hardware handles no more sprites than this.
+const OBJECT_LIMIT: usize = 128;
+
+/// A colour with six bits for each of red, green, and blue.
+pub type Colour = [u8; 3];
+
+/// 256 colours in 16 banks, with five bits for each component.
+#[derive(Debug, Clone)]
+pub struct Palette([u16; 256]);
+
+impl Default for Palette {
+    fn default() -> Self {
+        Self([0; 256])
+    }
+}
+
+impl Palette {
+    /// Sets colours, starting with a bank.
+    pub fn load(&mut self, bank: u8, colours: &[u16]) {
+        let start = usize::from(bank) * BANK_SIZE;
+        for (colour, new) in self.0[start..].iter_mut().zip(colours) {
+            *colour = *new;
+        }
+    }
+
+    fn colour(&self, bank: u16, index: u8) -> Colour {
+        expand(self.0[usize::from(bank & 15) * BANK_SIZE + usize::from(index)])
+    }
+}
+
+/// Converts a palette entry.
+fn expand(colour: u16) -> Colour {
+    let component = |shift: u16| {
+        let five = colour >> shift & 0x1f;
+        u8::try_from(five << 1).unwrap_or_default()
+    };
+
+    [component(0), component(5), component(10)]
+}
+
+/// A background of 32 by 32 tiles.
+#[derive(Debug, Clone)]
+pub struct Plane {
+    /// Planes and sprites with a lower number cover those with a higher one.
+    pub priority: u8,
+    /// How far the picture moves to the left and up.
+    pub scroll: [i32; 2],
+    pub(crate) map: Vec<u16>,
+    tiles: Vec<u8>,
+}
+
+impl Plane {
+    pub(crate) fn new(tiles: Vec<u8>, priority: u8) -> Self {
+        Self {
+            priority,
+            scroll: [0; 2],
+            map: vec![0; MAP_SIZE * MAP_SIZE],
+            tiles,
+        }
+    }
+
+    /// Returns the bank and the index of the colour of a pixel, unless it is transparent.
+    fn pixel(&self, x: usize, y: usize) -> Option<(u16, u8)> {
+        let [x, y] = [(x, self.scroll[0]), (y, self.scroll[1])].map(|(at, scroll)| {
+            let extent = i32::try_from(MAP_SIZE * 8).unwrap_or(i32::MAX);
+            let at = i32::try_from(at).unwrap_or(i32::MAX);
+            usize::try_from((at + scroll).rem_euclid(extent)).unwrap_or_default()
+        });
+
+        let entry = self.map[y / 8 * MAP_SIZE + x / 8];
+        let x = if entry & 0x400 != 0 { 7 - x % 8 } else { x % 8 };
+        let y = if entry & 0x800 != 0 { 7 - y % 8 } else { y % 8 };
+        let index = texel(&self.tiles, usize::from(entry & 0x3ff), x, y);
+
+        (index != 0).then_some((entry >> 12, index))
+    }
+}
+
+/// A sprite.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Object {
+    /// Left edge.
+    pub x: i32,
+    /// Top edge.
+    pub y: i32,
+    /// Width and height in tiles.
+    pub size: [usize; 2],
+    /// Number of its first tile.
+    pub tile: u16,
+    /// Bank of the palette.
+    pub bank: u16,
+    /// It covers planes with the same number or a higher one.
+    pub priority: u8,
+    /// Whether it is mirrored horizontally and vertically.
+    pub mirrored: [bool; 2],
+}
+
+impl Object {
+    /// Decodes the hardware's description of a sprite.
+    pub(crate) fn from_attributes([first, second, third]: [u16; 3]) -> Self {
+        let long = [[2, 1], [4, 1], [4, 2], [8, 4]];
+        let side = usize::from(second >> 14);
+        let size = match first >> 14 {
+            0 => [1 << side; 2],
+            1 => long[side],
+            _ => [long[side][1], long[side][0]],
+        };
+
+        Self {
+            x: i32::from(second & 0x1ff),
+            y: i32::from(first & 0xff),
+            size,
+            tile: third & 0x3ff,
+            bank: third >> 12,
+            priority: u8::try_from(third >> 10 & 3).unwrap_or_default(),
+            mirrored: [second & 0x1000 != 0, second & 0x2000 != 0],
+        }
+    }
+
+    /// Returns the index of the colour of a pixel, unless it is transparent.
+    fn pixel(&self, tiles: &[u8], x: usize, y: usize) -> Option<u8> {
+        let size = self.size.map(|tiles| tiles * 8);
+        let within = |at: usize, start: i32, extent: usize, span: i32| {
+            let distance = i32::try_from(at).ok()? - start;
+            let distance = usize::try_from(distance.rem_euclid(span)).ok()?;
+            (distance < extent).then_some(distance)
+        };
+
+        let mut x = within(x, self.x, size[0], 512)?;
+        let mut y = within(y, self.y, size[1], 256)?;
+        if self.mirrored[0] {
+            x = size[0] - 1 - x;
+        }
+        if self.mirrored[1] {
+            y = size[1] - 1 - y;
+        }
+
+        let tile = usize::from(self.tile) + y / 8 * self.size[0] + x / 8;
+        let index = texel(tiles, tile, x % 8, y % 8);
+
+        (index != 0).then_some(index)
+    }
+}
+
+/// Reads a pixel of a tile with 16 colours. Tiles that do not exist are transparent.
+fn texel(tiles: &[u8], tile: usize, x: usize, y: usize) -> u8 {
+    let pair = tiles
+        .get(tile * TILE_SIZE + y * 4 + x / 2)
+        .copied()
+        .unwrap_or_default();
+
+    pair >> (x % 2 * 4) & 15
+}
+
+/// A change of brightness.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Fade(
+    /// Sixteenths of the way to black if negative, or to white.
+    pub i32,
+);
+
+impl Fade {
+    /// Changes a colour as the hardware does.
+    pub fn apply(self, colour: Colour) -> Colour {
+        colour.map(|component| {
+            let component = i32::from(component);
+            let changed = if self.0 < 0 {
+                component - ((component * -self.0 + 7) >> 4)
+            } else {
+                component + (((63 - component) * self.0 + 8) >> 4)
+            };
+
+            u8::try_from(changed).unwrap_or_default()
+        })
+    }
+}
+
+/// The parts of a screen that are not in three dimensions.
+#[derive(Debug, Clone, Default)]
+pub struct Picture {
+    /// Colours of the planes. The first one fills the screen where nothing else is.
+    pub plane_palette: Palette,
+    /// Colours of the sprites.
+    pub object_palette: Palette,
+    /// Tiles of the sprites.
+    pub object_tiles: Vec<u8>,
+    /// Planes, each with its fade. The first covers the others if they have the same priority.
+    pub planes: Vec<(Plane, Fade)>,
+    /// Sprites. The first covers the others.
+    pub objects: Vec<Object>,
+    /// Priority of the scene in three dimensions, which any plane of the same priority is behind.
+    pub scene_priority: u8,
+    /// Sixteenths of the way to white, for the whole screen.
+    pub whiteness: i32,
+}
+
+/// The pixels of a screen, row by row.
+pub type Frame = Vec<Colour>;
+
+impl Picture {
+    /// Draws the picture over a scene in three dimensions.
+    ///
+    /// `scene` returns the colour of the scene at a pixel, unless it is transparent.
+    pub fn draw(&self, scene: impl Fn(usize, usize) -> Option<Colour>) -> Frame {
+        let mut frame = Vec::with_capacity(WIDTH * HEIGHT);
+        for y in 0..HEIGHT {
+            for x in 0..WIDTH {
+                let covered = self.pixel(x, y);
+                let colour = match covered {
+                    Some((priority, colour)) if priority < self.scene_priority => Some(colour),
+                    _ => scene(x, y).or(covered.map(|(_, colour)| colour)),
+                };
+                let colour = colour.unwrap_or_else(|| self.plane_palette.colour(0, 0));
+                frame.push(self.whiten(colour));
+            }
+        }
+
+        frame
+    }
+
+    /// Changes a colour as the brightness of the whole screen does.
+    pub fn whiten(&self, colour: Colour) -> Colour {
+        colour.map(|component| {
+            let component = i32::from(component);
+            let changed = component + (((63 - component) * self.whiteness) >> 4);
+
+            u8::try_from(changed).unwrap_or_default()
+        })
+    }
+
+    /// Returns the priority and the colour of the foremost pixel of planes and sprites.
+    pub fn pixel(&self, x: usize, y: usize) -> Option<(u8, Colour)> {
+        let object = self
+            .objects
+            .iter()
+            .take(OBJECT_LIMIT)
+            .filter_map(|object| Some((object, object.pixel(&self.object_tiles, x, y)?)))
+            .min_by_key(|(object, _)| object.priority);
+        let plane = self
+            .planes
+            .iter()
+            .filter_map(|(plane, fade)| Some((plane, fade, plane.pixel(x, y)?)))
+            .min_by_key(|(plane, ..)| plane.priority);
+
+        if let Some((object, index)) = object
+            && plane
+                .as_ref()
+                .is_none_or(|(plane, ..)| object.priority <= plane.priority)
+        {
+            let colour = self.object_palette.colour(object.bank, index);
+            return Some((object.priority, colour));
+        }
+
+        plane.map(|(plane, fade, (bank, index))| {
+            let colour = self.plane_palette.colour(bank, index);
+            (plane.priority, fade.apply(colour))
+        })
+    }
+}

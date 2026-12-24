@@ -14,7 +14,7 @@ melonDS is fetched at tag 1.1, because later versions reject our save states.
 |---|---|
 | `load PATH` / `save PATH` | Load or save a state |
 | `run FRAMES` | Run |
-| `record FRAMES PREFIX` | Run, saving a screenshot of each frame as `PREFIX00000.ppm` |
+| `record FRAMES PREFIX` | Run, saving a screenshot of each frame as `PREFIX00000.ppm`, with the number that `exec` reports |
 | `keys A Start ...` | Hold exactly these keys; none if empty |
 | `touch X Y` / `release` | Touch screen |
 | `shot PATH` | Save both screens, top first, as a 256x384 PPM |

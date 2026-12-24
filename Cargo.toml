@@ -10,9 +10,11 @@ publish = false
 [workspace.dependencies]
 perihelion-debugger = { path = "crates/debugger" }
 perihelion-game = { path = "crates/game" }
+perihelion-graphics = { path = "crates/graphics" }
 perihelion-rom = { path = "crates/rom" }
 perihelion-savestate = { path = "crates/savestate" }
 perihelion-script = { path = "crates/script" }
+perihelion-view = { path = "crates/view" }
 clap = { version = "4", features = ["derive", "env"] }
 encoding_rs = "0.8"
 serde = { version = "1", features = ["derive"] }

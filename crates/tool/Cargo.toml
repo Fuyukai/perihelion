@@ -6,9 +6,11 @@ publish.workspace = true
 
 [dependencies]
 perihelion-game.workspace = true
+perihelion-graphics.workspace = true
 perihelion-rom.workspace = true
 perihelion-savestate.workspace = true
 perihelion-script.workspace = true
+perihelion-view.workspace = true
 clap.workspace = true
 
 [lints]

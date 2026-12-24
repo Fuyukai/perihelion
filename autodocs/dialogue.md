@@ -84,12 +84,56 @@ Not covered:
 
 ## Picture
 
-Read from the original, and not implemented yet:
+The main engine draws the lower screen in phase 1 and the upper screen in phase 0.
+The other screen shows a 15-bit capture of its last picture. The planes and sprites
+of the lower screen are implemented. The cutscenes and the upper screen are not.
 
-- BG0 is the 3D cutscene, BG1 the nameplate and window (`TA000BG1.bgd`), BG3 the
-  portrait (`v%03d_%02d.bgd`). Objects come from `T000OBJ.obd`.
-- A character is an 8x16 object with tile `code + 0x103`, moved right by
-  `(8 - width) / 2`.
-- The portrait fades by palette entries 64 to 79, over levels 0 to 31 in steps of 2.
-- The lower screen shows one cutscene layer with the portrait and the text. The
-  upper screen shows the other layer.
+| Layer | Contents | Priority |
+|---|---|---|
+| BG0 | Cutscene, in 3D | 3 |
+| BG1 | Nameplate, `TA000BG1.bgd`, palette bank 0 | 0 |
+| BG3 | Portrait, `v%03d_%02d.bgd`, palette bank 1 | 2 |
+| Objects | `T000OBJ.obd`: window (1), choice box (2), hidden mark (9), prompt (10) | |
+
+- A character is an 8x16 object with tile `code + 0x103`, moved left by
+  `(8 - width) / 2`. At most 107 are drawn. Codes 0 and 1 are not.
+- Sprites are added twice a pass, one animation step apart.
+- The portrait has a level from 0 to 31, in steps of 2, and shows from level 4. It
+  is darkened by `16 - level / 2` sixteenths with the blend unit. It slides in from
+  8 pixels away, and covers 0.35 of the rest on each pass. The original also fades
+  palette entries 64 to 79, which has no visible effect.
+- The nameplate follows variable 275, `PS_NAMEPLATE`. 0 is a name by speaker and a
+  frame, 1 is name 200 and a frame, 2 is animation 0.
+- A shake is `trunc(frames * sin * strength * 0.00001)`. The angle follows the frame
+  counter at `0x027e00a0`, at speed 2.0 for the portrait's X, 2.1 for its Y, and
+  3.5 for BG0.
+- A scene starts white, and clears by a sixteenth each pass once the upper layer has
+  its first cutscene. The brightness of a pass reaches the screen one frame before
+  its picture, so a picture appears with the brightness of the next pass.
+- When a cutscene layer is not at level 16, BG0 fades. The lower one fades to black,
+  or to white if variable 1596, `PS_FADEPATTERN`, is set. The upper one fades to
+  black. This is read from the original, and not implemented yet.
+- Blending down adds 7 before it divides by 16, blending up adds 8, and the
+  brightness of the whole screen adds nothing. This is what melonDS does.
+
+### Comparison with the original
+
+[tools/text_pictures.py](tools/text_pictures.py) compares every pixel of the lower
+screen that covers the cutscene. `--clock` sets the frame counter, which shakes
+depend on.
+
+```text
+text_pictures.py record PROBE shots/m 1100 > probe
+melon-script game.nds < probe > trace
+text_trace.py trace > original.txt
+perihelion-tool dialogue original.txt --segment SEGMENT --clock CLOCK --pictures ours
+text_pictures.py compare trace ours shots/m
+```
+
+On 2026-12-24, 11 segments of up to 1,100 frames matched, except for 5 pictures:
+
+- Pass 3 of segments 22, 159, 1934, and 8681. The original reads files for 20 frames
+  or more in pass 4, and shows the previous brightness meanwhile. We do not copy
+  loading times.
+- Pass 207 of segment 159, where the portrait differs by one step of brightness for one frame. The
+  cause is not known; the original may have missed a vertical blank.

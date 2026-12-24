@@ -38,6 +38,12 @@ enum Action {
         /// Segment at which the scene starts, if it is not the usual one.
         #[arg(long)]
         segment: Option<usize>,
+        /// Directory that receives the lower screen of every pass that draws it.
+        #[arg(long)]
+        pictures: Option<PathBuf>,
+        /// Value of the counter at `0x027e00a0` when the trace starts. Shakes follow it.
+        #[arg(long, default_value_t = 0)]
+        clock: u32,
     },
     /// Runs every group from a save state and prints a digest of each result.
     RunAll {
@@ -70,8 +76,14 @@ fn main() -> Result<(), Box<dyn Error>> {
                 println!("{}", Listing::new(&script, &phrasing, group));
             }
         }
-        Action::Dialogue { trace, segment } => {
-            dialogue::replay(&GameData::load(rom)?, &trace, segment)?;
+        Action::Dialogue {
+            trace,
+            segment,
+            pictures,
+            clock,
+        } => {
+            let data = GameData::load(rom)?;
+            dialogue::replay(&data, &trace, segment, clock, pictures.as_deref())?;
         }
         Action::RunAll { state, limit } => run_all(&script, &Memory::open(&state)?, limit),
     }

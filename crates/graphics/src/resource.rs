@@ -1,0 +1,198 @@
+use crate::{
+    Object, Plane,
+    bytes::{half, halves, word},
+};
+
+/// Tiles in a row of a background.
+const ROW: i32 = 32;
+
+/// A moment at which an animation changes its picture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Key {
+    /// Step at which the picture appears.
+    pub step: u16,
+    /// Number of the picture.
+    pub picture: u16,
+}
+
+/// A sequence of pictures.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Animation {
+    /// Whether it starts again after its last step.
+    pub repeats: bool,
+    /// The pictures, in order.
+    pub keys: Vec<Key>,
+}
+
+impl Animation {
+    /// Returns the picture that shows after a number of steps.
+    pub fn picture(&self, age: u32) -> Option<u16> {
+        let last = u32::from(self.keys.last()?.step);
+        let step = if self.repeats {
+            age % (last + 1)
+        } else {
+            age.min(last)
+        };
+
+        let key = self.keys.iter().rfind(|key| u32::from(key.step) <= step)?;
+        Some(key.picture)
+    }
+
+    /// Reads the animations of a file.
+    fn read(file: &[u8], table: usize, count: usize, keys: usize) -> Option<Vec<Self>> {
+        (0..count)
+            .map(|index| {
+                let header = word(file, table + index * 8)?;
+                let first = usize::from(half(file, header + 6)?);
+                let keys = (first..first + usize::from(half(file, header + 4)?))
+                    .map(|key| {
+                        Some(Key {
+                            step: half(file, keys + key * 8)?,
+                            picture: half(file, keys + key * 8 + 2)?,
+                        })
+                    })
+                    .collect::<Option<_>>()?;
+
+                Some(Self {
+                    repeats: half(file, header)? == 1,
+                    keys,
+                })
+            })
+            .collect()
+    }
+}
+
+/// A background, with pictures that can be put on it (`.bgd`).
+#[derive(Debug, Clone)]
+pub struct Backdrop {
+    /// Its colours.
+    pub palette: Vec<u16>,
+    /// Its animations.
+    pub animations: Vec<Animation>,
+    tiles: Vec<u8>,
+    map: Vec<u16>,
+    pictures: Vec<Vec<[u16; 2]>>,
+}
+
+impl Backdrop {
+    /// Reads a file.
+    pub fn parse(file: &[u8]) -> Option<Self> {
+        let tiles = word(file, 0x18)?;
+        let tiles = file.get(tiles..tiles + usize::from(half(file, 0x0a)?))?;
+        let pictures = (0..word(file, 0x24)?)
+            .map(|index| {
+                let entry = word(file, 0x28)? + index * 8;
+                let cells = halves(file, word(file, entry)?, word(file, entry + 4)? * 2)?;
+                Some(cells.as_chunks().0.to_vec())
+            })
+            .collect::<Option<_>>()?;
+
+        Some(Self {
+            palette: halves(file, word(file, 0x1c)?, usize::from(half(file, 0x10)? / 2))?,
+            animations: Animation::read(
+                file,
+                word(file, 0x30)?,
+                word(file, 0x2c)?,
+                word(file, 0x34)?,
+            )?,
+            tiles: tiles.to_vec(),
+            map: halves(file, word(file, 0x20)?, usize::from(half(file, 0x16)? / 2))?,
+            pictures,
+        })
+    }
+
+    /// Returns the background as a plane whose colours start at a bank of the palette.
+    pub fn plane(&self, priority: u8, bank: u8) -> Plane {
+        let mut plane = Plane::new(self.tiles.clone(), priority);
+        for (cell, entry) in plane.map.iter_mut().zip(&self.map) {
+            *cell = entry.wrapping_add(u16::from(bank) << 12);
+        }
+
+        plane
+    }
+
+    /// Puts a picture on a plane, with its corner at a tile.
+    pub fn paint(&self, plane: &mut Plane, picture: u16, [x, y]: [i32; 2]) {
+        for [cell, entry] in self
+            .pictures
+            .get(usize::from(picture))
+            .into_iter()
+            .flatten()
+        {
+            let at = i32::from(*cell) + x + y * ROW;
+            let cell = usize::try_from(at)
+                .ok()
+                .and_then(|at| plane.map.get_mut(at));
+
+            if let Some(cell) = cell {
+                *cell = *entry;
+            }
+        }
+    }
+}
+
+/// Sprites, and pictures made of them (`.obd`).
+#[derive(Debug, Clone)]
+pub struct SpriteSheet {
+    /// Its colours.
+    pub palette: Vec<u16>,
+    /// Its tiles.
+    pub tiles: Vec<u8>,
+    /// Its animations.
+    pub animations: Vec<Animation>,
+    pictures: Vec<Vec<Object>>,
+}
+
+impl SpriteSheet {
+    /// Reads a file.
+    pub fn parse(file: &[u8]) -> Option<Self> {
+        let tiles = word(file, 0x18)?;
+        let tiles = file.get(tiles..tiles + usize::from(half(file, 0x0a)?))?;
+        let pictures = (0..usize::from(half(file, 0x12)?))
+            .map(|index| {
+                let entry = word(file, 0x20)? + index * 8;
+                let objects = halves(file, word(file, entry)?, word(file, entry + 4)? * 4)?;
+                Some(
+                    objects
+                        .as_chunks()
+                        .0
+                        .iter()
+                        .map(|[a, b, c, _]| Object::from_attributes([*a, *b, *c]))
+                        .collect(),
+                )
+            })
+            .collect::<Option<_>>()?;
+
+        Some(Self {
+            palette: halves(file, word(file, 0x1c)?, usize::from(half(file, 0x10)? / 2))?,
+            animations: Animation::read(
+                file,
+                word(file, 0x24)?,
+                usize::from(half(file, 0x14)?),
+                word(file, 0x28)?,
+            )?,
+            tiles: tiles.to_vec(),
+            pictures,
+        })
+    }
+
+    /// Returns the sprites that an animation shows after a number of steps, moved by an offset.
+    pub fn objects(
+        &self,
+        animation: usize,
+        age: u32,
+        [x, y]: [i32; 2],
+    ) -> impl Iterator<Item = Object> {
+        self.animations
+            .get(animation)
+            .and_then(|animation| animation.picture(age))
+            .and_then(|picture| self.pictures.get(usize::from(picture)))
+            .into_iter()
+            .flatten()
+            .map(move |object| Object {
+                x: object.x + x,
+                y: object.y + y,
+                ..*object
+            })
+    }
+}

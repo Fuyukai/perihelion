@@ -12,6 +12,7 @@
 | [tools/drive_page.py](tools/drive_page.py) | Tries the debugger page in a browser |
 | [tools/melon](tools/melon/README.md) | Runs the original in melonDS from a script: screenshots, memory, traces |
 | [tools/script_oracle.py](tools/script_oracle.py) | Runs the original interpreter for comparison |
+| [tools/text_pictures.py](tools/text_pictures.py) | Compares pictures of the dialogue scene with screenshots |
 | [tools/text_trace.py](tools/text_trace.py) | Condenses a trace of the original's dialogue scene |
 
 ## Crates
@@ -21,7 +22,9 @@
 | `app` | The program, `perihelion` |
 | `debugger` | History of the running game, and the web page |
 | `game` | Tables, ships, scenes, and the shared router |
+| `graphics` | Tiles, sprites, and how the DS combines them |
 | `rom` | Finds files in the ROM |
 | `script` | Script file, commands, interpreter, and listings |
 | `savestate` | Emulated memory from melonDS save states |
 | `tool` | Command-line access to scripts, and comparison with the original |
+| `view` | Turns the state of a scene into pictures |

@@ -265,7 +265,7 @@ int main(int count, char** arguments)
                 nds->RunFrame();
                 frame++;
                 char name[16];
-                snprintf(name, sizeof name, "%05u.ppm", n);
+                snprintf(name, sizeof name, "%05d.ppm", frame);
                 screenshot(*nds, path + name);
             }
         }

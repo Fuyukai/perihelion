@@ -169,6 +169,13 @@ impl Game {
         }
     }
 
+    /// Sets the counter that screen shakes follow, which the original shares between scenes.
+    pub const fn set_clock(&mut self, clock: u32) {
+        if let Some(dialogue) = &mut self.dialogue {
+            dialogue.clock = clock;
+        }
+    }
+
     /// Lets the dialogue scene go through one pass of its main loop.
     ///
     /// Passes alternate between the two screens, and text only moves on for the lower
@@ -179,10 +186,13 @@ impl Game {
         };
 
         let was_hidden = dialogue.hidden;
+        if lower {
+            dialogue.prepare();
+        }
         dialogue.listen(input);
         let mut result = Ok(Vec::new());
 
-        if lower && !was_hidden {
+        if lower {
             let ship_name = self.world.ship_name().to_vec();
             let mut host = WorldHost::new(data, &mut self.world);
             let mut engine = Engine {
@@ -190,9 +200,16 @@ impl Game {
                 state: &mut self.script,
                 host: &mut host,
             };
-            result = dialogue.read(&mut engine, &data.font, &ship_name);
+            if !was_hidden {
+                result = dialogue.read(&mut engine, &data.font, &ship_name);
+            }
+            result = result.and_then(|steps| dialogue.present(&mut engine).map(|()| steps));
+            dialogue.quake();
+        } else {
+            dialogue.tick();
         }
         dialogue.change(usize::from(lower), self.script.parameters[0]);
+        dialogue.brighten();
 
         match result {
             Ok(steps) => steps

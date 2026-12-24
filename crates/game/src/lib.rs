@@ -11,7 +11,8 @@ mod world;
 
 pub use data::{GameData, LoadError};
 pub use dialogue::{
-    Choices, Dialogue, DialogueInput, Font, Glyph, Item, Layer, Mark, Portrait, Shake,
+    Choices, Dialogue, DialogueInput, Figure, Font, Glyph, Item, Layer, Mark, Plate, Portrait,
+    Shake, Stage,
 };
 pub use game::{Choice, Event, Game, Pending};
 pub use table::DataTable;

@@ -2,6 +2,7 @@
 
 mod font;
 mod layout;
+mod stage;
 
 use std::mem;
 
@@ -12,6 +13,8 @@ use perihelion_script::{
 pub use font::Font;
 use layout::Layout;
 pub use layout::{Choices, Glyph, Item, Mark};
+use stage::Marks;
+pub use stage::{Figure, Plate, Stage};
 
 /// Number of the speaker while nobody speaks.
 const NOBODY: i16 = -1;
@@ -26,6 +29,7 @@ const PAGE_WAIT: i32 = 4;
 const COOLDOWN: i32 = 10;
 
 const FULL_LEVEL: i32 = 16;
+const FULL_WHITENESS: i32 = 16;
 /// Value of the first scene parameter at which a fade moves by one level a pass.
 const FADE_BASE: i32 = 4;
 
@@ -95,6 +99,30 @@ pub struct Shake {
     pub frames: i32,
 }
 
+impl Shake {
+    /// Returns how far it moves the portrait to the left and up, and the cutscene to the left.
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_precision_loss,
+        clippy::cast_sign_loss,
+        reason = "the original calculates with small floating-point numbers"
+    )]
+    fn displacement(self, clock: u32) -> [i32; 3] {
+        const SPEEDS: [f32; 3] = [2.0, 2.1, 3.5];
+        const SCALE: f32 = 1.0e-5;
+        /// The sine of every sixteenth of a turn, with 4096 for 1.
+        const SINES: [i32; 16] = [
+            0, 1567, 2896, 3784, 4096, 3784, 2896, 1567, 0, -1567, -2896, -3784, -4096, -3784,
+            -2896, -1567,
+        ];
+
+        SPEEDS.map(|speed| {
+            let turn = (clock as f32 * speed) as u32 as usize % SINES.len();
+            ((self.frames * SINES[turn] * self.strength) as f32 * SCALE) as i32
+        })
+    }
+}
+
 /// The state of the dialogue scene.
 #[derive(Debug, Clone)]
 pub struct Dialogue {
@@ -112,6 +140,13 @@ pub struct Dialogue {
     pub window: bool,
     /// Whether the player has hidden the dialogue.
     pub hidden: bool,
+    /// What the lower screen shows.
+    pub stage: Stage,
+    /// How white both screens are, in sixteenths. They start white, and clear once the
+    /// upper one has a cutscene.
+    pub whiteness: i32,
+    /// Counts pairs of passes. Shakes follow it.
+    pub(crate) clock: u32,
     layout: Layout,
     /// Where the next page starts in the current segment.
     offset: usize,
@@ -144,6 +179,9 @@ impl Default for Dialogue {
             shake: Shake::default(),
             window: true,
             hidden: false,
+            stage: Stage::default(),
+            whiteness: FULL_WHITENESS,
+            clock: 0,
             layout: Layout::default(),
             offset: 0,
             rate: NORMAL_RATE,
@@ -256,8 +294,64 @@ impl Dialogue {
         self.hold = Hold::None;
         self.hold_steps = 0;
         self.shake = Shake::default();
+        self.stage.write(&self.items);
+        self.present(engine)?;
+        self.stage.settle();
+        if self.layers[1].loads != 0 {
+            self.whiteness = 0;
+        }
 
         Ok(())
+    }
+
+    /// Lets the scene appear, once it is ready. A pass is shown with the brightness this leaves.
+    pub fn brighten(&mut self) {
+        self.whiteness = if self.layers[1].loads == 0 {
+            FULL_WHITENESS
+        } else {
+            (self.whiteness - 1).max(0)
+        };
+    }
+
+    /// Prepares the window and the marks for the state in which a pass finds the scene.
+    pub fn prepare(&mut self) {
+        self.stage.mark(&Marks {
+            hidden: self.hidden,
+            window: self.window,
+            prompt: self.prompt && self.is_revealed(),
+            boxes: self.layout.choices.count,
+        });
+
+        if self.hidden {
+            self.stage.glyphs.clear();
+        }
+    }
+
+    /// Updates the portrait and the nameplate after the text has moved on.
+    pub fn present<Host: ScriptHost>(
+        &mut self,
+        engine: &mut Engine<'_, Host>,
+    ) -> Result<(), ScriptFault> {
+        const PLATE_STYLE: Operand = Operand::Variable(275);
+
+        let style = engine.read(PLATE_STYLE)?;
+        self.stage
+            .follow(self.speaker, &self.portraits, self.hidden, style);
+
+        Ok(())
+    }
+
+    /// Moves the screen shake on.
+    pub fn quake(&mut self) {
+        let [x, y, scene] = self.shake.displacement(self.clock);
+        self.stage.figure_shift = [x, y];
+        self.stage.scene_shift = scene;
+        self.shake.frames = (self.shake.frames - 1).max(0);
+    }
+
+    /// Counts a pass that draws the upper screen.
+    pub const fn tick(&mut self) {
+        self.clock += 1;
     }
 
     fn is_revealed(&self) -> bool {
@@ -275,7 +369,10 @@ impl Dialogue {
         self.skip = input.skip;
 
         if self.hidden {
-            self.hidden = !input.start;
+            if input.start {
+                self.hidden = false;
+                self.stage.resume = None;
+            }
             return;
         }
 
@@ -337,6 +434,7 @@ impl Dialogue {
         loop {
             let again = self.turn(engine, font, ship_name, &mut steps)?;
             self.reveal(engine)?;
+            self.stage.write(&self.items);
 
             let left = steps
                 .last()
@@ -604,6 +702,11 @@ impl Dialogue {
 }
 
 impl Layer {
+    /// Tells whether the layer has its full brightness.
+    pub const fn is_steady(&self) -> bool {
+        self.level == FULL_LEVEL
+    }
+
     /// Asks for another cutscene, unless it has no camera, which cancels the request.
     fn request(&mut self, files: CutsceneFiles) {
         self.next = files.camera.is_some().then_some(files);

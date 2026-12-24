@@ -89,6 +89,11 @@ impl GameData {
         })
     }
 
+    /// Returns the contents of a file in the ROM.
+    pub fn file(&self, path: &str) -> Result<&[u8], RomError> {
+        self.rom.file(path)
+    }
+
     /// Loads a numbered set of enemy ships.
     pub(crate) fn enemies(&self, id: i32) -> Option<DataTable> {
         let path = format!("/data/enemytbl/enemy_{id:03}.bin");
