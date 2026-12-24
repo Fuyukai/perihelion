@@ -9,14 +9,27 @@ use eframe::egui::{
     TextureHandle, TextureOptions, Ui, Vec2, ViewportBuilder, vec2,
 };
 use perihelion_debugger::{Playback, Request, Session, view::Options};
-use perihelion_game::{DialogueInput, GameData, TextSpeed};
+use perihelion_game::{Buttons, GameData, Input, TextSpeed};
 use perihelion_graphics::{Frame, HEIGHT, WIDTH};
-use perihelion_view::{DialogueView, Moment};
+use perihelion_view::{GameView, Moment};
 
 /// Frames that the DS shows in a second.
 const FRAME_RATE: f64 = 59.8261;
 /// Frames to catch up on at once. When more are due, the game slows down instead.
 const MOST_FRAMES: usize = 4;
+
+/// Keys, and the buttons they stand for.
+const KEYS: [(Key, Buttons); 7] = [
+    (Key::Z, Buttons::A),
+    (Key::Enter, Buttons::START),
+    (Key::Q, Buttons::L),
+    (Key::W, Buttons::R),
+    (Key::X, Buttons::R),
+    (Key::ArrowUp, Buttons::UP),
+    (Key::ArrowDown, Buttons::DOWN),
+];
+/// Frames that a touch lasts at least, so that both screens have had their turn.
+const TOUCH_FRAMES: u32 = 2;
 
 const SCREEN: Vec2 = vec2(WIDTH as f32, HEIGHT as f32);
 const LOWER: usize = 0;
@@ -26,7 +39,7 @@ const UPPER: usize = 1;
 struct Window {
     session: Arc<Mutex<Session>>,
     data: Arc<GameData>,
-    view: DialogueView,
+    view: GameView,
     /// Pictures of the lower and the upper screen.
     screens: [TextureHandle; 2],
     options: Options,
@@ -35,13 +48,15 @@ struct Window {
     /// Time at which the next frame is due.
     due: f64,
     /// Input that no frame has seen yet.
-    input: DialogueInput,
+    input: Input,
+    /// Frames for which a touch still lasts, even if it ends sooner.
+    touch_frames: u32,
     problem: Option<String>,
 }
 
 /// Opens the window, and runs the session's game in it until it is closed.
 pub fn open(session: Arc<Mutex<Session>>, data: Arc<GameData>) -> Result<(), Box<dyn Error>> {
-    let view = DialogueView::new(&data)?;
+    let view = GameView::new(&data)?;
     let options = lock(&session).options();
     lock(&session).handle(Request::Play);
     lock(&session).text_speed = TextSpeed::Fast;
@@ -73,7 +88,8 @@ pub fn open(session: Arc<Mutex<Session>>, data: Arc<GameData>) -> Result<(), Box
                 options,
                 revision: None,
                 due: 0.0,
-                input: DialogueInput::default(),
+                input: Input::default(),
+                touch_frames: 0,
                 problem: None,
             }))
         }),
@@ -85,9 +101,18 @@ pub fn open(session: Arc<Mutex<Session>>, data: Arc<GameData>) -> Result<(), Box
 impl eframe::App for Window {
     fn logic(&mut self, context: &egui::Context, _: &mut eframe::Frame) {
         let now = context.input(|input| {
-            self.input.accept |= input.key_pressed(Key::Z);
-            self.input.start |= input.key_pressed(Key::Enter);
-            self.input.skip = input.key_down(Key::X);
+            self.input.held = Buttons::default();
+            for (key, button) in KEYS {
+                if input.key_down(key) {
+                    self.input.held = self.input.held.with(button);
+                }
+                if input.key_pressed(key) {
+                    self.input.pressed = self.input.pressed.with(button);
+                }
+            }
+            if self.touch_frames == 0 && !input.pointer.primary_down() {
+                self.input.touch = None;
+            }
             input.time
         });
 
@@ -112,7 +137,7 @@ impl eframe::App for Window {
                 self.options = session.options();
                 self.revision = Some(session.revision());
             }
-            (session.playback(), session.shown().dialogue().is_some())
+            (session.playback(), session.shown().is_live())
         };
 
         Panel::bottom("controls").show(ui, |ui| self.controls(ui, playback));
@@ -137,10 +162,9 @@ impl Window {
     fn go_on(&mut self, is_late: bool) {
         let mut session = lock(&self.session);
         let layers = session.frame(self.input);
-        self.input = DialogueInput {
-            skip: self.input.skip,
-            ..DialogueInput::default()
-        };
+        self.input.pressed = Buttons::default();
+        self.input.tap = None;
+        self.touch_frames = self.touch_frames.saturating_sub(1);
 
         let game = session.shown();
 
@@ -186,7 +210,7 @@ impl Window {
             ui.selectable_value(speed, TextSpeed::Instant, "Instant");
 
             ui.weak("Keys")
-                .on_hover_text("Z: A\nEnter: Start\nX: L or R, held to skip");
+                .on_hover_text("Z: A\nEnter: Start\nQ: L\nW or X: R\nArrows: Up, Down");
         });
     }
 
@@ -216,9 +240,20 @@ impl Window {
                 _ => None,
             })
         });
-        if let Some(pointer) = pressed {
+        let on_screen = |pointer: Pos2| {
             let place = (pointer - lower.min) / lower.size() * SCREEN;
-            self.input.touch = Some([place.x as i32, place.y as i32]);
+            [place.x as i32, place.y as i32]
+        };
+        if let Some(pointer) = pressed {
+            self.input.tap = Some(on_screen(pointer));
+            self.input.touch = self.input.tap;
+            self.touch_frames = TOUCH_FRAMES;
+        } else if self.input.touch.is_some()
+            && let Some(pointer) = ui.input(|input| input.pointer.interact_pos())
+            && ui.input(|input| input.pointer.primary_down())
+            && lower.contains(pointer)
+        {
+            self.input.touch = Some(on_screen(pointer));
         }
     }
 

@@ -5,8 +5,8 @@ use perihelion_rom::{Rom, RomError};
 
 const ROW_SIZE: usize = 60;
 const TEMPLATE_COUNT: usize = 512;
-/// The most particles that can exist at once.
-const PARTICLE_LIMIT: usize = 150;
+/// The most particles that can exist at once in a cutscene.
+const CUTSCENE_LIMIT: usize = 150;
 
 const FULL_BRIGHTNESS: i16 = 0x1e0;
 
@@ -337,16 +337,34 @@ impl Particle {
     }
 }
 
-/// The effects of a cutscene.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// The effects of a scene.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Effects {
+    /// The most particles that can exist at once.
+    limit: usize,
     /// Places for particles. Those without life are free.
     places: Vec<Particle>,
     /// How deep in the scene each model is, now and at the last step.
     depths: [Vec<i32>; 2],
 }
 
+impl Default for Effects {
+    /// Returns the effects of a cutscene before the first one starts.
+    fn default() -> Self {
+        Self::with_room(CUTSCENE_LIMIT)
+    }
+}
+
 impl Effects {
+    /// Creates a scene without effects, which can hold a number of particles.
+    pub(crate) const fn with_room(limit: usize) -> Self {
+        Self {
+            limit,
+            places: Vec::new(),
+            depths: [Vec::new(), Vec::new()],
+        }
+    }
+
     /// Iterates over the particles and the numbers of their places.
     pub fn particles(&self) -> impl Iterator<Item = (usize, &Particle)> {
         self.places
@@ -379,7 +397,7 @@ impl Effects {
             while self.places.get(place).is_some_and(|taken| taken.life != 0) {
                 place += 1;
             }
-            if place == PARTICLE_LIMIT {
+            if place == self.limit {
                 return;
             }
 

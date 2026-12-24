@@ -79,22 +79,40 @@ pub struct Area {
     pub speeds: [usize; 2],
     /// Colours of highlights, from the darkest to the brightest.
     pub highlights: [u16; 32],
+    /// Light on the star map.
+    pub light: Light,
+}
+
+/// A light that comes from far away.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Light {
+    /// Where it shines to, where 512 stands for one.
+    pub direction: [i16; 3],
+    /// Its colour, with five bits for each component.
+    pub colour: u16,
 }
 
 impl Area {
     /// Loads an area by number.
     pub(crate) fn load(data: &GameData, id: i32) -> Option<Self> {
         const HIGHLIGHTS: usize = 0x10;
+        const LIGHT: usize = 0x50;
 
         let file = data.file(&format!("/data/Config/AREA{id:03}.dat")).ok()?;
         let [first, second, _, speeds] = numbers(file)?;
         let highlights = file.get(HIGHLIGHTS..)?.as_chunks().0.first_chunk()?;
+        let [x, y, z, red, green, blue] = numbers(file.get(LIGHT..)?)?;
         let speed = |shift: i32| usize::try_from(speeds >> shift & 7).unwrap_or_default();
 
         Some(Self {
             backdrops: [first, second].map(i32::cast_unsigned),
             speeds: [speed(0), speed(3)],
             highlights: highlights.map(u16::from_le_bytes),
+            light: Light {
+                // The hardware takes ten bits.
+                direction: [x, y, z].map(|part| (part << 3) as i16 >> 6),
+                colour: (red | green << 5 | blue << 10) as u16,
+            },
         })
     }
 }

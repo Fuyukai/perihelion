@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Compares pictures of the dialogue scene with screenshots of the original.
+"""Compares pictures of a scene with screenshots of the original.
 
-    text_pictures.py record PROBE PREFIX FRAMES > probe-with-screenshots
-    text_pictures.py compare TRACE OURS PREFIX
+    pictures.py record PROBE PREFIX FRAMES > probe-with-screenshots
+    pictures.py compare TRACE OURS PREFIX [FIRST]
 
 `record` changes a probe for tools/melon so that it takes a screenshot of each of
 the first FRAMES frames after the trace starts. `compare` takes the trace that
-this probe prints, and the directory from `perihelion-tool dialogue --pictures`.
+this probe prints, and the directory from `perihelion-tool` with `--pictures`.
+FIRST is the number of passes in the trace before the first one that is compared.
 Each pass draws one of the screens, which is the one that is compared.
 It needs numpy.
 """
@@ -41,11 +42,11 @@ def record(probe: str, prefix: str, frames: int) -> None:
             return
 
 
-def compare(trace: str, ours: str, prefix: str) -> None:
+def compare(trace: str, ours: str, prefix: str, first: int) -> None:
     """Prints every pass whose screen differs."""
     import numpy as np
 
-    lines = [line for line in open(trace) if line.startswith("exec")]
+    lines = [line for line in open(trace) if line.startswith("exec")][first:]
     ends = [int(line.split()[1]) for line in lines[1:]]
     lower = [is_lower(line) for line in lines]
     compared = [0, 0]
@@ -89,8 +90,8 @@ def main() -> None:
     match sys.argv[1:]:
         case ["record", probe, prefix, frames]:
             record(probe, prefix, int(frames))
-        case ["compare", trace, ours, prefix]:
-            compare(trace, ours, prefix)
+        case ["compare", trace, ours, prefix, *first]:
+            compare(trace, ours, prefix, int(first[0]) if first else 0)
         case _:
             sys.exit(__doc__)
 

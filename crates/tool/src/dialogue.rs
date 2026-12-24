@@ -1,11 +1,10 @@
-use std::{error::Error, fs, mem, path::Path};
+use std::{error::Error, fs, path::Path};
 
-use perihelion_game::{Choice, DialogueInput, Game, GameData, Pending};
-use perihelion_graphics::{Command, Frame};
+use perihelion_game::{Buttons, Choice, Game, GameData, Input, Pending};
 use perihelion_script::Scene;
-use perihelion_view::{DialogueView, Moment};
+use perihelion_view::{GameView, Moment};
 
-use crate::recording::{Entry, read};
+use crate::recording::{compare, pixels, recorded_scenes};
 
 /// What to compare with the original.
 pub struct Replay<'argument> {
@@ -41,10 +40,11 @@ impl Replay<'_> {
             recording,
         } = self;
         let recorded = recording
-            .map(recorded_passes)
+            .map(recorded_scenes)
             .transpose()?
+            .and_then(|mut scenes| scenes.pop())
             .unwrap_or_default();
-        let mut view = DialogueView::new(data)?;
+        let mut view = GameView::new(data)?;
         let mut game = Game::new(data);
         game.advance(data, Some(Choice::Start));
         game.advance(data, Some(Choice::NewGame));
@@ -55,14 +55,14 @@ impl Replay<'_> {
         if let Some(segment) = segment {
             game.script.segment = segment;
         }
-        game.set_clock(clock);
+        game.world.clock = clock;
         if let Some(state) = dice {
             game.world.dice.state = state;
         }
 
         for (index, line) in fs::read_to_string(trace)?.lines().enumerate() {
-            let input = line.split(" | ").next().unwrap_or_default();
-            let numbers = input
+            let shown = line.split(" | ").next().unwrap_or_default();
+            let numbers = shown
                 .split_whitespace()
                 .skip(1)
                 .map(str::parse)
@@ -71,19 +71,18 @@ impl Replay<'_> {
                 return Err("a line of the trace has no input".into());
             };
 
-            let buttons = DialogueInput {
-                accept: pressed & 1 != 0,
-                start: pressed & 8 != 0,
-                skip: held & 0x300 != 0,
-                touch: (y != -1).then_some([x, y]),
-                ..DialogueInput::default()
+            let input = Input {
+                pressed: Buttons(u16::try_from(pressed)?),
+                held: Buttons(u16::try_from(held)?),
+                tap: (y != -1).then_some([x, y]),
+                ..Input::default()
             };
-            game.pass(data, buttons, phase == 1);
+            game.pass(data, input, phase == 1);
 
             let Some(dialogue) = game.dialogue() else {
                 return Ok(());
             };
-            println!("{input} | {} {}", game.script.segment, dialogue.trace());
+            println!("{shown} | {} {}", game.script.segment, dialogue.trace());
 
             let layer = usize::from(phase == 0);
             if let Some(original) = recorded.get(index) {
@@ -102,64 +101,4 @@ impl Replay<'_> {
 
         Ok(())
     }
-}
-
-/// Splits a recording into the commands of each pass.
-///
-/// The scene sets its lights just before its first pass, so what is older is left out.
-fn recorded_passes(prefix: &str) -> Result<Vec<Vec<Command>>, Box<dyn Error>> {
-    let mut passes = Vec::new();
-    let mut pass = Vec::new();
-
-    for entry in read(prefix)? {
-        let Entry::Command(command) = entry else {
-            continue;
-        };
-        if matches!(command, Command::LightColour(..)) {
-            passes.clear();
-            pass.clear();
-            continue;
-        }
-
-        let ends = command == Command::Swap;
-        pass.push(command);
-        if ends {
-            passes.push(mem::take(&mut pass));
-        }
-    }
-
-    Ok(passes)
-}
-
-/// Prints the first difference between the commands of a pass.
-fn compare(index: usize, original: &[Command], ours: &[Command]) {
-    if original == ours {
-        return;
-    }
-
-    let same = original
-        .iter()
-        .zip(ours)
-        .take_while(|(a, b)| a == b)
-        .count();
-    eprintln!(
-        "pass {index}: {} commands, not {}, differ from {same}",
-        ours.len(),
-        original.len(),
-    );
-    let around = same.saturating_sub(2)..same + 6;
-    for (name, list) in [("original", original), ("ours", ours)] {
-        for command in around.clone().filter_map(|at| list.get(at)) {
-            eprintln!("  {name} {command:?}");
-        }
-    }
-}
-
-/// Returns a frame as bytes for red, green, and blue.
-fn pixels(frame: &Frame) -> Vec<u8> {
-    frame
-        .iter()
-        .flatten()
-        .map(|component| component << 2 | component >> 4)
-        .collect()
 }

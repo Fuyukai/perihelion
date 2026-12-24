@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use perihelion_script::{Effect, NativeField, Operand, ScriptHost, ScriptState, Table};
 
-use crate::{Area, DataTable, Dice, GameData, cutscene::Setting};
+use crate::{Area, DataTable, Dice, GameData, Route, cutscene::Setting};
 
 const UNIDENTIFIED_COUNT: usize = 35;
 const SHIP_COUNT: usize = 10;
@@ -24,6 +24,10 @@ pub struct World {
     pub area: Area,
     /// The random numbers that effects use.
     pub dice: Dice,
+    /// The way that the player's fleet takes.
+    pub route: Route,
+    /// Pictures that the upper screen has shown. Slow movements follow it.
+    pub clock: u32,
 }
 
 impl World {
@@ -43,6 +47,8 @@ impl World {
             ships: Arc::new([ship; SHIP_COUNT]),
             area: Area::load(data, FIRST_AREA).unwrap_or_default(),
             dice: Dice { state: FIRST_STATE },
+            route: Route::default(),
+            clock: 0,
         }
     }
 
@@ -284,17 +290,23 @@ impl ScriptHost for WorldHost<'_> {
                 self.set_native_field(NativeField::ShipValueB(record), 0);
             }
             Effect::UpdateUnlocks {
-                category, target, ..
+                category,
+                target,
+                value,
             } => {
                 self.update_unlocks(category);
-                if category == 0 {
-                    self.unhandled.push(effect);
-                }
+                let is_ahead = self
+                    .world
+                    .route
+                    .places()
+                    .iter()
+                    .skip(1)
+                    .any(|row| *row == value);
 
                 if let Operand::Variable(id) = target
                     && let Some(variable) = state.variables.get_mut(usize::from(id))
                 {
-                    variable.value = 0;
+                    variable.value = i16::from(category == 0 && is_ahead);
                 }
             }
             Effect::PlayMusic(_)

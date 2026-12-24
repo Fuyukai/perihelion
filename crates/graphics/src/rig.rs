@@ -131,6 +131,8 @@ pub struct Lens {
     pub scale: i32,
     /// Width of the picture for a height of one.
     pub aspect: i32,
+    /// How far the picture moves down, in units of the nearest visible plane.
+    pub shift: i32,
 }
 
 impl Lens {
@@ -161,7 +163,12 @@ impl Lens {
         Matrix([
             [times(near * 2, across), 0, 0, 0],
             [0, times(near * 2, down), 0, 0],
-            [0, 0, times(near + far, depth), -self.scale],
+            [
+                0,
+                times(self.shift * 2, down),
+                times(near + far, depth),
+                -self.scale,
+            ],
             [0, 0, times(product, depth), 0],
         ])
     }

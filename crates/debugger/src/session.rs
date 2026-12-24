@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use perihelion_game::{Choice, Dialogue, DialogueInput, Game, GameData, Pending, TextSpeed};
+use perihelion_game::{Choice, Game, GameData, Input, Pending, TextSpeed};
 use perihelion_script::{Listing, Phrasing, Scene};
 use serde::{Deserialize, Serialize};
 
@@ -137,9 +137,8 @@ impl Session {
 
     /// Lets the game go on for one frame if it is running.
     ///
-    /// Returns the layers of the dialogue scene that have to be drawn again: 0 is the
-    /// lower screen, and 1 the upper.
-    pub fn frame(&mut self, input: DialogueInput) -> &'static [usize] {
+    /// Returns the screens that have to be drawn again: 0 is the lower one, and 1 the upper.
+    pub fn frame(&mut self, input: Input) -> &'static [usize] {
         if self.playback == Playback::Running {
             return self.run(input);
         }
@@ -174,26 +173,29 @@ impl Session {
         Options::new(self)
     }
 
-    fn run(&mut self, input: DialogueInput) -> &'static [usize] {
+    fn run(&mut self, input: Input) -> &'static [usize] {
         if self.showing != Showing::Live {
             self.shown = self.game();
             self.showing = Showing::Live;
             self.lower = false;
         }
 
-        let Some(dialogue) = self.shown.dialogue() else {
+        if !self.shown.is_live() {
             if self.shown.pending(&self.data) == Pending::Nothing {
                 self.run_script();
             }
             return &[];
-        };
+        }
 
         if matches!(self.shown.pending(&self.data), Pending::Fault(_)) {
             return &[];
         }
 
-        let page = dialogue.page().clone();
-        let input = DialogueInput {
+        let page = self
+            .shown
+            .dialogue()
+            .map(|dialogue| dialogue.page().clone());
+        let input = Input {
             text_speed: self.text_speed,
             ..input
         };
@@ -220,14 +222,15 @@ impl Session {
             return &[];
         }
 
-        if !events.is_empty() || self.shown.dialogue().is_some_and(|now| *now.page() != page) {
+        let now = self.shown.dialogue().map(|dialogue| dialogue.page());
+        if !events.is_empty() || now != page.as_ref() {
             self.revision += 1;
         }
 
         if lower { &[0] } else { &[1] }
     }
 
-    /// Runs a scene's script without dialogue, until it ends or leaves for another scene.
+    /// Runs a script of a scene that does not work yet, until it ends or leaves for another scene.
     fn run_script(&mut self) {
         let visit = self.history.records()[self.position].visit;
         self.onward_until(|session| session.history.records()[session.position].visit != visit);
@@ -240,12 +243,12 @@ impl Session {
 
     /// Plays the current moment until it waits for the player, or until just before it ends.
     fn still(&self) -> Game {
-        let input = DialogueInput::default();
+        let input = Input::default();
         let start = self.game();
         let mut game = start.clone();
 
         for pass in 0..STILL_LIMIT {
-            if game.dialogue().is_none_or(Dialogue::is_waiting) {
+            if game.is_waiting() {
                 return game;
             }
 
@@ -437,7 +440,6 @@ const fn scene_scripts(scene: Scene) -> &'static [u16] {
     match scene {
         Scene::Spaceport => &[0x129, 0x1a4],
         Scene::Navi => &[0x171, 0x1a2, 0x188],
-        Scene::Map3 => &[0x1a5],
         Scene::Map4 => &[0x1b4],
         Scene::Plan => &[0x1d4],
         _ => &[],

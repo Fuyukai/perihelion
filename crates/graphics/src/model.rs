@@ -56,6 +56,15 @@ enum Facing {
     Upright,
 }
 
+/// A change to the look of a whole model.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Finish {
+    /// Opacity, from 0 to 31.
+    pub alpha: u8,
+    /// Number that tells the polygons of its first part apart from others.
+    pub group: u8,
+}
+
 /// A part of a model.
 #[derive(Debug, Clone)]
 struct Node {
@@ -97,6 +106,16 @@ impl Material {
                 | repeats[1] << 17
                 | is_mirrored[0] << 18
                 | is_mirrored[1] << 19,
+        }
+    }
+
+    /// Returns the material with another opacity, and with a number for its polygons.
+    fn finished(self, Finish { alpha, group }: Finish) -> Self {
+        const ALPHA: u32 = 31 << 16;
+
+        Self {
+            attributes: self.attributes & !ALPHA | u32::from(alpha) << 16 | u32::from(group) << 24,
+            ..self
         }
     }
 
@@ -233,9 +252,18 @@ impl Model {
     }
 
     /// Adds the commands that draw the model.
-    pub fn draw(&self, poses: &[Pose], camera: &Camera, skin: Skin, commands: &mut Vec<Command>) {
+    ///
+    /// Without a finish, it looks as its file says.
+    pub fn draw(
+        &self,
+        poses: &[Pose],
+        camera: &Camera,
+        skin: Skin,
+        finish: Option<Finish>,
+        commands: &mut Vec<Command>,
+    ) {
         self.place(0, poses, camera, camera.frame(), commands);
-        self.cover(0, skin, commands);
+        self.cover(0, skin, finish, commands);
     }
 
     /// Adds the commands that draw one shape of a model that is a collection of them.
@@ -337,23 +365,28 @@ impl Model {
     }
 
     /// Draws the surfaces of a part, and of those that belong to it or follow it.
-    fn cover(&self, index: usize, skin: Skin, commands: &mut Vec<Command>) {
+    fn cover(&self, index: usize, skin: Skin, finish: Option<Finish>, commands: &mut Vec<Command>) {
         let Some(node) = self.nodes.get(index) else {
             return;
         };
 
         for [material, list] in &node.surfaces {
-            if let Some(material) = self.materials.get(*material)
-                && let Some(list) = self.lists.get(*list)
-                && material.is_visible()
-            {
+            let (Some(material), Some(list)) =
+                (self.materials.get(*material), self.lists.get(*list))
+            else {
+                continue;
+            };
+
+            let material = finish.map_or(*material, |finish| material.finished(finish));
+            if material.is_visible() {
                 commands.extend(material.commands(skin));
                 commands.extend(list);
             }
         }
 
         for next in [node.child, node.sibling].into_iter().flatten() {
-            self.cover(next, skin, commands);
+            let finish = finish.map(|finish| Finish { group: 0, ..finish });
+            self.cover(next, skin, finish, commands);
         }
     }
 }

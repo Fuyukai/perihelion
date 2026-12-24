@@ -27,6 +27,11 @@ impl Curtain {
         }
     }
 
+    /// Tells whether the scene behind it shows without any white.
+    pub(crate) const fn is_open(self) -> bool {
+        self.level == 0
+    }
+
     /// Tells whether the scene behind it can be left.
     pub(crate) const fn is_closed(self) -> bool {
         self.level == CLOSED

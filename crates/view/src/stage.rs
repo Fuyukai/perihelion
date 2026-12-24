@@ -142,7 +142,8 @@ fn character(glyph: &Glyph, width: i32) -> Object {
     }
 }
 
-fn load(data: &GameData, name: &str) -> Result<Backdrop, ViewError> {
+/// Loads a background.
+pub fn load(data: &GameData, name: &str) -> Result<Backdrop, ViewError> {
     let path = format!("/data/Cg/Bgd/{name}.bgd");
     Backdrop::parse(data.file(&path)?).ok_or(ViewError::Format(path))
 }

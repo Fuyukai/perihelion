@@ -3,30 +3,32 @@ use std::{panic::resume_unwind, thread};
 use perihelion_game::{Dialogue, Game, GameData};
 use perihelion_graphics::{Command, Fade, Frame, Picture};
 
-use crate::{Moment, ViewError, cutscene::CutsceneView, stage::StageView};
+use crate::{Moment, ViewError, cutscene::CutsceneView, map::MapView, stage::StageView};
 
 const SCENE_PRIORITY: u8 = 3;
 
-/// Draws the dialogue scene.
+/// Draws the scenes.
 #[derive(Debug)]
-pub struct DialogueView {
+pub struct GameView {
     stage: StageView,
     cutscenes: CutsceneView,
+    map: MapView,
 }
 
-impl DialogueView {
-    /// Loads the pictures that the scene always needs.
+impl GameView {
+    /// Loads the pictures that scenes always need.
     pub fn new(data: &GameData) -> Result<Self, ViewError> {
         Ok(Self {
             stage: StageView::new(data)?,
             cutscenes: CutsceneView::new(data)?,
+            map: MapView::new(data)?,
         })
     }
 
     /// Draws the lower screen for layer 0, and the upper one for layer 1.
     ///
     /// `moments` says what to show of each layer, if anything. A layer without a picture
-    /// in the result keeps its last one. There are none in other scenes.
+    /// in the result keeps its last one. Scenes that do not work yet have none.
     pub fn draw(
         &mut self,
         data: &GameData,
@@ -34,30 +36,31 @@ impl DialogueView {
         moments: [Option<Moment>; 2],
     ) -> Result<[Option<Frame>; 2], ViewError> {
         let mut pictures = [None, None];
-        let Some(dialogue) = game.dialogue() else {
-            return Ok([None, None]);
-        };
-        let world = &game.world;
+        let whiteness = game.curtain.whiteness();
 
         for (layer, moment) in moments.into_iter().enumerate() {
             let Some(moment) = moment else {
                 continue;
             };
 
-            if self
-                .cutscenes
-                .arrange(data, world, dialogue, layer, moment)?
-            {
-                pictures[layer] = Some(Picture {
-                    whiteness: game.curtain.whiteness(),
-                    ..self.picture(data, dialogue, layer)?
+            pictures[layer] = self
+                .arrange(data, game, layer, moment)?
+                .map(|picture| Picture {
+                    whiteness,
+                    scene_priority: SCENE_PRIORITY,
+                    ..picture
                 });
-            }
         }
 
-        let cutscenes = &self.cutscenes;
+        let view = &*self;
         let finish = |layer: usize, picture: Option<Picture>| {
-            picture.map(|picture| picture.draw(&cutscenes.draw(world, layer)))
+            let picture = picture?;
+            let scene = if game.map().is_some() {
+                view.map.draw(layer)
+            } else {
+                view.cutscenes.draw(&game.world, layer)
+            };
+            Some(picture.draw(&scene))
         };
         let [lower, upper] = pictures;
         if lower.is_none() || upper.is_none() {
@@ -74,7 +77,31 @@ impl DialogueView {
         }))
     }
 
-    /// Collects the parts of a screen that are not in three dimensions.
+    /// Prepares a layer for drawing, and collects what is not in three dimensions.
+    fn arrange(
+        &mut self,
+        data: &GameData,
+        game: &Game,
+        layer: usize,
+        moment: Moment,
+    ) -> Result<Option<Picture>, ViewError> {
+        if let Some(map) = game.map().filter(|_| moment == Moment::Now) {
+            return self.map.arrange(data, game, map, layer).map(Some);
+        }
+
+        let Some(dialogue) = game.dialogue() else {
+            return Ok(None);
+        };
+        let is_new = self
+            .cutscenes
+            .arrange(data, &game.world, dialogue, layer, moment)?;
+
+        is_new
+            .then(|| self.picture(data, dialogue, layer))
+            .transpose()
+    }
+
+    /// Collects the parts of a dialogue screen that are not in three dimensions.
     fn picture(
         &mut self,
         data: &GameData,
@@ -89,20 +116,22 @@ impl DialogueView {
         let darkness = dialogue.layers[layer].darkness();
         let turns_white = layer == 0 && dialogue.stage.fades_to_white;
         Ok(Picture {
-            scene_priority: SCENE_PRIORITY,
             scene_shift: dialogue.stage.scene_shift,
             scene_fade: Fade(if turns_white { darkness } else { -darkness }),
             ..picture
         })
     }
 
-    /// Returns the geometry commands that draw the cutscene of a layer.
+    /// Returns the geometry commands that draw a layer.
     pub fn commands(
         &mut self,
         data: &GameData,
         game: &Game,
         layer: usize,
     ) -> Result<Vec<Command>, ViewError> {
+        if let Some(map) = game.map() {
+            return self.map.commands(data, game, map, layer);
+        }
         let Some(dialogue) = game.dialogue() else {
             return Ok(Vec::new());
         };

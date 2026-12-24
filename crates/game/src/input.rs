@@ -1,0 +1,44 @@
+use crate::TextSpeed;
+
+/// A set of the console's buttons.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Buttons(
+    /// One bit for each button, as the hardware numbers them.
+    pub u16,
+);
+
+#[allow(missing_docs, reason = "the names are those on the console")]
+impl Buttons {
+    pub const A: Self = Self(1);
+    pub const START: Self = Self(1 << 3);
+    pub const UP: Self = Self(1 << 6);
+    pub const DOWN: Self = Self(1 << 7);
+    pub const R: Self = Self(1 << 8);
+    pub const L: Self = Self(1 << 9);
+
+    /// Returns the buttons of two sets.
+    #[must_use]
+    pub const fn with(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+
+    /// Tells whether two sets have a button in common.
+    pub const fn any(self, other: Self) -> bool {
+        self.0 & other.0 != 0
+    }
+}
+
+/// What the player does during one pass of a scene.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Input {
+    /// Buttons that went down just now.
+    pub pressed: Buttons,
+    /// Buttons that are down.
+    pub held: Buttons,
+    /// Where a touch of the lower screen started just now.
+    pub tap: Option<[i32; 2]>,
+    /// Where the lower screen is touched.
+    pub touch: Option<[i32; 2]>,
+    /// How fast the player wants text to appear.
+    pub text_speed: TextSpeed,
+}

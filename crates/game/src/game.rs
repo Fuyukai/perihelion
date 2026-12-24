@@ -4,12 +4,13 @@ use perihelion_script::{
     Destination, Engine, Next, Operand, Scene, ScriptFault, ScriptState, Step, Table, TextPart,
 };
 
-use crate::{Curtain, Dialogue, DialogueInput, GameData, World, WorldHost};
+use crate::{Curtain, Dialogue, GameData, Input, StarMap, World, WorldHost, map::Parting};
 
 const RESULT_FLAG: usize = 1866;
 const SKIP_ENCOUNTER: usize = 1335;
 const CANNOT_LEAVE: usize = 1491;
 const FIRST_ENEMY: i32 = 5;
+const LAUNCH_SCRIPT: u16 = 0x1a5;
 
 /// Something the player can do at a moment when the game waits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -32,6 +33,12 @@ pub enum Choice {
     Draw,
     /// Dismisses the results of a battle.
     Accept,
+    /// Picks a place on the star map, by its row in the table of places.
+    Pick(u16),
+    /// Sets off along the route on the star map.
+    Launch,
+    /// Goes back to where the player came from.
+    Back,
     /// Runs a script group, which the player cannot do in the game itself.
     RunGroup(u16),
 }
@@ -48,6 +55,9 @@ impl Display for Choice {
             Self::Lose => write!(f, "Defeat"),
             Self::Draw => write!(f, "Draw"),
             Self::Accept => write!(f, "Accept"),
+            Self::Pick(row) => write!(f, "Pick place {row}"),
+            Self::Launch => write!(f, "Launch"),
+            Self::Back => write!(f, "Back"),
             Self::RunGroup(group) => write!(f, "Run group {group:#x}"),
         }
     }
@@ -75,6 +85,17 @@ pub struct Event {
     pub entered: bool,
 }
 
+impl From<Choice> for Event {
+    /// Describes a choice that runs no segment and enters no scene.
+    fn from(choice: Choice) -> Self {
+        Self {
+            step: None,
+            choice: Some(choice),
+            entered: false,
+        }
+    }
+}
+
 /// What a scene does with the route its script asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Exit {
@@ -89,6 +110,23 @@ enum Activity {
     Fault(ScriptFault),
 }
 
+/// The scenes whose main loop runs, with their state.
+#[derive(Debug, Clone)]
+enum Stage {
+    None,
+    Dialogue(Box<Dialogue>),
+    Map(Box<StarMap>),
+}
+
+/// How the current scene ends once it has disappeared.
+#[derive(Debug, Clone, Copy)]
+struct Departure {
+    /// What ends it.
+    event: Event,
+    /// The scene that comes next, unless that is up to the script.
+    scene: Option<Scene>,
+}
+
 /// The whole state of a running game.
 #[derive(Debug, Clone)]
 pub struct Game {
@@ -98,9 +136,9 @@ pub struct Game {
     pub world: World,
     /// The fade between scenes.
     pub curtain: Curtain,
-    /// The event that leaves the scene, once the curtain has closed.
-    leaving: Option<Event>,
-    dialogue: Option<Dialogue>,
+    /// How the scene ends, once the curtain has closed.
+    leaving: Option<Departure>,
+    stage: Stage,
     scene: Scene,
     activity: Activity,
 }
@@ -113,7 +151,7 @@ impl Game {
             world: World::new(data),
             curtain: Curtain::default(),
             leaving: None,
-            dialogue: None,
+            stage: Stage::None,
             scene: Scene::Title,
             activity: Activity::Waiting,
         }
@@ -125,8 +163,33 @@ impl Game {
     }
 
     /// Returns the state of the dialogue scene, while in it.
-    pub const fn dialogue(&self) -> Option<&Dialogue> {
-        self.dialogue.as_ref()
+    pub fn dialogue(&self) -> Option<&Dialogue> {
+        match &self.stage {
+            Stage::Dialogue(dialogue) => Some(dialogue),
+            _ => None,
+        }
+    }
+
+    /// Returns the state of the star map, while in it.
+    pub fn map(&self) -> Option<&StarMap> {
+        match &self.stage {
+            Stage::Map(map) => Some(map),
+            _ => None,
+        }
+    }
+
+    /// Tells whether the scene has a main loop, for which [`Self::pass`] has to be called.
+    pub const fn is_live(&self) -> bool {
+        !matches!(self.stage, Stage::None)
+    }
+
+    /// Tells whether nothing changes any more until the player does something.
+    pub fn is_waiting(&self) -> bool {
+        match &self.stage {
+            Stage::None => true,
+            Stage::Dialogue(dialogue) => dialogue.is_waiting(),
+            Stage::Map(map) => map.is_still(),
+        }
     }
 
     /// Tells whether the scene is over, and only has to disappear.
@@ -183,25 +246,34 @@ impl Game {
         }
     }
 
-    /// Sets the counter that screen shakes follow, which the original shares between scenes.
-    pub const fn set_clock(&mut self, clock: u32) {
-        if let Some(dialogue) = &mut self.dialogue {
-            dialogue.clock = clock;
+    /// Lets the scene go through one pass of its main loop.
+    ///
+    /// Passes alternate between the two screens. Returns what happened, which is nothing
+    /// for most passes. What leaves the scene ends when the scene has disappeared.
+    pub fn pass(&mut self, data: &GameData, input: Input, lower: bool) -> Vec<Event> {
+        let is_over = self.leaving.is_some() && self.curtain.is_closed();
+        if self.is_live() && !lower {
+            self.world.clock = self.world.clock.wrapping_add(1);
         }
+
+        let mut events = match &self.stage {
+            Stage::None => return Vec::new(),
+            Stage::Dialogue(_) => self.pass_dialogue(data, input, lower),
+            Stage::Map(_) => self.pass_map(data, input, lower),
+        };
+
+        if is_over && let Some(departure) = self.leaving.take() {
+            events.push(self.depart(data, departure));
+        }
+        events
     }
 
-    /// Lets the dialogue scene go through one pass of its main loop.
-    ///
-    /// Passes alternate between the two screens, and text only moves on for the lower
-    /// one. Returns what happened, which is nothing for most passes. A segment that leaves
-    /// the scene ends when the scene has disappeared.
-    pub fn pass(&mut self, data: &GameData, input: DialogueInput, lower: bool) -> Vec<Event> {
-        let Some(dialogue) = &mut self.dialogue else {
+    fn pass_dialogue(&mut self, data: &GameData, input: Input, lower: bool) -> Vec<Event> {
+        let Stage::Dialogue(dialogue) = &mut self.stage else {
             return Vec::new();
         };
 
         let is_leaving = self.leaving.is_some();
-        let is_over = is_leaving && self.curtain.is_closed();
         let was_hidden = dialogue.hidden;
         if !is_leaving {
             if lower {
@@ -213,6 +285,7 @@ impl Game {
 
         if lower {
             let ship_name = self.world.ship_name().to_vec();
+            let clock = self.world.clock;
             let mut host = WorldHost::new(data, &mut self.world);
             let mut engine = Engine {
                 script: &data.script,
@@ -223,9 +296,7 @@ impl Game {
                 result = dialogue.read(&mut engine, &data.font, &ship_name);
             }
             result = result.and_then(|steps| dialogue.present(&mut engine).map(|()| steps));
-            dialogue.quake();
-        } else {
-            dialogue.tick();
+            dialogue.quake(clock);
         }
         dialogue.play(data, &mut self.world.dice, usize::from(!lower));
         dialogue.change(usize::from(lower), self.script.parameters[0]);
@@ -264,8 +335,7 @@ impl Game {
                 entered: false,
             };
             if leads_to_scene(step) {
-                self.leaving = Some(event);
-                self.curtain.close();
+                self.leave(event, None);
                 break;
             }
 
@@ -273,14 +343,107 @@ impl Game {
             events.push(Event { entered, ..event });
         }
 
-        if let Some(event) = self.leaving.take_if(|_| is_over)
-            && let Some(step) = event.step
+        events
+    }
+
+    fn pass_map(&mut self, data: &GameData, input: Input, lower: bool) -> Vec<Event> {
+        let is_open = self.curtain.is_open() && self.leaving.is_none();
+        if self.leaving.is_some() {
+            self.curtain.close();
+        } else {
+            self.curtain.open();
+        }
+
+        let Stage::Map(map) = &mut self.stage else {
+            return Vec::new();
+        };
+        let world = &mut self.world;
+        let parting = map.listen(data, world, input, is_open);
+        let choice = match parting {
+            Some(Parting::Launch) => {
+                map.launch(&world.route, &mut self.script);
+                Some(Choice::Launch)
+            }
+            Some(Parting::Return) => Some(Choice::Back),
+            None => None,
+        };
+        let picked = if lower {
+            map.chart(data, world, input.touch)
+        } else {
+            map.turn(data, world);
+            None
+        };
+
+        let mut events = Vec::new();
+        if let Some(row) = picked.and_then(|row| u16::try_from(row).ok()) {
+            events.push(Event::from(Choice::Pick(row)));
+        }
+        match choice {
+            Some(Choice::Launch) => {
+                events.push(Event::from(Choice::Launch));
+                self.start_own(data, LAUNCH_SCRIPT);
+                events.extend(self.run_through(data));
+            }
+            Some(choice) => {
+                let scene = self.leave_map(data);
+                self.leave(Event::from(choice), scene);
+            }
+            None => {}
+        }
+
+        events
+    }
+
+    /// Runs a script until it leaves the scene or ends, and returns the segments before that.
+    fn run_through(&mut self, data: &GameData) -> Vec<Event> {
+        let mut events = Vec::new();
+
+        while let Activity::Script(exit) = self.activity
+            && let Some(step) = self.run_commands(data, None)
         {
-            let entered = self.continue_after(data, step, Exit::Follow);
+            let event = Event {
+                step: Some(step),
+                choice: None,
+                entered: false,
+            };
+            if leads_to_scene(step) {
+                self.leave(event, None);
+                break;
+            }
+
+            let entered = self.continue_after(data, step, exit);
             events.push(Event { entered, ..event });
         }
 
         events
+    }
+
+    /// Starts to leave the scene, for another one or for the one that the script asks for.
+    fn leave(&mut self, event: Event, scene: Option<Scene>) {
+        self.leaving = Some(Departure { event, scene });
+        self.curtain.close();
+    }
+
+    /// Goes on to what comes after the scene, now that it has disappeared.
+    fn depart(&mut self, data: &GameData, Departure { event, scene }: Departure) -> Event {
+        if let Some(scene) = scene {
+            self.enter(data, scene);
+            return Event {
+                entered: true,
+                ..event
+            };
+        }
+
+        let entered = event
+            .step
+            .is_some_and(|step| self.continue_after(data, step, Exit::Follow));
+        Event { entered, ..event }
+    }
+
+    /// Goes back from the star map, and returns the scene that comes next.
+    fn leave_map(&mut self, data: &GameData) -> Option<Scene> {
+        let map = self.map()?.clone();
+        Some(map.leave(data, &mut self.world, &mut self.script))
     }
 
     /// Counts the choices in the dialogue of the current segment, if it has any.
@@ -301,6 +464,17 @@ impl Game {
     }
 
     fn run_segment(&mut self, data: &GameData, exit: Exit, reply: Option<i16>) -> Event {
+        let step = self.run_commands(data, reply);
+
+        Event {
+            step,
+            choice: reply.map(Choice::Reply),
+            entered: step.is_some_and(|step| self.continue_after(data, step, exit)),
+        }
+    }
+
+    /// Runs the commands of the current segment, unless they are faulty.
+    fn run_commands(&mut self, data: &GameData, reply: Option<i16>) -> Option<Step> {
         let ship_name = self.world.ship_name().to_vec();
         let mut host = WorldHost::new(data, &mut self.world);
         let mut engine = Engine {
@@ -309,8 +483,8 @@ impl Game {
             host: &mut host,
         };
 
-        let result = match &mut self.dialogue {
-            Some(dialogue) => {
+        let result = match &mut self.stage {
+            Stage::Dialogue(dialogue) => {
                 let reply = reply.map(i32::from);
                 let step = dialogue.finish_segment(&mut engine, &data.font, &ship_name, reply);
                 dialogue.load(data, &self.world.setting());
@@ -319,26 +493,12 @@ impl Game {
                 }
                 step
             }
-            None => engine.run_commands().and_then(|()| engine.choose_next()),
+            _ => engine.run_commands().and_then(|()| engine.choose_next()),
         };
 
-        let step = match result {
-            Ok(step) => step,
-            Err(fault) => {
-                self.activity = Activity::Fault(fault);
-                return Event {
-                    step: None,
-                    choice: reply.map(Choice::Reply),
-                    entered: false,
-                };
-            }
-        };
-
-        Event {
-            step: Some(step),
-            choice: reply.map(Choice::Reply),
-            entered: self.continue_after(data, step, exit),
-        }
+        result
+            .map_err(|fault| self.activity = Activity::Fault(fault))
+            .ok()
     }
 
     /// Does what the script asks for after a segment, and returns whether a scene was entered.
@@ -365,11 +525,19 @@ impl Game {
     }
 
     /// Enters a scene, which starts with its opening script if it has one.
-    fn enter(&mut self, data: &GameData, scene: Scene) {
+    pub fn enter(&mut self, data: &GameData, scene: Scene) {
         self.scene = scene;
         self.leaving = None;
         self.curtain = Curtain::default();
-        self.dialogue = (scene == Scene::Text).then(Dialogue::default);
+        self.stage = match scene {
+            Scene::Text => Stage::Dialogue(Box::default()),
+            Scene::Map3 => {
+                self.curtain.open();
+                let map = StarMap::open(data, &mut self.world, &mut self.script);
+                Stage::Map(Box::new(map))
+            }
+            _ => Stage::None,
+        };
 
         match scene {
             Scene::Text => self.start(data, 0x1d7, Exit::Follow),
@@ -410,7 +578,10 @@ impl Game {
             }
             Scene::Game => vec![Choice::Win, Choice::Lose, Choice::Draw],
             Scene::Result => vec![Choice::Accept],
-            _ => Vec::new(),
+            _ => match &self.stage {
+                Stage::Map(map) => map.choices(data, &self.world),
+                _ => Vec::new(),
+            },
         }
     }
 
@@ -425,6 +596,25 @@ impl Game {
             Choice::Win => return self.end_battle(data, 1),
             Choice::Lose => return self.end_battle(data, 2),
             Choice::Draw => return self.end_battle(data, 3),
+            Choice::Pick(row) => {
+                if let Stage::Map(map) = &mut self.stage {
+                    map.pick(&mut self.world.route, row.into());
+                    map.measure(data, &mut self.world);
+                }
+                return false;
+            }
+            Choice::Launch => {
+                if let Stage::Map(map) = &mut self.stage {
+                    map.launch(&self.world.route, &mut self.script);
+                }
+                return self.start_own(data, LAUNCH_SCRIPT);
+            }
+            Choice::Back => {
+                let Some(scene) = self.leave_map(data) else {
+                    return false;
+                };
+                self.enter(data, scene);
+            }
             Choice::Reply(_) | Choice::RunGroup(_) => return false,
         }
 

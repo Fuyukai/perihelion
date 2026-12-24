@@ -1,6 +1,6 @@
-use std::{error::Error, fs};
+use std::{error::Error, fs, mem};
 
-use perihelion_graphics::{Command, SpacePixel, WIDTH};
+use perihelion_graphics::{Command, Frame, SpacePixel, WIDTH};
 
 /// Marks a picture in the recording. Lower numbers are commands.
 const PICTURE: u32 = 0x100;
@@ -107,4 +107,67 @@ pub fn words<const COUNT: usize>(record: &[u8]) -> [u32; COUNT] {
         word.map(|word| u32::from_le_bytes(*word))
             .unwrap_or_default()
     })
+}
+
+/// Splits a recording into scenes, and those into the commands of each pass.
+///
+/// Scenes set their lights just before their first pass. The first item is what comes
+/// before that.
+pub fn recorded_scenes(prefix: &str) -> Result<Vec<Vec<Vec<Command>>>, Box<dyn Error>> {
+    let mut scenes = Vec::new();
+    let mut passes = Vec::new();
+    let mut pass = Vec::new();
+
+    for entry in read(prefix)? {
+        let Entry::Command(command) = entry else {
+            continue;
+        };
+        if matches!(command, Command::LightColour(..)) {
+            scenes.push(mem::take(&mut passes));
+            pass.clear();
+            continue;
+        }
+
+        let ends = command == Command::Swap;
+        pass.push(command);
+        if ends {
+            passes.push(mem::take(&mut pass));
+        }
+    }
+
+    scenes.push(passes);
+    Ok(scenes)
+}
+
+/// Prints the first difference between the commands of a pass.
+pub fn compare(index: usize, original: &[Command], ours: &[Command]) {
+    if original == ours {
+        return;
+    }
+
+    let same = original
+        .iter()
+        .zip(ours)
+        .take_while(|(a, b)| a == b)
+        .count();
+    eprintln!(
+        "pass {index}: {} commands, not {}, differ from {same}",
+        ours.len(),
+        original.len(),
+    );
+    let around = same.saturating_sub(2)..same + 6;
+    for (name, list) in [("original", original), ("ours", ours)] {
+        for command in around.clone().filter_map(|at| list.get(at)) {
+            eprintln!("  {name} {command:?}");
+        }
+    }
+}
+
+/// Returns a frame as bytes for red, green, and blue.
+pub fn pixels(frame: &Frame) -> Vec<u8> {
+    frame
+        .iter()
+        .flatten()
+        .map(|component| component << 2 | component >> 4)
+        .collect()
 }

@@ -1,14 +1,16 @@
 //! Turns the state of a scene into what the screens show.
 
 mod cutscene;
-mod dialogue;
 mod effects;
+mod game;
+mod map;
+mod props;
 mod stage;
 
 use perihelion_rom::RomError;
 use thiserror::Error;
 
-pub use dialogue::DialogueView;
+pub use game::GameView;
 
 /// The moment that a picture shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

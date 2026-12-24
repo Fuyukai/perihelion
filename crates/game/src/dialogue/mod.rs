@@ -17,7 +17,7 @@ use stage::Marks;
 pub use stage::{Figure, Plate, Stage};
 
 use crate::{
-    Dice, Effects, GameData,
+    Buttons, Dice, Effects, GameData, Input,
     cutscene::{CameraPose, Cutscene, Setting},
 };
 
@@ -58,21 +58,6 @@ impl TextSpeed {
             Self::Instant => u32::MAX,
         }
     }
-}
-
-/// What the player does during one pass of the scene.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct DialogueInput {
-    /// Whether A was just pressed.
-    pub accept: bool,
-    /// Whether Start was just pressed.
-    pub start: bool,
-    /// Whether L or R is held.
-    pub skip: bool,
-    /// Where the lower screen is touched.
-    pub touch: Option<[i32; 2]>,
-    /// How fast the player wants text to appear.
-    pub text_speed: TextSpeed,
 }
 
 /// Why the text does not go on.
@@ -177,8 +162,6 @@ pub struct Dialogue {
     pub hidden: bool,
     /// What the lower screen shows.
     pub stage: Stage,
-    /// Counts pairs of passes. Shakes and backdrops follow it.
-    pub clock: u32,
     layout: Layout,
     /// Where the next page starts in the current segment.
     /// Bytes of the segment that the current page takes up.
@@ -221,7 +204,6 @@ impl Default for Dialogue {
             window: true,
             hidden: false,
             stage: Stage::default(),
-            clock: 0,
             layout: Layout::default(),
             page: 0..0,
             rate: NORMAL_RATE,
@@ -386,16 +368,11 @@ impl Dialogue {
     }
 
     /// Moves the screen shake on.
-    pub fn quake(&mut self) {
-        let [x, y, scene] = self.shake.displacement(self.clock);
+    pub fn quake(&mut self, clock: u32) {
+        let [x, y, scene] = self.shake.displacement(clock);
         self.stage.figure_shift = [x, y];
         self.stage.scene_shift = scene;
         self.shake.frames = (self.shake.frames - 1).max(0);
-    }
-
-    /// Counts a pass that draws the upper screen.
-    pub const fn tick(&mut self) {
-        self.clock += 1;
     }
 
     fn is_revealed(&self) -> bool {
@@ -407,14 +384,18 @@ impl Dialogue {
     }
 
     /// Reacts to the player. This happens on every pass of the scene.
-    pub fn listen(&mut self, input: DialogueInput) {
+    pub fn listen(&mut self, input: Input) {
+        const SKIP: Buttons = Buttons::L.with(Buttons::R);
+
+        let skip = input.held.any(SKIP);
+        let start = input.pressed.any(Buttons::START);
         let revealed = self.is_revealed();
         self.cooldown = (self.cooldown - 1).max(0);
-        self.skip = input.skip;
+        self.skip = skip;
         self.text_speed = input.text_speed;
 
         if self.hidden {
-            if input.start {
+            if start {
                 self.hidden = false;
                 self.stage.resume = None;
             }
@@ -422,14 +403,14 @@ impl Dialogue {
         }
 
         let can_hide = self.window && revealed && self.prompt || self.layout.choices.count != 0;
-        if input.start && self.cooldown == 0 && can_hide {
+        if start && self.cooldown == 0 && can_hide {
             self.hidden = true;
         }
 
         let touched = input
-            .touch
+            .tap
             .is_some_and(|[_, y]| !self.window || (129..192).contains(&y));
-        let accepts = touched || input.accept || input.skip;
+        let accepts = touched || input.pressed.any(Buttons::A) || skip;
 
         if accepts && self.hold == Hold::Skippable {
             self.hold = Hold::None;
@@ -443,10 +424,10 @@ impl Dialogue {
         if accepts && revealed {
             self.advance = true;
             self.cooldown = COOLDOWN;
-            self.rate = if input.skip { FAST_RATE } else { NORMAL_RATE };
+            self.rate = if skip { FAST_RATE } else { NORMAL_RATE };
         }
 
-        if let Some(touch) = input.touch.filter(|_| revealed)
+        if let Some(touch) = input.tap.filter(|_| revealed)
             && let Some(row) = self.choice_at(touch)
         {
             self.selected = Some(row);

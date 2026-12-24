@@ -49,7 +49,7 @@ fn expand(colour: u16) -> Colour {
     [component(0), component(5), component(10)]
 }
 
-/// A background of 32 by 32 tiles.
+/// A background that is 32 tiles wide.
 #[derive(Debug, Clone)]
 pub struct Plane {
     /// Planes and sprites with a lower number cover those with a higher one.
@@ -57,26 +57,33 @@ pub struct Plane {
     /// How far the picture moves to the left and up.
     pub scroll: [i32; 2],
     pub(crate) map: Vec<u16>,
+    /// The bank of the palette in which its colours start.
+    pub(crate) bank: u8,
     tiles: Vec<u8>,
 }
 
 impl Plane {
-    pub(crate) fn new(tiles: Vec<u8>, priority: u8) -> Self {
+    /// Creates a plane whose map has a number of cells. Smaller ones than a screen are filled up.
+    pub(crate) fn new(tiles: Vec<u8>, cells: usize, priority: u8, bank: u8) -> Self {
         Self {
             priority,
             scroll: [0; 2],
-            map: vec![0; MAP_SIZE * MAP_SIZE],
+            map: vec![0; cells.max(MAP_SIZE * MAP_SIZE)],
+            bank,
             tiles,
         }
     }
 
     /// Returns the bank and the index of the colour of a pixel, unless it is transparent.
     fn pixel(&self, x: usize, y: usize) -> Option<(u16, u8)> {
-        let [x, y] = [(x, self.scroll[0]), (y, self.scroll[1])].map(|(at, scroll)| {
-            let extent = i32::try_from(MAP_SIZE * 8).unwrap_or(i32::MAX);
-            let at = i32::try_from(at).unwrap_or(i32::MAX);
-            usize::try_from((at + scroll).rem_euclid(extent)).unwrap_or_default()
-        });
+        let rows = self.map.len() / MAP_SIZE;
+        let [x, y] = [(x, self.scroll[0], MAP_SIZE), (y, self.scroll[1], rows)].map(
+            |(at, scroll, tiles)| {
+                let extent = i32::try_from(tiles * 8).unwrap_or(i32::MAX);
+                let at = i32::try_from(at).unwrap_or(i32::MAX);
+                usize::try_from((at + scroll).rem_euclid(extent)).unwrap_or_default()
+            },
+        );
 
         let entry = self.map[y / 8 * MAP_SIZE + x / 8];
         let x = if entry & 0x400 != 0 { 7 - x % 8 } else { x % 8 };

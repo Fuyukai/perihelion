@@ -1,3 +1,4 @@
+use perihelion_game::{GameData, Route, World, WorldHost};
 use perihelion_savestate::Memory;
 use perihelion_script::{
     Effect, NativeField, Random, ScriptHost, ScriptState, Table, Variable, VariableKind,
@@ -11,6 +12,9 @@ const RANDOM_SEED: u32 = 0x0207_414c;
 const PARAMETERS: u32 = 0x027e_01f4 + 0x4e * 2;
 const SHIP_RECORD_SIZE: u32 = 0x174;
 const TABLE_COUNT: u32 = 17;
+const ROUTE_LENGTH: u32 = 0x020d_bae0;
+const ROUTE_NODES: u32 = 0x020d_bb50;
+const ROUTE_LEGS: u32 = 0x020d_bbd0;
 
 // Addresses of the pointers that the original command handler uses.
 const UNIDENTIFIED_POINTER: u32 = 0x0203_5284;
@@ -51,6 +55,47 @@ impl EmulatedHost {
                 seed: self.memory.u32(RANDOM_SEED),
             },
         }
+    }
+
+    /// Copies the tables and the route in memory to a world.
+    pub fn restore(&self, data: &GameData, world: &mut World) {
+        const TABLES: [Table; TABLE_COUNT as usize] = [
+            Table::Party,
+            Table::Ship,
+            Table::Cv,
+            Table::Weapon,
+            Table::Character,
+            Table::Module,
+            Table::Model,
+            Table::ModelWeapon,
+            Table::BattleEvent,
+            Table::MapS,
+            Table::MapL,
+            Table::Skill,
+            Table::Encounter,
+            Table::Exp,
+            Table::Rank,
+            Table::MapSEffect,
+            Table::Ss,
+        ];
+
+        for table in TABLES {
+            let size = [world.table(table).rows(), world.table(table).columns()];
+            let [rows, columns] = size.map(|size| i32::try_from(size).unwrap_or(i32::MAX));
+            let mut host = WorldHost::new(data, world);
+            for (row, column) in (0..rows).flat_map(|row| (0..columns).map(move |at| (row, at))) {
+                host.set_table_cell(table, row, column, self.table_cell(table, row, column));
+            }
+        }
+
+        let words = |start: u32| {
+            std::array::from_fn(|at| self.memory.u32(start + at as u32 * 4).cast_signed())
+        };
+        world.route = Route {
+            nodes: words(ROUTE_NODES),
+            legs: words(ROUTE_LEGS),
+            length: self.memory.u32(ROUTE_LENGTH) as usize,
+        };
     }
 
     /// Computes a digest of the script state, tables, and native fields.

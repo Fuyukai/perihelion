@@ -103,7 +103,7 @@ impl Backdrop {
 
     /// Returns the background as a plane whose colours start at a bank of the palette.
     pub fn plane(&self, priority: u8, bank: u8) -> Plane {
-        let mut plane = Plane::new(self.tiles.clone(), priority);
+        let mut plane = Plane::new(self.tiles.clone(), self.map.len(), priority, bank);
         for (cell, entry) in plane.map.iter_mut().zip(&self.map) {
             *cell = entry.wrapping_add(u16::from(bank) << 12);
         }
@@ -113,6 +113,8 @@ impl Backdrop {
 
     /// Puts a picture on a plane, with its corner at a tile.
     pub fn paint(&self, plane: &mut Plane, picture: u16, [x, y]: [i32; 2]) {
+        let bank = u16::from(plane.bank) << 12;
+
         for [cell, entry] in self
             .pictures
             .get(usize::from(picture))
@@ -125,7 +127,7 @@ impl Backdrop {
                 .and_then(|at| plane.map.get_mut(at));
 
             if let Some(cell) = cell {
-                *cell = *entry;
+                *cell = entry.wrapping_add(bank);
             }
         }
     }

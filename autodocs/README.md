@@ -5,6 +5,7 @@
 | [next.md](next.md) | Where to continue, and what is open |
 | [script-engine.md](script-engine.md) | How scripts work, and how our interpreter was checked |
 | [dialogue.md](dialogue.md) | How the dialogue scene works, and how ours was checked |
+| [star-map.md](star-map.md) | How the star map works, and how ours was checked |
 | [cutscenes.md](cutscenes.md) | How cutscenes and their effects work, and how ours were checked |
 | [rendering.md](rendering.md) | How pictures are drawn, and how the renderer was checked |
 | [scenes.md](scenes.md) | Which scenes run, how they start their scripts, and what is missing |
@@ -14,7 +15,8 @@
 | [tools/drive_page.py](tools/drive_page.py) | Tries the debugger page in a browser |
 | [tools/melon](tools/melon/README.md) | Runs the original in melonDS from a script: screenshots, memory, traces |
 | [tools/script_oracle.py](tools/script_oracle.py) | Runs the original interpreter for comparison |
-| [tools/text_pictures.py](tools/text_pictures.py) | Compares pictures of the dialogue scene with screenshots |
+| [tools/map_trace.py](tools/map_trace.py) | Condenses a trace of the original's star map |
+| [tools/pictures.py](tools/pictures.py) | Compares pictures of a scene with screenshots |
 | [tools/text_trace.py](tools/text_trace.py) | Condenses a trace of the original's dialogue scene |
 
 ## Crates

@@ -3,6 +3,7 @@
 mod dialogue;
 mod emulated;
 mod geometry;
+mod map;
 mod recording;
 
 use std::{error::Error, path::PathBuf};
@@ -52,6 +53,19 @@ enum Action {
         /// Recording of the commands that the original sent during the trace, to compare
         /// with ours. This is what `geometry` was given in the script of
         /// `autodocs/tools/melon`.
+        #[arg(long)]
+        recording: Option<String>,
+    },
+    /// Replays a trace of the original's star map, for comparison.
+    Map {
+        /// melonDS save state from just before the map opened.
+        state: PathBuf,
+        /// Trace written by `autodocs/tools/map_trace.py`.
+        trace: PathBuf,
+        /// Directory that receives the screen that each pass draws.
+        #[arg(long)]
+        pictures: Option<PathBuf>,
+        /// Recording of the commands that the original sent, from the same start.
         #[arg(long)]
         recording: Option<String>,
     },
@@ -108,6 +122,21 @@ fn main() -> Result<(), Box<dyn Error>> {
                 segment,
                 clock,
                 dice,
+                pictures: pictures.as_deref(),
+                recording: recording.as_deref(),
+            };
+            replay.run(&data)?;
+        }
+        Action::Map {
+            state,
+            trace,
+            pictures,
+            recording,
+        } => {
+            let data = GameData::load(rom)?;
+            let replay = map::Replay {
+                state: &state,
+                trace: &trace,
                 pictures: pictures.as_deref(),
                 recording: recording.as_deref(),
             };

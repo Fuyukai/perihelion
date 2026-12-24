@@ -132,23 +132,23 @@ describes the cutscenes of both.
 
 ### Comparison with the original
 
-[tools/text_pictures.py](tools/text_pictures.py) compares every pixel of the screen
+[tools/pictures.py](tools/pictures.py) compares every pixel of the screen
 that each pass draws. `--clock` sets the frame counter, which shakes depend on, and
 `--dice` the random numbers of effects.
 
 ```text
-text_pictures.py record PROBE shots/m 1100 > probe
+pictures.py record PROBE shots/m 1100 > probe
 melon-script game.nds < probe > trace
 text_trace.py trace > original.txt
 perihelion-tool dialogue original.txt --segment SEGMENT --clock CLOCK --dice DICE --pictures ours
-text_pictures.py compare trace ours shots/m
+pictures.py compare trace ours shots/m
 ```
 
 On 2026-12-24, all of the 3,669 pictures of segments 18, 22, 163, 164, 1934, 2678, 4160,
 5821, 8681, and 9496 matched. Segments 163 and 164 leave the scene.
 
 Once in every recording from the same save state, a pass ends a frame late, although its
-picture is on time. `text_pictures.py` allows for this.
+picture is on time. `pictures.py` allows for this.
 
 Segments 20, 189, and 4353 matched too, but prove little. The upper layer has no
 cutscene when they start on their own, so both screens stay white.

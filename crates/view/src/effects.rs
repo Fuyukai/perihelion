@@ -10,8 +10,9 @@ const FAR: i32 = 0x1f_ffff;
 /// The models that hold the shapes of particles.
 #[derive(Debug)]
 pub struct EffectView {
-    /// The first of them also has the colours and the texture of the others.
-    pub sets: Vec<Model>,
+    /// The first of them also has the colours and the texture of the others. Scenes can
+    /// do without some of them.
+    pub sets: Vec<Option<Model>>,
     /// Where that texture is.
     pub skin: Skin,
 }
@@ -43,7 +44,8 @@ impl EffectView {
         });
 
         for (_, place, position, particle) in particles {
-            let Some((model, looks)) = self.sets.get(particle.set).zip(self.sets.first()) else {
+            let set = |set: usize| self.sets.get(set).and_then(Option::as_ref);
+            let Some((model, looks)) = set(particle.set).zip(set(0)) else {
                 continue;
             };
 
