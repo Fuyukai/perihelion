@@ -6,6 +6,7 @@ resolver = "3"
 edition = "2024"
 version = "0.1.0"
 publish = false
+license = "GPL-3.0-only"
 
 [workspace.dependencies]
 perihelion-debugger = { path = "crates/debugger" }

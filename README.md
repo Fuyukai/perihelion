@@ -5,16 +5,19 @@ for debugging and analysing the game. It contains no game data and needs a
 legally dumped USA ROM.
 
 At present it runs the game's scripts from New Game onward, and shows what they
-do on a web page. Nothing is drawn or heard yet, and battles are a stub whose
-result you choose.
+do on a web page. Dialogue plays in a window. Other scenes show their choices as
+buttons, nothing is heard yet, and battles are a stub whose result you choose.
 
 ```bash
 export PERIHELION_ROM=path/to/rom.nds
 cargo run --release -p perihelion
 ```
 
-Then open <http://127.0.0.1:7270/>. `PERIHELION_NAMES` can name a directory with
+This opens the window: Z is A, Enter is Start, X held skips, and the mouse touches
+the lower screen. The debugger is at <http://127.0.0.1:7270/>. `PERIHELION_NAMES` can name a directory with
 translated names for scripts and cutscenes.
+
+In the debugger, Space plays and pauses, and these keys move through the history:
 
 | Key | Moves to | With Shift |
 |---|---|---|
@@ -30,3 +33,9 @@ To print scripts on the command line:
 ```bash
 cargo run --release -p perihelion-tool -- show 0x131
 ```
+
+## Licence
+
+GNU General Public License, version 3. See [LICENSE](LICENSE). The behaviour of the
+DS's 3D hardware was learned from the source of [melonDS](https://melonds.kuribo64.net/),
+which is under the same licence.
