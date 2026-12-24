@@ -146,8 +146,8 @@ impl GameView {
             if game.encounter().is_some() {
                 self.encounter.watch(frame, layer);
             }
-            if let Some(battle) = game.battle() {
-                self.battle.watch(frame, battle, layer);
+            if game.battle().is_some() {
+                self.battle.watch(frame, game.world.clock, layer);
             }
         }
     }

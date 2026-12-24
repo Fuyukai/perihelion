@@ -183,6 +183,7 @@ impl LibraryView {
             alpha: 31,
             highlights: self.highlights,
             outlines: Some(OUTLINES),
+            fog: None,
         };
         draw(&self.prepared[layer], &self.memory, &backing)
     }
@@ -270,7 +271,7 @@ impl LibraryView {
         palette.load(GRID_BANK, &self.grid.palette);
         palette.load(LIST_BANK, &backdrop.palette);
         if let Some((_, Exhibit::Picture(exhibit))) = &self.exhibit {
-            exhibit.replace_tiles(&mut list);
+            exhibit.replace_tiles(&mut list, 0);
             palette.load(LIST_BANK, &exhibit.palette);
         }
 

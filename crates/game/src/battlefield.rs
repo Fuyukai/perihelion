@@ -4,7 +4,8 @@ use perihelion_fixed::sine_cosine;
 use perihelion_script::{CutsceneFiles, ScriptState, Table};
 
 use crate::{
-    Buttons, Cutscene, Effects, GameData, Viewpoint, World,
+    Buttons, Cutscene, EffectTable, Effects, GameData, Viewpoint, World,
+    crowd::{Crowd, CrowdCamera},
     cutscene::{CameraPose, Happening},
     effects::Burst,
     sounds::{FULL_VOLUME, crew_recording},
@@ -144,6 +145,8 @@ pub struct Battlefield {
     pub window: [i32; 3],
     /// Shots, explosions, and numbers.
     pub effects: Effects,
+    /// Moment for which the lamps in the cockpit have been lit. A melee stops them.
+    pub lit_at: Option<u32>,
     /// How much a hit still shakes the cockpit.
     pub shock: i32,
     /// Times that the space around the battle has been drawn.
@@ -179,6 +182,10 @@ pub struct Battlefield {
     trembles: [f32; 2],
     is_raided: bool,
     keeps_away: bool,
+
+    /// The people who fight, from the moment that a melee starts.
+    crowd: Option<Crowd>,
+    crowd_camera: CrowdCamera,
 
     /// The event that shows, and the ship that the camera followed before.
     event: Option<Cutscene>,
@@ -223,6 +230,7 @@ impl Battlefield {
             },
             window: [0; 3],
             effects: Effects::with_room(EFFECT_LIMIT),
+            lit_at: None,
             shock: 0,
             pictures: 0,
             dodges: false,
@@ -242,6 +250,8 @@ impl Battlefield {
             trembles: [0.0; 2],
             is_raided: false,
             keeps_away: false,
+            crowd: None,
+            crowd_camera: CrowdCamera::new(),
             event: None,
             last_focus: 0,
         }
@@ -273,15 +283,57 @@ impl Battlefield {
         self.hush = HUSH;
     }
 
-    /// Ends all effects at once, with their sounds.
-    pub(crate) fn clear(&mut self, world: &mut World, script: &ScriptState) {
-        const EVERY_EFFECT: i32 = -1;
+    /// Returns how a melee is seen.
+    pub const fn melee_view(&self) -> Viewpoint {
+        self.crowd_camera.view
+    }
 
+    /// Follows someone else in a melee.
+    pub(crate) const fn look_on(&mut self) {
+        self.crowd_camera.look_on();
+    }
+
+    /// Lines up the crews for a melee.
+    pub(crate) fn gather(&mut self, world: &mut World) {
+        self.crowd = Some(Crowd::gather(&mut world.dice));
+        self.crowd_camera.reset();
+    }
+
+    /// Starts a melee, with a number of people on each side.
+    pub(crate) const fn begin_melee(&mut self, counts: [i32; 2]) {
+        if let Some(crowd) = &mut self.crowd {
+            crowd.count(counts);
+        }
+    }
+
+    /// Goes back to the battle.
+    pub(crate) fn end_melee(&mut self) {
+        self.crowd = None;
+    }
+
+    /// Lets the crews go on for a step. Without commands, they do the same as before.
+    pub(crate) fn brawl(
+        &mut self,
+        data: &GameData,
+        world: &mut World,
+        counts: [i32; 2],
+        commands: Option<[i32; 2]>,
+    ) {
+        let Some(crowd) = &mut self.crowd else {
+            return;
+        };
+
+        if let Some(commands) = commands {
+            crowd.command(commands);
+        }
+        crowd.step(&data.melee_effects, &mut self.effects, world, counts);
+    }
+
+    /// Ends all effects at once.
+    pub(crate) fn clear(&mut self) {
         self.effects.clear();
         self.depths = [0; HULL_COUNT];
         self.shifts = [0; HULL_COUNT];
-        world.sounds.stop_effect(EVERY_EFFECT, 0);
-        world.sounds.stop_recording(script);
     }
 
     /// Shows what the script has asked for in this step.
@@ -315,8 +367,11 @@ impl Battlefield {
 
         self.shock = (self.shock - 1).clamp(0, 100);
         self.film(data, world, script);
-        self.effects
-            .step_by(&data.travel_effects, &mut world.dice, &self.shifts);
+        self.effects.step_by(
+            effect_table(data, self.crowd.as_ref()),
+            &mut world.dice,
+            &self.shifts,
+        );
     }
 
     /// Moves everything after the player has had a say, and prepares the next picture.
@@ -347,7 +402,9 @@ impl Battlefield {
                 }
             }
         }
-        if !self.shows_event() && moment.phase != Phase::Melee {
+        if let Some(crowd) = self.crowd.as_ref().filter(|_| moment.phase == Phase::Melee) {
+            self.crowd_camera.step(crowd, held);
+        } else if !self.shows_event() {
             self.move_camera(data, world, held);
         }
 
@@ -355,6 +412,7 @@ impl Battlefield {
         self.pictures += u32::from(shows_space);
         if !moment.is_lower && shows_space {
             self.arrange(script);
+            self.lit_at = Some(moment.clock);
         }
         if let Some(flagship) = self.hulls[0] {
             let ship = world.cell(data, Table::Party, 0, SHIP);
@@ -478,7 +536,8 @@ impl Battlefield {
     ) {
         const NO_EVENT: i32 = 0xff;
 
-        self.clear(world, script);
+        self.clear();
+        world.sounds.silence(script);
         if kind == NO_EVENT {
             if self.event.take().is_some() {
                 self.focus = self.last_focus;
@@ -772,8 +831,8 @@ impl Battlefield {
                     repeats: None,
                     colour: None,
                 };
-                self.effects
-                    .start(&data.travel_effects, burst, &mut world.dice);
+                let table = effect_table(data, self.crowd.as_ref());
+                self.effects.start(table, burst, &mut world.dice);
             }
             Some(Happening::Sound(number)) => self.play(world, number, root),
             Some(Happening::Recording(number)) => world.sounds.play_number(script, number),
@@ -1054,8 +1113,8 @@ impl Battlefield {
             repeats: None,
             colour,
         };
-        self.effects
-            .start(&data.travel_effects, burst, &mut world.dice);
+        let table = effect_table(data, self.crowd.as_ref());
+        self.effects.start(table, burst, &mut world.dice);
     }
 
     /// Plays a sound that comes from a place.
@@ -1140,6 +1199,15 @@ fn point(data: &GameData, world: &World, ship: i32, id: usize) -> [i32; 3] {
 
 fn sum(one: [i32; 3], other: [i32; 3]) -> [i32; 3] {
     [0, 1, 2].map(|axis| one[axis].wrapping_add(other[axis]))
+}
+
+/// Returns the effects of a battle, or those of a melee.
+const fn effect_table<'data>(data: &'data GameData, crowd: Option<&Crowd>) -> &'data EffectTable {
+    if crowd.is_some() {
+        &data.melee_effects
+    } else {
+        &data.travel_effects
+    }
 }
 
 fn is_present(data: &GameData, world: &World, row: usize) -> bool {

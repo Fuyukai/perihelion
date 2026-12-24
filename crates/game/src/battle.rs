@@ -50,6 +50,9 @@ const MELEE_ORDER: usize = 1236;
 const MELEE_CHOICES: [usize; 5] = [1685, 1684, 1686, 1688, 1687];
 const MELEE_SKILL: usize = 806;
 const IS_BOARDED: usize = 1540;
+const CREW_COUNTS: [usize; 2] = [786, 796];
+const CREW_COMMANDS: [usize; 2] = [852, 853];
+const UPPER_HAND: usize = 1228;
 const MELEE_ENDED: usize = 572;
 /// Effects that go on until they are stopped.
 const LOOP_SOUNDS: [i32; 2] = [25, 26];
@@ -306,6 +309,27 @@ pub struct Field {
     pub enemy_fighters: Option<i32>,
 }
 
+/// What is known about a crew in a melee.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Crew {
+    /// How many people there are.
+    pub count: i32,
+    /// Rows of the two who lead it in the table of characters.
+    pub leaders: [i32; 2],
+    /// How often each of them can still act.
+    pub stars: [i32; 2],
+    /// How skilled they are together.
+    pub skill: i32,
+    /// What it does.
+    pub command: i32,
+    /// The power for the skill, and how high that can be.
+    pub gauge: [i32; 2],
+    /// Number of the leader's portrait.
+    pub portrait: i32,
+    /// Number of the crew's uniform.
+    pub uniform: i32,
+}
+
 /// Everything that the labels on both screens say.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Board {
@@ -331,6 +355,10 @@ pub struct Board {
     pub melee: [Option<Key>; 5],
     /// Number of the skill that the crew can use in a melee, or 0.
     pub skill: i32,
+    /// Both crews in a melee, first the player's.
+    pub crews: [Crew; 2],
+    /// Number of the sign for the crew whose command beats the other's.
+    pub upper_hand: i32,
 }
 
 /// The name of what happens during an event.
@@ -451,6 +479,21 @@ impl Battle {
         }
     }
 
+    /// Tells whether the battle gives way to a melee, or already has.
+    pub const fn is_boarding(&self) -> bool {
+        !matches!(self.melee.phase(), Phase::Battle)
+    }
+
+    /// Tells whether a melee shows, and not the battlefield.
+    pub const fn shows_melee(&self) -> bool {
+        matches!(self.melee.phase(), Phase::Melee)
+    }
+
+    /// Tells whether a melee has shown already when this pass started.
+    pub const fn began_in_melee(&self) -> bool {
+        matches!(self.phase, Phase::Melee)
+    }
+
     /// Takes what the player has ordered since the last time.
     pub(crate) fn take_orders(&mut self) -> Orders {
         std::mem::take(&mut self.orders)
@@ -491,11 +534,6 @@ impl Battle {
         curtain: &mut Curtain,
         orders: Option<Orders>,
     ) -> Result<(), ScriptFault> {
-        match self.melee {
-            Melee::Starting | Melee::Ending | Melee::Final => curtain.close(),
-            Melee::None | Melee::Ordered | Melee::Fighting => curtain.open(),
-        }
-
         self.phase = self.melee.phase();
         if let Some(orders) = orders {
             carry_out(script, orders);
@@ -507,12 +545,21 @@ impl Battle {
         self.glow += if self.event.is_none() { 4 } else { -4 };
         self.glow = self.glow.clamp(0, Self::GLOW_LIMIT);
         self.change_place(world, script, *curtain);
+        match self.melee {
+            Melee::Starting | Melee::Ending | Melee::Final => curtain.close(),
+            Melee::None | Melee::Ordered | Melee::Fighting => curtain.open(),
+        }
 
         if orders.is_some() || self.is_held {
             let shows_field = self.event.is_none() && matches!(self.melee, Melee::None);
             self.age = if shows_field { self.age + 1 } else { 0 };
         }
-        self.board = Board::read(data, world, script, self.outcome);
+        if matches!(self.melee, Melee::None | Melee::Ordered | Melee::Fighting) {
+            self.board = Board::read(data, world, script, self.outcome);
+            if let Some(order) = self.orders.melee {
+                self.board.press(order);
+            }
+        }
         if self.outcome.is_some() && self.countdown >= 0 {
             self.countdown -= 1;
         }
@@ -633,9 +680,13 @@ impl Battle {
             Melee::Ordered => {
                 self.melee = Melee::Starting;
                 self.is_cleared = true;
+                self.battlefield.gather(world);
                 change_music(world, script, MELEE_MUSIC);
             }
-            Melee::Starting if curtain.is_closed() => self.melee = Melee::Fighting,
+            Melee::Starting if curtain.is_closed() => {
+                self.melee = Melee::Fighting;
+                self.battlefield.begin_melee(crew_counts(script));
+            }
             Melee::Fighting if self.outcome.is_some() || !is_boarding => {
                 self.melee = Melee::Ending;
             }
@@ -703,7 +754,17 @@ impl Battle {
         self.battlefield
             .follow(data, world, script, held, self.watches_enemy, moment);
         if std::mem::take(&mut self.is_cleared) {
-            self.battlefield.clear(world, script);
+            self.battlefield.clear();
+            if !self.is_boarding() {
+                self.battlefield.end_melee();
+            }
+        }
+
+        if !is_lower && moment.shown == Phase::Melee {
+            let commands = (self.melee == Melee::Fighting)
+                .then(|| CREW_COMMANDS.map(|id| script.variables[id].value.into()));
+            self.battlefield
+                .brawl(data, world, crew_counts(script), commands);
         }
 
         let shows_field = self.event.is_none() && self.melee.phase() == Phase::Battle;
@@ -730,7 +791,8 @@ impl Battle {
 
         if (buttons.any(shoulders) || input.tap.is_some()) && kind != value(DEPARTURE) {
             self.orders.skips_event = true;
-            self.battlefield.clear(world, script);
+            self.battlefield.clear();
+            world.sounds.silence(script);
         }
     }
 
@@ -804,6 +866,7 @@ impl Battle {
         const PORTRAIT: u8 = 6;
 
         if tapped == PORTRAIT {
+            self.battlefield.look_on();
             world.sounds.reply(Reply::Press);
             return;
         }
@@ -821,6 +884,7 @@ impl Battle {
         };
         if is_ready {
             self.orders.melee = Some(*order);
+            self.board.press(*order);
             world.sounds.reply(Reply::Press);
         }
     }
@@ -886,6 +950,17 @@ impl Battle {
 }
 
 impl Board {
+    /// Shows an order for the crew as chosen, before anybody obeys.
+    fn press(&mut self, order: MeleeOrder) {
+        for (index, key) in self.melee.iter_mut().enumerate() {
+            *key = match key {
+                Some(Key::Chosen | Key::Ready) if index == order as usize => Some(Key::Chosen),
+                Some(Key::Chosen) => Some(Key::Ready),
+                _ => *key,
+            };
+        }
+    }
+
     /// Tells whether a command can be given.
     fn can(&self, command: Command) -> bool {
         self.commands[command.index()].is_some_and(|key| key != Key::Off)
@@ -1007,6 +1082,35 @@ impl Board {
                 .collect(),
             melee,
             skill,
+            crews: [0, 1].map(|side| Crew::read(data, world, script, side)),
+            upper_hand: value(UPPER_HAND),
+        }
+    }
+}
+
+impl Crew {
+    fn read(data: &GameData, world: &World, script: &ScriptState, side: usize) -> Self {
+        const LEADERS: [[usize; 2]; 2] = [[787, 791], [797, 801]];
+        const STARS: [[usize; 2]; 2] = [[788, 792], [798, 802]];
+        const SKILLS: [[usize; 2]; 2] = [[790, 794], [800, 804]];
+        const GAUGES: [usize; 2] = [805, 1675];
+        const GAUGE_LIMIT: usize = 807;
+        const PORTRAIT: usize = 315;
+        const UNIFORM: usize = 318;
+
+        let value = |id: usize| i32::from(script.variables[id].value);
+        let leaders = LEADERS[side].map(value);
+        let leader = |column: usize| world.cell(data, Table::Character, leaders[0], column);
+
+        Self {
+            count: value(CREW_COUNTS[side]),
+            leaders,
+            stars: STARS[side].map(value),
+            skill: SKILLS[side].map(value).iter().sum(),
+            command: value(CREW_COMMANDS[side]),
+            gauge: [GAUGES[side], GAUGE_LIMIT].map(value),
+            portrait: leader(PORTRAIT),
+            uniform: leader(UNIFORM),
         }
     }
 }
@@ -1095,12 +1199,15 @@ fn carry_out(script: &mut ScriptState, orders: Orders) {
     }
 }
 
+/// Returns how many people there are on each side of a melee.
+fn crew_counts(script: &ScriptState) -> [i32; 2] {
+    CREW_COUNTS.map(|id| script.variables[id].value.into())
+}
+
 /// Starts the music that a variable names, even if it plays already.
 fn change_music(world: &mut World, script: &mut ScriptState, id: usize) {
-    const EVERY_EFFECT: i32 = -1;
-
     let music = script.variables[id].value.into();
-    world.sounds.stop_effect(EVERY_EFFECT, 0);
+    world.sounds.silence(script);
     script.variables[MUSIC].value = 0;
     world.sounds.play_music(script, music);
 }

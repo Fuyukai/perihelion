@@ -1,6 +1,6 @@
 use std::{error::Error, fs, path::Path};
 
-use perihelion_graphics::{Backing, Geometry, HEIGHT, TextureMemory, WIDTH, draw};
+use perihelion_graphics::{Backing, Fog, Geometry, HEIGHT, TextureMemory, WIDTH, draw};
 
 use crate::recording::{Entry, bytes, difference, read, words};
 
@@ -52,10 +52,13 @@ pub fn compare(prefix: &str, output: Option<&Path>) -> Result<(), Box<dyn Error>
 /// Reads the registers that are recorded with a picture.
 fn backing(settings: &[u8]) -> Backing {
     const OUTLINES: u32 = 1 << 5;
+    const FOG: u32 = 1 << 7;
 
-    let [control, _, clear] = words(settings);
+    let [control, _, clear, _, fog, fog_start] = words(settings);
     let table = &settings[24..];
     let lines = &settings[88..];
+    // The first density is there twice.
+    let densities = &settings[105..];
 
     Backing {
         colour: (clear & 0x7fff) as u16,
@@ -65,6 +68,13 @@ fn backing(settings: &[u8]) -> Backing {
         }),
         outlines: (control & OUTLINES != 0).then(|| {
             std::array::from_fn(|at| u16::from_le_bytes([lines[at * 2], lines[at * 2 + 1]]))
+        }),
+        fog: (control & FOG != 0).then(|| Fog {
+            colour: (fog & 0x7fff) as u16,
+            alpha: (fog >> 16 & 31) as u8,
+            start: fog_start.cast_signed(),
+            halvings: control >> 8 & 15,
+            densities: std::array::from_fn(|at| densities[at]),
         }),
     }
 }

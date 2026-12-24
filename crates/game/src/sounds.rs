@@ -139,6 +139,14 @@ impl Sounds {
         }
     }
 
+    /// Ends all sounds, but not the music.
+    pub(crate) fn silence(&mut self, script: &ScriptState) {
+        const EVERY_EFFECT: i32 = -1;
+
+        self.stop_effect(EVERY_EFFECT, 0);
+        self.stop_recording(script);
+    }
+
     /// Plays a recording in place of music, or ends it.
     pub(crate) fn play_recorded_music(&mut self, script: &mut ScriptState, number: Option<i32>) {
         let Some(number) = number else {

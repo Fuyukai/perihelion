@@ -65,6 +65,8 @@ pub struct GameData {
     pub effects: EffectTable,
     /// The effects that show movement during a voyage.
     pub(crate) travel_effects: EffectTable,
+    /// The people who fight in a melee.
+    pub(crate) melee_effects: EffectTable,
     pub(crate) tables: Vec<Arc<DataTable>>,
     rom: Arc<Rom>,
 }
@@ -79,6 +81,7 @@ impl GameData {
         let font = Font::read(|address| rom.program(address)).ok_or(LoadError::Font)?;
         let effects = EffectTable::load(&rom, "EFF001", 5)?.ok_or(LoadError::Effects)?;
         let travel_effects = EffectTable::load(&rom, "EFF000", 0)?.ok_or(LoadError::Effects)?;
+        let melee_effects = EffectTable::load(&rom, "EFF002", 10)?.ok_or(LoadError::Effects)?;
         let tables = TABLE_FILES
             .iter()
             .map(|name| {
@@ -95,6 +98,7 @@ impl GameData {
             font,
             effects,
             travel_effects,
+            melee_effects,
             tables,
             rom,
         })

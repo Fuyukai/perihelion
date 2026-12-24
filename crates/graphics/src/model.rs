@@ -63,6 +63,8 @@ pub struct Finish {
     pub alpha: Option<u8>,
     /// Number that tells the polygons of its first part apart from others.
     pub group: u8,
+    /// Whether fog covers it.
+    pub has_fog: bool,
 }
 
 /// A part of a model.
@@ -110,14 +112,20 @@ impl Material {
     }
 
     /// Returns the material with another opacity, and with a number for its polygons.
-    fn finished(self, Finish { alpha, group }: Finish) -> Self {
+    fn finished(self, finish: Finish) -> Self {
         const ALPHA: u32 = 31 << 16;
 
+        let Finish {
+            alpha,
+            group,
+            has_fog,
+        } = finish;
+        let fog = if has_fog { FOG } else { 0 };
         let attributes = alpha.map_or(self.attributes, |alpha| {
             self.attributes & !ALPHA | u32::from(alpha) << 16
         });
         Self {
-            attributes: attributes | u32::from(group) << 24,
+            attributes: attributes | u32::from(group) << 24 | fog,
             ..self
         }
     }

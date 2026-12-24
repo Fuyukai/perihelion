@@ -8,6 +8,7 @@ mod battlefield;
 mod card;
 mod chart;
 mod config;
+mod crowd;
 mod curtain;
 mod cutscene;
 mod data;
@@ -31,8 +32,8 @@ mod voyage;
 mod world;
 
 pub use battle::{
-    Battle, BattleEvent, Board, Command, EventLabel, Field, Foe, Key, Melee, MeleeOrder, Movement,
-    Orders, Outcome, Retreat, Vessel, Weapon,
+    Battle, BattleEvent, Board, Command, Crew, EventLabel, Field, Foe, Key, Melee, MeleeOrder,
+    Movement, Orders, Outcome, Retreat, Vessel, Weapon,
 };
 pub use battlefield::{Battlefield, HULL_COUNT, Hull, Look};
 pub use card::{Card, PlayTime, SLOT_COUNT, Slot, Summary};

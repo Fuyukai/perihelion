@@ -9,5 +9,5 @@ mod texture;
 
 pub use command::{Command, Matrix, MatrixMode, Primitive};
 pub use geometry::Geometry;
-pub use raster::{Backing, SpaceFrame, SpacePixel, draw};
+pub use raster::{Backing, Fog, SpaceFrame, SpacePixel, draw};
 pub use texture::TextureMemory;

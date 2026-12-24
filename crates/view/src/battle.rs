@@ -1,8 +1,8 @@
 use perihelion_game::{
-    Battle, BattleEvent, Board, Foe, Game, GameData, Key, Melee, Retreat, Vessel, Weapon,
+    Battle, BattleEvent, Board, Crew, Foe, Game, GameData, Key, Retreat, Vessel, Weapon,
 };
 use perihelion_graphics::{
-    Backdrop, Command, Fade, Frame, Object, Picture, Plane, SpaceFrame, SpacePixel, SpriteSheet,
+    Backdrop, Command, Fade, Frame, Object, Picture, Plane, SpaceFrame, SpriteSheet,
 };
 
 use crate::{
@@ -10,7 +10,7 @@ use crate::{
     battlefield::BattleCast,
     glints::GlintView,
     monitor::Monitor,
-    panel::{paint, pairs},
+    panel::{number, paint, pairs},
     props::parse,
     sky::UPPER,
     stage::load,
@@ -22,8 +22,6 @@ const LABEL_BANK: u8 = 8;
 const PANEL_BANK: u8 = 0;
 
 /// Draws a battle.
-///
-/// Melees only have their buttons so far.
 #[derive(Debug)]
 pub struct BattleView {
     panel: Backdrop,
@@ -32,9 +30,9 @@ pub struct BattleView {
     signs: SpriteSheet,
     glints: GlintView,
     monitor: Monitor,
+    /// Portraits of the leaders of both crews, by their numbers.
+    portraits: [Option<(i32, Backdrop)>; 2],
     cast: Option<Box<BattleCast>>,
-    /// Whether the battlefield is out of sight.
-    is_melee: bool,
 }
 
 impl BattleView {
@@ -49,8 +47,8 @@ impl BattleView {
             signs: parse(data, signs, SpriteSheet::parse)?,
             glints: GlintView::new(data)?,
             monitor: Monitor::default(),
+            portraits: [None, None],
             cast: None,
-            is_melee: false,
         })
     }
 
@@ -66,9 +64,9 @@ impl BattleView {
         const DELAY: usize = 1;
 
         let commands = self.commands(data, game, battle, layer)?;
-        self.is_melee = is_melee(battle);
+        self.meet(data, battle)?;
         if let Some(cast) = &mut self.cast {
-            cast.prepare(&commands, game.world.clock, layer);
+            cast.prepare(&commands, game.world.clock, battle, layer);
             if layer != UPPER {
                 cast.show_monitor(self.monitor.outside(DELAY));
             }
@@ -86,34 +84,34 @@ impl BattleView {
         layer: usize,
     ) -> Result<Vec<Command>, ViewError> {
         let (world, field) = (&game.world, &battle.battlefield);
-        if is_melee(battle) {
-            return Ok(vec![Command::Swap]);
-        }
-
         let mut cast = match self.cast.take() {
             Some(cast) if cast.is_for(world.area, field) => cast,
             _ => Box::new(BattleCast::load(data, world.area, field)?),
         };
         cast.refit(data, field)?;
+        cast.change_place(data, battle)?;
 
-        let mut commands = cast.commands(world, field, layer);
+        let mut commands = cast.commands(world, battle, layer);
         commands.push(Command::Swap);
         self.cast = Some(cast);
         Ok(commands)
     }
 
     /// Keeps a screen, on which later ones depend.
-    pub fn watch(&mut self, frame: &Frame, battle: &Battle, layer: usize) {
+    pub fn watch(&mut self, frame: &Frame, clock: u32, layer: usize) {
+        /// Passes of the main loop for each picture of the upper screen.
+        const PASSES: u32 = 2;
+
         if layer == UPPER {
             self.glints.watch(frame, layer);
-            self.monitor.watch(frame, battle.battlefield.pictures);
+            self.monitor.watch(frame, clock * PASSES);
         }
     }
 
     /// Returns what a screen shows apart from the scene in three dimensions.
     fn picture(&self, battle: &Battle, layer: usize) -> Picture {
-        if is_melee(battle) {
-            return self.crews(&battle.board, layer);
+        if battle.shows_melee() {
+            return self.crews(battle, layer);
         }
 
         if layer == UPPER {
@@ -123,18 +121,27 @@ impl BattleView {
         }
     }
 
-    /// Draws a screen as it was prepared last. A melee is only darkness so far.
-    pub fn draw(&self, layer: usize) -> SpaceFrame {
-        const PIXELS: usize = 256 * 192;
-        const DARKNESS: SpacePixel = SpacePixel {
-            colour: [0; 3],
-            alpha: 31,
-        };
-
-        match &self.cast {
-            Some(cast) if !self.is_melee => cast.draw(layer),
-            _ => vec![DARKNESS; PIXELS],
+    /// Loads the portraits for a melee.
+    fn meet(&mut self, data: &GameData, battle: &Battle) -> Result<(), ViewError> {
+        if !battle.shows_melee() {
+            return Ok(());
         }
+
+        for (portrait, crew) in self.portraits.iter_mut().zip(battle.board.crews) {
+            let number = crew.portrait;
+            if portrait.as_ref().is_none_or(|(shown, _)| *shown != number) {
+                *portrait = Some((number, load(data, &format!("FACE{number:03}BG"))?));
+            }
+        }
+        Ok(())
+    }
+
+    /// Draws a screen as it was prepared last.
+    pub fn draw(&self, layer: usize) -> SpaceFrame {
+        self.cast
+            .as_ref()
+            .map(|cast| cast.draw(layer))
+            .unwrap_or_default()
     }
 
     fn upper(&self, battle: &Battle) -> Picture {
@@ -152,7 +159,9 @@ impl BattleView {
         let plane = match battle.event {
             Some(event) => self.event(event),
             None => {
-                picture.objects = self.field(battle);
+                if !battle.is_boarding() {
+                    picture.objects = self.field(battle);
+                }
                 self.labels(&battle.board)
             }
         };
@@ -263,12 +272,9 @@ impl BattleView {
         const LEAVE: i32 = 0x39;
         const NO_BACK: i32 = 0x3b;
         const LOOKS: i32 = 3;
-        const BRIGHTEST: i32 = 31;
-        const FULL: i32 = 16;
-
         let board = &battle.board;
         let mut plane = self.panel.plane(PANEL_PRIORITY, PANEL_BANK);
-        plane.glow = Some([battle.glow, BRIGHTEST - battle.glow].map(|part| part.min(FULL)));
+        plane.glow = Some(glow(battle));
         let mut show = |label: i32, at: [i32; 2]| paint(&self.panel, &mut plane, label, 0, at);
 
         for (command, key) in (0..).zip(board.commands) {
@@ -305,14 +311,18 @@ impl BattleView {
     }
 
     /// Returns a screen of a melee.
-    fn crews(&self, board: &Board, layer: usize) -> Picture {
+    fn crews(&self, battle: &Battle, layer: usize) -> Picture {
         const ORDERS: i32 = 0x29;
         const SKILLS: i32 = 0x35;
         const LOOKS: i32 = 3;
         const LOWER_ROW: i32 = 32;
         const TILE: i32 = 8;
         const SKILL: usize = 4;
+        const UPPER_HAND: i32 = 0x40;
+        /// Tiles of a portrait.
+        const PORTRAIT_SIZE: usize = 64;
 
+        let board = &battle.board;
         let mut plane = self.melee.plane(PANEL_PRIORITY, PANEL_BANK);
         for (order, key) in board.melee.into_iter().enumerate() {
             let Some(key) = key else {
@@ -327,22 +337,39 @@ impl BattleView {
             let label = first + look(key);
             paint(&self.melee, &mut plane, label, 0, [0, LOWER_ROW]);
         }
+
+        let mut show = |label: i32, at: [i32; 2]| paint(&self.melee, &mut plane, label, 0, at);
+        for (side, crew) in board.crews.iter().enumerate() {
+            write_crew(&mut show, side, crew);
+        }
+        show(UPPER_HAND + board.upper_hand, [0, 0]);
         if layer != UPPER {
             plane.scroll[1] = LOWER_ROW * TILE;
+            plane.glow = Some(glow(battle));
         }
 
-        let mut picture = Picture {
-            planes: vec![(plane, Fade::default())],
-            ..Picture::default()
-        };
+        // The portraits take the place of the first tiles, and of their colours.
+        let mut picture = Picture::default();
         picture.plane_palette.load(PANEL_BANK, &self.melee.palette);
+        for (side, portrait) in self.portraits.iter().enumerate() {
+            if let Some((_, portrait)) = portrait {
+                portrait.replace_tiles(&mut plane, side * PORTRAIT_SIZE);
+                let bank = PANEL_BANK + side as u8;
+                picture.plane_palette.load(bank, &portrait.palette);
+            }
+        }
+
+        picture.planes = vec![(plane, Fade::default())];
         picture
     }
 }
 
-/// Tells whether the melee is all that shows.
-const fn is_melee(battle: &Battle) -> bool {
-    matches!(battle.melee, Melee::Fighting | Melee::Ending)
+/// Returns how bright the buttons and what is behind them are.
+fn glow(battle: &Battle) -> [i32; 2] {
+    const BRIGHTEST: i32 = 31;
+    const FULL: i32 = 16;
+
+    [battle.glow, BRIGHTEST - battle.glow].map(|part| part.min(FULL))
 }
 
 /// Returns which of the three pictures of a button shows.
@@ -358,6 +385,44 @@ const fn look(key: Key) -> i32 {
 fn portion([value, limit]: [i32; 2], steps: i32) -> i32 {
     let filled = value * steps;
     filled.checked_div(limit).unwrap_or(filled)
+}
+
+/// Shows how one of the crews in a melee is.
+fn write_crew(show: &mut impl FnMut(i32, [i32; 2]), side: usize, crew: &Crew) {
+    const COMMANDS: i32 = 0x21;
+    const LEADERS: i32 = 0x64;
+    const STAR: i32 = 0x43;
+    const NO_STAR: i32 = 0x44;
+    const STARS: i32 = 3;
+    const GAUGE: i32 = 0x49;
+    const GAUGE_STEPS: i32 = 20;
+    const DIGITS: i32 = 1;
+    /// Large digits are two tiles wide.
+    const LARGE_WIDTH: i32 = 2;
+
+    /// Where everything is for the player's crew, and for the enemy's.
+    const COUNT_DIGITS: [i32; 2] = [0xc, 0x17];
+    const LEFT: [i32; 2] = [3, 0x13];
+    const NAME_LEFT: [i32; 2] = [4, 0x17];
+    const STAR_LEFT: [i32; 2] = [1, 0x14];
+    const SKILL_LEFT: [i32; 2] = [7, 0x17];
+    const GAUGE_LEFT: [i32; 2] = [0, 0x1e];
+
+    show(COMMANDS + crew.command, [LEFT[side], 13]);
+    for (y, (leader, stars)) in (8..).zip(crew.leaders.into_iter().zip(crew.stars)) {
+        show(LEADERS + leader, [NAME_LEFT[side], y]);
+        for index in 0..STARS {
+            let label = if stars > index { STAR } else { NO_STAR };
+            show(label, [STAR_LEFT[side] + index, y]);
+        }
+    }
+
+    let mut show_large =
+        |label: i32, [x, y]: [i32; 2]| show(label, [LEFT[side] + x * LARGE_WIDTH, y]);
+    number(&mut show_large, crew.count, 5, COUNT_DIGITS[side], [0, 11]);
+    number(show, crew.skill, 3, DIGITS, [SKILL_LEFT[side], 15]);
+    let gauge = GAUGE + portion(crew.gauge, GAUGE_STEPS);
+    show(gauge, [GAUGE_LEFT[side], 13]);
 }
 
 /// Shows a ship of the enemy as a button.

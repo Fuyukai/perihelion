@@ -63,6 +63,11 @@ impl Attributes {
         self.0 & 0x4000 != 0
     }
 
+    /// Whether fog can cover it.
+    pub fn has_fog(self) -> bool {
+        self.0 & 0x8000 != 0
+    }
+
     pub fn alpha(self) -> u8 {
         (self.0 >> 16 & 31) as u8
     }

@@ -1,6 +1,8 @@
 use std::collections::BTreeMap;
 
-use perihelion_game::{Area, Battlefield, GameData, HULL_COUNT, Hull, Light, Viewpoint, World};
+use perihelion_game::{
+    Area, Battle, Battlefield, GameData, HULL_COUNT, Hull, Light, Viewpoint, World,
+};
 use perihelion_graphics::{
     Backing, Camera, Command, Finish, Geometry, Lens, MotionSet, Pose, SpaceFrame, TextureMemory,
     draw,
@@ -8,6 +10,7 @@ use perihelion_graphics::{
 
 use crate::{
     Moment, ViewError,
+    crowd::{CrowdCast, fog, texture},
     effects::EffectView,
     glimmer::Glimmer,
     monitor::Monitor,
@@ -65,11 +68,16 @@ pub struct BattleCast {
     cockpit: Prop,
     monitor: Prop,
     effects: EffectView,
+    /// Number of the texture that the effects have, unless there is a melee.
+    effect_texture: i32,
+    crowd: CrowdCast,
     memory: TextureMemory,
     ship_glimmers: [Option<Glimmer>; HULL_COUNT],
     cockpit_glimmer: Glimmer,
     effect_glimmer: Glimmer,
     engine: Geometry,
+    /// Whether there is fog, which only melees have.
+    has_fog: bool,
     /// The geometry engine with the polygons of each screen.
     prepared: [Geometry; 2],
 }
@@ -92,7 +100,7 @@ impl BattleCast {
 
         let cockpit = get(&format!("C{:03}", field.cockpit))?;
         let monitor = get(&format!("M{:03}", field.cockpit))?;
-        get(CREWS)?;
+        let room = get(CREWS)?;
         let backdrops = area
             .backdrops
             .iter()
@@ -102,6 +110,7 @@ impl BattleCast {
             .iter()
             .map(|name| get(name))
             .collect::<Result<Vec<_>, _>>()?;
+        let sets_texture = sets.first().map_or(0, |prop| prop.model.skin as i32);
         let effects = EffectView {
             skin: sets.first().map(|prop| prop.skin).unwrap_or_default(),
             sets: sets.into_iter().map(|prop| Some(prop.model)).collect(),
@@ -128,8 +137,11 @@ impl BattleCast {
             ships,
             cockpit,
             monitor,
+            effect_texture: sets_texture,
+            crowd: CrowdCast::new(&memory, room),
             effects,
             memory,
+            has_fog: false,
             engine: Geometry::default(),
             prepared: <[Geometry; 2]>::default(),
         })
@@ -168,28 +180,58 @@ impl BattleCast {
         Ok(())
     }
 
+    /// Loads what only a melee needs, or what it has taken the place of.
+    pub fn change_place(&mut self, data: &GameData, battle: &Battle) -> Result<(), ViewError> {
+        let skin = self.effects.skin;
+        if battle.shows_melee() {
+            let uniform = battle.board.crews[1].uniform;
+            return self.crowd.dress(data, uniform, skin, &mut self.memory);
+        }
+
+        if self.crowd.dismiss() {
+            texture(data, self.effect_texture)?.load(
+                &mut self.memory,
+                skin.texels(),
+                skin.colours(),
+            );
+        }
+        Ok(())
+    }
+
     /// Returns the commands that draw a screen.
-    pub fn commands(&self, world: &World, field: &Battlefield, layer: usize) -> Vec<Command> {
-        if layer == UPPER {
-            self.upper(world, field)
+    pub fn commands(&self, world: &World, battle: &Battle, layer: usize) -> Vec<Command> {
+        if layer != UPPER {
+            return self.lower(world, battle);
+        }
+
+        if battle.shows_melee() {
+            self.crowd.commands(battle)
         } else {
-            self.lower(world, field)
+            self.upper(world, battle)
         }
     }
 
     /// Keeps what the commands of a screen draw, and changes the colours that glimmer.
-    pub fn prepare(&mut self, commands: &[Command], clock: u32, layer: usize) {
+    pub fn prepare(&mut self, commands: &[Command], clock: u32, battle: &Battle, layer: usize) {
+        let is_melee = battle.shows_melee();
         for command in commands {
             self.engine.run(command);
         }
         self.prepared[layer].clone_from(&self.engine);
 
+        self.has_fog = is_melee;
+
         let ago = |steps: u32| clock.checked_sub(steps);
         for glimmer in self.ship_glimmers.iter().flatten() {
             glimmer.show(&mut self.memory, ago(1 + u32::from(layer == UPPER)));
         }
-        self.cockpit_glimmer.show(&mut self.memory, ago(1));
-        self.effect_glimmer.show(&mut self.memory, ago(1));
+        self.cockpit_glimmer
+            .show(&mut self.memory, battle.battlefield.lit_at);
+        if is_melee {
+            self.crowd.glimmer(&mut self.memory, ago(1));
+        } else {
+            self.effect_glimmer.show(&mut self.memory, ago(1));
+        }
     }
 
     /// Puts a picture on the monitor in the cockpit.
@@ -206,6 +248,7 @@ impl BattleCast {
             alpha: 31,
             highlights: self.area.highlights,
             outlines: Some(OUTLINES),
+            fog: self.has_fog.then(fog),
         };
         draw(&self.prepared[layer], &self.memory, &backing)
     }
@@ -249,11 +292,15 @@ impl BattleCast {
             .draw(&field.effects, &camera, Moment::Now, commands);
     }
 
-    fn upper(&self, world: &World, field: &Battlefield) -> Vec<Command> {
+    fn upper(&self, world: &World, battle: &Battle) -> Vec<Command> {
+        let field = &*battle.battlefield;
         // The original counts this picture after it has drawn it.
         let clock = world.clock.wrapping_sub(1);
         let camera = around(field.view);
-        let mut commands = aim(&camera).to_vec();
+        let mut commands = Vec::new();
+        if !battle.began_in_melee() {
+            commands.extend(aim(&camera));
+        }
         commands.push(Command::Viewport(WHOLE_SCREEN));
         commands.extend(look_through(&FAR_LENS));
         commands.extend(self.light_space());
@@ -332,18 +379,20 @@ impl BattleCast {
         commands.push(Command::Viewport(WHOLE_SCREEN));
     }
 
-    fn lower(&self, world: &World, field: &Battlefield) -> Vec<Command> {
+    fn lower(&self, world: &World, battle: &Battle) -> Vec<Command> {
+        let field = &*battle.battlefield;
         let clock = world.clock;
         let camera = around(field.seat);
         let [lamp, alarm] = self.area.cockpit_lights;
-        let alarm = if field.shock == 0 {
+        let is_alarmed = battle.is_boarding() || field.shock != 0;
+        let alarm = if !is_alarmed {
             Light { colour: 0, ..alarm }
         } else {
             sweep_alarm(alarm, clock)
         };
 
         let mut commands = Vec::new();
-        if !field.shows_event() {
+        if !battle.began_in_melee() && !field.shows_event() {
             commands.extend(aim(&around(field.view)));
         }
         commands.push(Command::Viewport(WHOLE_SCREEN));
@@ -363,7 +412,9 @@ impl BattleCast {
         let view = window(field);
         commands.extend(aim(&around(view)));
         self.backdrops(&around(view), field.pictures, clock, &mut commands);
-        self.debris(world, field, view, &mut commands);
+        if !battle.shows_melee() {
+            self.debris(world, field, view, &mut commands);
+        }
 
         commands
     }
@@ -394,7 +445,8 @@ fn load_ship(
     Ok(prop)
 }
 
-fn around(view: Viewpoint) -> Camera {
+/// Returns the camera for a view.
+pub fn around(view: Viewpoint) -> Camera {
     Camera::around(view.target, view.angles, view.distance)
 }
 
@@ -426,5 +478,6 @@ const fn finish(group: usize) -> Finish {
     Finish {
         alpha: None,
         group: group as u8,
+        has_fog: false,
     }
 }

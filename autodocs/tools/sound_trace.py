@@ -41,6 +41,10 @@ def describe(address, registers, shown):
     if address == PLAY_NAMED:
         return f"recording {text(registers['r0'], shown)}"
 
+    if 0 in (registers["r0"] if address == PLAY_EFFECT else None, registers["r7"] if address == PLAY_PLACED else None):
+        # The original often asks for no effect at all.
+        return None
+
     if address == PLAY_PLACED:
         volume = registers["r6"]
         return f"effect {registers['r7']}" + (f" at {volume}" if volume != USUAL_VOLUME else "")

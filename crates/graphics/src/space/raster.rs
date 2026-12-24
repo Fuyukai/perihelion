@@ -22,6 +22,55 @@ pub struct Backing {
     pub highlights: [u16; 32],
     /// Colours of the lines around polygons, if there are any. Each is for eight groups.
     pub outlines: Option<[u16; 8]>,
+    /// Fog in front of the polygons that it can cover, if there is any.
+    pub fog: Option<Fog>,
+}
+
+/// Fog, which covers more of what is farther away.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Fog {
+    /// Colour, with five bits for each component.
+    pub colour: u16,
+    /// How opaque things become in it, up to 31.
+    pub alpha: u8,
+    /// Depth at which it starts.
+    pub start: i32,
+    /// How often the distance between two densities is halved.
+    pub halvings: u32,
+    /// How dense it is at regular distances, up to 127.
+    pub densities: [u8; 32],
+}
+
+impl Fog {
+    /// Covers a pixel at a depth.
+    fn cover(&self, pixel: SpacePixel, depth: i32) -> SpacePixel {
+        const FULL: u32 = 128;
+
+        let density = self.density(depth);
+        let mix = |fog: u8, own: u8| {
+            ((u32::from(fog) * density + u32::from(own) * (FULL - density)) >> 7) as u8
+        };
+
+        let colour = expand(self.colour);
+        SpacePixel {
+            colour: std::array::from_fn(|at| mix(colour[at], pixel.colour[at])),
+            alpha: mix(self.alpha, pixel.alpha),
+        }
+    }
+
+    /// Returns how much of a pixel is covered, of 128 parts.
+    fn density(&self, depth: i32) -> u32 {
+        const STEP: u32 = 1 << 17;
+
+        // Before the first density and after the last one, the same goes on.
+        let density = |index: usize| u32::from(self.densities[index.clamp(1, 32) - 1]);
+        let way = (depth - self.start).max(0).cast_unsigned() >> 2 << self.halvings;
+        let index = (way / STEP).min(32) as usize;
+        let part = if index == 32 { 0 } else { way % STEP };
+
+        let density = (density(index) * (STEP - part) + density(index + 1) * part) / STEP;
+        if density >= 127 { 128 } else { density }
+    }
 }
 
 /// A pixel of a picture in three dimensions.
@@ -45,6 +94,8 @@ struct Cell {
     group: u8,
     /// Whether the back of an opaque polygon is visible.
     is_back: bool,
+    /// Whether fog can cover it.
+    in_fog: bool,
     /// Group of the last translucent polygon, which hides others of the same group.
     veil: Option<u8>,
     /// How much of the pixel is covered, of 32 parts, if it is at an edge.
@@ -61,6 +112,7 @@ pub fn draw(geometry: &Geometry, textures: &TextureMemory, backing: &Backing) ->
         depth: FARTHEST,
         group: LAST_GROUP,
         is_back: false,
+        in_fog: false,
         veil: None,
         edge: None,
     };
@@ -79,6 +131,9 @@ pub fn draw(geometry: &Geometry, textures: &TextureMemory, backing: &Backing) ->
 
     if let Some(colours) = &backing.outlines {
         canvas.outline(colours);
+    }
+    if let Some(fog) = &backing.fog {
+        canvas.cloud(fog);
     }
     canvas.finish()
 }
@@ -414,6 +469,7 @@ impl Canvas {
             depth,
             group: brush.polygon.attributes.group(),
             is_back: !brush.polygon.is_front,
+            in_fog: brush.polygon.attributes.has_fog(),
             veil: None,
             edge: cover.map(Slope::next),
         };
@@ -450,6 +506,13 @@ impl Canvas {
             let cell = &mut cells[at];
             cell.pixel.colour = expand(colours[usize::from(cell.group >> 3)]);
             cell.edge = Some(HALF);
+        }
+    }
+
+    /// Covers everything in fog that can be.
+    fn cloud(&mut self, fog: &Fog) {
+        for cell in self.layers.iter_mut().flatten().filter(|cell| cell.in_fog) {
+            cell.pixel = fog.cover(cell.pixel, cell.depth);
         }
     }
 
@@ -491,6 +554,7 @@ impl Cell {
 
         self.veil = group;
         self.is_back = !brush.polygon.is_front;
+        self.in_fog &= attributes.has_fog();
         if attributes.sets_depth() {
             self.depth = depth;
         }

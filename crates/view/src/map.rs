@@ -255,6 +255,7 @@ impl Cast {
                 let finish = Finish {
                     alpha: Some(sign.alpha),
                     group: sign.group,
+                    has_fog: false,
                 };
                 let poses = stand(prop, age.map(|age| (0, age)), sign.position, 0);
                 prop.model
@@ -322,6 +323,7 @@ impl MapView {
             alpha: 31,
             highlights: cast.area.highlights,
             outlines: None,
+            fog: None,
         };
 
         draw(&self.prepared[layer], &cast.memory, &backing)

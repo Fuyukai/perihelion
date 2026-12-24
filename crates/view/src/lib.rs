@@ -3,6 +3,7 @@
 mod battle;
 mod battlefield;
 mod config;
+mod crowd;
 mod cutscene;
 mod effects;
 mod encounter;

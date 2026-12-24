@@ -148,6 +148,7 @@ impl CutsceneView {
             alpha: 31,
             highlights: world.area.highlights,
             outlines: None,
+            fog: None,
         };
 
         draw(&self.prepared[layer], &self.memory, &backing)

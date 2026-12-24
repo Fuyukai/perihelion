@@ -421,6 +421,7 @@ impl VoyageView {
             alpha: 31,
             highlights: cast.area.highlights,
             outlines: None,
+            fog: None,
         };
 
         draw(&self.prepared[layer], &cast.memory, &backing)

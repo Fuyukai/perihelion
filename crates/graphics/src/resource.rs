@@ -136,10 +136,14 @@ impl Backdrop {
         plane
     }
 
-    /// Replaces the first tiles of a plane with those of this background.
-    pub fn replace_tiles(&self, plane: &mut Plane) {
-        let count = self.tiles.len().min(plane.tiles.len());
-        plane.tiles[..count].copy_from_slice(&self.tiles[..count]);
+    /// Replaces tiles of a plane, from the `first` on, with those of this background.
+    pub fn replace_tiles(&self, plane: &mut Plane, first: usize) {
+        const TILE_SIZE: usize = 32;
+
+        let places = plane.tiles.iter_mut().skip(first * TILE_SIZE);
+        for (place, tile) in places.zip(&self.tiles) {
+            *place = *tile;
+        }
     }
 
     /// Puts a picture on a plane, with its corner at a tile.

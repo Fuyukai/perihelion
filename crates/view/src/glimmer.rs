@@ -54,14 +54,25 @@ impl Glimmer {
     /// Returns the instruments in a cockpit.
     pub fn cockpit(memory: &TextureMemory, skin: Skin) -> Self {
         let wheels = [[6, 10, 1], [16, 8, 1], [24, 8, 1]];
-        let pulses = [[2, 0], [4, 0x8000]].map(|[first, start]| Pulse {
-            first: first as usize,
+
+        Self::new(memory, skin, &wheels, Self::lamps())
+    }
+
+    /// Returns two lamps that take turns.
+    fn lamps() -> Vec<Pulse> {
+        let lamp = |(first, start)| Pulse {
+            first,
             start,
             speed: 0x1000,
             reach: 16,
-        });
+        };
 
-        Self::new(memory, skin, &wheels, pulses.to_vec())
+        [(2, 0), (4, 0x8000)].map(lamp).to_vec()
+    }
+
+    /// Returns the lights in the room of a melee.
+    pub fn room(memory: &TextureMemory, skin: Skin) -> Self {
+        Self::new(memory, skin, &[], Self::lamps())
     }
 
     /// Returns the glow of shots and explosions.

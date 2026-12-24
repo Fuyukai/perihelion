@@ -12,6 +12,6 @@ pub use model::{Finish, Model, MotionSet, Pose, Shape, Skin, Texture};
 pub use resource::{Animation, Backdrop, Key, SpriteSheet};
 pub use rig::{Camera, Lens};
 pub use space::{
-    Backing, Command, Geometry, Matrix, MatrixMode, Primitive, SpaceFrame, SpacePixel,
+    Backing, Command, Fog, Geometry, Matrix, MatrixMode, Primitive, SpaceFrame, SpacePixel,
     TextureMemory, draw,
 };
