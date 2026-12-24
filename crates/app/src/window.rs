@@ -1,0 +1,252 @@
+use std::{
+    error::Error,
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    time::Duration,
+};
+
+use eframe::egui::{
+    self, Align2, CentralPanel, Color32, ColorImage, Key, Panel, PointerButton, Pos2, Rect,
+    TextureHandle, TextureOptions, Ui, Vec2, ViewportBuilder, vec2,
+};
+use perihelion_debugger::{Playback, Request, Session, view::Options};
+use perihelion_game::{DialogueInput, GameData};
+use perihelion_graphics::{Frame, HEIGHT, WIDTH};
+use perihelion_view::DialogueView;
+
+/// Frames that the DS shows in a second.
+const FRAME_RATE: f64 = 59.8261;
+/// Frames to catch up on at once. When more are due, the game slows down instead.
+const MOST_FRAMES: usize = 4;
+
+const SCREEN: Vec2 = vec2(WIDTH as f32, HEIGHT as f32);
+const LOWER: usize = 0;
+const UPPER: usize = 1;
+
+/// The window in which the game is played.
+struct Window {
+    session: Arc<Mutex<Session>>,
+    data: Arc<GameData>,
+    view: DialogueView,
+    /// Pictures of the lower and the upper screen.
+    screens: [TextureHandle; 2],
+    options: Options,
+    /// Revision of the session that the options belong to.
+    revision: Option<u64>,
+    /// Time at which the next frame is due.
+    due: f64,
+    /// Input that no frame has seen yet.
+    input: DialogueInput,
+    problem: Option<String>,
+}
+
+/// Opens the window, and runs the session's game in it until it is closed.
+pub fn open(session: Arc<Mutex<Session>>, data: Arc<GameData>) -> Result<(), Box<dyn Error>> {
+    let view = DialogueView::new(&data)?;
+    let options = lock(&session).options();
+    lock(&session).handle(Request::Play);
+
+    let size = vec2(SCREEN.x * 2.0, SCREEN.y * 4.0 + 36.0);
+    let native = eframe::NativeOptions {
+        viewport: ViewportBuilder::default().with_inner_size(size),
+        ..Default::default()
+    };
+
+    eframe::run_native(
+        "Perihelion",
+        native,
+        Box::new(move |creation| {
+            let black = ColorImage::filled([WIDTH, HEIGHT], Color32::BLACK);
+            let screens = ["lower", "upper"].map(|name| {
+                let picture = black.clone();
+                creation
+                    .egui_ctx
+                    .load_texture(name, picture, TextureOptions::NEAREST)
+            });
+
+            Ok(Box::new(Window {
+                session,
+                data,
+                view,
+                screens,
+                options,
+                revision: None,
+                due: 0.0,
+                input: DialogueInput::default(),
+                problem: None,
+            }))
+        }),
+    )?;
+
+    Ok(())
+}
+
+impl eframe::App for Window {
+    fn logic(&mut self, context: &egui::Context, _: &mut eframe::Frame) {
+        let now = context.input(|input| {
+            self.input.accept |= input.key_pressed(Key::Z);
+            self.input.start |= input.key_pressed(Key::Enter);
+            self.input.skip = input.key_down(Key::X);
+            input.time
+        });
+
+        for _ in 0..MOST_FRAMES {
+            if self.due > now {
+                break;
+            }
+            self.due += 1.0 / FRAME_RATE;
+            self.go_on();
+        }
+
+        if self.due <= now {
+            self.due = now;
+        }
+        context.request_repaint_after(Duration::from_secs_f64(self.due - now));
+    }
+
+    fn ui(&mut self, ui: &mut Ui, _: &mut eframe::Frame) {
+        let (playback, draws) = {
+            let session = lock(&self.session);
+            if self.revision != Some(session.revision()) {
+                self.options = session.options();
+                self.revision = Some(session.revision());
+            }
+            (session.playback(), session.shown().dialogue().is_some())
+        };
+
+        Panel::bottom("controls").show(ui, |ui| self.controls(ui, playback));
+
+        let background = egui::Frame::new().fill(Color32::BLACK);
+        CentralPanel::default().frame(background).show(ui, |ui| {
+            let [upper, lower] = arrange(ui.max_rect(), ui.pixels_per_point());
+
+            if draws {
+                self.show_screens(ui, upper, lower);
+            } else {
+                self.show_options(ui, upper.union(lower));
+            }
+        });
+    }
+}
+
+impl Window {
+    /// Runs the game for one frame, and draws what has changed.
+    fn go_on(&mut self) {
+        let mut session = lock(&self.session);
+        let layers = session.frame(self.input);
+        self.input = DialogueInput {
+            skip: self.input.skip,
+            ..DialogueInput::default()
+        };
+
+        let game = session.shown();
+        let Some(dialogue) = game.dialogue() else {
+            return;
+        };
+
+        for layer in layers {
+            match self.view.draw(&self.data, &game.world, dialogue, *layer) {
+                Ok(frame) => {
+                    self.screens[*layer].set(image(&frame), TextureOptions::NEAREST);
+                    self.problem = None;
+                }
+                Err(problem) => self.problem = Some(problem.to_string()),
+            }
+        }
+    }
+
+    fn controls(&self, ui: &mut Ui, playback: Playback) {
+        ui.horizontal_centered(|ui| {
+            let (label, request) = match playback {
+                Playback::Running => ("Pause", Request::Pause),
+                _ => ("Play", Request::Play),
+            };
+            if ui.button(label).clicked() {
+                lock(&self.session).handle(request);
+            }
+
+            ui.weak("Z: A    Enter: Start    X: L/R, held to skip");
+        });
+    }
+
+    fn show_screens(&mut self, ui: &mut Ui, upper: Rect, lower: Rect) {
+        let whole = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
+        for (layer, place) in [(LOWER, lower), (UPPER, upper)] {
+            let texture = self.screens[layer].id();
+            ui.painter().image(texture, place, whole, Color32::WHITE);
+        }
+
+        if let Some(problem) = &self.problem {
+            let font = egui::FontId::proportional(16.0);
+            let place = upper.center();
+            ui.painter()
+                .text(place, Align2::CENTER_CENTER, problem, font, Color32::RED);
+        }
+
+        // A press can end within the frame it starts in, so look for the event itself.
+        let pressed = ui.input(|input| {
+            input.events.iter().find_map(|event| match event {
+                egui::Event::PointerButton {
+                    pos,
+                    button: PointerButton::Primary,
+                    pressed: true,
+                    ..
+                } if lower.contains(*pos) => Some(*pos),
+                _ => None,
+            })
+        });
+        if let Some(pointer) = pressed {
+            let place = (pointer - lower.min) / lower.size() * SCREEN;
+            self.input.touch = Some([place.x as i32, place.y as i32]);
+        }
+    }
+
+    /// Stands in for a scene that is not drawn, with its choices as buttons.
+    fn show_options(&self, ui: &mut Ui, place: Rect) {
+        let builder = egui::UiBuilder::new().max_rect(place.shrink(24.0));
+
+        ui.scope_builder(builder, |ui| {
+            ui.heading(&self.options.scene);
+            ui.label("This scene is not drawn yet.");
+            for notice in &self.options.notices {
+                ui.label(notice);
+            }
+            ui.add_space(12.0);
+
+            for (choice, text) in self.options.choices.iter().enumerate() {
+                if ui.button(text).clicked() {
+                    lock(&self.session).handle(Request::Choose { choice });
+                }
+            }
+        });
+    }
+}
+
+/// Places the upper and the lower screen in an area, as large as whole pixels allow.
+fn arrange(area: Rect, density: f32) -> [Rect; 2] {
+    let room = area.size() * density / vec2(SCREEN.x, SCREEN.y * 2.0);
+    let fit = room.min_elem();
+    let scale = if fit < 1.0 { fit } else { fit.floor() } / density;
+    let size = SCREEN * scale;
+
+    let corner = area.center() - vec2(size.x / 2.0, size.y);
+    let corner = Pos2::new(
+        (corner.x * density).round() / density,
+        (corner.y * density).round() / density,
+    );
+
+    [0.0, size.y].map(|down| Rect::from_min_size(corner + vec2(0.0, down), size))
+}
+
+fn image(frame: &Frame) -> ColorImage {
+    let widen = |component: u8| component << 2 | component >> 4;
+    let pixels = frame
+        .iter()
+        .map(|[red, green, blue]| Color32::from_rgb(widen(*red), widen(*green), widen(*blue)))
+        .collect();
+
+    ColorImage::new([WIDTH, HEIGHT], pixels)
+}
+
+fn lock(session: &Mutex<Session>) -> MutexGuard<'_, Session> {
+    session.lock().unwrap_or_else(PoisonError::into_inner)
+}

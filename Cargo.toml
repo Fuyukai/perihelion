@@ -17,6 +17,7 @@ perihelion-savestate = { path = "crates/savestate" }
 perihelion-script = { path = "crates/script" }
 perihelion-view = { path = "crates/view" }
 clap = { version = "4", features = ["derive", "env"] }
+eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
 encoding_rs = "0.8"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -32,3 +33,13 @@ unnecessary_wraps = "warn"
 
 [profile.dev]
 opt-level = 1
+
+# Drawing has to keep up with the game.
+[profile.dev.package.perihelion-fixed]
+opt-level = 3
+
+[profile.dev.package.perihelion-graphics]
+opt-level = 3
+
+[profile.dev.package.perihelion-view]
+opt-level = 3

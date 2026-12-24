@@ -8,7 +8,7 @@
 | [cutscenes.md](cutscenes.md) | How cutscenes and their effects work, and how ours were checked |
 | [rendering.md](rendering.md) | How pictures are drawn, and how the renderer was checked |
 | [scenes.md](scenes.md) | Which scenes run, how they start their scripts, and what is missing |
-| [debugger.md](debugger.md) | How the debugger keeps history and answers the page |
+| [debugger.md](debugger.md) | How the game is played in the window, and how the debugger keeps history |
 | [save-states.md](save-states.md) | Reading melonDS save states as reference data |
 | [tools/disassemble.py](tools/disassemble.py) | Disassembles functions from the memory of a save state |
 | [tools/drive_page.py](tools/drive_page.py) | Tries the debugger page in a browser |
@@ -21,7 +21,7 @@
 
 | Crate | Purpose |
 |---|---|
-| `app` | The program, `perihelion` |
+| `app` | The program, `perihelion`, and its window |
 | `debugger` | History of the running game, and the web page |
 | `fixed` | Arithmetic with whole numbers, as the game does it |
 | `game` | Tables, ships, scenes, and the shared router |

@@ -69,6 +69,8 @@ pub enum Pending {
 pub struct Event {
     /// The segment that ran, if any.
     pub step: Option<Step>,
+    /// The player's choice in it, if one was made.
+    pub choice: Option<Choice>,
     /// Whether a scene was entered, even if it is the same one again.
     pub entered: bool,
 }
@@ -144,6 +146,7 @@ impl Game {
     pub fn advance(&mut self, data: &GameData, choice: Option<Choice>) -> Event {
         let nothing = Event {
             step: None,
+            choice,
             entered: false,
         };
 
@@ -213,11 +216,20 @@ impl Game {
         dialogue.load(data, &self.world.setting());
         dialogue.brighten();
 
+        // Only the first segment that ends can be the one with the choice.
+        let ended = result.as_ref().is_ok_and(|steps| !steps.is_empty());
+        let mut choice = dialogue
+            .picked
+            .take_if(|_| ended)
+            .and_then(|picked| i16::try_from(picked).ok())
+            .map(Choice::Reply);
+
         match result {
             Ok(steps) => steps
                 .into_iter()
                 .map(|step| Event {
                     step: Some(step),
+                    choice: choice.take(),
                     entered: self.continue_after(data, step, Exit::Follow),
                 })
                 .collect(),
@@ -270,6 +282,7 @@ impl Game {
                 self.activity = Activity::Fault(fault);
                 return Event {
                     step: None,
+                    choice: reply.map(Choice::Reply),
                     entered: false,
                 };
             }
@@ -277,6 +290,7 @@ impl Game {
 
         Event {
             step: Some(step),
+            choice: reply.map(Choice::Reply),
             entered: self.continue_after(data, step, exit),
         }
     }

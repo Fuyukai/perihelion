@@ -1,4 +1,8 @@
-use std::{io, net::SocketAddr};
+use std::{
+    io,
+    net::SocketAddr,
+    sync::{Mutex, PoisonError},
+};
 
 use serde::Serialize;
 use tiny_http::{Header, Method, Request, Response, Server};
@@ -13,11 +17,14 @@ const TEXT: &str = "text/plain; charset=utf-8";
 type Reply = Response<io::Cursor<Vec<u8>>>;
 
 /// Serves the debugger's page and answers its requests, until the process ends.
-pub fn serve(session: &mut Session, address: SocketAddr) -> io::Result<()> {
+pub fn serve(session: &Mutex<Session>, address: SocketAddr) -> io::Result<()> {
     let server = Server::http(address).map_err(io::Error::other)?;
 
     for mut request in server.incoming_requests() {
-        let reply = answer(session, &mut request);
+        let reply = {
+            let mut session = session.lock().unwrap_or_else(PoisonError::into_inner);
+            answer(&mut session, &mut request)
+        };
         // The page may have gone away, which does not concern the game.
         let _ = request.respond(reply);
     }
@@ -31,6 +38,7 @@ fn answer(session: &mut Session, request: &mut Request) -> Reply {
     match (request.method(), url.as_str()) {
         (Method::Get, "/") => reply(HTML, PAGE.as_bytes().to_vec()),
         (Method::Get, "/groups") => json(&session.groups().collect::<Vec<_>>()),
+        (Method::Get, "/revision") => json(&session.revision()),
         (Method::Get, path) => path
             .strip_prefix("/group/")
             .and_then(|group| group.parse().ok())

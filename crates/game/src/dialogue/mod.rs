@@ -4,7 +4,7 @@ mod font;
 mod layout;
 mod stage;
 
-use std::mem;
+use std::{mem, ops::Range};
 
 use perihelion_script::{
     Command, CutsceneFiles, Engine, Next, Operand, ScriptFault, ScriptHost, Step, TextPart,
@@ -160,7 +160,8 @@ pub struct Dialogue {
     pub clock: u32,
     layout: Layout,
     /// Where the next page starts in the current segment.
-    offset: usize,
+    /// Bytes of the segment that the current page takes up.
+    page: Range<usize>,
     rate: i32,
     wait: i32,
     hold: Hold,
@@ -174,6 +175,8 @@ pub struct Dialogue {
     prompt: bool,
     selecting: bool,
     selected: Option<i32>,
+    /// The choice made in the current segment, once the page has gone.
+    pub(crate) picked: Option<i32>,
     cooldown: i32,
     skip: bool,
     /// A broken code keeps the rest of the page's codes from acting.
@@ -196,7 +199,7 @@ impl Default for Dialogue {
             whiteness: FULL_WHITENESS,
             clock: 0,
             layout: Layout::default(),
-            offset: 0,
+            page: 0..0,
             rate: NORMAL_RATE,
             wait: 0,
             hold: Hold::None,
@@ -208,6 +211,7 @@ impl Default for Dialogue {
             prompt: false,
             selecting: false,
             selected: None,
+            picked: None,
             cooldown: COOLDOWN,
             skip: false,
             jammed: false,
@@ -219,6 +223,11 @@ impl Dialogue {
     /// Returns the choices that the page offers.
     pub const fn choices(&self) -> &Choices {
         &self.layout.choices
+    }
+
+    /// Returns which bytes of the segment's source the current page takes up.
+    pub const fn page(&self) -> &Range<usize> {
+        &self.page
     }
 
     /// Tells whether the page is complete and waits for the player.
@@ -247,7 +256,7 @@ impl Dialogue {
 
         format!(
             "{} wait={} rate={} hold={} action={action} advance={} speaker={} gate={} lanes={} | {}",
-            self.offset,
+            self.page.end,
             self.wait,
             self.rate,
             self.hold_steps,
@@ -276,6 +285,7 @@ impl Dialogue {
             self.advance = true;
             if let Some(step) = self.turn_page(engine, font, ship_name)?.1 {
                 self.finish_page(engine)?;
+                self.picked = None;
                 return Ok(step);
             }
         }
@@ -500,15 +510,15 @@ impl Dialogue {
             .segments()
             .get(id)
             .ok_or(ScriptFault::MissingSegment(id))?;
-        let rest = &engine.script.source(segment)[self.offset..];
+        let rest = &engine.script.source(segment)[self.page.end..];
 
         if rest.is_empty() {
-            self.offset = 0;
+            self.page = 0..0;
             return Ok((false, Some(engine.choose_next()?)));
         }
 
         let page = &rest[..page_end(rest)];
-        self.offset += page.len();
+        self.page = self.page.end..self.page.end + page.len();
         self.items = self.layout.arrange(engine, font, ship_name, page)?;
         self.jammed = false;
         if let Some(shown) = self.layout.window.take() {
@@ -542,6 +552,7 @@ impl Dialogue {
             if let Some(result) = self.layout.choices.result {
                 engine.write(result, selected)?;
             }
+            self.picked = Some(selected);
             self.selecting = false;
             self.layout.choices.count = 0;
         } else if self.needs_player && !self.advance {

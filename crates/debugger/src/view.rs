@@ -1,5 +1,7 @@
 //! What the page shows of one moment.
 
+use std::ops::Range;
+
 use perihelion_game::{Choice, Game, Pending, WorldHost};
 use perihelion_script::{
     Command, Comparison, Condition, Effect, Engine, Join, Line, Next, Operand, Segment, StepReason,
@@ -8,7 +10,8 @@ use perihelion_script::{
 use serde::Serialize;
 
 use crate::{
-    Record, Session,
+    Playback, Record, Session,
+    session::Showing,
     tree::{Row, outline},
 };
 
@@ -33,7 +36,40 @@ pub struct View {
     ways: Vec<Way>,
     replaces: usize,
     lines: Vec<Shown>,
+    /// The lines on screen at the moment.
+    page: Range<usize>,
     values: Vec<Value>,
+    playback: Playback,
+    revision: u64,
+}
+
+/// What the player can do in a scene that is not drawn.
+#[derive(Debug)]
+pub struct Options {
+    /// Name of the scene.
+    pub scene: String,
+    /// What there is to know about it.
+    pub notices: Vec<String>,
+    /// The choices, in the order in which [`crate::Request::Choose`] counts them.
+    pub choices: Vec<String>,
+}
+
+impl Options {
+    /// Describes what can be done at a session's current moment.
+    pub fn new(session: &Session) -> Self {
+        let describer = Describer::new(session);
+        let segment = describer.record.segment;
+
+        Self {
+            scene: describer.record.scene.to_string(),
+            notices: describer.notices(),
+            choices: session
+                .choices()
+                .into_iter()
+                .map(|choice| describer.choice_text(choice, segment))
+                .collect(),
+        }
+    }
 }
 
 /// A stay in one scene.
@@ -190,7 +226,10 @@ impl<'session> Describer<'session> {
             ways: self.ways(),
             replaces: now - self.session.position,
             lines: self.lines(),
+            page: self.page(),
             values: self.values(),
+            playback: self.session.playback,
+            revision: self.session.revision,
         }
     }
 
@@ -736,6 +775,26 @@ impl<'session> Describer<'session> {
                 },
             })
             .collect()
+    }
+
+    /// Finds which lines are on screen.
+    fn page(&self) -> Range<usize> {
+        let session = self.session;
+        let (Some(id), Some(dialogue)) = (self.record.segment, session.shown.dialogue()) else {
+            return 0..0;
+        };
+        if session.showing == Showing::Outdated {
+            return 0..0;
+        }
+
+        let source = session.data.script.source(self.segment(id));
+        let page = dialogue.page();
+        let [start, end] = [page.start, page.end].map(|end| {
+            let parts = TextPart::parse(&source[..end]);
+            session.phrasing.lines(&parts).len()
+        });
+
+        start..end
     }
 
     /// Runs a command, and says what it changed.

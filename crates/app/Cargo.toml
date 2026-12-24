@@ -9,7 +9,10 @@ perihelion-debugger.workspace = true
 perihelion-game.workspace = true
 perihelion-rom.workspace = true
 perihelion-script.workspace = true
+perihelion-graphics.workspace = true
+perihelion-view.workspace = true
 clap.workspace = true
+eframe.workspace = true
 serde_json.workspace = true
 
 [lints]

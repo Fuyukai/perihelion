@@ -128,17 +128,16 @@ impl Object {
         }
     }
 
+    /// Tells whether a row of the screen passes through the sprite.
+    fn covers_row(&self, y: usize) -> bool {
+        distance(y, self.y, self.size[1] * 8, 256).is_some()
+    }
+
     /// Returns the index of the colour of a pixel, unless it is transparent.
     fn pixel(&self, tiles: &[u8], x: usize, y: usize) -> Option<u8> {
         let size = self.size.map(|tiles| tiles * 8);
-        let within = |at: usize, start: i32, extent: usize, span: i32| {
-            let distance = i32::try_from(at).ok()? - start;
-            let distance = usize::try_from(distance.rem_euclid(span)).ok()?;
-            (distance < extent).then_some(distance)
-        };
-
-        let mut x = within(x, self.x, size[0], 512)?;
-        let mut y = within(y, self.y, size[1], 256)?;
+        let mut x = distance(x, self.x, size[0], 512)?;
+        let mut y = distance(y, self.y, size[1], 256)?;
         if self.mirrored[0] {
             x = size[0] - 1 - x;
         }
@@ -151,6 +150,14 @@ impl Object {
 
         (index != 0).then_some(index)
     }
+}
+
+/// Measures how far a position is into an extent, on an axis that wraps around at a span.
+fn distance(at: usize, start: i32, extent: usize, span: i32) -> Option<usize> {
+    let distance = i32::try_from(at).ok()? - start;
+    let distance = usize::try_from(distance.rem_euclid(span)).ok()?;
+
+    (distance < extent).then_some(distance)
 }
 
 /// Reads a pixel of a tile with 16 colours. Tiles that do not exist are transparent.
@@ -217,8 +224,15 @@ impl Picture {
     pub fn draw(&self, scene: &SpaceFrame) -> Frame {
         let mut frame = Vec::with_capacity(WIDTH * HEIGHT);
         for y in 0..HEIGHT {
+            let objects: Vec<_> = self
+                .objects
+                .iter()
+                .take(OBJECT_LIMIT)
+                .filter(|object| object.covers_row(y))
+                .collect();
+
             for x in 0..WIDTH {
-                let covered = self.pixel(x, y);
+                let covered = self.pixel(&objects, x, y);
                 let colour = match covered {
                     Some((priority, colour)) if priority < self.scene_priority => Some(colour),
                     _ => self
@@ -252,11 +266,11 @@ impl Picture {
     }
 
     /// Returns the priority and the colour of the foremost pixel of planes and sprites.
-    fn pixel(&self, x: usize, y: usize) -> Option<(u8, Colour)> {
-        let object = self
-            .objects
+    ///
+    /// Only the given sprites are considered.
+    fn pixel(&self, objects: &[&Object], x: usize, y: usize) -> Option<(u8, Colour)> {
+        let object = objects
             .iter()
-            .take(OBJECT_LIMIT)
             .filter_map(|object| Some((object, object.pixel(&self.object_tiles, x, y)?)))
             .min_by_key(|(object, _)| object.priority);
         let plane = self

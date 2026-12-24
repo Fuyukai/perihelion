@@ -37,7 +37,7 @@ impl Record {
     fn make(data: &GameData, before: &Game, choice: Option<Choice>, visit: usize) -> (Self, Game) {
         let mut after = before.clone();
         let pending = before.pending(data);
-        let Event { step, entered } = after.advance(data, choice);
+        let Event { step, entered, .. } = after.advance(data, choice);
 
         let guarded = step.is_some_and(|step| {
             let branches = &data.script.segments()[step.decider()].branches;

@@ -1,8 +1,15 @@
 //! Runs the game, with its debugger on a local web page.
 
 mod names;
+mod window;
 
-use std::{error::Error, net::SocketAddr, path::PathBuf, sync::Arc};
+use std::{
+    error::Error,
+    net::SocketAddr,
+    path::PathBuf,
+    sync::{Arc, Mutex},
+    thread,
+};
 
 use clap::Parser;
 use perihelion_debugger::{Session, serve};
@@ -22,6 +29,9 @@ struct Arguments {
     /// Address at which the debugger can be opened.
     #[arg(long, default_value = "127.0.0.1:7270")]
     address: SocketAddr,
+    /// Serve the debugger only, without a window to play in.
+    #[arg(long)]
+    headless: bool,
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -38,10 +48,21 @@ fn main() -> Result<(), Box<dyn Error>> {
         speakers: data.speakers.clone(),
         labels,
     };
-    let mut session = Session::new(Arc::new(data), phrasing);
+    let data = Arc::new(data);
+    let session = Arc::new(Mutex::new(Session::new(Arc::clone(&data), phrasing)));
 
     println!("The debugger is at http://{}/", arguments.address);
-    serve(&mut session, arguments.address)?;
+    if arguments.headless {
+        serve(&session, arguments.address)?;
+        return Ok(());
+    }
 
-    Ok(())
+    let served = Arc::clone(&session);
+    thread::spawn(move || {
+        if let Err(problem) = serve(&served, arguments.address) {
+            eprintln!("The debugger cannot be served: {problem}");
+        }
+    });
+
+    window::open(session, data)
 }

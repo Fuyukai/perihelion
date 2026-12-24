@@ -19,8 +19,9 @@ a { color: var(--link); cursor: pointer }
 .dim { color: var(--dim) } .yes { color: var(--go) } .bad { color: var(--no) } .value { color: var(--change) }
 
 header { grid-column: 1 / -1; display: flex; gap: 6px; align-items: center; padding: 9px 16px; border-bottom: 1px solid var(--line); background: var(--pane) }
-header #position { margin: 0 12px; min-width: 215px; text-align: center; font-size: 13px }
-header input { font: inherit; font-size: 14px; width: 260px; margin-left: auto; padding: 4px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit }
+header button { white-space: nowrap }
+header #position { margin: 0 6px; min-width: 150px; text-align: center; font-size: 13px }
+header input { font: inherit; font-size: 14px; width: 260px; min-width: 60px; margin-left: auto; padding: 4px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit }
 
 nav, aside { overflow: auto; padding: 0 14px 20px }
 nav { border-right: 1px solid var(--line) } aside { border-left: 1px solid var(--line) }
@@ -45,6 +46,7 @@ button.way.not_taken:hover { opacity: 1 }
 .notice { border: 1px dashed var(--change); border-radius: 6px; color: var(--change); padding: 6px 12px; margin: 10px 0 0; font-size: 14px }
 .speaker { font-weight: 600; margin-top: 10px } .text, .reply { margin-left: 16px; white-space: pre-wrap } .reply.on { color: var(--go); font-weight: 600 }
 .cutscene { margin: 12px 0 4px; padding: 3px 0; border-bottom: 1px solid var(--line); color: var(--dim) } .cutscene b { color: var(--ink); font-weight: 600 }
+.onscreen { margin: 0 -10px; padding: 0 10px; box-shadow: inset 3px 0 var(--go); background: var(--gobg) }
 .command { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 20px } .command code { overflow-wrap: anywhere }
 .set { padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 13px } .set div { display: flex; justify-content: space-between; gap: 10px } .set code { overflow-wrap: anywhere }
 
@@ -56,6 +58,7 @@ dialog mark { background: var(--gobg); color: inherit; display: block }
 </style>
 
 <header>
+  <button id="play" title="Space"></button>
   <button data-do="last_scene" title="Shift+S">« Scene</button>
   <button data-do="last_decision" title="Shift+D">« Decision</button>
   <button data-do="caller" title="Shift+O">« Caller</button>
@@ -86,7 +89,7 @@ const $ = id => document.getElementById(id);
 const escape = text => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const link = (at, text) => at === null ? escape(text) : '<a data-go="' + at + '">' + escape(text) + '</a>';
 
-let view, busy = false, queued = null;
+let view, looked = null, busy = false, queued = null;
 
 /* While a request runs, only the latest of the ones that follow is kept. */
 async function send(request) {
@@ -147,6 +150,13 @@ function drawLine(line) {
   }
 }
 
+function drawLines() {
+  const { start, end } = view.page;
+  const lines = view.lines.map(drawLine);
+  if (start === end) return lines.join('');
+  return lines.slice(0, start).join('') + '<div class="onscreen">' + lines.slice(start, end).join('') + '</div>' + lines.slice(end).join('');
+}
+
 function draw() {
   let current = 0;
   view.visits.forEach((visit, number) => { if (visit.at <= view.position) current = number });
@@ -165,11 +175,16 @@ function draw() {
     + (view.ways.length ? '<h2>' + escape(view.heading) + '</h2>' : '')
     + (view.lead ? '<p>' + escape(view.lead) + '</p>' : '') + view.ways.map(drawWay).join('') + replaces;
 
-  $('body').innerHTML = view.title === view.visits[current].scene ? '' : '<h2>What happens here</h2>' + (view.lines.map(drawLine).join('') || '<p class="dim">Nothing. It only decides where to go.</p>');
+  $('body').innerHTML = view.title === view.visits[current].scene ? '' : '<h2>What happens here</h2>' + (drawLines() || '<p class="dim">Nothing. It only decides where to go.</p>');
   $('side').innerHTML = '<h2>Values behind it</h2>' + (view.values.map(value =>
     '<div class="set"><div><code>' + escape(value.name) + '</code><code class="value">' + value.value + '</code></div>' + link(value.source.at, value.source.text) + '</div>').join('')
     || '<p class="dim">No condition here.</p>');
-  $('top').scrollTop = $('body').scrollTop = 0;
+  if (looked !== view.position) $('top').scrollTop = $('body').scrollTop = 0;
+  looked = view.position;
+  document.querySelector('.onscreen')?.scrollIntoView({ block: 'nearest' });
+
+  $('play').hidden = view.playback === 'unavailable';
+  $('play').textContent = view.playback === 'running' ? 'Pause' : 'Play';
 
   const behind = view.now - view.position;
   $('position').textContent = 'scene ' + (current + 1) + (behind ? ', ' + plural(behind, 'step') + ' back' : ', latest');
@@ -206,11 +221,15 @@ addEventListener('click', event => {
 
 addEventListener('keydown', event => {
   if (event.target.matches('input') || $('script').open || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (event.key === ' ' && view.playback !== 'unavailable') { event.preventDefault(); play(); return }
   const action = { ArrowRight: 'step', ArrowLeft: 'back', d: 'next_decision', D: 'last_decision', s: 'next_scene', S: 'last_scene', o: 'leave', O: 'caller', End: 'now' }[event.key];
   if (action) { event.preventDefault(); document.querySelector('[data-do=' + action + ']').click(); return }
   const way = view.ways[event.key - 1];
   if (way && way.choice !== null) send({ do: 'choose', choice: way.choice });
 });
+
+const play = () => send({ do: view.playback === 'running' ? 'pause' : 'play' });
+$('play').onclick = event => { event.target.blur(); play() };
 
 $('find').onchange = event => {
   const id = parseInt(event.target.value);
@@ -227,5 +246,14 @@ fetch('/groups').then(reply => reply.json()).then(groups => {
   $('groups').innerHTML = groups.map(group => '<option value="0x' + group.id.toString(16) + ' ' + escape(group.name) + '">' + escape(group.original) + '</option>').join('');
 });
 send({ do: 'look' });
+
+/* The game goes on in its window, so look again whenever something is new. */
+setInterval(async () => {
+  if (busy || !view || document.hidden) return;
+  try {
+    const revision = await (await fetch('/revision')).json();
+    if (revision !== view.revision && !busy) send({ do: 'look' });
+  } catch { }
+}, 250);
 </script>
 </html>

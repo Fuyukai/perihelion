@@ -1,8 +1,8 @@
 # Where to continue
 
 Last updated 2026-12-24. The script debugger works and has been tried by the
-owner. Next is the TEXT scene, drawn in a window and compared with melonDS.
-Finish it before starting another scene.
+owner. The TEXT scene plays in a window, and the page follows it. What is left of
+TEXT is listed below; then comes MAP3.
 
 ## TEXT scene
 
@@ -10,16 +10,26 @@ Finish it before starting another scene.
   was compared. See [dialogue.md](dialogue.md).
 - The 3D renderer matches melonDS on recorded commands. See [rendering.md](rendering.md).
 - Cutscenes in 3D and their effects match the original. See [cutscenes.md](cutscenes.md).
-- Whole frames of both screens match. Next: a window.
+- Whole frames of both screens match.
+- The window and the page share one session. See [debugger.md](debugger.md).
 - Save states 2, 4, and 6 are paused in TEXT, at segments 5195, 7994, and 5201. New
   Game reaches 7994 first, which makes state 4 a good first comparison.
 - Reference images and traces come from [tools/melon](tools/melon/README.md).
-- Then let the debugger page follow the line on screen.
+
+Still open in it:
+
+- The fade when the scene is left (`0x027e0120` = 2) has not been studied. Ours cuts.
+- `\e,61` is ignored, and `\m,3` fades by 20 instead of by scene parameter 1.
+- Sounds, and the cutscene events 1, 2, 3, and 6, wait for audio.
+- Two pictures per recording differ: the last before the first cutscene appears, as
+  loading times are not copied, and the one of frame 298.
+- Pass 207 of segment 159 is unexplained.
 
 ## Rendering
 
 There is one software renderer with the accuracy of the DS, compared pixel for pixel at
-its own size. An option to draw larger is still to come.
+its own size. An option to draw larger is still to come. A pass of segment 4160 takes
+about 6 ms in a release build, and 9 ms in a debug build.
 
 ## After that
 

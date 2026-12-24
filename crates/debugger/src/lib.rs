@@ -11,4 +11,4 @@ pub mod view;
 
 pub use history::{History, Record};
 pub use server::serve;
-pub use session::{Request, Session};
+pub use session::{Playback, Request, Session};

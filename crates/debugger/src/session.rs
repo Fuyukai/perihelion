@@ -1,13 +1,19 @@
 use std::sync::Arc;
 
-use perihelion_game::{Choice, Game, GameData, Pending};
+use perihelion_game::{Choice, Dialogue, DialogueInput, Game, GameData, Pending};
 use perihelion_script::{Listing, Phrasing, Scene};
 use serde::{Deserialize, Serialize};
 
-use crate::{History, view::View};
+use crate::{
+    History,
+    view::{Options, View},
+};
 
 /// Segments after which a single request gives up.
 const LIMIT: usize = 200_000;
+
+/// Passes after which a picture of a paused moment is taken as it is.
+const STILL_LIMIT: usize = 1_200;
 
 /// Something to do with the game or its history.
 #[derive(Debug, Clone, Copy, Deserialize)]
@@ -50,6 +56,33 @@ pub enum Request {
     },
     /// Starts the game again.
     Restart,
+    /// Lets the game go on by itself.
+    Play,
+    /// Stops the game where it is.
+    Pause,
+}
+
+/// Whether the game goes on by itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Playback {
+    /// It cannot, because there is no window to play it in.
+    Unavailable,
+    /// It could, but stands still.
+    Paused,
+    /// It does.
+    Running,
+}
+
+/// How the game that is shown relates to the moment being looked at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Showing {
+    /// It is the game of another moment, and has to be replaced.
+    Outdated,
+    /// It is a picture of the moment.
+    Still,
+    /// It is being played, or was until it was paused.
+    Live,
 }
 
 /// A script group that can be looked up.
@@ -68,12 +101,19 @@ pub struct Session {
     pub(crate) history: History,
     pub(crate) position: usize,
     pub(crate) gave_up: bool,
+    pub(crate) playback: Playback,
+    pub(crate) revision: u64,
+    pub(crate) shown: Game,
+    pub(crate) showing: Showing,
+    /// Whether the next pass of the dialogue scene is for the lower screen.
+    lower: bool,
 }
 
 impl Session {
     /// Starts a game. The phrasing decides the names that are shown.
     pub fn new(data: Arc<GameData>, phrasing: Phrasing) -> Self {
         let history = History::new(&data);
+        let shown = Game::new(&data);
 
         Self {
             data,
@@ -81,7 +121,142 @@ impl Session {
             history,
             position: 0,
             gave_up: false,
+            playback: Playback::Unavailable,
+            revision: 0,
+            shown,
+            showing: Showing::Outdated,
+            lower: false,
         }
+    }
+
+    /// Lets the game go on for one frame if it is running.
+    ///
+    /// Returns the layers of the dialogue scene that have to be drawn again: 0 is the
+    /// lower screen, and 1 the upper.
+    pub fn frame(&mut self, input: DialogueInput) -> &'static [usize] {
+        if self.playback == Playback::Running {
+            return self.run(input);
+        }
+
+        if self.showing != Showing::Outdated {
+            return &[];
+        }
+
+        self.shown = self.still();
+        self.showing = Showing::Still;
+        self.revision += 1;
+        &[0, 1]
+    }
+
+    /// Returns the game as it is to be shown.
+    pub const fn shown(&self) -> &Game {
+        &self.shown
+    }
+
+    /// Returns whether the game goes on by itself.
+    pub const fn playback(&self) -> Playback {
+        self.playback
+    }
+
+    /// Returns a number that grows whenever there is something new to see on the page.
+    pub const fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    /// Describes what the player can do at the current moment.
+    pub fn options(&self) -> Options {
+        Options::new(self)
+    }
+
+    fn run(&mut self, input: DialogueInput) -> &'static [usize] {
+        if self.showing != Showing::Live {
+            self.shown = self.game();
+            self.showing = Showing::Live;
+            self.lower = false;
+        }
+
+        let Some(dialogue) = self.shown.dialogue() else {
+            if self.shown.pending(&self.data) == Pending::Nothing {
+                self.run_script();
+            }
+            return &[];
+        };
+
+        if matches!(self.shown.pending(&self.data), Pending::Fault(_)) {
+            return &[];
+        }
+
+        let page = dialogue.page().clone();
+        let lower = self.lower;
+        let events = self.shown.pass(&self.data, input, lower);
+        self.lower = !lower;
+
+        for event in &events {
+            match event.choice {
+                Some(choice) => self.choose(choice),
+                None => {
+                    self.onward();
+                }
+            }
+        }
+
+        let failed = matches!(self.shown.pending(&self.data), Pending::Fault(_));
+        if failed {
+            self.onward();
+        }
+
+        if failed || events.iter().any(|event| event.entered) {
+            self.outdate();
+            return &[];
+        }
+
+        if !events.is_empty() || self.shown.dialogue().is_some_and(|now| *now.page() != page) {
+            self.revision += 1;
+        }
+
+        if lower { &[0] } else { &[1] }
+    }
+
+    /// Runs a scene's script without dialogue, until it ends or leaves for another scene.
+    fn run_script(&mut self) {
+        let visit = self.history.records()[self.position].visit;
+        self.onward_until(|session| session.history.records()[session.position].visit != visit);
+
+        if self.gave_up {
+            self.playback = Playback::Paused;
+        }
+        self.outdate();
+    }
+
+    /// Plays the current moment until it waits for the player, or until just before it ends.
+    fn still(&self) -> Game {
+        let input = DialogueInput::default();
+        let start = self.game();
+        let mut game = start.clone();
+
+        for pass in 0..STILL_LIMIT {
+            if game.dialogue().is_none_or(Dialogue::is_waiting) {
+                return game;
+            }
+
+            if game.pass(&self.data, input, pass % 2 == 1).is_empty() {
+                continue;
+            }
+
+            let mut game = start;
+            for pass in 0..pass {
+                game.pass(&self.data, input, pass % 2 == 1);
+            }
+            return game;
+        }
+
+        game
+    }
+
+    /// Asks for the current moment to be shown instead of what is shown now.
+    const fn outdate(&mut self) {
+        self.showing = Showing::Outdated;
+        self.revision += 1;
     }
 
     /// Carries out a request.
@@ -92,7 +267,25 @@ impl Session {
         let depth = self.history.records()[start].calls.len();
 
         match request {
-            Request::Look => {}
+            Request::Look => return,
+            Request::Play => {
+                self.playback = Playback::Running;
+                self.revision += 1;
+                return;
+            }
+            Request::Pause => {
+                self.playback = Playback::Paused;
+                self.revision += 1;
+                return;
+            }
+            Request::Choose { .. } | Request::Run { .. } | Request::Restart => {}
+            _ if self.playback == Playback::Running => self.playback = Playback::Paused,
+            _ => {}
+        }
+        self.outdate();
+
+        match request {
+            Request::Look | Request::Play | Request::Pause => {}
             Request::Go { to } => self.position = to.min(self.history.now()),
             Request::Now => self.position = self.history.now(),
             Request::Step => {
