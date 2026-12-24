@@ -767,18 +767,23 @@ impl Game {
         /// The value of the highest bits of the services at every ordinary place.
         const ORDINARY: i32 = 1;
 
-        if matches!(self.stage, Stage::Port(_)) {
-            let here = self.script.variables[HERE].value.into();
-            let services = self.world.cell(data, Table::MapS, here, SERVICES);
-            let is_changed = self.script.variables[IS_CHANGED].value == 1;
-
-            if is_changed || services >> 14 == ORDINARY {
-                self.script.variables[IS_CHANGED].value = 0;
-                self.world.muster(data);
-                self.stage = Stage::None;
-                self.start(data, MUSTER_SCRIPT, Exit::Enter(scene));
-                return false;
+        let is_changed = self.script.variables[IS_CHANGED].value == 1;
+        let musters = match self.stage {
+            Stage::Dialogue(_) => is_changed,
+            Stage::Port(_) => {
+                let here = self.script.variables[HERE].value.into();
+                let services = self.world.cell(data, Table::MapS, here, SERVICES);
+                is_changed || services >> 14 == ORDINARY
             }
+            _ => false,
+        };
+
+        if musters {
+            self.script.variables[IS_CHANGED].value = 0;
+            self.world.muster(data);
+            self.stage = Stage::None;
+            self.start(data, MUSTER_SCRIPT, Exit::Enter(scene));
+            return false;
         }
 
         self.enter(data, scene);

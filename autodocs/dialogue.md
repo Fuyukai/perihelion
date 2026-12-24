@@ -39,6 +39,12 @@ pass, or 10 while the player skips. A code acts when its delay is below 3.
 - The loader writes the selection to the variable of `\y`, in a call at
   `0x02033e0c`.
 
+## Leaving
+
+If a script has set variable 927, leaving (`0x020ee1d8`) clears it, enters the ships into the
+party, and runs `0x16a`, as a space port does. This is how the first ship of the game gets its
+speed and crew. Without it, the first voyage was too slow and hardly exhausted anyone.
+
 ## Text speed
 
 `TextSpeed` in the player's input makes text appear faster than in the original. The

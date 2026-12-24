@@ -11,6 +11,8 @@ The game calls this scene NAVI. `Voyage` in `perihelion-game` holds its state, a
   fleet covers an equal part on each pass. While hurrying, the script runs on every pass.
 - Its route can stop the voyage: arrival at a place runs `0x1a2`, and enemies and
   events lead to their scenes through the shared router.
+- Each run of the script exhausts the crew (`0x9a`). From New Game through place 73 to 74 without
+  a stop, the exhaustion is 3660 of 5000 on arrival, as in save state 1. Leaving a space port clears it.
 - At a place that is not the end, the route moves up by one and the voyage goes on.
 - L, R, or the upper right button hurries. B or the lower right one opens the map. The upper
   left one changes the monitor, and the lower left one what the upper screen shows.
