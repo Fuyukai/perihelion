@@ -380,6 +380,12 @@ int main(int count, char** arguments)
             Savestate state(data.data(), data.size(), false);
             if (!nds->DoSavestate(&state) || state.Error) { fprintf(stderr, "cannot load %s\n", path.c_str()); return 1; }
         }
+        else if (command == "card")
+        {
+            words >> path;
+            auto data = readFile(path);
+            nds->SetNDSSave(data.data(), data.size());
+        }
         else if (command == "save")
         {
             words >> path;

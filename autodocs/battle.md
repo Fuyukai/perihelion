@@ -18,22 +18,29 @@ missing is what surrounds them: input, pictures, effects, and sound.
 | Five enemy ships, moving often | 1,859 | 10 |
 | A carrier and three escorts | 1,115 | 2 |
 | The same, three times longer in all | 6,802 | 14 |
+| A late fleet of four, with fighters sent out | 1,890 | 2 |
+| The same fleet against a carrier group: dogfights and anti-air fire | 2,588 | 11 |
 | Several melees, with the fleets moved close together, until the battle ended | 2,168 | 1 |
 
 The steps that differ do so only in the values that the test itself wrote while a step was running: the
-order, the movement, the melee order, or the gauge. Each of the 77 differing values is the one written.
+order, the movement, the melee order, or the gauge. Each of the 91 differing values is the one written.
 A step visits at most 1,364 segments.
 
-What these battles do not show: fighters of the player, and anti-air fire, which need a fleet that has them.
 Forced on a fleet without the weapons, anti-air fire sends both the original and our interpreter into
 an endless loop.
+
+The late fleet comes from `save-1` in `perihelion-docs`, slot 1, which starts at Rentinen. The `card` command of
+[tools/melon](tools/melon/README.md) inserts it. On the way from there to the unknown place on its right, row 20 of
+`Encounter` applies, whose first column is the chance of a battle. The first enemy and its share are in
+columns 1 and 2. Setting these to 171 and 200 meets the carrier group.
 
 ## Time
 
 - The two screens take turns, as in the other scenes. The script runs only in the pass of the upper screen,
   so 30 times a second. Confirmed.
 - It can run more than once in a pass, as often as `0x027e00f4` says. That was 1 in 1,982 of 1,986 passes, and 2
-  in the others. When drawing takes long, the original mostly slows down instead of catching up.
+  in the others. When drawing takes long, the original mostly slows down instead of catching up. In
+  dogfights a pass often takes 2 to 6 pictures, and there the script never ran more than once.
 - After the script, the scene moves the ships toward their places and carries out the orders for effects.
 
 ## Orders of the player
@@ -104,7 +111,7 @@ scene.
    out. Attacks and melees take effect, but are not drawn.
 2. **The views.** Ships, backdrops, cameras, the small view of the target, the cockpit, and its monitor.
 3. **Attacks.** Orders for effects, event cameras, damage, sounds, and the voices of the crew. Fighters and
-   anti-air fire are compared here, with a fleet that has them.
+   anti-air fire belong here.
 4. **Melee.**
 
 ## Repeating the comparison

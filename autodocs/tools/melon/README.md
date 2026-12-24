@@ -13,6 +13,7 @@ melonDS is fetched at tag 1.1, because later versions reject our save states.
 | Command | Effect |
 |---|---|
 | `load PATH` / `save PATH` | Load or save a state |
+| `card PATH` | Insert a `.sav` file as the card. Use it before the first `run` |
 | `run FRAMES` | Run |
 | `record FRAMES PREFIX` | Run, saving a screenshot of each frame as `PREFIX00000.ppm`, with the number that `exec` reports |
 | `geometry PREFIX` | From now on, write what the 3D engine does: commands and registers to `PREFIXgx`, and for each frame the raw picture to `PREFIX00000.3d` and changed texture memory to `PREFIX00000.vram` |
@@ -29,5 +30,5 @@ melonDS is fetched at tag 1.1, because later versions reject our save states.
 | `watch ADDRESS SIZE` | Report ARM9 writes here. DMA and block copies by the BIOS do not count |
 | `clear` | Forget all `exec`, `show`, and `watch` addresses |
 
-Without `load`, the game starts from its boot logos. Nothing is ever saved to
+Without `load`, the game starts from its boot logos, with an empty card unless `card` gives one. Nothing is ever saved to
 the cartridge.

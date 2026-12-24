@@ -103,4 +103,7 @@ sounds: an ordinary save, one without music, and one of a finished game. The var
 and card were equal after the first and the last. The finished game was made by setting
 `PS_2ND_INIT` before saving.
 
+A save from another copy of the game, 25 hours into the story, loads as in the original as well: 579 passes,
+and then the variables, tables, and card.
+
 Not compared: a save at place `0x1cf`.
