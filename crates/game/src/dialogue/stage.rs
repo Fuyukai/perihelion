@@ -90,6 +90,13 @@ impl Stage {
         self.resume = age(self.resume).filter(|_| marks.hidden);
     }
 
+    /// Lets the marks move on while nothing else changes any more.
+    pub(super) fn age_marks(&mut self) {
+        for age in [&mut self.prompt, &mut self.resume].into_iter().flatten() {
+            *age += MARK_STEPS;
+        }
+    }
+
     /// Shows the characters that the reveal has reached.
     pub(super) fn write(&mut self, items: &[Item]) {
         const BLANK: u16 = 1;

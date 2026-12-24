@@ -102,9 +102,9 @@ fn describe(world: &World, saves: &SaveScreen) -> String {
     format!(
         "state={phase} notice={notice} slot={} drag={} position={} target={:.4} clock={}",
         saves.selected.map_or(-1, |slot| slot as i32),
-        i32::from(saves.is_dragged()),
-        saves.position,
-        saves.target,
+        i32::from(saves.scroller.is_dragged()),
+        saves.scroller.position,
+        saves.scroller.target,
         world.clock,
     )
 }

@@ -188,7 +188,7 @@ impl SavesView {
         parts
             .into_iter()
             .map(|(animation, age)| (animation, age, [place, 0]))
-            .chain([(KNOB, 0, [KNOB_LEFT, saves.knob()])])
+            .chain([(KNOB, 0, [KNOB_LEFT, saves.scroller.knob()])])
             .flat_map(|(animation, age, at)| self.signs.objects(animation, age, at))
             .collect()
     }

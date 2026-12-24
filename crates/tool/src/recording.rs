@@ -169,6 +169,50 @@ pub fn recorded_scene(prefix: &str) -> Result<Vec<Vec<Command>>, Box<dyn Error>>
         .collect())
 }
 
+/// Reads the commands of each pass of a scene that lights itself in every pass, and draws
+/// nothing on the lower screen.
+///
+/// The first pass is one for the upper screen if `starts_above` is set.
+pub fn recorded_library(
+    prefix: &str,
+    starts_above: bool,
+) -> Result<Vec<Vec<Command>>, Box<dyn Error>> {
+    let commands = read(prefix)?.into_iter().filter_map(|entry| match entry {
+        Entry::Command(command) => Some(command),
+        Entry::Picture { .. } => None,
+    });
+    let commands: Vec<_> = commands.collect();
+    let passes: Vec<_> = commands
+        .split_inclusive(|command| *command == Command::Swap)
+        .collect();
+
+    let is_empty = |pass: &&[Command]| {
+        matches!(
+            pass,
+            [
+                Command::LightDirection(..),
+                Command::LightColour(..),
+                Command::Swap
+            ]
+        )
+    };
+    let lower = passes.iter().position(is_empty).unwrap_or(passes.len());
+    let start = lower.saturating_sub(usize::from(starts_above));
+
+    Ok(passes[start..]
+        .iter()
+        .map(|pass| {
+            let lit = |command: &Command| matches!(command, Command::LightDirection(..));
+            let mut first = pass.iter().position(lit).unwrap_or_default();
+            // The scene sets the light once more before it starts.
+            while pass.get(first + 2).is_some_and(lit) {
+                first += 2;
+            }
+            pass[first..].to_vec()
+        })
+        .collect())
+}
+
 /// Prints the first difference between the commands of a pass.
 pub fn compare(index: usize, original: &[Command], ours: &[Command]) {
     if original == ours {

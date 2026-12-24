@@ -5,6 +5,8 @@ use crate::flat::{Colour, HEIGHT, WIDTH};
 
 const OPAQUE: u8 = 31;
 const FARTHEST: i32 = 0xff_ffff;
+/// Group of what lies behind all polygons.
+const LAST_GROUP: u8 = 63;
 
 /// Depths this close count as equal for polygons that are drawn over others.
 const OVERLAY_RANGE: i32 = 0xff;
@@ -18,6 +20,8 @@ pub struct Backing {
     pub alpha: u8,
     /// Colours that are added to highlighted polygons, from dark to bright.
     pub highlights: [u16; 32],
+    /// Colours of the lines around polygons, if there are any. Each is for eight groups.
+    pub outlines: Option<[u16; 8]>,
 }
 
 /// A pixel of a picture in three dimensions.
@@ -37,6 +41,8 @@ pub type SpaceFrame = Vec<SpacePixel>;
 struct Cell {
     pixel: SpacePixel,
     depth: i32,
+    /// Group of the last opaque polygon.
+    group: u8,
     /// Whether the back of an opaque polygon is visible.
     is_back: bool,
     /// Group of the last translucent polygon, which hides others of the same group.
@@ -53,6 +59,7 @@ pub fn draw(geometry: &Geometry, textures: &TextureMemory, backing: &Backing) ->
             alpha: backing.alpha,
         },
         depth: FARTHEST,
+        group: LAST_GROUP,
         is_back: false,
         veil: None,
         edge: None,
@@ -70,6 +77,9 @@ pub fn draw(geometry: &Geometry, textures: &TextureMemory, backing: &Backing) ->
         canvas.fill(&brush);
     }
 
+    if let Some(colours) = &backing.outlines {
+        canvas.outline(colours);
+    }
     canvas.finish()
 }
 
@@ -402,10 +412,45 @@ impl Canvas {
         self.layers[layer][at] = Cell {
             pixel,
             depth,
+            group: brush.polygon.attributes.group(),
             is_back: !brush.polygon.is_front,
             veil: None,
             edge: cover.map(Slope::next),
         };
+    }
+
+    /// Draws lines where a polygon is in front of one from another group.
+    fn outline(&mut self, colours: &[u16; 8]) {
+        const HALF: u8 = 16;
+
+        let cells = &mut self.layers[0];
+        let stands_out = |cells: &[Cell], at: usize| {
+            let Cell { depth, group, .. } = cells[at];
+            let [x, y] = [at % WIDTH, at / WIDTH];
+            let neighbours = [
+                (x > 0).then(|| at - 1),
+                (x + 1 < WIDTH).then_some(at + 1),
+                (y > 0).then(|| at - WIDTH),
+                (y + 1 < HEIGHT).then_some(at + WIDTH),
+            ];
+
+            neighbours.into_iter().any(|neighbour| {
+                let (other, behind) = neighbour.map_or((LAST_GROUP, FARTHEST), |at| {
+                    (cells[at].group, cells[at].depth)
+                });
+                group != other && depth < behind
+            })
+        };
+
+        for at in 0..cells.len() {
+            if cells[at].edge.is_none() || !stands_out(cells, at) {
+                continue;
+            }
+
+            let cell = &mut cells[at];
+            cell.pixel.colour = expand(colours[usize::from(cell.group >> 3)]);
+            cell.edge = Some(HALF);
+        }
     }
 
     /// Smooths the edges.

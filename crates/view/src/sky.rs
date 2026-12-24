@@ -138,6 +138,7 @@ impl Sky {
             colour: BLACK,
             alpha: 31,
             highlights: self.area.highlights,
+            outlines: None,
         };
         draw(&self.prepared[layer], &self.memory, &backing)
     }

@@ -51,14 +51,20 @@ pub fn compare(prefix: &str, output: Option<&Path>) -> Result<(), Box<dyn Error>
 
 /// Reads the registers that are recorded with a picture.
 fn backing(settings: &[u8]) -> Backing {
-    let [_, _, clear] = words(settings);
+    const OUTLINES: u32 = 1 << 5;
+
+    let [control, _, clear] = words(settings);
     let table = &settings[24..];
+    let lines = &settings[88..];
 
     Backing {
         colour: (clear & 0x7fff) as u16,
         alpha: (clear >> 16 & 31) as u8,
         highlights: std::array::from_fn(|at| {
             u16::from_le_bytes([table[at * 2], table[at * 2 + 1]])
+        }),
+        outlines: (control & OUTLINES != 0).then(|| {
+            std::array::from_fn(|at| u16::from_le_bytes([lines[at * 2], lines[at * 2 + 1]]))
         }),
     }
 }

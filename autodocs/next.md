@@ -2,7 +2,7 @@
 
 Last updated 2026-12-24. The script debugger works and has been tried by the
 owner. TITMENU, TEXT, MAP3, NAVI,
-SPACEPORT, SAVE, and CONFIG play in a window, and the page follows them.
+SPACEPORT, SAVE, CONFIG, and LIBRARY play in a window, and the page follows them.
 
 ## TEXT scene
 
@@ -59,13 +59,21 @@ It matches the original in five recordings. See [saving.md](saving.md). Still op
 
 It matches the original in seven recordings. See [title-menu.md](title-menu.md). Still open:
 
-- TITLE before it, and LIBRARY behind its database, do not run yet.
+- TITLE before it does not run yet.
 - Sounds wait for audio.
 - The smooth mode adds no pictures between those of the original here.
 
 ## CONFIG scene
 
 It matches the original in two recordings. See [settings.md](settings.md). Sounds wait for audio.
+
+## LIBRARY scene
+
+It matches the original in seven recordings. See [database.md](database.md). Still open:
+
+- Sounds wait for audio.
+- The smooth mode adds no pictures between those of the original here.
+- The debugger shows records by number, because most of their names exist only as pictures.
 
 ## Rendering
 

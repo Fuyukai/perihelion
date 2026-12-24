@@ -21,7 +21,7 @@ main loop is `0x020f1140`.
 - The first row of each table does not count. All of this is read once, when the menu opens.
 - Each list has five places, and fills them from the bottom.
 - The variables and columns come from the progress on the card, which the original loads once at boot.
-- `0x020dbad4` gets the number of the category, for LIBRARY. Ours does not keep it yet.
+- `0x020dbad4` gets the number of the category, for LIBRARY.
 - `0x020dbad0` is 1 if the player comes from LIBRARY. The menu then opens with the database.
 - After 1801 passes in the first list without opening the second, the menu goes back to TITLE.
   Touching anything else does not start this again.

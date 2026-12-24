@@ -1,17 +1,19 @@
 use crate::{
-    Button, Buttons, Face, GameData, Input, Slot, World,
+    Button, Face, GameData, Input, Slot, World,
     card::{SEALED_PLACE, SLOT_COUNT},
     map::hit,
+    scroller::{Scroller, TOP, Track},
 };
 
-/// How far the list can move, in pixels.
-const LONGEST: i32 = 288;
-/// How far the knob of the list can move.
-const KNOB_SPAN: i32 = 112;
+const TRACK: Track = Track {
+    length: 288,
+    span: 112,
+    grip: 72,
+    bottom: 0xa8,
+    step: 4,
+};
 /// Height of an entry in the list.
 pub(crate) const ROW_HEIGHT: i32 = 72;
-/// Where the list and its knob start.
-const TOP: i32 = 32;
 /// Slots that the player can save in. The last one is for the game itself.
 const OWN_SLOTS: usize = SLOT_COUNT - 1;
 
@@ -97,11 +99,7 @@ pub struct SaveScreen {
     /// Number of the slot that is chosen.
     pub selected: Option<usize>,
     /// How far the list has moved.
-    pub position: i32,
-    /// Where it moves to.
-    pub target: f32,
-    /// Height at which the player holds the knob.
-    held_at: Option<i32>,
+    pub scroller: Scroller,
     /// The button that goes back.
     pub back: Button,
     /// The button that saves or loads.
@@ -138,9 +136,7 @@ impl SaveScreen {
             errand: world.errand,
             slots: world.card.slots(),
             selected: (world.errand == Errand::Save).then_some(0),
-            position: 0,
-            target: 0.0,
-            held_at: None,
+            scroller: Scroller::new(TRACK, 0),
             back: button,
             action: button,
             phase: Phase::Browse,
@@ -187,25 +183,15 @@ impl SaveScreen {
             && matches!(slot, Slot::Filled(summary) if summary.place == SEALED_PLACE)
     }
 
-    /// Tells whether the player holds the knob.
-    pub const fn is_dragged(&self) -> bool {
-        self.held_at.is_some()
-    }
-
-    /// Returns where the knob of the list is.
-    pub const fn knob(&self) -> i32 {
-        TOP + self.position * KNOB_SPAN / LONGEST
-    }
-
     /// Lists the slots that are in view, and how far the first is out of it.
     pub const fn rows(&self) -> ([usize; 3], i32) {
-        let first = (self.position / ROW_HEIGHT) as usize;
+        let first = (self.scroller.position / ROW_HEIGHT) as usize;
         let rows = [
             first % SLOT_COUNT,
             (first + 1) % SLOT_COUNT,
             (first + 2) % SLOT_COUNT,
         ];
-        (rows, self.position % ROW_HEIGHT)
+        (rows, self.scroller.position % ROW_HEIGHT)
     }
 
     /// Says whether what is on the card could be loaded.
@@ -250,7 +236,7 @@ impl SaveScreen {
 
         let tap = input.tap.filter(|_| is_open);
         let touched = tap.map_or(0, |tap| hit(data, "S000", 0, tap));
-        self.scroll(input);
+        self.scroller.scroll(input);
         self.select(input);
 
         let goes_back = touched == BACK && self.can_leave();
@@ -282,59 +268,13 @@ impl SaveScreen {
         goes_back.then_some(SaveWish::Back)
     }
 
-    /// Moves the list as the player drags its knob, or touches the bar beside it.
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_precision_loss,
-        reason = "the original calculates with small floating-point numbers"
-    )]
-    fn scroll(&mut self, input: Input) {
-        const KNOB: std::ops::Range<i32> = 1..72;
-        const KNOB_CENTRE: i32 = 12;
-        const STEP: f32 = 4.0;
-        const LIMITS: [f32; 2] = [-2.0, 290.0];
-
-        let scale = |distance: i32| (distance * LONGEST) as f32 / KNOB_SPAN as f32;
-        let on_bar = |[x, y]: &[i32; 2]| (0xf1..0x100).contains(x) && (0x21..0xa8).contains(y);
-
-        match (self.held_at, input.touch) {
-            (Some(last), Some([_, y])) => {
-                self.target += scale(y - last);
-                self.held_at = Some(y);
-            }
-            (Some(_), None) => self.held_at = None,
-            (None, touch) => {
-                if let Some([_, y]) = touch.filter(on_bar) {
-                    let knob = self.knob();
-                    if input
-                        .tap
-                        .is_some_and(|[_, tap]| KNOB.contains(&(tap - knob)))
-                    {
-                        self.held_at = Some(y);
-                    } else {
-                        self.target += scale(y - knob - KNOB_CENTRE);
-                    }
-                }
-            }
-        }
-
-        if input.held.any(Buttons::UP) {
-            self.target -= STEP;
-        }
-        if input.held.any(Buttons::DOWN) {
-            self.target += STEP;
-        }
-        self.target = self.target.clamp(LIMITS[0], LIMITS[1]);
-
-        self.position += (self.target as i32 - self.position) >> 1;
-        self.position = self.position.clamp(0, LONGEST);
-    }
-
     fn select(&mut self, input: Input) {
         let slot = input
             .tap
             .filter(|[x, y]| (0x11..0xf0).contains(x) && (0x21..0xa8).contains(y))
-            .and_then(|[_, y]| usize::try_from((self.position + y - TOP) / ROW_HEIGHT).ok());
+            .and_then(|[_, y]| {
+                usize::try_from((self.scroller.position + y - TOP) / ROW_HEIGHT).ok()
+            });
 
         if let Some(slot) = slot.filter(|slot| self.is_open(*slot)) {
             self.selected = Some(slot);

@@ -275,6 +275,7 @@ impl PortView {
             colour: BLACK,
             alpha: 31,
             highlights: cast.area.highlights,
+            outlines: None,
         };
 
         let memory = &cast.memories[usize::from(self.is_ground[layer])];

@@ -136,6 +136,12 @@ impl Backdrop {
         plane
     }
 
+    /// Replaces the first tiles of a plane with those of this background.
+    pub fn replace_tiles(&self, plane: &mut Plane) {
+        let count = self.tiles.len().min(plane.tiles.len());
+        plane.tiles[..count].copy_from_slice(&self.tiles[..count]);
+    }
+
     /// Puts a picture on a plane, with its corner at a tile.
     pub fn paint(&self, plane: &mut Plane, picture: u16, [x, y]: [i32; 2]) {
         let bank = u16::from(plane.bank) << 12;

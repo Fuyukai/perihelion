@@ -5,6 +5,7 @@ mod cutscene;
 mod effects;
 mod game;
 mod glimmer;
+mod library;
 mod map;
 mod panel;
 mod port;

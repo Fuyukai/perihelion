@@ -20,7 +20,7 @@ passes through `Game::follow`, so no scene knows which one comes next.
 | GAME (stub) | waits | sets `PC_RESULT_FG` to 1, 2, or 3, then `0x1d0` |
 | RESULT | `0xf8`, exit ignored | Accept: `0x1b0` |
 | other scenes that a space port opens | wait, and do not run yet | Back: SPACEPORT |
-| LIBRARY | waits, and does not run yet | Back: TITMENU |
+| LIBRARY | none | Info: TEXT, at the segment about the record; Back: TITMENU. See [database.md](database.md) |
 | others | wait, and do not run yet | none |
 
 For scenes that do not run yet, the debugger offers the groups they are known to

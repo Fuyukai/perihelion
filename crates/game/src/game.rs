@@ -8,9 +8,11 @@ use perihelion_script::{
 };
 
 use crate::{
-    Area, Card, Category, ConfigScreen, Curtain, Dialogue, Errand, GameData, Input, Offer, Port,
-    SLOT_COUNT, SaveScreen, SettingOption, StarMap, TitleMenu, Voyage, World, WorldHost,
+    Area, Bookmark, Card, Category, ConfigScreen, Curtain, Dialogue, Errand, GameData, Input,
+    Library, Offer, Port, SLOT_COUNT, SaveScreen, SettingOption, StarMap, TitleMenu, Voyage, World,
+    WorldHost,
     card::{AUTOMATIC_SLOT, Loaded},
+    library::{self, LibraryWish},
     map::{Parting, set},
     port::{self, Outcome, Wish},
     save_screen::SaveWish,
@@ -59,6 +61,8 @@ pub enum Choice {
     LoadGame,
     /// Opens a part of the database.
     Browse(Category),
+    /// Opens a text about something in the database, by its row in the table of its category.
+    Read(u16),
     /// Enters battle.
     Battle,
     /// Flees before a battle.
@@ -108,6 +112,7 @@ impl Display for Choice {
             Self::ExtraMode => write!(f, "Extra Mode"),
             Self::LoadGame => write!(f, "Load Game"),
             Self::Browse(category) => write!(f, "Browse {category}"),
+            Self::Read(row) => write!(f, "Read about record {row}"),
             Self::Battle => write!(f, "Battle"),
             Self::Escape => write!(f, "Escape"),
             Self::Win => write!(f, "Victory"),
@@ -215,6 +220,7 @@ enum Stage {
     Saves(Box<SaveScreen>),
     TitleMenu(Box<TitleMenu>),
     Config(Box<ConfigScreen>),
+    Library(Box<Library>),
 }
 
 /// How the current scene ends once it has disappeared.
@@ -323,6 +329,14 @@ impl Game {
         }
     }
 
+    /// Returns the state of the database, while in it.
+    pub fn library(&self) -> Option<&Library> {
+        match &self.stage {
+            Stage::Library(library) => Some(library),
+            _ => None,
+        }
+    }
+
     /// Keeps a voyage where it is, while everything else goes on.
     pub fn hold(&mut self) {
         if let Stage::Voyage(voyage) = &mut self.stage {
@@ -347,7 +361,7 @@ impl Game {
             Stage::Port(port) => port.is_still(),
             Stage::Saves(saves) => saves.is_still() && self.curtain.is_open(),
             Stage::TitleMenu(menu) => menu.is_still() && self.curtain.is_open(),
-            Stage::Config(_) => self.curtain.is_open(),
+            Stage::Config(_) | Stage::Library(_) => self.curtain.is_open(),
         }
     }
 
@@ -426,6 +440,7 @@ impl Game {
             Stage::Saves(_) => self.pass_saves(data, input),
             Stage::TitleMenu(_) => self.pass_title_menu(data, input, lower),
             Stage::Config(_) => self.pass_config(data, input),
+            Stage::Library(_) => self.pass_library(data, input, lower),
         });
 
         if is_over && let Some(departure) = self.leaving.take() {
@@ -446,6 +461,8 @@ impl Game {
                 dialogue.prepare();
             }
             dialogue.listen(input);
+        } else if lower {
+            dialogue.disappear();
         }
         let mut result = Ok(Vec::new());
 
@@ -464,7 +481,8 @@ impl Game {
             result = result.and_then(|steps| dialogue.present(&mut engine).map(|()| steps));
             dialogue.quake(clock);
         }
-        dialogue.play(data, &mut self.world.dice, usize::from(!lower));
+        let layer = usize::from(!lower);
+        dialogue.play(data, &mut self.world.dice, layer, self.world.shows_record);
         dialogue.change(usize::from(lower), self.script.parameters[0]);
         dialogue.load(data, &self.world.setting());
 
@@ -757,6 +775,56 @@ impl Game {
         Vec::new()
     }
 
+    fn pass_library(&mut self, data: &GameData, input: Input, lower: bool) -> Vec<Event> {
+        let is_open = self.curtain.is_open() && self.leaving.is_none();
+        if self.leaving.is_some() {
+            self.curtain.close();
+        } else {
+            self.curtain.open();
+        }
+
+        let Stage::Library(library) = &mut self.stage else {
+            return Vec::new();
+        };
+        let Some(wish) = library.pass(data, input, is_open, lower) else {
+            return Vec::new();
+        };
+
+        let choice = match wish {
+            LibraryWish::Back => Choice::Back,
+            LibraryWish::Read => {
+                let record = library.records.get(library.selected);
+                let row = record.and_then(|record| u16::try_from(record.row).ok());
+                Choice::Read(row.unwrap_or_default())
+            }
+        };
+        let scene = self.leave_library(data, wish);
+        self.leave(Event::from(choice), Some(scene));
+        Vec::new()
+    }
+
+    /// Prepares to leave the database, and returns the scene that comes next.
+    fn leave_library(&mut self, data: &GameData, wish: LibraryWish) -> Scene {
+        let category = self.world.category;
+        let bookmark = &mut self.world.bookmarks[category as usize];
+        if wish == LibraryWish::Back {
+            *bookmark = Bookmark::default();
+            self.world.opens_database = true;
+            self.world.shows_record = false;
+            return Scene::TitleMenu;
+        }
+
+        if let Stage::Library(library) = &self.stage {
+            *bookmark = library.bookmark();
+            let record = library.records.get(library.selected);
+            self.world.next_segment = record
+                .and_then(|record| library::text(category, record.row))
+                .and_then(|(group, offset)| Some(data.script.group_start(group)? + offset));
+        }
+        self.world.shows_record = true;
+        Scene::Text
+    }
+
     /// Carries out a choice in the settings, except for leaving them.
     fn configure(&mut self, choice: Choice) {
         let Stage::Config(config) = &mut self.stage else {
@@ -778,7 +846,10 @@ impl Game {
                 self.world.errand = Errand::LoadAtTitle;
                 Some(Scene::Save)
             }
-            Choice::Browse(_) => Some(Scene::Library),
+            Choice::Browse(category) => {
+                self.world.category = category;
+                Some(Scene::Library)
+            }
             Choice::Back => Some(Scene::Title),
             _ => None,
         }
@@ -987,6 +1058,10 @@ impl Game {
                 if scene == Scene::Spaceport {
                     self.world.port_view = view.unwrap_or(self.world.port_view);
                 }
+                if scene == Scene::Library {
+                    let category = view.and_then(Category::from_number);
+                    self.world.category = category.unwrap_or(self.world.category);
+                }
                 self.world.errand = Errand::Save;
                 return self.change(data, scene);
             }
@@ -1128,6 +1203,13 @@ impl Game {
                 self.curtain.open();
                 Stage::Config(Box::new(ConfigScreen::open(&self.script)))
             }
+            Scene::Library => {
+                const FADE_SPEED: i16 = 4;
+
+                self.curtain.open();
+                self.script.parameters[0] = FADE_SPEED;
+                Stage::Library(Box::new(Library::open(data, &self.world)))
+            }
             _ => Stage::None,
         };
 
@@ -1136,7 +1218,12 @@ impl Game {
         }
 
         match scene {
-            Scene::Text => self.start(data, 0x1d7, Exit::Follow),
+            Scene::Text => {
+                self.start(data, 0x1d7, Exit::Follow);
+                if let Some(segment) = self.world.next_segment.take() {
+                    self.script.segment = segment;
+                }
+            }
             Scene::Encounter => self.start(data, 0x155, Exit::Ignore),
             Scene::Result => self.start(data, 0xf8, Exit::Ignore),
             Scene::Spaceport => self.start(data, MOORING_SCRIPT, Exit::Ignore),
@@ -1219,9 +1306,8 @@ impl Game {
                 }
                 Stage::TitleMenu(menu) => menu.choices(),
                 Stage::Config(config) => config.choices(),
-                _ if self.scene == Scene::Library || view_after(self.scene).is_some() => {
-                    vec![Choice::Back]
-                }
+                Stage::Library(library) => library.choices(),
+                _ if view_after(self.scene).is_some() => vec![Choice::Back],
                 _ => Vec::new(),
             },
         }
@@ -1285,9 +1371,16 @@ impl Game {
                 return false;
             }
             Choice::Back if self.title_menu().is_some() => self.enter(data, Scene::Title),
-            Choice::Back if self.scene == Scene::Library => {
-                self.world.opens_database = true;
-                self.enter(data, Scene::TitleMenu);
+            Choice::Read(row) => {
+                if let Stage::Library(library) = &mut self.stage {
+                    library.select(row.into());
+                }
+                let scene = self.leave_library(data, LibraryWish::Read);
+                self.enter(data, scene);
+            }
+            Choice::Back if self.library().is_some() => {
+                let scene = self.leave_library(data, LibraryWish::Back);
+                self.enter(data, scene);
             }
             Choice::Back if let Some(errand) = self.saves().map(|saves| saves.errand) => {
                 if errand == Errand::LoadAtTitle {

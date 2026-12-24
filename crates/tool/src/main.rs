@@ -4,6 +4,7 @@ mod config;
 mod dialogue;
 mod emulated;
 mod geometry;
+mod library;
 mod port;
 mod recording;
 mod saves;
@@ -43,7 +44,7 @@ struct Travel {
     /// melonDS save state from just before the scene.
     state: PathBuf,
     /// Trace written by `map_trace.py`, `navi_trace.py`, `port_trace.py`, `save_trace.py`,
-    /// `menu_trace.py`, or `config_trace.py` in `autodocs/tools`.
+    /// `menu_trace.py`, `config_trace.py`, or `library_trace.py` in `autodocs/tools`.
     trace: PathBuf,
     /// Directory that receives the screen that each pass draws.
     #[arg(long)]
@@ -79,6 +80,7 @@ impl Travel {
             Scene::Save => saves::run(&replay, &data),
             Scene::TitleMenu => title_menu::run(&replay, &data),
             Scene::Config => config::run(&replay, &data),
+            Scene::Library => library::run(&replay, &data),
             _ => replay.run(&data),
         }
     }
@@ -108,6 +110,9 @@ enum Action {
         /// State of the generator at `0x02074134` when the trace starts. Effects follow it.
         #[arg(long)]
         dice: Option<u64>,
+        /// The text belongs to the database, so that its cutscene repeats.
+        #[arg(long)]
+        repeats: bool,
         /// Recording of the commands that the original sent during the trace, to compare
         /// with ours. This is what `geometry` was given in the script of
         /// `autodocs/tools/melon`.
@@ -126,6 +131,8 @@ enum Action {
     Menu(Travel),
     /// Replays a trace of the original's settings, for comparison.
     Config(Travel),
+    /// Replays a trace of the original's database, for comparison.
+    Library(Travel),
     /// Draws recorded geometry commands, and compares the pictures with the original's.
     Geometry {
         /// What `geometry` was given in the script of `autodocs/tools/melon`.
@@ -179,6 +186,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             pictures,
             clock,
             dice,
+            repeats,
             recording,
         } => {
             let data = GameData::load(rom)?;
@@ -187,6 +195,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 segment,
                 clock,
                 dice,
+                shows_record: repeats,
                 pictures: pictures.as_deref(),
                 recording: recording.as_deref(),
             };
@@ -198,6 +207,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         Action::Saves(travel) => travel.replay(rom, Scene::Save)?,
         Action::Menu(travel) => travel.replay(rom, Scene::TitleMenu)?,
         Action::Config(travel) => travel.replay(rom, Scene::Config)?,
+        Action::Library(travel) => travel.replay(rom, Scene::Library)?,
         Action::Geometry { prefix, pictures } => geometry::compare(&prefix, pictures.as_deref())?,
         Action::Film { path, pictures } => decode_film(rom.file(&path)?, pictures.as_deref())?,
         Action::RunAll { state, limit } => run_all(&script, &Memory::open(&state)?, limit),

@@ -69,7 +69,7 @@ pub struct Plane {
     blocks: usize,
     /// The bank of the palette in which its colours start.
     pub(crate) bank: u8,
-    tiles: Vec<u8>,
+    pub(crate) tiles: Vec<u8>,
 }
 
 impl Plane {

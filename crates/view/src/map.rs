@@ -321,6 +321,7 @@ impl MapView {
             },
             alpha: 31,
             highlights: cast.area.highlights,
+            outlines: None,
         };
 
         draw(&self.prepared[layer], &cast.memory, &backing)

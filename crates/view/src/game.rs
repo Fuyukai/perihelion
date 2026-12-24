@@ -4,8 +4,9 @@ use perihelion_game::{Dialogue, Game, GameData};
 use perihelion_graphics::{Command, Fade, Frame, Picture};
 
 use crate::{
-    Moment, ViewError, config::ConfigView, cutscene::CutsceneView, map::MapView, port::PortView,
-    saves::SavesView, stage::StageView, title_menu::TitleMenuView, voyage::VoyageView,
+    Moment, ViewError, config::ConfigView, cutscene::CutsceneView, library::LibraryView,
+    map::MapView, port::PortView, saves::SavesView, stage::StageView, title_menu::TitleMenuView,
+    voyage::VoyageView,
 };
 
 const SCENE_PRIORITY: u8 = 3;
@@ -21,6 +22,7 @@ pub struct GameView {
     saves: SavesView,
     title_menu: TitleMenuView,
     config: ConfigView,
+    library: LibraryView,
 }
 
 impl GameView {
@@ -35,6 +37,7 @@ impl GameView {
             saves: SavesView::new(data)?,
             title_menu: TitleMenuView::new(data)?,
             config: ConfigView::new(data)?,
+            library: LibraryView::new(data)?,
         })
     }
 
@@ -87,6 +90,8 @@ impl GameView {
                 view.title_menu.draw(layer)
             } else if game.config().is_some() {
                 view.config.draw(layer)
+            } else if game.library().is_some() {
+                view.library.draw(layer)
             } else {
                 view.cutscenes.draw(&game.world, layer)
             };
@@ -143,6 +148,10 @@ impl GameView {
         }
         if let Some(config) = game.config().filter(|_| moment == Moment::Now) {
             return self.config.arrange(data, game, config, layer).map(Some);
+        }
+
+        if let Some(library) = game.library().filter(|_| moment == Moment::Now) {
+            return self.library.arrange(data, game, library, layer).map(Some);
         }
 
         let Some(dialogue) = game.dialogue() else {
@@ -202,6 +211,9 @@ impl GameView {
         }
         if let Some(config) = game.config() {
             return self.config.commands(data, game, config, layer);
+        }
+        if let Some(library) = game.library() {
+            return self.library.commands(data, game, library, layer);
         }
         let Some(dialogue) = game.dialogue() else {
             return Ok(Vec::new());

@@ -345,6 +345,11 @@ impl Dialogue {
         self.layers[1].shown.camera.is_some()
     }
 
+    /// Lets the marks of the window move on while the scene disappears.
+    pub fn disappear(&mut self) {
+        self.stage.age_marks();
+    }
+
     /// Prepares the window and the marks for the state in which a pass finds the scene.
     pub fn prepare(&mut self) {
         self.stage.mark(&Marks {
@@ -807,9 +812,10 @@ impl Dialogue {
 impl Dialogue {
     /// Moves the cutscene of a layer on by one step.
     ///
-    /// The effects of both layers move with the upper one.
-    pub(crate) fn play(&mut self, data: &GameData, dice: &mut Dice, layer: usize) {
-        self.play_scene(data, dice, layer);
+    /// The effects of both layers move with the upper one. If `repeats` is set, the cutscene of
+    /// the lower one starts again at its end.
+    pub(crate) fn play(&mut self, data: &GameData, dice: &mut Dice, layer: usize, repeats: bool) {
+        self.play_scene(data, dice, layer, repeats && layer == 0);
 
         if let Some(lower) = self.layers[0].scene.as_ref().filter(|_| layer == 0) {
             let depths = lower.actors.iter().map(|actor| actor.position[2]);
@@ -820,11 +826,11 @@ impl Dialogue {
         }
     }
 
-    fn play_scene(&mut self, data: &GameData, dice: &mut Dice, layer: usize) {
+    fn play_scene(&mut self, data: &GameData, dice: &mut Dice, layer: usize, repeats: bool) {
         let Some(scene) = &mut self.layers[layer].scene else {
             return;
         };
-        if let Some(burst) = scene.play(&mut self.camera) {
+        if let Some(burst) = scene.play(&mut self.camera, repeats) {
             self.effects.start(&data.effects, burst, dice);
         }
 

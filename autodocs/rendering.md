@@ -15,7 +15,9 @@ Only what the dialogue scenes use is implemented. In 7 segments, that was:
   Depth is the distance (W), and translucent polygons keep their order.
 - Textures of formats 3, 4, and 6. Formats 1, 2, and 7 are implemented, but no
   recording has used them yet.
-- No fog, outlines, shadows, shininess table, or generated texture points. Drawing
+- Lines around polygons, which only LIBRARY uses. An edge gets the colour of its group if a neighbour is of
+  another group and farther away. It then covers half of its pixel.
+- No fog, shadows, shininess table, or generated texture points. Drawing
   must be extended if a later scene needs them.
 
 ### Renderers of melonDS

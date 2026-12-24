@@ -333,12 +333,21 @@ impl Cutscene {
     }
 
     /// Moves the cutscene on by one step, and the camera with it. This can start an effect.
-    pub(crate) fn play(&mut self, camera: &mut CameraPose) -> Option<Burst> {
+    ///
+    /// One that `repeats` starts again at its end.
+    pub(crate) fn play(&mut self, camera: &mut CameraPose, repeats: bool) -> Option<Burst> {
         self.time += 1;
         let pose;
         (self.key, pose) = self.pose(self.key, self.time)?;
-        self.path = [self.path[1], Some(pose)];
-        *camera = pose;
+
+        let is_last = self.keys.get(self.key + 1).is_none_or(|key| key.time == 0);
+        if repeats && is_last {
+            self.key = 0;
+            self.time = 1;
+        } else {
+            self.path = [self.path[1], Some(pose)];
+            *camera = pose;
+        }
 
         // Of several events at one moment, only the first happens.
         let event = *self.events.iter().find(|event| event.time == self.time)?;

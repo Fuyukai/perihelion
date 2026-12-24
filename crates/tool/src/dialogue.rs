@@ -16,6 +16,8 @@ pub struct Replay<'argument> {
     pub clock: u32,
     /// State of the random numbers that effects use.
     pub dice: Option<u64>,
+    /// Whether the text belongs to the database, which repeats its cutscene.
+    pub shows_record: bool,
     /// Directory that receives pictures.
     pub pictures: Option<&'argument Path>,
     /// Recording of the original's geometry.
@@ -36,6 +38,7 @@ impl Replay<'_> {
             segment,
             clock,
             dice,
+            shows_record,
             pictures,
             recording,
         } = self;
@@ -56,6 +59,7 @@ impl Replay<'_> {
             game.script.segment = segment;
         }
         game.world.clock = clock;
+        game.world.shows_record = shows_record;
         if let Some(state) = dice {
             game.world.dice.state = state;
         }

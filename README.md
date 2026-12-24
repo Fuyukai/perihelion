@@ -6,7 +6,7 @@ legally dumped USA ROM.
 
 At present it runs the game's scripts from New Game onward, and shows what they
 do on a web page. The title menu, dialogue, the star map,
-voyages, space ports, saving, and the settings play in a window. Other scenes show their
+voyages, space ports, saving, the settings, and the database play in a window. Other scenes show their
 choices as buttons, nothing is heard yet, and battles are a stub whose result you choose.
 
 ```bash

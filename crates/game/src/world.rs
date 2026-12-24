@@ -2,7 +2,10 @@ use std::sync::Arc;
 
 use perihelion_script::{Effect, NativeField, Operand, ScriptHost, ScriptState, Table};
 
-use crate::{Area, Card, DataTable, Dice, Errand, GameData, PlayTime, Route, cutscene::Setting};
+use crate::{
+    Area, Bookmark, Card, Category, DataTable, Dice, Errand, GameData, PlayTime, Route,
+    cutscene::Setting,
+};
 
 const UNIDENTIFIED_COUNT: usize = 35;
 /// Ships that the player can have.
@@ -56,6 +59,14 @@ pub struct World {
     pub errand: Errand,
     /// Whether the title menu opens with the database.
     pub opens_database: bool,
+    /// Which category of the database opens.
+    pub category: Category,
+    /// Where the player was in each of the categories.
+    pub bookmarks: [Bookmark; 4],
+    /// Whether the dialogue scene shows a text from the database.
+    pub shows_record: bool,
+    /// The segment with which the dialogue scene opens, instead of asking a script.
+    pub next_segment: Option<usize>,
     /// The saves.
     pub card: Arc<Card>,
     /// Passes that saving and loading take at least.
@@ -88,6 +99,10 @@ impl World {
             station: 0,
             errand: Errand::Save,
             opens_database: false,
+            category: Category::Ships,
+            bookmarks: [Bookmark::default(); 4],
+            shows_record: false,
+            next_segment: None,
             card,
             card_delay: 0,
             played: PlayTime::default(),

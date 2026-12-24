@@ -128,8 +128,8 @@ describes the cutscenes of both.
   counter at `0x027e00a0`, at speed 2.0 for the portrait's X, 2.1 for its Y, and
   3.5 for BG0.
 - The scene appears once the upper layer has its first cutscene, and disappears before
-  the next scene starts. See the fade in [scenes.md](scenes.md). Meanwhile, input, text,
-  and the marks of the window stand still, but everything else goes on.
+  the next scene starts. See the fade in [scenes.md](scenes.md). Meanwhile, input
+  and text stand still, but everything else goes on.
 - The brightness of a pass reaches the screen one frame before
   its picture, so a picture appears with the brightness of the next pass.
 - When a cutscene layer is not at level 16, BG0 fades. The lower one fades to black,
