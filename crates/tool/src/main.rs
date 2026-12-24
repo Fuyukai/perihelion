@@ -3,6 +3,7 @@
 mod dialogue;
 mod emulated;
 mod geometry;
+mod recording;
 
 use std::{error::Error, path::PathBuf};
 
@@ -45,6 +46,11 @@ enum Action {
         /// Value of the counter at `0x027e00a0` when the trace starts. Shakes follow it.
         #[arg(long, default_value_t = 0)]
         clock: u32,
+        /// Recording of the commands that the original sent during the trace, to compare
+        /// with ours. This is what `geometry` was given in the script of
+        /// `autodocs/tools/melon`.
+        #[arg(long)]
+        commands: Option<String>,
     },
     /// Draws recorded geometry commands, and compares the pictures with the original's.
     Geometry {
@@ -90,9 +96,17 @@ fn main() -> Result<(), Box<dyn Error>> {
             segment,
             pictures,
             clock,
+            commands,
         } => {
             let data = GameData::load(rom)?;
-            dialogue::replay(&data, &trace, segment, clock, pictures.as_deref())?;
+            let replay = dialogue::Replay {
+                trace: &trace,
+                segment,
+                clock,
+                pictures: pictures.as_deref(),
+                commands: commands.as_deref(),
+            };
+            replay.run(&data)?;
         }
         Action::Geometry { prefix, pictures } => geometry::compare(&prefix, pictures.as_deref())?,
         Action::RunAll { state, limit } => run_all(&script, &Memory::open(&state)?, limit),

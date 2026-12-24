@@ -1,10 +1,12 @@
 //! Turns the state of a scene into what the screens show.
 
+mod cutscene;
 mod dialogue;
 
 use perihelion_rom::RomError;
 use thiserror::Error;
 
+pub use cutscene::CutsceneView;
 pub use dialogue::DialogueView;
 
 /// An error raised while loading pictures.

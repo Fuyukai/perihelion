@@ -1,0 +1,286 @@
+//! Cutscenes: a camera that moves among models, with events at set moments.
+
+use perihelion_script::CutsceneFiles;
+
+use crate::GameData;
+
+const KEY_SIZE: usize = 0x18;
+const PLACE_SIZE: usize = 0x28;
+const EVENT_SIZE: usize = 0x24;
+const PLACE_LIMIT: usize = 32;
+
+const NAME: usize = 0x18;
+const BACKDROPS: &str = "P000";
+const FLAGSHIP: &str = "S000";
+
+/// Where the camera is, and where it looks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CameraPose {
+    /// Position in space.
+    pub position: [i32; 3],
+    /// Pitch and yaw, of which 65,536 make a turn.
+    pub angles: [u16; 2],
+}
+
+impl Default for CameraPose {
+    /// Returns where the camera of the dialogue scene is before its first cutscene.
+    fn default() -> Self {
+        Self {
+            position: [-0x30ca, 0x56b8, -0x4b42],
+            angles: [0x2580, 0x8d28],
+        }
+    }
+}
+
+/// A moment at which the camera has a known pose.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Key {
+    time: i32,
+    position: [i32; 3],
+    angles: [i32; 2],
+}
+
+/// Something that happens at a set moment of a cutscene.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Event {
+    time: i32,
+    kind: i32,
+    values: [i32; 7],
+}
+
+/// Pictures of the region of space in which the game takes place.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Area {
+    /// Numbers of the two models that surround the camera.
+    pub backdrops: [u32; 2],
+    /// How fast each of them moves.
+    pub speeds: [usize; 2],
+}
+
+impl Area {
+    /// Loads an area by number.
+    pub(crate) fn load(data: &GameData, id: i32) -> Option<Self> {
+        let path = format!("/data/Config/AREA{id:03}.dat");
+        let [first, second, _, speeds] = numbers(data.file(&path).ok()?)?;
+        let speed = |shift: i32| usize::try_from(speeds >> shift & 7).unwrap_or_default();
+
+        Some(Self {
+            backdrops: [first, second].map(i32::cast_unsigned),
+            speeds: [speed(0), speed(3)],
+        })
+    }
+}
+
+/// A model that takes part in a cutscene.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Actor {
+    /// Name of its files.
+    pub name: String,
+    /// Where it stands.
+    pub position: [i32; 3],
+    /// The direction in which it faces, of which 65,536 make a turn.
+    pub angle: u16,
+    /// Whether it has motions.
+    pub moves: bool,
+    /// Number of its current motion. It keeps still until an event gives it one.
+    pub motion: Option<usize>,
+    /// Steps of the motion that have passed.
+    pub age: u32,
+}
+
+/// What a cutscene looks for when it starts.
+#[derive(Debug, Clone, Copy)]
+pub struct Setting {
+    /// The region of space.
+    pub area: Area,
+    /// Type of the player's flagship, if there is one.
+    pub flagship: Option<i32>,
+}
+
+/// A cutscene that plays.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Cutscene {
+    /// Steps that have passed.
+    pub time: i32,
+    /// Models in it, in the order in which they are drawn.
+    pub actors: Vec<Actor>,
+    /// Numbers of the models that surround the camera, if it takes place in space.
+    pub backdrops: Option<[u32; 2]>,
+    keys: Vec<Key>,
+    key: usize,
+    events: Vec<Event>,
+}
+
+impl Cutscene {
+    /// Loads a cutscene.
+    pub(crate) fn load(data: &GameData, files: CutsceneFiles, setting: &Setting) -> Self {
+        // The camera needs its first record even if that has no time.
+        let records = |id: Option<i32>, prefix: &str, suffix: &str, size: usize, needed: usize| {
+            let path = format!("/data/Cg/Scene/{prefix}{:05}.{suffix}", id?);
+            let file = data.file(&path).ok()?;
+            Some(
+                file.chunks_exact(size)
+                    .enumerate()
+                    .take_while(move |(index, record)| {
+                        *index < needed || numbers::<1>(record).is_some_and(|[time]| time != 0)
+                    })
+                    .map(|(_, record)| record),
+            )
+        };
+
+        let mut scene = Self {
+            time: 1,
+            keys: records(files.camera, "CAM", "cam", KEY_SIZE, 1)
+                .into_iter()
+                .flatten()
+                .filter_map(numbers)
+                .map(|[time, x, y, z, pitch, yaw]| Key {
+                    time,
+                    position: [x, y, z],
+                    angles: [pitch, yaw],
+                })
+                .collect(),
+            events: records(files.events, "EVEFF", "eve", EVENT_SIZE, 0)
+                .into_iter()
+                .flatten()
+                .filter_map(numbers)
+                .map(|[time, kind, a, b, x, y, z, pitch, yaw]| Event {
+                    time,
+                    kind,
+                    values: [a, b, x, y, z, pitch, yaw],
+                })
+                .collect(),
+            ..Self::default()
+        };
+
+        let cast: Vec<_> = records(files.cast, "MPOS", "pos", PLACE_SIZE, 0)
+            .into_iter()
+            .flatten()
+            .take(PLACE_LIMIT)
+            .collect();
+        scene.assemble(data, &cast, setting);
+
+        scene
+    }
+
+    /// Finds the models that take part.
+    fn assemble(&mut self, data: &GameData, cast: &[&[u8]], setting: &Setting) {
+        for record in cast {
+            let name = match name(record) {
+                BACKDROPS => {
+                    self.backdrops = Some(setting.area.backdrops);
+                    continue;
+                }
+                FLAGSHIP => match setting.flagship {
+                    Some(id) => format!("S{id:03}"),
+                    None => continue,
+                },
+                name => name.to_owned(),
+            };
+
+            let exists = |path: String| data.file(&path).is_ok();
+            if !exists(format!("/data/Cg/Model/{name}.mdl")) {
+                continue;
+            }
+
+            // Models that are left out do not take their places with them.
+            let Some([_, x, y, z, _, angle]) =
+                cast.get(self.actors.len()).and_then(|place| numbers(place))
+            else {
+                continue;
+            };
+
+            self.actors.push(Actor {
+                moves: exists(format!("/data/Cg/Motion/{name}.mot")),
+                name,
+                position: [x, y, z],
+                angle: angle as u16,
+                motion: None,
+                age: 0,
+            });
+        }
+    }
+
+    /// Moves the cutscene on by one step, and the camera with it.
+    pub(crate) fn play(&mut self, camera: &mut CameraPose) {
+        self.time += 1;
+        let reached = self
+            .keys
+            .iter()
+            .take_while(|key| key.time != 0)
+            .position(|key| key.time == self.time);
+        self.key = reached.unwrap_or(self.key);
+
+        let Some(key) = self.keys.get(self.key) else {
+            return;
+        };
+
+        let next = self.keys.get(self.key + 1).unwrap_or(key);
+        let elapsed = self.time - key.time;
+        let span = (next.time - key.time).max(1);
+        let part = |distance: i32| distance.wrapping_mul(elapsed) / span;
+
+        *camera = CameraPose {
+            position: [0, 1, 2]
+                .map(|axis| key.position[axis] + part(next.position[axis] - key.position[axis])),
+            angles: [0, 1].map(|axis| {
+                let [from, to] = [key.angles[axis], next.angles[axis]];
+                let turn = if next.time == key.time {
+                    0
+                } else {
+                    part(turn(from, to))
+                };
+                (from + turn) as u16
+            }),
+        };
+
+        for event in self.events.iter().filter(|event| event.time == self.time) {
+            const CHANGE_MOTION: i32 = 5;
+
+            let [actor, motion, ..] = event.values;
+            let actor = usize::try_from(actor)
+                .ok()
+                .and_then(|actor| self.actors.get_mut(actor));
+
+            if event.kind == CHANGE_MOTION
+                && let Some(actor) = actor
+            {
+                actor.motion = usize::try_from(motion).ok();
+                actor.age = 0;
+            }
+        }
+    }
+}
+
+/// Returns the shortest way from one angle to another.
+const fn turn(from: i32, to: i32) -> i32 {
+    let back = from.wrapping_sub(to) & 0xffff;
+
+    // The original turns one unit less than it should when it turns forwards.
+    if back < 0x7fff { -back } else { 0xffff - back }
+}
+
+/// Reads the words at the start of a record.
+fn numbers<const COUNT: usize>(record: &[u8]) -> Option<[i32; COUNT]> {
+    let words = record.as_chunks().0.first_chunk::<COUNT>()?;
+    Some(words.map(i32::from_le_bytes))
+}
+
+/// Reads the name of a model.
+fn name(record: &[u8]) -> &str {
+    let name = &record[NAME..];
+    let end = name.iter().position(|byte| *byte == 0);
+    str::from_utf8(&name[..end.unwrap_or(name.len())]).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::turn;
+
+    #[test]
+    fn turns_the_short_way() {
+        assert_eq!(turn(0x1000, 0x0800), -0x0800);
+        assert_eq!(turn(0x0100, 0xff00), -0x0200);
+        assert_eq!(turn(0xff00, 0x0100), 0x01ff);
+    }
+}

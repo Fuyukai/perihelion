@@ -1,69 +1,149 @@
 use std::{error::Error, fs, path::Path};
 
 use perihelion_game::{Choice, DialogueInput, Game, GameData, Pending};
-use perihelion_graphics::{HEIGHT, Picture, WIDTH};
+use perihelion_graphics::{Command, HEIGHT, Picture, WIDTH};
 use perihelion_script::Scene;
-use perihelion_view::DialogueView;
+use perihelion_view::{CutsceneView, DialogueView};
 
-/// Replays the inputs of a trace of the original from New Game, and prints our own.
-///
-/// Both have one line for each pass of the dialogue scene: the input, the segment
-/// and the state of the scene, and the elements of the page. If `pictures` names a
-/// directory, it receives the flat parts of the lower screen after each pass that
-/// draws it, named after the line of the trace.
-pub fn replay(
-    data: &GameData,
-    trace: &Path,
-    segment: Option<usize>,
-    clock: u32,
-    pictures: Option<&Path>,
-) -> Result<(), Box<dyn Error>> {
-    let mut view = DialogueView::new(data)?;
-    let mut game = Game::new(data);
-    game.advance(data, Some(Choice::Start));
-    game.advance(data, Some(Choice::NewGame));
-    while game.scene() != Scene::Text && game.pending(data) == Pending::Nothing {
-        game.advance(data, None);
-    }
+use crate::recording::{Entry, read};
 
-    if let Some(segment) = segment {
-        game.script.segment = segment;
-    }
-    game.set_clock(clock);
+/// What to compare with the original.
+pub struct Replay<'argument> {
+    /// Trace of the original.
+    pub trace: &'argument Path,
+    /// Segment at which the scene starts, if it is not the usual one.
+    pub segment: Option<usize>,
+    /// Value of the counter that shakes and backdrops follow.
+    pub clock: u32,
+    /// Directory that receives pictures.
+    pub pictures: Option<&'argument Path>,
+    /// Recording of the original's geometry commands.
+    pub commands: Option<&'argument str>,
+}
 
-    for (index, line) in fs::read_to_string(trace)?.lines().enumerate() {
-        let input = line.split(" | ").next().unwrap_or_default();
-        let numbers = input
-            .split_whitespace()
-            .skip(1)
-            .map(str::parse)
-            .collect::<Result<Vec<i32>, _>>()?;
-        let [phase, pressed, held, x, y, leaving] = numbers[..] else {
-            return Err("a line of the trace has no input".into());
-        };
+impl Replay<'_> {
+    /// Replays the inputs of a trace of the original from New Game, and prints our own.
+    ///
+    /// Both have one line for each pass of the dialogue scene: the input, the segment
+    /// and the state of the scene, and the elements of the page. If `pictures` names a
+    /// directory, it receives the flat parts of the lower screen after each pass that
+    /// draws it, named after the line of the trace. Differences from the recorded geometry
+    /// commands go to the standard error stream.
+    pub fn run(self, data: &GameData) -> Result<(), Box<dyn Error>> {
+        let Self {
+            trace,
+            segment,
+            clock,
+            pictures,
+            commands,
+        } = self;
+        let mut cutscenes = CutsceneView::new(data)?;
+        let recorded = commands
+            .map(recorded_passes)
+            .transpose()?
+            .unwrap_or_default();
+        let mut view = DialogueView::new(data)?;
+        let mut game = Game::new(data);
+        game.advance(data, Some(Choice::Start));
+        game.advance(data, Some(Choice::NewGame));
+        while game.scene() != Scene::Text && game.pending(data) == Pending::Nothing {
+            game.advance(data, None);
+        }
 
-        if leaving == -1 {
-            let input = DialogueInput {
-                accept: pressed & 1 != 0,
-                start: pressed & 8 != 0,
-                skip: held & 0x300 != 0,
-                touch: (y != -1).then_some([x, y]),
+        if let Some(segment) = segment {
+            game.script.segment = segment;
+        }
+        game.set_clock(clock);
+
+        for (index, line) in fs::read_to_string(trace)?.lines().enumerate() {
+            let input = line.split(" | ").next().unwrap_or_default();
+            let numbers = input
+                .split_whitespace()
+                .skip(1)
+                .map(str::parse)
+                .collect::<Result<Vec<i32>, _>>()?;
+            let [phase, pressed, held, x, y, leaving] = numbers[..] else {
+                return Err("a line of the trace has no input".into());
             };
-            game.pass(data, input, phase == 1);
+
+            if leaving == -1 {
+                let input = DialogueInput {
+                    accept: pressed & 1 != 0,
+                    start: pressed & 8 != 0,
+                    skip: held & 0x300 != 0,
+                    touch: (y != -1).then_some([x, y]),
+                };
+                game.pass(data, input, phase == 1);
+            }
+
+            let Some(dialogue) = game.dialogue() else {
+                return Ok(());
+            };
+            println!("{input} | {} {}", game.script.segment, dialogue.trace());
+
+            if let Some(original) = recorded.get(index) {
+                let ours =
+                    cutscenes.commands(data, &game.world, dialogue, usize::from(phase == 0))?;
+                compare(index, original, &ours);
+            }
+
+            if let Some(directory) = pictures.filter(|_| phase == 1) {
+                let picture = view.lower(data, dialogue)?;
+                fs::write(directory.join(format!("{index:05}.rgba")), pixels(&picture))?;
+            }
         }
 
-        let Some(dialogue) = game.dialogue() else {
-            return Ok(());
-        };
-        println!("{input} | {} {}", game.script.segment, dialogue.trace());
+        Ok(())
+    }
+}
 
-        if let Some(directory) = pictures.filter(|_| phase == 1) {
-            let picture = view.lower(data, dialogue)?;
-            fs::write(directory.join(format!("{index:05}.rgba")), pixels(&picture))?;
+/// Splits a recording into the commands of each pass.
+///
+/// The scene sets its lights just before its first pass, so older commands are left out.
+fn recorded_passes(prefix: &str) -> Result<Vec<Vec<Command>>, Box<dyn Error>> {
+    let mut passes = vec![Vec::new()];
+    for entry in read(prefix)? {
+        let Entry::Command(command) = entry else {
+            continue;
+        };
+
+        if matches!(command, Command::LightColour(..)) {
+            passes = vec![Vec::new()];
+            continue;
+        }
+        if let Some(pass) = passes.last_mut() {
+            pass.push(command);
+        }
+        if command == Command::Swap {
+            passes.push(Vec::new());
         }
     }
 
-    Ok(())
+    Ok(passes)
+}
+
+/// Prints the first difference between the commands of a pass.
+fn compare(index: usize, original: &[Command], ours: &[Command]) {
+    if original == ours {
+        return;
+    }
+
+    let same = original
+        .iter()
+        .zip(ours)
+        .take_while(|(a, b)| a == b)
+        .count();
+    eprintln!(
+        "pass {index}: {} commands, not {}, differ from {same}",
+        ours.len(),
+        original.len(),
+    );
+    let around = same.saturating_sub(2)..same + 6;
+    for (name, list) in [("original", original), ("ours", ours)] {
+        for command in around.clone().filter_map(|at| list.get(at)) {
+            eprintln!("  {name} {command:?}");
+        }
+    }
 }
 
 /// Returns a picture as bytes for red, green, blue, and opacity.

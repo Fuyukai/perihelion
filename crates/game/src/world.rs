@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use perihelion_script::{Effect, NativeField, Operand, ScriptHost, ScriptState, Table};
 
-use crate::{DataTable, GameData};
+use crate::{Area, DataTable, GameData, cutscene::Setting};
 
 const UNIDENTIFIED_COUNT: usize = 35;
 const SHIP_COUNT: usize = 10;
@@ -20,11 +20,16 @@ pub struct World {
     tables: Vec<Arc<DataTable>>,
     unidentified: [i32; UNIDENTIFIED_COUNT],
     ships: Arc<[[u8; SHIP_SIZE]; SHIP_COUNT]>,
+    /// The region of space in which the game takes place.
+    pub area: Area,
 }
 
 impl World {
     /// Creates the world of a newly started game.
     pub fn new(data: &GameData) -> Self {
+        /// The area that the title scenes load in a new game.
+        const FIRST_AREA: i32 = 1;
+
         let mut ship = [0; SHIP_SIZE];
         ship[SHIP_TYPE..SHIP_TYPE + 4].copy_from_slice(&(-1_i32).to_le_bytes());
 
@@ -32,6 +37,7 @@ impl World {
             tables: data.tables.clone(),
             unidentified: [0; UNIDENTIFIED_COUNT],
             ships: Arc::new([ship; SHIP_COUNT]),
+            area: Area::load(data, FIRST_AREA).unwrap_or_default(),
         }
     }
 
@@ -42,23 +48,35 @@ impl World {
 
     /// Returns the name of the flagship, as character numbers.
     pub fn ship_name(&self) -> &[u8] {
-        const FLAGSHIP: i32 = 1;
         const BLANK: u8 = b'y';
         const NAME_LENGTH: usize = 12;
 
-        let number = |ship: &[u8; SHIP_SIZE], at: usize| {
-            ship[at..]
-                .first_chunk()
-                .map_or(0, |bytes| i32::from_le_bytes(*bytes))
-        };
-        let flagship = self
-            .ships
-            .iter()
-            .rfind(|ship| number(ship, SHIP_TYPE) > 0 && number(ship, SHIP_VALUE_A) == FLAGSHIP);
-
-        let name = flagship.map_or(&[][..], |ship| &ship[..NAME_LENGTH]);
+        let name = self
+            .flagships()
+            .next_back()
+            .map_or(&[][..], |ship| &ship[..NAME_LENGTH]);
         let end = name.iter().rposition(|code| *code != BLANK);
         &name[..end.map_or(0, |end| end + 1)]
+    }
+
+    /// Returns what a cutscene looks for when it starts.
+    pub(crate) fn setting(&self) -> Setting {
+        Setting {
+            area: self.area,
+            flagship: self
+                .flagships()
+                .next()
+                .map(|ship| ship_number(ship, SHIP_TYPE)),
+        }
+    }
+
+    /// Iterates over the player's ships that are marked as the flagship.
+    fn flagships(&self) -> impl DoubleEndedIterator<Item = &[u8; SHIP_SIZE]> {
+        const FLAGSHIP: i32 = 1;
+
+        self.ships.iter().filter(|ship| {
+            ship_number(ship, SHIP_TYPE) > 0 && ship_number(ship, SHIP_VALUE_A) == FLAGSHIP
+        })
     }
 
     fn table_mut(&mut self, table: Table) -> &mut DataTable {
@@ -101,6 +119,13 @@ impl World {
     fn ship_bytes(&mut self, record: i32) -> Option<&mut [u8; SHIP_SIZE]> {
         Arc::make_mut(&mut self.ships).get_mut(usize::try_from(record).ok()?)
     }
+}
+
+/// Reads a number from the record of a ship.
+fn ship_number(ship: &[u8; SHIP_SIZE], at: usize) -> i32 {
+    ship[at..]
+        .first_chunk()
+        .map_or(0, |bytes| i32::from_le_bytes(*bytes))
 }
 
 /// Lets scripts act on a world.
@@ -232,6 +257,10 @@ impl ScriptHost for WorldHost<'_> {
         const ORGANIZE_NUMBER: u16 = 734;
 
         match effect {
+            Effect::LoadArea(id) => match Area::load(self.data, id) {
+                Some(area) => self.world.area = area,
+                None => self.unhandled.push(effect),
+            },
             Effect::PrepareEnemies(id) => {
                 let cleared = [SITUATION, ORGANIZE_NUMBER, SHIP_NAME].map(|id| self.column(id));
                 match self.data.enemies(id) {
@@ -267,8 +296,7 @@ impl ScriptHost for WorldHost<'_> {
             | Effect::StopMusic { .. }
             | Effect::PlaySound(_)
             | Effect::StopSound(_)
-            | Effect::QueueBattleEffect(_)
-            | Effect::LoadArea(_) => self.unhandled.push(effect),
+            | Effect::QueueBattleEffect(_) => self.unhandled.push(effect),
         }
     }
 }

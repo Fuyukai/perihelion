@@ -16,6 +16,11 @@ pub use layout::{Choices, Glyph, Item, Mark};
 use stage::Marks;
 pub use stage::{Figure, Plate, Stage};
 
+use crate::{
+    GameData,
+    cutscene::{CameraPose, Cutscene, Setting},
+};
+
 /// Number of the speaker while nobody speaks.
 const NOBODY: i16 = -1;
 /// Number of the speaker while the narrator speaks.
@@ -83,8 +88,10 @@ pub struct Layer {
     pub shown: CutsceneFiles,
     /// Brightness, from 0 to 16.
     pub level: i32,
-    /// Counts the cutscenes that this layer has shown.
-    pub loads: usize,
+    /// The cutscene that plays, once there is one.
+    pub scene: Option<Cutscene>,
+    /// Whether the cutscene that is shown has yet to be loaded.
+    is_due: bool,
     next: Option<CutsceneFiles>,
     change: Change,
     delay: i32,
@@ -134,6 +141,8 @@ pub struct Dialogue {
     pub speaker: i16,
     /// Cutscene layers.
     pub layers: [Layer; 2],
+    /// Where the camera is. Both layers move the same one.
+    pub camera: CameraPose,
     /// Screen shake.
     pub shake: Shake,
     /// Whether the dialogue window shows.
@@ -145,8 +154,8 @@ pub struct Dialogue {
     /// How white both screens are, in sixteenths. They start white, and clear once the
     /// upper one has a cutscene.
     pub whiteness: i32,
-    /// Counts pairs of passes. Shakes follow it.
-    pub(crate) clock: u32,
+    /// Counts pairs of passes. Shakes and backdrops follow it.
+    pub clock: u32,
     layout: Layout,
     /// Where the next page starts in the current segment.
     offset: usize,
@@ -176,6 +185,7 @@ impl Default for Dialogue {
             portraits: [None; 2],
             speaker: 0,
             layers: [Layer::default(), Layer::default()],
+            camera: CameraPose::default(),
             shake: Shake::default(),
             window: true,
             hidden: false,
@@ -297,7 +307,7 @@ impl Dialogue {
         self.stage.write(&self.items);
         self.present(engine)?;
         self.stage.settle();
-        if self.layers[1].loads != 0 {
+        if self.layers[1].shown.camera.is_some() {
             self.whiteness = 0;
         }
 
@@ -306,7 +316,7 @@ impl Dialogue {
 
     /// Lets the scene appear, once it is ready. A pass is shown with the brightness this leaves.
     pub fn brighten(&mut self) {
-        self.whiteness = if self.layers[1].loads == 0 {
+        self.whiteness = if self.layers[1].shown.camera.is_none() {
             FULL_WHITENESS
         } else {
             (self.whiteness - 1).max(0)
@@ -701,6 +711,38 @@ impl Dialogue {
     }
 }
 
+impl Dialogue {
+    /// Moves the cutscene of a layer on by one step.
+    pub(crate) fn play(&mut self, layer: usize) {
+        let Some(scene) = &mut self.layers[layer].scene else {
+            return;
+        };
+        scene.play(&mut self.camera);
+
+        // The original always moves the models of the lower layer, whichever one it draws.
+        let moving: Vec<_> = scene.actors.iter().map(|actor| actor.moves).collect();
+        if let Some(lower) = &mut self.layers[0].scene {
+            for (actor, _) in lower
+                .actors
+                .iter_mut()
+                .zip(moving)
+                .filter(|(_, moves)| *moves)
+            {
+                actor.age += 1;
+            }
+        }
+    }
+
+    /// Loads the cutscenes that the layers have changed to.
+    pub(crate) fn load(&mut self, data: &GameData, setting: &Setting) {
+        for layer in &mut self.layers {
+            if mem::take(&mut layer.is_due) {
+                layer.scene = Some(Cutscene::load(data, layer.shown, setting));
+            }
+        }
+    }
+}
+
 impl Layer {
     /// Tells whether the layer has its full brightness.
     pub const fn is_steady(&self) -> bool {
@@ -721,7 +763,7 @@ impl Layer {
 
         if matches!(self.change, Change::FadeOut | Change::Load) {
             self.shown = next;
-            self.loads += 1;
+            self.is_due = true;
         }
         self.change = Change::None;
         self.level = FULL_LEVEL;
@@ -750,7 +792,7 @@ impl Layer {
             }
             Change::Load => {
                 self.shown = next;
-                self.loads += 1;
+                self.is_due = true;
                 self.change = Change::FadeIn;
             }
             Change::FadeIn => {

@@ -2,11 +2,15 @@
 
 mod bytes;
 mod flat;
+mod model;
 mod resource;
+mod rig;
 mod space;
 
 pub use flat::{Colour, Fade, Frame, HEIGHT, Object, Palette, Picture, Plane, WIDTH};
+pub use model::{Model, MotionSet, Pose, Skin, Texture};
 pub use resource::{Animation, Backdrop, Key, SpriteSheet};
+pub use rig::{Camera, Lens, sine_cosine};
 pub use space::{
     Backing, Command, Geometry, Matrix, MatrixMode, Primitive, SpaceFrame, SpacePixel,
     TextureMemory, draw,

@@ -208,7 +208,9 @@ impl Game {
         } else {
             dialogue.tick();
         }
+        dialogue.play(usize::from(!lower));
         dialogue.change(usize::from(lower), self.script.parameters[0]);
+        dialogue.load(data, &self.world.setting());
         dialogue.brighten();
 
         match result {
@@ -255,7 +257,9 @@ impl Game {
         let result = match &mut self.dialogue {
             Some(dialogue) => {
                 let reply = reply.map(i32::from);
-                dialogue.finish_segment(&mut engine, &data.font, &ship_name, reply)
+                let step = dialogue.finish_segment(&mut engine, &data.font, &ship_name, reply);
+                dialogue.load(data, &self.world.setting());
+                step
             }
             None => engine.run_commands().and_then(|()| engine.choose_next()),
         };
