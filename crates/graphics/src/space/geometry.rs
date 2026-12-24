@@ -1,0 +1,581 @@
+use super::clip::clip;
+use super::command::{Command, Matrix, MatrixMode, ONE, Primitive};
+
+/// The hardware has room for no more polygons and vertices than this.
+const POLYGON_LIMIT: usize = 2048;
+const VERTEX_LIMIT: usize = 6144;
+
+/// A corner of a polygon.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Vertex {
+    /// Position in the visible space, with the distance from the viewer last.
+    pub place: [i32; 4],
+    /// Components of the colour, with 12 bits after the point.
+    pub colour: [i32; 3],
+    /// Components of the colour as they are drawn, with four bits after the point.
+    pub shade: [i32; 3],
+    /// Point of the texture, in sixteenths.
+    pub texture: [i32; 2],
+    /// Whether clipping made this vertex.
+    pub clipped: bool,
+    /// Position on the screen.
+    pub screen: [i32; 2],
+}
+
+/// Attributes of a polygon, as the hardware packs them.
+#[derive(Debug, Clone, Copy, Default)]
+pub(super) struct Attributes(pub u32);
+
+impl Attributes {
+    pub fn is_lit(self, light: usize) -> bool {
+        self.0 >> light & 1 != 0
+    }
+
+    pub fn shows_back(self) -> bool {
+        self.0 & 0x40 != 0
+    }
+
+    pub fn shows_front(self) -> bool {
+        self.0 & 0x80 != 0
+    }
+
+    /// Whether the texture replaces the colour, instead of being multiplied with it.
+    pub fn is_decal(self) -> bool {
+        self.0 & 0x10 != 0
+    }
+
+    /// Whether the table of shades adds highlights.
+    pub fn is_highlight(self) -> bool {
+        self.0 & 0x30 == 0x20
+    }
+
+    /// Whether translucent pixels change the depth.
+    pub fn sets_depth(self) -> bool {
+        self.0 & 0x800 != 0
+    }
+
+    pub fn crosses_far_end(self) -> bool {
+        self.0 & 0x1000 != 0
+    }
+
+    /// Whether it is drawn over pixels of about the same depth only.
+    pub fn is_overlay(self) -> bool {
+        self.0 & 0x4000 != 0
+    }
+
+    pub fn alpha(self) -> u8 {
+        (self.0 >> 16 & 31) as u8
+    }
+
+    pub fn group(self) -> u8 {
+        (self.0 >> 24 & 63) as u8
+    }
+}
+
+/// A polygon, ready to be drawn.
+#[derive(Debug, Clone)]
+pub(super) struct Polygon {
+    pub vertices: Vec<Vertex>,
+    /// Distance of each vertex, scaled so that those of the polygon fit into 16 bits.
+    pub distances: Vec<i32>,
+    /// Distance of each vertex as it is compared with that of other polygons.
+    pub depths: Vec<i32>,
+    pub attributes: Attributes,
+    pub texture: u32,
+    pub palette: u16,
+    pub is_front: bool,
+    /// The highest and the lowest vertex.
+    pub ends: [usize; 2],
+}
+
+impl Polygon {
+    /// Returns the first line, and the one after the last.
+    pub fn lines(&self) -> [i32; 2] {
+        self.ends.map(|end| self.vertices[end].screen[1])
+    }
+
+    fn is_translucent(&self) -> bool {
+        let has_alpha = matches!(self.texture >> 26 & 7, 1 | 6);
+        has_alpha || (1..31).contains(&self.attributes.alpha())
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+struct Light {
+    direction: [i32; 3],
+    /// How narrow highlights are.
+    sharpness: i32,
+    colour: [i32; 3],
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+struct Material {
+    diffuse: [i32; 3],
+    ambient: [i32; 3],
+    specular: [i32; 3],
+    emission: [i32; 3],
+}
+
+/// Turns commands into polygons on the screen.
+#[derive(Debug)]
+pub struct Geometry {
+    mode: MatrixMode,
+    projection: Matrix,
+    saved_projection: Matrix,
+    texture_matrix: Matrix,
+    saved_texture: Matrix,
+    position: Matrix,
+    direction: Matrix,
+    slots: [[Matrix; 2]; 32],
+    slot: u8,
+
+    lights: [Light; 4],
+    material: Material,
+    viewport: [u8; 4],
+
+    corner: [i16; 3],
+    colour: [i32; 3],
+    texture_point: [i32; 2],
+    next_attributes: Attributes,
+    attributes: Attributes,
+    texture: u32,
+    palette: u16,
+
+    primitive: Primitive,
+    pending: Vec<Vertex>,
+    /// Number of polygons since the group started.
+    group_count: usize,
+    /// The last polygon, if the next one of the strip can share its vertices.
+    neighbour: Option<usize>,
+
+    vertex_count: usize,
+    building: Vec<Polygon>,
+    pub(super) shown: Vec<Polygon>,
+}
+
+impl Default for Geometry {
+    fn default() -> Self {
+        Self {
+            mode: MatrixMode::Projection,
+            projection: Matrix::IDENTITY,
+            saved_projection: Matrix::IDENTITY,
+            texture_matrix: Matrix::IDENTITY,
+            saved_texture: Matrix::IDENTITY,
+            position: Matrix::IDENTITY,
+            direction: Matrix::IDENTITY,
+            slots: [[Matrix::IDENTITY; 2]; 32],
+            slot: 0,
+            lights: [Light::default(); 4],
+            material: Material::default(),
+            viewport: [0, 0, 255, 191],
+            corner: [0; 3],
+            colour: [0; 3],
+            texture_point: [0; 2],
+            next_attributes: Attributes::default(),
+            attributes: Attributes::default(),
+            texture: 0,
+            palette: 0,
+            primitive: Primitive::Triangles,
+            pending: Vec::new(),
+            group_count: 0,
+            neighbour: None,
+            vertex_count: 0,
+            building: Vec::new(),
+            shown: Vec::new(),
+        }
+    }
+}
+
+impl Geometry {
+    /// Carries out a command.
+    pub fn run(&mut self, command: &Command) {
+        match *command {
+            Command::Nothing | Command::End => {}
+            Command::Mode(mode) => self.mode = mode,
+            Command::Pop(count) => self.pop(count),
+            Command::Store(slot) => self.store(slot),
+            Command::Restore(slot) => self.restore(slot),
+            Command::Load(matrix) => self.change(|_| matrix),
+            Command::Multiply(matrix) => self.change(|old| matrix.then(old)),
+            Command::Scale(scale) => self.scale(scale),
+            Command::Colour(colour) => self.colour = components(colour.into()),
+            Command::Normal(normal) => self.light(normal),
+            Command::TexturePoint(point) => self.texture_point = point.map(i32::from),
+            Command::Vertex(corner) => {
+                for (old, new) in self.corner.iter_mut().zip(corner) {
+                    *old = new.unwrap_or(*old);
+                }
+                self.add_vertex();
+            }
+            Command::VertexBy(distance) => {
+                for (old, change) in self.corner.iter_mut().zip(distance) {
+                    *old = old.wrapping_add(change);
+                }
+                self.add_vertex();
+            }
+            Command::Attributes(attributes) => self.next_attributes = Attributes(attributes),
+            Command::Texture(texture) => self.texture = texture,
+            Command::TexturePalette(palette) => self.palette = palette,
+            Command::DiffuseAmbient(colours) => {
+                self.material.diffuse = components(colours);
+                self.material.ambient = components(colours >> 16);
+                if colours & 0x8000 != 0 {
+                    self.colour = self.material.diffuse;
+                }
+            }
+            Command::SpecularEmission(colours) => {
+                self.material.specular = components(colours);
+                self.material.emission = components(colours >> 16);
+            }
+            Command::LightDirection(light, direction) => self.aim(light, direction),
+            Command::LightColour(light, colour) => {
+                self.lights[usize::from(light)].colour = components(colour.into());
+            }
+            Command::Begin(primitive) => {
+                self.primitive = primitive;
+                self.attributes = self.next_attributes;
+                self.pending.clear();
+                self.group_count = 0;
+                self.neighbour = None;
+            }
+            Command::Swap => self.swap(),
+            Command::Viewport(viewport) => self.viewport = viewport,
+        }
+    }
+
+    fn change(&mut self, change: impl Fn(&Matrix) -> Matrix) {
+        match self.mode {
+            MatrixMode::Projection => self.projection = change(&self.projection),
+            MatrixMode::Texture => self.texture_matrix = change(&self.texture_matrix),
+            MatrixMode::Position => self.position = change(&self.position),
+            MatrixMode::PositionAndDirection => {
+                self.position = change(&self.position);
+                self.direction = change(&self.direction);
+            }
+        }
+    }
+
+    fn scale(&mut self, scale: [i32; 3]) {
+        let mut matrix = Matrix::IDENTITY;
+        for (at, factor) in scale.into_iter().enumerate() {
+            matrix.0[at][at] = factor;
+        }
+
+        let direction = self.direction;
+        self.change(|old| matrix.then(old));
+        self.direction = direction;
+    }
+
+    fn pop(&mut self, count: i8) {
+        match self.mode {
+            MatrixMode::Projection => self.projection = self.saved_projection,
+            MatrixMode::Texture => self.texture_matrix = self.saved_texture,
+            MatrixMode::Position | MatrixMode::PositionAndDirection => {
+                self.slot = self.slot.wrapping_add_signed(count.wrapping_neg()) & 63;
+                self.restore(self.slot & 31);
+            }
+        }
+    }
+
+    fn store(&mut self, slot: u8) {
+        match self.mode {
+            MatrixMode::Projection => self.saved_projection = self.projection,
+            MatrixMode::Texture => self.saved_texture = self.texture_matrix,
+            MatrixMode::Position | MatrixMode::PositionAndDirection => {
+                self.slots[usize::from(slot)] = [self.position, self.direction];
+            }
+        }
+    }
+
+    fn restore(&mut self, slot: u8) {
+        match self.mode {
+            MatrixMode::Projection => self.projection = self.saved_projection,
+            MatrixMode::Texture => self.texture_matrix = self.saved_texture,
+            MatrixMode::Position | MatrixMode::PositionAndDirection => {
+                [self.position, self.direction] = self.slots[usize::from(slot)];
+            }
+        }
+    }
+
+    /// Turns a direction by the current matrix, without dropping the bits after the point.
+    fn turn(&self, direction: [i16; 3]) -> [i32; 3] {
+        std::array::from_fn(|column| {
+            (0..3).fold(0_i32, |sum, row| {
+                let part = i32::from(direction[row]).wrapping_mul(self.direction.0[row][column]);
+                sum.wrapping_add(part)
+            })
+        })
+    }
+
+    fn aim(&mut self, light: u8, direction: [i16; 3]) {
+        let turned = self.turn(direction);
+        let light = &mut self.lights[usize::from(light)];
+
+        light.direction = turned.map(|part| eleven_bits(-(part >> 12)));
+        light.sharpness = match 0x200 - eleven_bits(turned[2] >> 12) {
+            0 => 0,
+            divisor => (1 << 18) / divisor,
+        };
+    }
+
+    /// Sets the colour of the next vertices from the lights.
+    fn light(&mut self, normal: [i16; 3]) {
+        let normal = self.turn(normal).map(|part| eleven_bits(part >> 12));
+        let mut sums = self.material.emission.map(|part| part << 14);
+
+        for (at, light) in self.lights.iter().enumerate() {
+            if !self.attributes.is_lit(at) {
+                continue;
+            }
+
+            let facing: i32 = (0..3)
+                .map(|at| (light.direction[at] * normal[at]) >> 9)
+                .sum();
+            let (diffuse, shine) = if facing > 0 {
+                (
+                    eleven_bits(facing),
+                    shine(facing + normal[2], light.sharpness),
+                )
+            } else {
+                (0, 0)
+            };
+
+            for (at, sum) in sums.iter_mut().enumerate() {
+                let reflected =
+                    self.material.specular[at] * shine + (self.material.ambient[at] << 9);
+                *sum += (self.material.diffuse[at] * light.colour[at] * diffuse) & 0xf_ffff;
+                *sum += reflected * light.colour[at];
+            }
+        }
+
+        self.colour = sums.map(|sum| (sum >> 14).min(31));
+    }
+
+    fn add_vertex(&mut self) {
+        let corner = self.corner.map(i64::from);
+        let whole = self.position.then(&self.projection);
+
+        self.pending.push(Vertex {
+            place: whole.apply([corner[0], corner[1], corner[2], ONE.into()]),
+            colour: self.colour.map(|part| (part << 12) + 0xfff),
+            texture: self.texture_point,
+            ..Vertex::default()
+        });
+
+        let needed = match self.primitive {
+            Primitive::Triangles | Primitive::TriangleStrip => 3,
+            Primitive::Quads | Primitive::QuadStrip => 4,
+        };
+        if self.pending.len() < needed {
+            return;
+        }
+
+        let mut corners = std::mem::take(&mut self.pending);
+        match self.primitive {
+            Primitive::Triangles | Primitive::Quads => {}
+            Primitive::TriangleStrip => {
+                self.pending = corners[1..].to_vec();
+                if self.group_count % 2 == 1 {
+                    corners.swap(0, 1);
+                }
+            }
+            Primitive::QuadStrip => {
+                self.pending = corners[2..].to_vec();
+                corners.swap(2, 3);
+            }
+        }
+
+        self.neighbour = self.add_polygon(corners);
+        self.group_count += 1;
+    }
+
+    /// Adds a polygon if any of it is visible.
+    ///
+    /// Returns its number if the next polygon of a strip can share its vertices.
+    fn add_polygon(&mut self, mut corners: Vec<Vertex>) -> Option<usize> {
+        let facing = facing(&corners);
+        let hidden = (facing < 0 && !self.attributes.shows_front())
+            || (facing > 0 && !self.attributes.shows_back());
+        if hidden {
+            return None;
+        }
+
+        let shared = self.shared_vertices(corners.len());
+        let kept = if shared.is_some() { 2 } else { 0 };
+        if let Some(shared) = shared {
+            for (corner, shared) in corners.iter_mut().zip(shared) {
+                *corner = shared;
+            }
+        }
+
+        let whole = corners.len();
+        let mut vertices = clip(corners, kept, self.attributes.crosses_far_end());
+        if vertices.is_empty()
+            || self.building.len() >= POLYGON_LIMIT
+            || self.vertex_count + vertices.len() > VERTEX_LIMIT
+        {
+            return None;
+        }
+
+        for vertex in &mut vertices[kept..] {
+            vertex.place[3] &= 0xff_ffff;
+            vertex.screen = self.project(vertex.place);
+            vertex.shade = vertex.colour.map(|part| match part >> 12 {
+                0 => 0,
+                part => (part << 4) + 15,
+            });
+        }
+
+        self.vertex_count += vertices.len() - if vertices.len() == whole { kept } else { 0 };
+        let distances = distances(&vertices);
+        self.building.push(Polygon {
+            distances: distances.iter().map(|(scaled, _)| *scaled).collect(),
+            depths: distances.iter().map(|(_, depth)| *depth).collect(),
+            attributes: self.attributes,
+            texture: self.texture,
+            palette: self.palette,
+            is_front: facing <= 0,
+            ends: ends(&vertices),
+            vertices,
+        });
+
+        Some(self.building.len() - 1)
+    }
+
+    /// Returns the two vertices that a polygon of a strip has in common with the last one.
+    fn shared_vertices(&self, count: usize) -> Option<[Vertex; 2]> {
+        let shared = match self.primitive {
+            Primitive::Triangles | Primitive::Quads => return None,
+            Primitive::TriangleStrip if self.group_count % 2 == 1 => [2, 1],
+            Primitive::TriangleStrip => [0, 2],
+            Primitive::QuadStrip => [3, 2],
+        };
+
+        let last = &self.building.get(self.neighbour?)?.vertices;
+        if last.len() != count || shared.iter().any(|at| last[*at].clipped) {
+            return None;
+        }
+
+        Some(shared.map(|at| last[at].clone()))
+    }
+
+    /// Returns the position of a vertex on the screen.
+    fn project(&self, place: [i32; 4]) -> [i32; 2] {
+        let distance = place[3] as u32;
+        if distance == 0 {
+            return [0; 2];
+        }
+
+        let [left, bottom, right, top] = self.viewport.map(u32::from);
+        let [bottom, top] = [bottom, top].map(|line| 191_u32.wrapping_sub(line) & 255);
+        let extents = [
+            (right + 1).wrapping_sub(left) & 511,
+            (bottom + 1).wrapping_sub(top) & 255,
+        ];
+        let starts = [left, top];
+
+        // The divider has 32 bits, so distant vertices lose some accuracy.
+        let excess = u32::from(distance > 0xffff);
+        let sides = [place[0], place[1].wrapping_neg()];
+        let [x, y] = std::array::from_fn(|at| {
+            let side = (sides[at] as u32).wrapping_add(distance) >> excess;
+            side.wrapping_mul(extents[at]) / (distance >> excess << 1) + starts[at]
+        });
+
+        [(x & 511) as i32, (y & 255) as i32]
+    }
+
+    /// Sorts the polygons: opaque ones first, and by their last and first line.
+    fn swap(&mut self) {
+        let polygons = std::mem::take(&mut self.building);
+        let (translucent, mut opaque): (Vec<_>, Vec<_>) =
+            polygons.into_iter().partition(Polygon::is_translucent);
+        opaque.sort_by_key(|polygon| {
+            let [top, bottom] = polygon.lines();
+            (bottom, top)
+        });
+
+        opaque.extend(translucent);
+        self.shown = opaque;
+        self.vertex_count = 0;
+        self.neighbour = None;
+    }
+}
+
+/// Splits a colour into its components of five bits.
+fn components(colour: u32) -> [i32; 3] {
+    [0, 5, 10].map(|shift| (colour >> shift & 31) as i32)
+}
+
+/// Drops all but the lowest eleven bits, the first of which is the sign.
+fn eleven_bits(value: i32) -> i32 {
+    value << 21 >> 21
+}
+
+/// Returns the strength of a highlight.
+fn shine(facing: i32, sharpness: i32) -> i32 {
+    let facing = eleven_bits(facing);
+    let level = ((((facing * facing) >> 10 & 0x3ff) * sharpness) >> 8) - 0x200;
+    if level < 0 {
+        return 0;
+    }
+
+    (level << 18 >> 18).clamp(0, 0x1ff)
+}
+
+/// Returns a negative number if the front of a polygon is visible, and a positive one for its back.
+fn facing(corners: &[Vertex]) -> i64 {
+    let away = |corner: usize, axis: usize| {
+        i64::from(corners[corner].place[axis].wrapping_sub(corners[1].place[axis]))
+    };
+    let cross = |a: usize, b: usize| away(0, a) * away(2, b) - away(0, b) * away(2, a);
+
+    let mut normal = [cross(1, 3), cross(3, 0), cross(0, 1)];
+    while normal.iter().any(|part| i32::try_from(*part).is_err()) {
+        normal = normal.map(|part| part >> 4);
+    }
+
+    let place = corners[1].place;
+    [place[0], place[1], place[3]]
+        .into_iter()
+        .zip(normal)
+        .map(|(place, normal)| i64::from(place) * normal)
+        .sum()
+}
+
+/// Returns the distance of each vertex, scaled to 16 bits, and the depth that remains of it.
+fn distances(vertices: &[Vertex]) -> Vec<(i32, i32)> {
+    let all = vertices.iter().fold(0, |all, vertex| all | vertex.place[3]);
+    let bits = (32 - all.leading_zeros()).next_multiple_of(4);
+
+    vertices
+        .iter()
+        .map(|vertex| {
+            let distance = vertex.place[3];
+            if bits < 16 {
+                return (distance << (16 - bits), distance);
+            }
+
+            let scaled = distance >> (bits - 16);
+            (scaled, scaled << (bits - 16))
+        })
+        .collect()
+}
+
+/// Returns the highest and the lowest vertex. The rightmost one counts as lowest among equals.
+fn ends(vertices: &[Vertex]) -> [usize; 2] {
+    let mut ends = [0; 2];
+    for (at, vertex) in vertices.iter().enumerate() {
+        let [x, y] = vertex.screen;
+        if y < vertices[ends[0]].screen[1] {
+            ends[0] = at;
+        }
+
+        let lowest = vertices[ends[1]].screen;
+        if [y, x] > [lowest[1], lowest[0]] {
+            ends[1] = at;
+        }
+    }
+
+    ends
+}

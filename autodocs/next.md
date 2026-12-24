@@ -9,6 +9,7 @@ Finish it before starting another scene.
 - Layout, timed reveal, and choices run, and match the original on every pass that
   was compared. See [dialogue.md](dialogue.md).
 - The planes and sprites of the lower screen match screenshots.
+- The 3D renderer matches melonDS on recorded commands. See [rendering.md](rendering.md).
 - Next: the cutscenes in 3D, with their fades and shakes, for both screens. Then a
   window, and a comparison of whole frames.
 - Save states 2, 4, and 6 are paused in TEXT, at segments 5195, 7994, and 5201. New

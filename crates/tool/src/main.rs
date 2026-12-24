@@ -2,6 +2,7 @@
 
 mod dialogue;
 mod emulated;
+mod geometry;
 
 use std::{error::Error, path::PathBuf};
 
@@ -45,6 +46,14 @@ enum Action {
         #[arg(long, default_value_t = 0)]
         clock: u32,
     },
+    /// Draws recorded geometry commands, and compares the pictures with the original's.
+    Geometry {
+        /// What `geometry` was given in the script of `autodocs/tools/melon`.
+        prefix: String,
+        /// Directory that receives our pictures.
+        #[arg(long)]
+        pictures: Option<PathBuf>,
+    },
     /// Runs every group from a save state and prints a digest of each result.
     RunAll {
         /// Path to a melonDS save state.
@@ -85,6 +94,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             let data = GameData::load(rom)?;
             dialogue::replay(&data, &trace, segment, clock, pictures.as_deref())?;
         }
+        Action::Geometry { prefix, pictures } => geometry::compare(&prefix, pictures.as_deref())?,
         Action::RunAll { state, limit } => run_all(&script, &Memory::open(&state)?, limit),
     }
 

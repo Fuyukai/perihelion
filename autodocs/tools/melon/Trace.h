@@ -1,4 +1,4 @@
-// Reports executed addresses and memory writes of the ARM9.
+// Reports executed addresses and memory writes of the ARM9, and what the 3D engine does.
 
 #pragma once
 
@@ -9,6 +9,7 @@
 namespace melonDS
 {
 class ARM;
+class GPU;
 
 namespace Trace
 {
@@ -18,6 +19,9 @@ extern std::vector<bool> Executed;
 extern std::vector<Watch> Watches;
 extern void (*OnExecute)(ARM&, u32);
 extern void (*OnWrite)(ARM&, u32, u32, int);
+extern void (*OnGeometry)(u8, u32);
+extern void (*OnVBlank)();
+extern void (*OnRender)(GPU&);
 
 inline void Execute(ARM& cpu, u32 address)
 {

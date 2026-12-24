@@ -1,5 +1,5 @@
 diff --git a/src/ARM.cpp b/src/ARM.cpp
-index 827fcb01..ec641053 100644
+index 827fcb0..ec64105 100644
 --- a/src/ARM.cpp
 +++ b/src/ARM.cpp
 @@ -22,6 +22,7 @@
@@ -20,7 +20,7 @@ index 827fcb01..ec641053 100644
              {
                  if constexpr (mode == CPUExecuteMode::InterpreterGDB)
 diff --git a/src/CP15.cpp b/src/CP15.cpp
-index 06ab545e..b7eddb29 100644
+index 06ab545..b7eddb2 100644
 --- a/src/CP15.cpp
 +++ b/src/CP15.cpp
 @@ -19,6 +19,7 @@
@@ -67,3 +67,40 @@ index 06ab545e..b7eddb29 100644
      addr &= ~3;
  
      if (addr < ITCMSize)
+diff --git a/src/GPU3D.cpp b/src/GPU3D.cpp
+index 1204741..a198322 100644
+--- a/src/GPU3D.cpp
++++ b/src/GPU3D.cpp
+@@ -25,6 +25,7 @@
+ #include "GPU3D_Soft.h"
+ #include "Platform.h"
+ #include "GPU3D.h"
++#include "Trace.h"
+ 
+ namespace melonDS
+ {
+@@ -1752,6 +1753,7 @@ GPU3D::CmdFIFOEntry GPU3D::CmdFIFORead() noexcept
+ void GPU3D::ExecuteCommand() noexcept
+ {
+     CmdFIFOEntry entry = CmdFIFORead();
++    if (Trace::OnGeometry) Trace::OnGeometry(entry.Command, entry.Param);
+ 
+     //printf("FIFO: processing %02X %08X. Levels: FIFO=%d, PIPE=%d\n", entry.Command, entry.Param, CmdFIFO->Level(), CmdPIPE->Level());
+ 
+@@ -2458,6 +2460,8 @@ bool YSort(Polygon* a, Polygon* b)
+ 
+ void GPU3D::VBlank() noexcept
+ {
++    if (Trace::OnVBlank) Trace::OnVBlank();
++
+     if (GeometryEnabled)
+     {
+         if (RenderingEnabled)
+@@ -2536,6 +2540,7 @@ void GPU3D::VBlank() noexcept
+ void GPU3D::VCount215(GPU& gpu) noexcept
+ {
+     CurrentRenderer->RenderFrame(gpu);
++    if (Trace::OnRender) Trace::OnRender(gpu);
+ }
+ 
+ void GPU3D::SetRenderXPos(u16 xpos) noexcept

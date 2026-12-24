@@ -32,6 +32,9 @@ std::vector<bool> Executed(1 << 24);
 std::vector<Watch> Watches;
 void (*OnExecute)(ARM&, u32) = nullptr;
 void (*OnWrite)(ARM&, u32, u32, int) = nullptr;
+void (*OnGeometry)(u8, u32) = nullptr;
+void (*OnVBlank)() = nullptr;
+void (*OnRender)(GPU&) = nullptr;
 }
 
 namespace melonDS::Platform
@@ -216,6 +219,59 @@ static void onWrite(ARM& cpu, u32 address, u32 value, int size)
         cpu.R[15] - ((cpu.CPSR & 0x20) ? 4 : 8), cpu.R[14]);
 }
 
+static std::ofstream geometry;
+static std::string geometryPath;
+static std::vector<u8> textures;
+
+// Commands that run after the vertical blank belong to the next picture, but the current one is drawn later.
+static bool isBlank = false;
+static std::vector<u32> held;
+
+static void put(const void* data, size_t size) { geometry.write(static_cast<const char*>(data), size); }
+
+static std::string numbered(const char* suffix)
+{
+    char name[24];
+    snprintf(name, sizeof name, "%05d.%s", frame + 1, suffix);
+    return geometryPath + name;
+}
+
+static void onGeometry(u8 command, u32 parameter)
+{
+    u32 record[2] = {command, parameter};
+    if (isBlank) held.insert(held.end(), record, record + 2);
+    else put(record, sizeof record);
+}
+
+static void onVBlank() { isBlank = true; }
+
+static void onRender(GPU& gpu)
+{
+    const GPU3D& engine = gpu.GPU3D;
+    u32 header[8] = {0x100, u32(frame + 1), engine.RenderDispCnt, engine.RenderAlphaRef,
+        engine.RenderClearAttr1, engine.RenderClearAttr2, engine.RenderFogColor, engine.RenderFogOffset};
+    put(header, sizeof header);
+    put(engine.RenderToonTable, 64);
+    put(engine.RenderEdgeTable, 16);
+    put(engine.RenderFogDensityTable, 34);
+    put("\0", 2);
+
+    put(held.data(), held.size() * 4);
+    held.clear();
+    isBlank = false;
+
+    std::vector<u8> now(gpu.VRAMFlat_Texture, gpu.VRAMFlat_Texture + 0x80000);
+    now.insert(now.end(), gpu.VRAMFlat_TexPal, gpu.VRAMFlat_TexPal + 0x20000);
+    if (now != textures)
+    {
+        textures = std::move(now);
+        std::ofstream(numbered("vram"), std::ios::binary).write((char*)textures.data(), textures.size());
+    }
+
+    std::ofstream picture(numbered("3d"), std::ios::binary);
+    for (int line = 0; line < 192; line++) picture.write((char*)gpu.GPU3D.GetLine(line), 256 * 4);
+}
+
 int main(int count, char** arguments)
 {
     if (count != 2) { fprintf(stderr, "usage: melon-script ROM < SCRIPT\n"); return 1; }
@@ -304,11 +360,22 @@ int main(int count, char** arguments)
         else if (command == "exec") Trace::Executed[(number() >> 1) & 0xFFFFFF] = true;
         else if (command == "show") { u32 start = number(), size = number(); shown.push_back({start, size}); }
         else if (command == "watch") { u32 start = number(), size = number(); Trace::Watches.push_back({start, size}); }
+        else if (command == "geometry")
+        {
+            words >> geometryPath;
+            geometry.close();
+            geometry.open(geometryPath + "gx", std::ios::binary);
+            textures.clear();
+            Trace::OnGeometry = onGeometry;
+            Trace::OnVBlank = onVBlank;
+            Trace::OnRender = onRender;
+        }
         else if (command == "clear") { Trace::Executed.assign(1 << 24, false); Trace::Watches.clear(); shown.clear(); }
         else { fprintf(stderr, "no command %s\n", command.c_str()); return 1; }
         fflush(stdout);
     }
 
     fflush(stdout);
+    geometry.close();
     _Exit(0);
 }
