@@ -10,6 +10,15 @@ use thiserror::Error;
 
 pub use dialogue::DialogueView;
 
+/// The moment that a picture shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Moment {
+    /// The last step of a layer, as in the original.
+    Now,
+    /// Halfway to the next step of a layer, right after a step of the other.
+    Ahead,
+}
+
 /// An error raised while loading pictures.
 #[derive(Debug, Error)]
 pub enum ViewError {

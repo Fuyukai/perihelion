@@ -101,6 +101,8 @@ pub struct Session {
     pub(crate) history: History,
     pub(crate) position: usize,
     pub(crate) gave_up: bool,
+    /// Whether pictures are added between those of the original while the game runs.
+    pub is_smooth: bool,
     /// How fast text appears while the game runs.
     pub text_speed: TextSpeed,
     pub(crate) playback: Playback,
@@ -123,6 +125,7 @@ impl Session {
             history,
             position: 0,
             gave_up: false,
+            is_smooth: false,
             text_speed: TextSpeed::Original,
             playback: Playback::Unavailable,
             revision: 0,

@@ -14,7 +14,8 @@ cargo run --release -p perihelion
 ```
 
 This opens the window: Z is A, Enter is Start, X held skips, and the mouse touches
-the lower screen. The debugger is at <http://127.0.0.1:7270/>. `PERIHELION_NAMES` can name a directory with
+the lower screen. "Smooth" adds pictures between the original's 30 a second. The
+debugger is at <http://127.0.0.1:7270/>. `PERIHELION_NAMES` can name a directory with
 translated names for scripts and cutscenes.
 
 In the debugger, Space plays and pauses, and these keys move through the history:

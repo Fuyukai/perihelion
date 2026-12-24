@@ -1,5 +1,8 @@
 # Cutscenes
 
+The window can add pictures between those of the original; see "Between two steps" at
+the end.
+
 A cutscene is a camera path, a cast of models, and a list of events, named by three
 file numbers (`CAM`, `MPOS`, `EVEFF` in `data/Cg/Scene`). `Cutscene` in `crates/game`
 holds its state, and `CutsceneView` in `crates/view` turns that into geometry
@@ -76,3 +79,30 @@ whole frames, shakes included.
 Known difference: 35 camera files, such as `CAM29029`, have a single record without a
 time. The original reads past the end of the file, and drifts slightly with whatever is
 in memory there. We hold still. This shows in segments 20 and 189.
+
+## Between two steps
+
+The original draws each screen on every second frame. With "Smooth" on, the window also
+draws the other screen on each frame, halfway to its next step (`Moment::Ahead`). Only
+the pictures change. The game and the comparisons do not know about it.
+
+- The camera is halfway between its pose and the next one, which the keys already say.
+- The original moves the models of the lower layer on both passes, if the model with the
+  same number in the upper layer has motions. Those are halfway already. Others are
+  placed between two samples of their motion.
+- Particles have moved when the upper screen is drawn, so half of their last step is
+  taken back. Those that have just appeared are shown where they are, because some
+  effects start a new one on every step.
+- A step much larger than the ones before and after it is a cut or a leap
+  (`is_leap`). At a cut the last picture stays. A part that leaps waits.
+- Text, portraits, fades, and shakes keep their steps.
+- When the window is late, it leaves the added pictures out.
+
+On 2026-12-24, eight recordings were drawn with the added pictures. The original's
+pictures matched as before. The added ones were closer to both neighbours than these are
+to each other, apart from 40 among about 2,000 with movement. The four of these that were
+looked at had effects or many small ships in them, and no misplaced models.
+
+Drawing both screens takes 8 to 10 ms in a release build, on two threads, and 11 to 14 ms
+in a debug build. On the test display, the lower screen changed 59.3 times a second, and
+30.0 times without the added pictures.

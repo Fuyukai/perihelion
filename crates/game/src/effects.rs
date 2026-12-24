@@ -277,6 +277,15 @@ impl Particle {
         self.flags & FAR_VISIBLE != 0
     }
 
+    /// Returns where it was halfway through its last step, or where it is if that was its first.
+    pub fn position_before(&self) -> [i32; 3] {
+        if self.age <= 1 {
+            return self.position;
+        }
+
+        [0, 1, 2].map(|axis| self.position[axis].wrapping_sub(self.velocity[axis] / 2))
+    }
+
     /// Changes the brightness by one step.
     fn fade(&mut self) {
         let [duration, step] = self.fade_in;

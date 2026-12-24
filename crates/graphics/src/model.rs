@@ -1,3 +1,5 @@
+use perihelion_fixed::{halfway, halfway_angle, is_leap, largest_turn, stride};
+
 use crate::{
     Command, Matrix, MatrixMode, TextureMemory,
     bytes::{half, halves, word},
@@ -21,6 +23,26 @@ pub struct Pose {
     pub angles: [u16; 3],
     /// Position within the part that this one belongs to.
     pub position: [i32; 3],
+}
+
+impl Pose {
+    /// Returns the pose in the middle of the second of three steps, or its start if it leaps.
+    pub(crate) fn between(path: [Self; 4]) -> Self {
+        let steps = [0, 1, 2].map(|at| [path[at], path[at + 1]]);
+        let moves = steps.map(|[from, to]| stride(from.position, to.position));
+        let turns = steps.map(|[from, to]| largest_turn(from.angles, to.angles));
+
+        let [from, to] = steps[1];
+        if is_leap(moves) || is_leap(turns) {
+            return from;
+        }
+
+        Self {
+            scale: [0, 1, 2].map(|axis| halfway(from.scale[axis], to.scale[axis])),
+            angles: [0, 1, 2].map(|axis| halfway_angle(from.angles[axis], to.angles[axis])),
+            position: [0, 1, 2].map(|axis| halfway(from.position[axis], to.position[axis])),
+        }
+    }
 }
 
 /// How a part turns with the camera. In a whole model, this only matters for the first part.
@@ -401,6 +423,22 @@ impl MotionSet {
             file: file.to_vec(),
             motions,
         })
+    }
+
+    /// Moves the parts of a model to where they are halfway to the next step.
+    ///
+    /// Parts that leap to another place stay where they are.
+    pub fn apply_ahead(&self, motion: usize, age: u32, poses: &mut [Pose]) {
+        let ages = [age.saturating_sub(1), age, age + 1, age + 2];
+        let path = ages.map(|age| {
+            let mut poses = poses.to_vec();
+            self.apply(motion, age, &mut poses);
+            poses
+        });
+
+        for (index, pose) in poses.iter_mut().enumerate() {
+            *pose = Pose::between([0, 1, 2, 3].map(|at| path[at][index]));
+        }
     }
 
     /// Moves the parts of a model to where a motion has them after a number of steps.

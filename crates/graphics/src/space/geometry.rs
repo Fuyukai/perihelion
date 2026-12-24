@@ -117,7 +117,7 @@ struct Material {
 }
 
 /// Turns commands into polygons on the screen.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Geometry {
     mode: MatrixMode,
     projection: Matrix,

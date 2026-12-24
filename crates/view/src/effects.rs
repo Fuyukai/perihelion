@@ -2,6 +2,8 @@ use perihelion_fixed::dot;
 use perihelion_game::{Effects, Particle};
 use perihelion_graphics::{Camera, Command, Model, Shape, Skin};
 
+use crate::Moment;
+
 /// Squared distance from which most particles are not drawn.
 const FAR: i32 = 0x1f_ffff;
 
@@ -16,27 +18,38 @@ pub struct EffectView {
 
 impl EffectView {
     /// Adds the commands that draw effects, the farthest particle first.
-    pub fn draw(&self, effects: &Effects, camera: &Camera, commands: &mut Vec<Command>) {
+    pub fn draw(
+        &self,
+        effects: &Effects,
+        camera: &Camera,
+        moment: Moment,
+        commands: &mut Vec<Command>,
+    ) {
         let mut particles: Vec<_> = effects
             .particles()
             .map(|(place, particle)| {
-                let line = [0, 1, 2].map(|axis| particle.position[axis] - camera.eye[axis]);
-                (dot(line, line), place, particle)
+                // Particles move when the upper screen is drawn, so they are ahead already.
+                let position = match moment {
+                    Moment::Now => particle.position,
+                    Moment::Ahead => particle.position_before(),
+                };
+                let line = [0, 1, 2].map(|axis| position[axis] - camera.eye[axis]);
+                (dot(line, line), place, position, particle)
             })
-            .filter(|(distance, _, particle)| particle.is_far_visible() || *distance < FAR)
+            .filter(|(distance, .., particle)| particle.is_far_visible() || *distance < FAR)
             .collect();
         sort(&mut particles, |(one, ..), (other, ..)| {
             other.wrapping_sub(*one)
         });
 
-        for (_, place, particle) in particles {
+        for (_, place, position, particle) in particles {
             let Some((model, looks)) = self.sets.get(particle.set).zip(self.sets.first()) else {
                 continue;
             };
 
             let shape = Shape {
                 index: particle.shape,
-                position: particle.position,
+                position,
                 angles: particle.angles,
                 attributes: attributes(place, particle),
             };

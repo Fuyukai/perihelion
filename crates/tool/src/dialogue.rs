@@ -3,7 +3,7 @@ use std::{error::Error, fs, mem, path::Path};
 use perihelion_game::{Choice, DialogueInput, Game, GameData, Pending};
 use perihelion_graphics::{Command, Frame};
 use perihelion_script::Scene;
-use perihelion_view::DialogueView;
+use perihelion_view::{DialogueView, Moment};
 
 use crate::recording::{Entry, read};
 
@@ -94,8 +94,11 @@ impl Replay<'_> {
             }
 
             if let Some(directory) = pictures {
-                let frame = view.draw(data, &game.world, dialogue, layer)?;
-                fs::write(directory.join(format!("{index:05}.rgb")), pixels(&frame))?;
+                let moments = [0, 1].map(|at| (at == layer).then_some(Moment::Now));
+                let frames = view.draw(data, &game.world, dialogue, moments)?;
+                for frame in frames.iter().flatten() {
+                    fs::write(directory.join(format!("{index:05}.rgb")), pixels(frame))?;
+                }
             }
         }
 

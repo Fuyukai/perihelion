@@ -1,5 +1,6 @@
 //! Cutscenes: a camera that moves among models, with events at set moments.
 
+use perihelion_fixed::{halfway, halfway_angle, is_leap, largest_turn, stride};
 use perihelion_script::CutsceneFiles;
 
 use crate::{GameData, effects::Burst};
@@ -32,6 +33,24 @@ impl Default for CameraPose {
             position: [-0x30ca, 0x56b8, -0x4b42],
             angles: [0x2580, 0x8d28],
         }
+    }
+}
+
+impl CameraPose {
+    /// Returns the pose in the middle of the second of three steps, unless that is a cut.
+    fn between(path: [Self; 4]) -> Option<Self> {
+        let steps = [0, 1, 2].map(|at| [path[at], path[at + 1]]);
+        let moves = steps.map(|[from, to]| stride(from.position, to.position));
+        let turns = steps.map(|[from, to]| largest_turn(from.angles, to.angles));
+        if is_leap(moves) || is_leap(turns) {
+            return None;
+        }
+
+        let [from, to] = steps[1];
+        Some(Self {
+            position: [0, 1, 2].map(|axis| halfway(from.position[axis], to.position[axis])),
+            angles: [0, 1].map(|axis| halfway_angle(from.angles[axis], to.angles[axis])),
+        })
     }
 }
 
@@ -119,6 +138,8 @@ pub struct Cutscene {
     places: Vec<([i32; 3], [i32; 2])>,
     keys: Vec<Key>,
     key: usize,
+    /// Where the camera was at the last step, and where it is.
+    path: [Option<CameraPose>; 2],
     events: Vec<Event>,
 }
 
@@ -215,24 +236,34 @@ impl Cutscene {
         }
     }
 
-    /// Moves the cutscene on by one step, and the camera with it. This can start an effect.
-    pub(crate) fn play(&mut self, camera: &mut CameraPose) -> Option<Burst> {
-        self.time += 1;
+    /// Returns where the camera is halfway to the next step.
+    ///
+    /// There is nothing between two shots, and nothing before the first step.
+    pub fn camera_ahead(&self) -> Option<CameraPose> {
+        let now = self.path[1]?;
+        let before = self.path[0].unwrap_or(now);
+        let (key, next) = self.pose(self.key, self.time + 1)?;
+        let (_, after) = self.pose(key, self.time + 2)?;
+
+        CameraPose::between([before, now, next, after])
+    }
+
+    /// Finds the camera at a time, and the number of the key that it has passed last.
+    fn pose(&self, last: usize, time: i32) -> Option<(usize, CameraPose)> {
         let reached = self
             .keys
             .iter()
             .take_while(|key| key.time != 0)
-            .position(|key| key.time == self.time);
-        self.key = reached.unwrap_or(self.key);
+            .position(|key| key.time == time);
+        let index = reached.unwrap_or(last);
+        let key = self.keys.get(index)?;
 
-        let key = self.keys.get(self.key)?;
-
-        let next = self.keys.get(self.key + 1).unwrap_or(key);
-        let elapsed = self.time - key.time;
+        let next = self.keys.get(index + 1).unwrap_or(key);
+        let elapsed = time - key.time;
         let span = (next.time - key.time).max(1);
         let part = |distance: i32| distance.wrapping_mul(elapsed) / span;
 
-        *camera = CameraPose {
+        let pose = CameraPose {
             position: [0, 1, 2]
                 .map(|axis| key.position[axis] + part(next.position[axis] - key.position[axis])),
             angles: [0, 1].map(|axis| {
@@ -245,6 +276,17 @@ impl Cutscene {
                 (from + turn) as u16
             }),
         };
+
+        Some((index, pose))
+    }
+
+    /// Moves the cutscene on by one step, and the camera with it. This can start an effect.
+    pub(crate) fn play(&mut self, camera: &mut CameraPose) -> Option<Burst> {
+        self.time += 1;
+        let pose;
+        (self.key, pose) = self.pose(self.key, self.time)?;
+        self.path = [self.path[1], Some(pose)];
+        *camera = pose;
 
         // Of several events at one moment, only the first happens.
         let event = *self.events.iter().find(|event| event.time == self.time)?;

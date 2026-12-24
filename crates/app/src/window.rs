@@ -11,7 +11,7 @@ use eframe::egui::{
 use perihelion_debugger::{Playback, Request, Session, view::Options};
 use perihelion_game::{DialogueInput, GameData, TextSpeed};
 use perihelion_graphics::{Frame, HEIGHT, WIDTH};
-use perihelion_view::DialogueView;
+use perihelion_view::{DialogueView, Moment};
 
 /// Frames that the DS shows in a second.
 const FRAME_RATE: f64 = 59.8261;
@@ -45,6 +45,7 @@ pub fn open(session: Arc<Mutex<Session>>, data: Arc<GameData>) -> Result<(), Box
     let options = lock(&session).options();
     lock(&session).handle(Request::Play);
     lock(&session).text_speed = TextSpeed::Fast;
+    lock(&session).is_smooth = true;
 
     let size = vec2(SCREEN.x * 2.0, SCREEN.y * 4.0 + 36.0);
     let native = eframe::NativeOptions {
@@ -95,7 +96,7 @@ impl eframe::App for Window {
                 break;
             }
             self.due += 1.0 / FRAME_RATE;
-            self.go_on();
+            self.go_on(self.due <= now);
         }
 
         if self.due <= now {
@@ -131,7 +132,9 @@ impl eframe::App for Window {
 
 impl Window {
     /// Runs the game for one frame, and draws what has changed.
-    fn go_on(&mut self) {
+    ///
+    /// When it is late, no pictures are added to those of the original.
+    fn go_on(&mut self, is_late: bool) {
         let mut session = lock(&self.session);
         let layers = session.frame(self.input);
         self.input = DialogueInput {
@@ -144,14 +147,26 @@ impl Window {
             return;
         };
 
-        for layer in layers {
-            match self.view.draw(&self.data, &game.world, dialogue, *layer) {
-                Ok(frame) => {
-                    self.screens[*layer].set(image(&frame), TextureOptions::NEAREST);
-                    self.problem = None;
-                }
-                Err(problem) => self.problem = Some(problem.to_string()),
+        // The original draws one screen at a time, which leaves room for the other.
+        let fills = session.is_smooth && !is_late && layers.len() == 1;
+        let moments = [LOWER, UPPER].map(|layer| {
+            if layers.contains(&layer) {
+                Some(Moment::Now)
+            } else {
+                fills.then_some(Moment::Ahead)
             }
+        });
+
+        match self.view.draw(&self.data, &game.world, dialogue, moments) {
+            Ok(frames) => {
+                for (screen, frame) in self.screens.iter_mut().zip(&frames) {
+                    if let Some(frame) = frame {
+                        screen.set(image(frame), TextureOptions::NEAREST);
+                    }
+                }
+                self.problem = None;
+            }
+            Err(problem) => self.problem = Some(problem.to_string()),
         }
     }
 
@@ -165,13 +180,16 @@ impl Window {
                 lock(&self.session).handle(request);
             }
 
-            let speed = &mut lock(&self.session).text_speed;
+            let session = &mut *lock(&self.session);
+            ui.checkbox(&mut session.is_smooth, "Smooth");
+            let speed = &mut session.text_speed;
             ui.label("Text");
             ui.selectable_value(speed, TextSpeed::Original, "Original");
             ui.selectable_value(speed, TextSpeed::Fast, "Fast");
             ui.selectable_value(speed, TextSpeed::Instant, "Instant");
 
-            ui.weak("Z: A    Enter: Start    X: L/R, held to skip");
+            ui.weak("Keys")
+                .on_hover_text("Z: A\nEnter: Start\nX: L or R, held to skip");
         });
     }
 
