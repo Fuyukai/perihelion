@@ -39,4 +39,5 @@ cargo run --release -p perihelion-tool -- show 0x131
 
 GNU General Public License, version 3. See [LICENSE](LICENSE). The behaviour of the
 DS's 3D hardware was learned from the source of [melonDS](https://melonds.kuribo64.net/),
-which is under the same licence.
+which is under the same licence. Films are decoded as in [FFmpeg](https://ffmpeg.org/), whose decoder is under the
+GNU Lesser General Public License, version 2.1 or later.

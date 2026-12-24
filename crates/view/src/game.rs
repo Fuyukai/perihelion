@@ -39,6 +39,13 @@ impl GameView {
         game: &Game,
         moments: [Option<Moment>; 2],
     ) -> Result<[Option<Frame>; 2], ViewError> {
+        if self.needs_upper(game) && moments.iter().all(Option::is_some) {
+            let [lower, upper] = moments;
+            let [_, upper] = self.draw(data, game, [None, upper])?;
+            let [lower, _] = self.draw(data, game, [lower, None])?;
+            return Ok([lower, upper]);
+        }
+
         let mut pictures = [None, None];
         let whiteness = game.curtain.whiteness();
 
@@ -70,7 +77,13 @@ impl GameView {
         };
         let [lower, upper] = pictures;
         if lower.is_none() || upper.is_none() {
-            return Ok([finish(0, lower), finish(1, upper)]);
+            let frames = [finish(0, lower), finish(1, upper)];
+            if let [_, Some(upper)] = &frames
+                && let Some(voyage) = game.voyage()
+            {
+                self.voyage.watch(upper, voyage.passes);
+            }
+            return Ok(frames);
         }
 
         Ok(thread::scope(|scope| {
@@ -81,6 +94,11 @@ impl GameView {
                 upper.join().unwrap_or_else(|panic| resume_unwind(panic)),
             ]
         }))
+    }
+
+    /// Tells whether the lower screen has a copy of the upper one.
+    fn needs_upper(&self, game: &Game) -> bool {
+        game.voyage().is_some() && game.world.shows_outside
     }
 
     /// Prepares a layer for drawing, and collects what is not in three dimensions.

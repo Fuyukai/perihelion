@@ -1,10 +1,11 @@
 use std::{collections::BTreeMap, ops::Range};
 
+use perihelion_film::Film;
 use perihelion_fixed::sine_cosine;
 use perihelion_game::{Area, Face, Game, GameData, Light, Scenery, Unit, Voyage, World};
 use perihelion_graphics::{
-    Backdrop, Backing, Camera, Command, Fade, Geometry, Lens, Object, Picture, Plane, Pose, Skin,
-    SpaceFrame, SpriteSheet, TextureMemory, draw,
+    Backdrop, Backing, Camera, Command, Fade, Frame, Geometry, Lens, Object, Picture, Plane, Pose,
+    Skin, SpaceFrame, SpriteSheet, TextureMemory, draw,
 };
 
 use crate::{
@@ -324,6 +325,10 @@ pub struct VoyageView {
     frame: Backdrop,
     gauges: Backdrop,
     signs: SpriteSheet,
+    film: Film,
+    /// The last pictures from outside, with the passes until then. The monitor shows the
+    /// first of them.
+    outside: Vec<(u32, Vec<u16>)>,
     cast: Option<Cast>,
     /// The geometry engine with the polygons of each screen.
     prepared: [Geometry; 2],
@@ -333,12 +338,16 @@ impl VoyageView {
     /// Loads the pictures that every voyage needs.
     pub fn new(data: &GameData) -> Result<Self, ViewError> {
         const SIGNS: &str = "/data/Cg/obd/E000OBJ.obd";
+        const FILM: &str = "/data/Movie/MOB.mo";
 
         Ok(Self {
             frame: load(data, "E000BG1")?,
             gauges: load(data, "E000BG2")?,
             signs: SpriteSheet::parse(data.file(SIGNS)?)
                 .ok_or_else(|| ViewError::Format(SIGNS.to_owned()))?,
+            film: Film::parse(data.file(FILM)?)
+                .ok_or_else(|| ViewError::Format(FILM.to_owned()))?,
+            outside: Vec::new(),
             cast: None,
             prepared: <[Geometry; 2]>::default(),
         })
@@ -360,12 +369,49 @@ impl VoyageView {
             cast.glimmer(&game.world, voyage, layer);
             self.prepared[layer].clone_from(&cast.engine);
         }
+        if layer != UPPER {
+            self.show_monitor(&game.world, voyage);
+        }
 
         Ok(if layer == UPPER {
             self.upper(voyage)
         } else {
             self.lower(voyage)
         })
+    }
+
+    /// Keeps the upper screen for the monitor.
+    pub fn watch(&mut self, frame: &Frame, passes: u32) {
+        /// How much smaller the monitor is.
+        const STEP: usize = 4;
+
+        self.outside
+            .retain(|(earlier, _)| (1..=2).any(|age| earlier + 2 * age == passes));
+        self.outside.push((passes, frame.reduced(STEP)));
+    }
+
+    /// Puts a picture on the monitor in the cockpit.
+    fn show_monitor(&mut self, world: &World, voyage: &Voyage) {
+        /// Bytes in a row of the texture, which is as wide as the picture.
+        const ROW: usize = 128;
+
+        let Some(cast) = &mut self.cast else {
+            return;
+        };
+        let picture = if world.shows_outside {
+            self.outside.first().map(|(_, picture)| &picture[..])
+        } else {
+            let number = voyage.film.saturating_sub(1) as usize;
+            self.film.picture(number % self.film.length())
+        };
+
+        let rows = picture.unwrap_or_default().chunks(ROW / 2);
+        let texels = &mut cast.memory.texels[cast.monitor.skin.texels()..];
+        for (target, row) in texels.as_chunks_mut::<ROW>().0.iter_mut().zip(rows) {
+            for (texel, colour) in target.as_chunks_mut().0.iter_mut().zip(row) {
+                *texel = colour.to_le_bytes();
+            }
+        }
     }
 
     /// Draws a screen as it was prepared last.

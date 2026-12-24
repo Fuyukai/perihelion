@@ -6,9 +6,15 @@ mod geometry;
 mod recording;
 mod travel;
 
-use std::{error::Error, path::PathBuf};
+use std::{
+    error::Error,
+    fs::File,
+    io::{BufWriter, Write},
+    path::{Path, PathBuf},
+};
 
 use clap::{Args, Parser, Subcommand};
+use perihelion_film::Film;
 use perihelion_game::GameData;
 use perihelion_rom::Rom;
 use perihelion_savestate::Memory;
@@ -99,6 +105,14 @@ enum Action {
         #[arg(long)]
         pictures: Option<PathBuf>,
     },
+    /// Decodes a film, for a look or a comparison.
+    Film {
+        /// Path in the ROM, such as `/data/Movie/MOB.mo`.
+        path: String,
+        /// File that receives all of its pictures, with three bytes for each pixel.
+        #[arg(long)]
+        pictures: Option<PathBuf>,
+    },
     /// Runs every group from a save state and prints a digest of each result.
     RunAll {
         /// Path to a melonDS save state.
@@ -152,9 +166,33 @@ fn main() -> Result<(), Box<dyn Error>> {
         Action::Map(travel) => travel.replay(rom, Scene::Map3)?,
         Action::Voyage(travel) => travel.replay(rom, Scene::Navi)?,
         Action::Geometry { prefix, pictures } => geometry::compare(&prefix, pictures.as_deref())?,
+        Action::Film { path, pictures } => decode_film(rom.file(&path)?, pictures.as_deref())?,
         Action::RunAll { state, limit } => run_all(&script, &Memory::open(&state)?, limit),
     }
 
+    Ok(())
+}
+
+/// Decodes every picture of a film.
+fn decode_film(file: &[u8], pictures: Option<&Path>) -> Result<(), Box<dyn Error>> {
+    let mut film = Film::parse(file).ok_or("this is not a film")?;
+    let mut output = pictures.map(File::create).transpose()?.map(BufWriter::new);
+
+    for number in 0..film.length() {
+        let picture = film
+            .picture(number)
+            .ok_or_else(|| format!("picture {number} is damaged"))?;
+        let Some(output) = &mut output else {
+            continue;
+        };
+
+        for colour in picture {
+            output.write_all(&[0, 5, 10].map(|shift| ((colour >> shift & 31) << 3) as u8))?;
+        }
+    }
+
+    let [width, height] = film.size;
+    println!("{} pictures of {width} by {height}", film.length());
     Ok(())
 }
 

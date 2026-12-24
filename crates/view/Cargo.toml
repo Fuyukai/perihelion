@@ -6,6 +6,7 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
+perihelion-film.workspace = true
 perihelion-fixed.workspace = true
 perihelion-game.workspace = true
 perihelion-graphics.workspace = true

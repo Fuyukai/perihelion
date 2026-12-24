@@ -274,6 +274,23 @@ impl Frame {
             .map(|colour| self.whiten(colour.map(|component| component & !1)))
     }
 
+    /// Returns a smaller copy, as textures have it. It has one of `step` rows and columns.
+    pub fn reduced(&self, step: usize) -> Vec<u16> {
+        const VISIBLE: u16 = 1 << 15;
+
+        self.pixels
+            .as_chunks::<WIDTH>()
+            .0
+            .iter()
+            .step_by(step)
+            .flat_map(|row| row.iter().step_by(step))
+            .map(|colour| {
+                let [red, green, blue] = colour.map(|component| u16::from(component >> 1));
+                red | green << 5 | blue << 10 | VISIBLE
+            })
+            .collect()
+    }
+
     /// Changes a colour as the brightness of the whole screen does.
     fn whiten(&self, colour: Colour) -> Colour {
         colour.map(|component| {

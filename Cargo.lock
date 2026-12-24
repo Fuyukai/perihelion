@@ -1806,6 +1806,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "perihelion-film"
+version = "0.1.0"
+
+[[package]]
 name = "perihelion-fixed"
 version = "0.1.0"
 
@@ -1853,6 +1857,7 @@ name = "perihelion-tool"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "perihelion-film",
  "perihelion-game",
  "perihelion-graphics",
  "perihelion-rom",
@@ -1865,6 +1870,7 @@ dependencies = [
 name = "perihelion-view"
 version = "0.1.0"
 dependencies = [
+ "perihelion-film",
  "perihelion-fixed",
  "perihelion-game",
  "perihelion-graphics",

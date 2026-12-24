@@ -10,6 +10,7 @@ license = "GPL-3.0-only"
 
 [workspace.dependencies]
 perihelion-debugger = { path = "crates/debugger" }
+perihelion-film = { path = "crates/film" }
 perihelion-fixed = { path = "crates/fixed" }
 perihelion-game = { path = "crates/game" }
 perihelion-graphics = { path = "crates/graphics" }
@@ -37,6 +38,9 @@ opt-level = 1
 
 # Drawing has to keep up with the game.
 [profile.dev.package.perihelion-fixed]
+opt-level = 3
+
+[profile.dev.package.perihelion-film]
 opt-level = 3
 
 [profile.dev.package.perihelion-graphics]
