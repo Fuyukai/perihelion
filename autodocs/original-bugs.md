@@ -68,6 +68,14 @@ moving displays of the cockpit. With five ships in the fleet, that display is mi
 The file `SP271.dat`, which says how place 271 looks, does not exist. The program does not notice, and
 uses what it read for the place before. How place 271 looks therefore depends on its neighbours.
 
+### The first ship does not shine
+
+*Title screen (TITLE). Recorded.*
+
+The title screen never chooses the colours of highlights. After the console was switched on they are
+all black, so the ship has none. Back from the title menu it shines, in the colours of the region
+that the menu showed, and not in those of its own.
+
 ## Hardly visible
 
 ### The brightness changes in the middle of the picture
@@ -85,6 +93,7 @@ top two lines still have the old one.
   is copied to the screen only on the passes of one of the screens.
 - The colours that pulse on ships during a voyage are one picture late.
 - Buttons and signs in the database (LIBRARY) show one pass late.
+- What is far away on the title screen (TITLE) turns one pass later than the ship.
 
 ### Turning forwards falls one step short
 

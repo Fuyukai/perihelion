@@ -22,11 +22,11 @@ struct Cast {
 
 impl Cast {
     fn load(data: &GameData, area: Area, number: u32) -> Result<Self, ViewError> {
-        let sky = Sky::load(data, area, &format!("U{number:03}"), true)?;
+        let sky = Sky::load(data, area, &[&format!("U{number:03}")], true)?;
 
         Ok(Self {
             number,
-            glimmer: Glimmer::ship(&sky.memory, sky.prop.skin),
+            glimmer: Glimmer::ship(&sky.memory, sky.props[0].skin),
             sky: Box::new(sky),
         })
     }
@@ -34,7 +34,7 @@ impl Cast {
     fn commands(&self, clock: u32, passes: u32, layer: usize) -> Vec<Command> {
         let mut commands = self.sky.commands(passes, clock, layer);
 
-        let station = &self.sky.prop;
+        let station = &self.sky.props[0];
         let turned = (passes as u16).wrapping_mul(TURN);
         let poses = stand(station, None, POSITION, turned.wrapping_neg());
         station

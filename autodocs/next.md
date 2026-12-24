@@ -1,7 +1,7 @@
 # Where to continue
 
 Last updated 2026-12-24. The script debugger works and has been tried by the
-owner. TITMENU, TEXT, MAP3, NAVI,
+owner. TITLE, TITMENU, TEXT, MAP3, NAVI,
 SPACEPORT, SAVE, CONFIG, and LIBRARY play in a window, and the page follows them.
 
 ## TEXT scene
@@ -49,11 +49,17 @@ It matches the original in five recordings. See [saving.md](saving.md). Still op
 
 - A save at place `0x1cf`, where finished games are saved, has not been compared.
 
+## TITLE scene
+
+It matches the original in three recordings. See [title.md](title.md). Still open:
+
+- The films of MOVIE do not play.
+- The smooth mode adds no pictures between those of the original here.
+
 ## TITMENU scene
 
 It matches the original in seven recordings. See [title-menu.md](title-menu.md). Still open:
 
-- TITLE before it does not run yet.
 - The smooth mode adds no pictures between those of the original here.
 
 ## CONFIG scene
@@ -84,11 +90,16 @@ about 6 ms in a release build, and 9 ms in a debug build.
 
 ## After that
 
-The other scenes that a space
-port opens, and MAP4; rendering controls in egui; the battle last.
+The battle comes next: ENCOUNTER, then GAME, then RESULT. The game starts with a battle that cannot be
+avoided, so until then the money and the fame at the first space port are wrong.
+
+Then SHIPMENU, FORMATION, and the other scenes that a space port opens, which are easier to try with
+battles; MAP4; rendering controls in egui.
 
 ## Also open
 
+- ENCOUNTER, GAME, and RESULT use the search for white spots that
+  [title.md](title.md) describes.
 - RESULT runs its script after a defeat, but has not been compared with the original.
 - NAVI's scripts expect a caller. Run by hand, they can go around forever at segment 0,
   which the debugger stops after 200,000 segments.

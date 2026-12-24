@@ -8,6 +8,7 @@
 | [star-map.md](star-map.md) | How the star map works, and how ours was checked |
 | [voyage.md](voyage.md) | How voyages and films work, and how ours were checked |
 | [space-port.md](space-port.md) | How the space port works, and how ours was checked |
+| [title.md](title.md) | How the title screen works, and how ours was checked |
 | [title-menu.md](title-menu.md) | How the title menu works, and how ours was checked |
 | [settings.md](settings.md) | How the settings work, and how ours were checked |
 | [database.md](database.md) | How the database works, and how ours was checked |
@@ -34,6 +35,7 @@
 | [tools/sound_compare.py](tools/sound_compare.py) | Compares what the sound channels do |
 | [tools/sound_trace.py](tools/sound_trace.py) | Condenses a trace of the sounds that the original asks for |
 | [tools/text_trace.py](tools/text_trace.py) | Condenses a trace of the original's dialogue scene |
+| [tools/title_trace.py](tools/title_trace.py) | Condenses a trace of the original's title screen |
 
 ## Crates
 

@@ -5,8 +5,8 @@ use perihelion_graphics::{Command, Fade, Frame, Picture};
 
 use crate::{
     Moment, ViewError, config::ConfigView, cutscene::CutsceneView, library::LibraryView,
-    map::MapView, port::PortView, saves::SavesView, stage::StageView, title_menu::TitleMenuView,
-    voyage::VoyageView,
+    map::MapView, port::PortView, saves::SavesView, stage::StageView, title::TitleView,
+    title_menu::TitleMenuView, voyage::VoyageView,
 };
 
 const SCENE_PRIORITY: u8 = 3;
@@ -20,6 +20,7 @@ pub struct GameView {
     voyage: VoyageView,
     port: PortView,
     saves: SavesView,
+    title: TitleView,
     title_menu: TitleMenuView,
     config: ConfigView,
     library: LibraryView,
@@ -35,6 +36,7 @@ impl GameView {
             voyage: VoyageView::new(data)?,
             port: PortView::new(data)?,
             saves: SavesView::new(data)?,
+            title: TitleView::new(data)?,
             title_menu: TitleMenuView::new(data)?,
             config: ConfigView::new(data)?,
             library: LibraryView::new(data)?,
@@ -86,6 +88,8 @@ impl GameView {
                 view.port.draw(layer)
             } else if game.saves().is_some() {
                 view.saves.draw(layer)
+            } else if game.title().is_some() {
+                view.title.draw(layer)
             } else if game.title_menu().is_some() {
                 view.title_menu.draw(layer)
             } else if game.config().is_some() {
@@ -100,22 +104,37 @@ impl GameView {
         let [lower, upper] = pictures;
         if lower.is_none() || upper.is_none() {
             let frames = [finish(0, lower), finish(1, upper)];
-            if let [_, Some(upper)] = &frames
-                && let Some(voyage) = game.voyage()
-            {
-                self.voyage.watch(upper, voyage.passes);
-            }
+            self.watch(game, &frames);
             return Ok(frames);
         }
 
-        Ok(thread::scope(|scope| {
+        let frames = thread::scope(|scope| {
             let upper = scope.spawn(|| finish(1, upper));
             let lower = finish(0, lower);
             [
                 lower,
                 upper.join().unwrap_or_else(|panic| resume_unwind(panic)),
             ]
-        }))
+        });
+        self.watch(game, &frames);
+        Ok(frames)
+    }
+
+    /// Keeps pictures that later ones depend on.
+    fn watch(&mut self, game: &Game, frames: &[Option<Frame>; 2]) {
+        if let [_, Some(upper)] = frames
+            && let Some(voyage) = game.voyage()
+        {
+            self.voyage.watch(upper, voyage.passes);
+        }
+
+        for (layer, frame) in frames.iter().enumerate() {
+            if let Some(frame) = frame
+                && game.title().is_some()
+            {
+                self.title.watch(frame, layer);
+            }
+        }
     }
 
     /// Tells whether the lower screen has a copy of the upper one.
@@ -142,6 +161,9 @@ impl GameView {
         }
         if let Some(saves) = game.saves().filter(|_| moment == Moment::Now) {
             return self.saves.arrange(data, game, saves, layer).map(Some);
+        }
+        if let Some(title) = game.title().filter(|_| moment == Moment::Now) {
+            return self.title.arrange(data, game, title, layer).map(Some);
         }
         if let Some(menu) = game.title_menu().filter(|_| moment == Moment::Now) {
             return self.title_menu.arrange(data, game, menu, layer).map(Some);
@@ -205,6 +227,9 @@ impl GameView {
         }
         if let Some(saves) = game.saves() {
             return self.saves.commands(data, game, saves, layer);
+        }
+        if let Some(title) = game.title() {
+            return self.title.commands(data, game, title, layer);
         }
         if let Some(menu) = game.title_menu() {
             return self.title_menu.commands(data, game, menu, layer);

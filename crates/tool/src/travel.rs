@@ -1,6 +1,6 @@
 use std::{error::Error, fs, path::Path, sync::Arc};
 
-use perihelion_game::{Buttons, Game, GameData, Input, StarMap, Voyage, World};
+use perihelion_game::{Buttons, Dice, Game, GameData, Input, StarMap, Voyage, World};
 use perihelion_graphics::Command;
 use perihelion_savestate::Memory;
 use perihelion_script::Scene;
@@ -80,7 +80,7 @@ impl Replay<'_> {
     /// Returns a game with the variables and tables of the save state.
     pub fn restore(&self, data: &GameData) -> Result<Game, Box<dyn Error>> {
         let original = EmulatedHost::new(Memory::open(self.state)?);
-        let mut game = Game::new(data, Arc::default());
+        let mut game = Game::new(data, Arc::default(), Dice { state: 1 });
 
         game.script = original.script_state();
         original.restore(data, &mut game.world);

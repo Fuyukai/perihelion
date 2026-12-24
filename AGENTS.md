@@ -13,8 +13,10 @@ Read `autodocs/README.md` first.
   one shared router chooses the next scene. Never code a route between a
   particular pair of scenes.
 - Finish one scene, compared with melonDS, before starting another.
-- Multiplayer is out of scope. The battle scene is stubbed until last. The stub
-  must be visible as such and leave through the normal router.
+- Multiplayer is out of scope.
+- After TITLE comes the battle: ENCOUNTER, GAME, and RESULT, in this order. Then
+  SHIPMENU, FORMATION, and the rest. Until a scene runs, its stub must be visible
+  as such and leave through the normal router.
 - Do not look at, or copy from, the two earlier attempts (`perihelion` and
   `aphelion`).
 

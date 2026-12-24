@@ -25,7 +25,7 @@ const INDEPENDENT: u32 = 0x1_0000;
 /// The particle is drawn at any distance.
 const FAR_VISIBLE: u32 = 0x2_0000;
 
-/// The random numbers that effects use.
+/// A source of random numbers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Dice {
     /// Current state.

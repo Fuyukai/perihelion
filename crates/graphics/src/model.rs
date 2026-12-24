@@ -309,6 +309,45 @@ impl Model {
         commands.extend(list);
     }
 
+    /// Adds the commands that draw the first shape of a model at each position, facing the camera.
+    pub fn strew(
+        &self,
+        positions: impl IntoIterator<Item = [i32; 3]>,
+        camera: &Camera,
+        skin: Skin,
+        commands: &mut Vec<Command>,
+    ) {
+        /// How the surface takes the texture, and which of its sides are visible.
+        const KEPT: u32 = 0xf0;
+        /// Opaque and unlit, and drawn even if it is as small as a dot.
+        const COMMON: u32 = 0x1f_0800;
+
+        let (Some(material), Some(list)) = (self.materials.first(), self.lists.first()) else {
+            return;
+        };
+
+        let material = Material {
+            attributes: material.attributes & KEPT | COMMON,
+            ..*material
+        };
+        commands.extend(material.commands(skin));
+
+        for position in positions {
+            let mut frame = camera.frame();
+            frame.shift(position);
+            frame.turn(1, camera.angles[1]);
+            frame.turn(0, camera.angles[0].wrapping_neg());
+
+            commands.extend([
+                Command::Mode(MatrixMode::PositionAndDirection),
+                Command::Mode(MatrixMode::Position),
+                Command::Load(Matrix::from_rows(&frame.position)),
+                Command::Store(0),
+            ]);
+            commands.extend(list);
+        }
+    }
+
     /// Prepares the matrices of a part, and of those that belong to it or follow it.
     fn place(
         &self,

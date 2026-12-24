@@ -81,7 +81,7 @@ impl TitleMenuView {
         let area = game.world.area;
         let sky = match self.sky.take() {
             Some(sky) if sky.area == area => sky,
-            _ => Box::new(Sky::load(data, area, CUBE, false)?),
+            _ => Box::new(Sky::load(data, area, &[CUBE], false)?),
         };
 
         // The original counts a picture of the upper screen after it has drawn it.
@@ -89,7 +89,7 @@ impl TitleMenuView {
         let mut commands = sky.commands(menu.passes, clock, layer);
         if layer == UPPER {
             commands.extend(look_through(&CUBE_LENS));
-            let cube = &sky.prop;
+            let cube = &sky.props[0];
             let poses = stand(cube, None, CUBE_POSITION, menu.angle);
             cube.model
                 .draw(&poses, &Sky::camera(), cube.skin, None, &mut commands);

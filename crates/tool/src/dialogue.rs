@@ -1,6 +1,6 @@
 use std::{error::Error, fs, path::Path, sync::Arc};
 
-use perihelion_game::{Buttons, Choice, Game, GameData, Input, Pending};
+use perihelion_game::{Buttons, Choice, Dice, Game, GameData, Input, Pending};
 use perihelion_script::Scene;
 use perihelion_view::{GameView, Moment};
 
@@ -54,7 +54,7 @@ impl Replay<'_> {
             .and_then(|mut scenes| scenes.pop())
             .unwrap_or_default();
         let mut view = GameView::new(data)?;
-        let mut game = Game::new(data, Arc::default());
+        let mut game = Game::new(data, Arc::default(), Dice { state: 1 });
         game.advance(data, Some(Choice::Start));
         game.advance(data, Some(Choice::NewGame));
         while game.scene() != Scene::Text && game.pending(data) == Pending::Nothing {

@@ -12,7 +12,8 @@ use crate::{
 
 pub const UPPER: usize = 1;
 
-const LENS: Lens = Lens {
+/// Lens for what is far away.
+pub const LENS: Lens = Lens {
     angle: [0x92d, 0xd1b],
     range: [0x200, 0x12_c000],
     scale: 0xa000,
@@ -30,15 +31,18 @@ const DISTANCE: i32 = 0xffff;
 const LIGHT_DIRECTION: [i32; 3] = [0x999, -0xb33, 0x800 - 0x999];
 const LIGHT_COLOUR: [i32; 3] = [31; 3];
 
-const WHOLE_SCREEN: [u8; 4] = [0, 0, 255, 191];
+/// The whole screen as a viewport.
+pub const WHOLE_SCREEN: [u8; 4] = [0, 0, 255, 191];
 
-/// Space behind a menu, over both screens, with a model in it.
+/// Space behind a menu, over both screens, with models in it.
 #[derive(Debug)]
 pub struct Sky {
     /// The region of space that it shows.
     pub area: Area,
-    /// The model in it.
-    pub prop: Prop,
+    /// The models in it.
+    pub props: Vec<Prop>,
+    /// Colours of highlights, which are those of the region at first.
+    pub highlights: [u16; 32],
     /// The textures of everything.
     pub memory: TextureMemory,
     backdrops: Vec<Prop>,
@@ -48,12 +52,12 @@ pub struct Sky {
 }
 
 impl Sky {
-    /// Loads the models. The one in front loads before the others if `is_first`.
+    /// Loads the models. The named ones load before the others if they are `first`.
     pub fn load(
         data: &GameData,
         area: Area,
-        name: &str,
-        is_first: bool,
+        names: &[&str],
+        first: bool,
     ) -> Result<Self, ViewError> {
         let mut memory = TextureMemory::default();
         let mut shelf = Shelf {
@@ -63,14 +67,29 @@ impl Sky {
         };
         let mut skins = BTreeMap::new();
 
-        let mut names = area.backdrops.map(|id| format!("P{id:03}")).to_vec();
-        let place = if is_first { 0 } else { names.len() };
-        names.insert(place, name.to_owned());
-        let mut backdrops = names
+        let mut get = |name: &str| {
+            let moves = data.file(&format!("/data/Cg/Motion/{name}.mot")).is_ok();
+            load_prop(data, name, moves, &mut memory, &mut shelf, &mut skins)
+        };
+
+        let mut props = Vec::new();
+        if first {
+            props = names
+                .iter()
+                .map(|name| get(name))
+                .collect::<Result<_, _>>()?;
+        }
+        let backdrops = area
+            .backdrops
             .iter()
-            .map(|name| load_prop(data, name, false, &mut memory, &mut shelf, &mut skins))
-            .collect::<Result<Vec<_>, _>>()?;
-        let prop = backdrops.remove(place);
+            .map(|id| get(&format!("P{id:03}")))
+            .collect::<Result<_, _>>()?;
+        if !first {
+            props = names
+                .iter()
+                .map(|name| get(name))
+                .collect::<Result<_, _>>()?;
+        }
 
         // The scene is lit once, before the camera turns anything.
         let mut engine = Geometry::default();
@@ -80,7 +99,8 @@ impl Sky {
 
         Ok(Self {
             area,
-            prop,
+            props,
+            highlights: area.highlights,
             memory,
             backdrops,
             engine,
@@ -107,6 +127,12 @@ impl Sky {
         commands.extend(reset());
         commands.extend(aim(&camera));
 
+        self.surround(&camera, passes, clock, &mut commands);
+        commands
+    }
+
+    /// Adds the commands that draw what is far away around a camera.
+    pub fn surround(&self, camera: &Camera, passes: u32, clock: u32, commands: &mut Vec<Command>) {
         for (index, prop) in self.backdrops.iter().enumerate() {
             let mut poses = prop.model.rest.clone();
             if let Some(root) = poses.first_mut() {
@@ -116,10 +142,8 @@ impl Sky {
                     position: camera.eye,
                 };
             }
-            prop.model
-                .draw(&poses, &camera, prop.skin, None, &mut commands);
+            prop.model.draw(&poses, camera, prop.skin, None, commands);
         }
-        commands
     }
 
     /// Keeps what the commands of a screen draw.
@@ -137,7 +161,7 @@ impl Sky {
         let backing = Backing {
             colour: BLACK,
             alpha: 31,
-            highlights: self.area.highlights,
+            highlights: self.highlights,
             outlines: None,
         };
         draw(&self.prepared[layer], &self.memory, &backing)

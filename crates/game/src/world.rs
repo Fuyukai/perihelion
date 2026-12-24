@@ -32,6 +32,15 @@ pub(crate) enum Muster {
 const FIRST_ENEMY: usize = 5;
 const PARTY_ROWS: usize = 10;
 
+/// A film over the whole of the upper screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reel {
+    /// The one that the title screen shows.
+    Opening,
+    /// The one after the story.
+    Ending,
+}
+
 /// Everything outside of the script engine that scripts can change.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct World {
@@ -40,7 +49,9 @@ pub struct World {
     pub(crate) ships: Arc<[[u8; SHIP_SIZE]; SHIP_COUNT]>,
     /// The region of space in which the game takes place.
     pub area: Area,
-    /// The random numbers that effects use.
+    /// Colours of highlights that the title screen takes over from the scene before it.
+    pub highlights: [u16; 32],
+    /// The source of random numbers.
     pub dice: Dice,
     /// The way that the player's fleet takes.
     pub route: Route,
@@ -66,6 +77,8 @@ pub struct World {
     pub bookmarks: [Bookmark; 4],
     /// Whether the dialogue scene shows a text from the database.
     pub shows_record: bool,
+    /// Which film the film scene shows.
+    pub reel: Reel,
     /// The segment with which the dialogue scene opens, instead of asking a script.
     pub next_segment: Option<usize>,
     /// The saves.
@@ -80,10 +93,7 @@ pub struct World {
 
 impl World {
     /// Creates the world of a newly started game.
-    pub fn new(data: &GameData, card: Arc<Card>) -> Self {
-        /// Any state will do. The original's depends on when the console was switched on.
-        const FIRST_STATE: u64 = 1;
-
+    pub fn new(data: &GameData, card: Arc<Card>, dice: Dice) -> Self {
         let mut ship = [0; SHIP_SIZE];
         ship[SHIP_TYPE..SHIP_TYPE + 4].copy_from_slice(&(-1_i32).to_le_bytes());
 
@@ -92,7 +102,8 @@ impl World {
             unidentified: [0; UNIDENTIFIED_COUNT],
             ships: Arc::new([ship; SHIP_COUNT]),
             area: Area::default(),
-            dice: Dice { state: FIRST_STATE },
+            highlights: [0; 32],
+            dice,
             route: Route::default(),
             clock: 0,
             shows_fleet: false,
@@ -105,6 +116,7 @@ impl World {
             category: Category::Ships,
             bookmarks: [Bookmark::default(); 4],
             shows_record: false,
+            reel: Reel::Opening,
             next_segment: None,
             card,
             card_delay: 0,

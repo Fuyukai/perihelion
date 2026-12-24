@@ -917,7 +917,10 @@ impl<'session> Describer<'session> {
 
 /// Tells whether a game is in a scene that can only be left.
 fn is_missing(game: &Game, choices: &[Choice]) -> bool {
-    !game.is_live() && choices.iter().all(|choice| *choice == Choice::Back)
+    !game.is_live()
+        && choices
+            .iter()
+            .all(|choice| matches!(choice, Choice::Back | Choice::Skip))
 }
 
 /// Reads what a command writes to, if it writes a single value.

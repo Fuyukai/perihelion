@@ -11,11 +11,12 @@ use std::{
     path::PathBuf,
     sync::{Arc, Mutex},
     thread,
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 use clap::Parser;
 use perihelion_debugger::{Session, serve};
-use perihelion_game::GameData;
+use perihelion_game::{Dice, GameData};
 use perihelion_rom::Rom;
 use perihelion_script::Phrasing;
 
@@ -65,7 +66,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let data = Arc::new(data);
     let card = Arc::clone(storage.card());
-    let session = Session::new(Arc::clone(&data), phrasing, card);
+    let session = Session::new(Arc::clone(&data), phrasing, card, throw_dice());
     let session = Arc::new(Mutex::new(session));
 
     println!("Saves are in {}", storage.path().display());
@@ -84,4 +85,15 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let audio = Audio::open(rom).map_err(|problem| format!("There is no sound: {problem}"));
     window::open(session, data, storage, audio)
+}
+
+/// Returns random numbers that are different every time the program starts.
+fn throw_dice() -> Dice {
+    let time = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default();
+
+    Dice {
+        state: u64::from(time.subsec_nanos()) ^ time.as_secs(),
+    }
 }

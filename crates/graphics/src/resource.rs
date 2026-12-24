@@ -216,10 +216,20 @@ impl SpriteSheet {
         age: u32,
         [x, y]: [i32; 2],
     ) -> impl Iterator<Item = Object> {
-        self.animations
+        let picture = self
+            .animations
             .get(animation)
-            .and_then(|animation| animation.picture(age))
-            .and_then(|picture| self.pictures.get(usize::from(picture)))
+            .and_then(|animation| animation.picture(age));
+
+        picture
+            .into_iter()
+            .flat_map(move |picture| self.picture(picture.into(), [x, y]))
+    }
+
+    /// Returns the sprites of a picture, moved by an offset.
+    pub fn picture(&self, number: usize, [x, y]: [i32; 2]) -> impl Iterator<Item = Object> {
+        self.pictures
+            .get(number)
             .into_iter()
             .flatten()
             .map(move |object| Object {

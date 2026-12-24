@@ -8,21 +8,21 @@ use perihelion_script::{
 };
 
 use crate::{
-    Area, Bookmark, Card, Category, ConfigScreen, Curtain, Dialogue, Errand, GameData, Input,
-    Library, Offer, Port, SLOT_COUNT, SaveScreen, SettingOption, StarMap, TitleMenu, Voyage, World,
-    WorldHost,
+    Bookmark, Card, Category, ConfigScreen, Curtain, Dialogue, Dice, Errand, GameData, Input,
+    Library, Offer, Port, Reel, SLOT_COUNT, SaveScreen, SettingOption, StarMap, Title, TitleMenu,
+    Voyage, World, WorldHost,
     card::{AUTOMATIC_SLOT, Loaded},
     library::{self, LibraryWish},
     map::{Parting, set},
     port::{self, Outcome, Wish},
     save_screen::SaveWish,
     sounds::{Reply, recording},
+    title::is_finished_twice,
     voyage::Incident,
     world::{Muster, SHIP_COUNT},
 };
 
 const RESULT_FLAG: usize = 1866;
-const HAS_FINISHED: usize = 1744;
 const SKIP_ENCOUNTER: usize = 1335;
 const CANNOT_LEAVE: usize = 1491;
 const DEPARTS: usize = 1227;
@@ -56,6 +56,10 @@ pub enum Choice {
     Reply(i16),
     /// Leaves the title screen.
     Start,
+    /// Waits at the title screen until a film starts.
+    Wait,
+    /// Goes on without a film.
+    Skip,
     /// Starts a new game.
     NewGame,
     /// Starts the game's Extra Mode.
@@ -111,6 +115,8 @@ impl Display for Choice {
         match self {
             Self::Reply(reply) => write!(f, "Reply {reply}"),
             Self::Start => write!(f, "Start"),
+            Self::Wait => write!(f, "Wait for the film"),
+            Self::Skip => write!(f, "Skip the film"),
             Self::NewGame => write!(f, "New Game"),
             Self::ExtraMode => write!(f, "Extra Mode"),
             Self::LoadGame => write!(f, "Load Game"),
@@ -219,6 +225,7 @@ enum Stage {
     Voyage(Box<Voyage>),
     Port(Box<Port>),
     Saves(Box<SaveScreen>),
+    Title(Box<Title>),
     TitleMenu(Box<TitleMenu>),
     Config(Box<ConfigScreen>),
     Library(Box<Library>),
@@ -251,9 +258,11 @@ pub struct Game {
 
 impl Game {
     /// Starts the game at its title screen, with a card for its saves.
-    pub fn new(data: &GameData, card: Arc<Card>) -> Self {
+    ///
+    /// The dice decide what the title screen shows.
+    pub fn new(data: &GameData, card: Arc<Card>, dice: Dice) -> Self {
         let mut script = ScriptState::new(&data.script);
-        let mut world = World::new(data, Arc::clone(&card));
+        let mut world = World::new(data, Arc::clone(&card), dice);
         card.load_progress(&mut script, &mut world);
 
         let mut game = Self {
@@ -314,6 +323,14 @@ impl Game {
         }
     }
 
+    /// Returns the state of the title screen, while in it.
+    pub fn title(&self) -> Option<&Title> {
+        match &self.stage {
+            Stage::Title(title) => Some(title),
+            _ => None,
+        }
+    }
+
     /// Returns the state of the title menu, while in it.
     pub fn title_menu(&self) -> Option<&TitleMenu> {
         match &self.stage {
@@ -362,7 +379,7 @@ impl Game {
             Stage::Port(port) => port.is_still(),
             Stage::Saves(saves) => saves.is_still() && self.curtain.is_open(),
             Stage::TitleMenu(menu) => menu.is_still() && self.curtain.is_open(),
-            Stage::Config(_) | Stage::Library(_) => self.curtain.is_open(),
+            Stage::Title(_) | Stage::Config(_) | Stage::Library(_) => self.curtain.is_open(),
         }
     }
 
@@ -439,6 +456,7 @@ impl Game {
             Stage::Voyage(_) => self.pass_voyage(data, input, lower),
             Stage::Port(_) => self.pass_port(data, input, lower),
             Stage::Saves(_) => self.pass_saves(data, input),
+            Stage::Title(_) => self.pass_title(input),
             Stage::TitleMenu(_) => self.pass_title_menu(data, input, lower),
             Stage::Config(_) => self.pass_config(data, input),
             Stage::Library(_) => self.pass_library(data, input, lower),
@@ -745,6 +763,28 @@ impl Game {
             }
             SaveWish::Finish => self.run_through(data),
         }
+    }
+
+    fn pass_title(&mut self, input: Input) -> Vec<Event> {
+        let is_open = self.curtain.is_open() && self.leaving.is_none();
+        if self.leaving.is_some() {
+            self.curtain.close();
+        } else {
+            self.curtain.open();
+        }
+
+        let Stage::Title(title) = &mut self.stage else {
+            return Vec::new();
+        };
+        match title.pass(input, is_open, &mut self.world.dice, &self.script) {
+            Some(Choice::Start) => {
+                self.world.sounds.reply(Reply::Decide);
+                self.leave(Event::from(Choice::Start), Some(Scene::TitleMenu));
+            }
+            Some(choice) => self.leave(Event::from(choice), Some(Scene::Movie)),
+            None => {}
+        }
+        Vec::new()
     }
 
     fn pass_title_menu(&mut self, data: &GameData, input: Input, lower: bool) -> Vec<Event> {
@@ -1077,6 +1117,9 @@ impl Game {
     fn follow(&mut self, data: &GameData, route: u16) -> bool {
         match Destination::from_route(route) {
             Some(Destination::Scene(scene, view)) => {
+                if scene == Scene::Movie {
+                    self.world.reel = Reel::Ending;
+                }
                 if scene == Scene::Spaceport {
                     self.world.port_view = view.unwrap_or(self.world.port_view);
                 }
@@ -1099,7 +1142,7 @@ impl Game {
 
     /// Starts the whole program again. Only the card stays as it is.
     fn reset(&mut self, data: &GameData) {
-        *self = Self::new(data, Arc::clone(&self.world.card));
+        *self = Self::new(data, Arc::clone(&self.world.card), self.world.dice);
         self.world.sounds.begin_in_silence();
     }
 
@@ -1203,6 +1246,14 @@ impl Game {
 
     /// Enters a scene, which starts with its opening script if it has one.
     pub fn enter(&mut self, data: &GameData, scene: Scene) {
+        if self.title().is_some() {
+            self.world.sounds.stop_recording(&self.script);
+            self.world.sounds.stop_music(&mut self.script, 0);
+        }
+        if !matches!(self.scene, Scene::Title | Scene::Movie) {
+            self.world.highlights = self.world.area.highlights;
+        }
+
         self.scene = scene;
         self.leaving = None;
         self.curtain = Curtain::default();
@@ -1217,6 +1268,12 @@ impl Game {
                 self.curtain.open();
                 let voyage = Voyage::open(data, &self.world, &self.script);
                 Stage::Voyage(Box::new(voyage))
+            }
+            Scene::Title => {
+                self.curtain.open();
+                let title = Title::open(data, &mut self.world, &self.script);
+                self.play_title_music();
+                Stage::Title(Box::new(title))
             }
             Scene::TitleMenu => {
                 self.curtain.open();
@@ -1240,10 +1297,6 @@ impl Game {
             _ => Stage::None,
         };
 
-        if scene == Scene::Title {
-            self.pick_area(data);
-            self.play_title_music();
-        }
         if scene == Scene::Movie {
             self.world.sounds.stop_music(&mut self.script, 0);
         }
@@ -1267,28 +1320,12 @@ impl Game {
     fn play_title_music(&mut self) {
         const MUSIC: i32 = 15;
         const SONG: i32 = 119;
-        const FINISHED_TWICE: i16 = 2;
 
         let sounds = &mut self.world.sounds;
-        if self.script.variables[HAS_FINISHED].value == FINISHED_TWICE {
+        if is_finished_twice(&self.script) {
             sounds.play_recording(&self.script, recording(SONG));
         } else {
             sounds.play_music(&mut self.script, MUSIC);
-        }
-    }
-
-    /// Chooses what the title scenes show behind everything. It changes once the game was finished.
-    fn pick_area(&mut self, data: &GameData) {
-        const FIRST_AREA: i32 = 1;
-        const AREA_COUNT: u32 = 33;
-
-        let other = if self.script.variables[HAS_FINISHED].value == 0 {
-            0
-        } else {
-            self.world.dice.below(AREA_COUNT).cast_signed()
-        };
-        if let Some(area) = Area::load(data, FIRST_AREA + other) {
-            self.world.area = area;
         }
     }
 
@@ -1312,7 +1349,8 @@ impl Game {
 
     fn scene_choices(&self, data: &GameData) -> Vec<Choice> {
         match self.scene {
-            Scene::Title => vec![Choice::Start],
+            Scene::Title => vec![Choice::Start, Choice::Wait],
+            Scene::Movie => vec![Choice::Skip],
             Scene::Encounter => {
                 let column = data.script.variables()[CANNOT_LEAVE].value;
                 let held = self
@@ -1362,10 +1400,16 @@ impl Game {
         match choice {
             Choice::Start => {
                 self.world.sounds.reply(Reply::Decide);
-                self.world.sounds.stop_recording(&self.script);
-                self.world.sounds.stop_music(&mut self.script, 0);
                 self.enter(data, Scene::TitleMenu);
             }
+            Choice::Wait => self.enter(data, Scene::Movie),
+            Choice::Skip => self.enter(
+                data,
+                match self.world.reel {
+                    Reel::Opening => Scene::Title,
+                    Reel::Ending => Scene::Text,
+                },
+            ),
             Choice::Battle => self.enter(data, Scene::Game),
             Choice::NewGame => return self.start_own(data, NEW_GAME_SCRIPT),
             Choice::ExtraMode => return self.start_own(data, EXTRA_MODE_SCRIPT),

@@ -8,7 +8,8 @@ passes through `Game::follow`, so no scene knows which one comes next.
 
 | Scene | On entry | Player's choices |
 |---|---|---|
-| TITLE | waits | Start |
+| TITLE | none | Start: TITMENU; after a while: MOVIE. See [title.md](title.md) |
+| MOVIE (stub) | waits | Skip: TITLE after the opening, TEXT after the ending |
 | TITMENU | none | New Game: `0x1d6`; Extra Mode: `0x36`; Load Game: SAVE; the database: LIBRARY; Back: TITLE. See [title-menu.md](title-menu.md) |
 | TEXT | `0x1d7` | replies in dialogue |
 | MAP3 | none | places to pick; Launch: `0x1a5`; Back: NAVI, SPACEPORT, or MAP4. See [star-map.md](star-map.md) |

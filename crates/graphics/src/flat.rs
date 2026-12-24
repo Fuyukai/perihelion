@@ -245,6 +245,9 @@ pub struct Picture {
     pub objects: Vec<Object>,
     /// The part of the screen in which sprites show, as columns and rows, if not everywhere.
     pub object_window: Option<[Range<usize>; 2]>,
+    /// How bright sprites show together with what is behind them, and how bright that shows, in
+    /// sixteenths. They hide everything behind them without this.
+    pub object_glow: Option<[i32; 2]>,
     /// Priority of the scene in three dimensions, which any plane of the same priority is behind.
     pub scene_priority: u8,
     /// How far that scene moves to the left.
@@ -255,14 +258,20 @@ pub struct Picture {
     pub whiteness: i32,
 }
 
+/// What a pixel belongs to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Source {
+    Sprites,
+    Plane(usize),
+}
+
 /// The foremost pixel of planes and sprites.
 #[derive(Debug, Clone, Copy)]
 struct Cover {
     priority: u8,
     colour: Colour,
     glow: Option<[i32; 2]>,
-    /// Number of the plane, unless it is a sprite.
-    plane: Option<usize>,
+    source: Source,
 }
 
 /// Adds two colours, each with a brightness in sixteenths.
@@ -353,7 +362,7 @@ impl Picture {
                     .filter(|front| front.priority < self.scene_priority)
                     .and_then(|front| {
                         let glow = front.glow?;
-                        let next = self.pixel(objects, [x, y], front.plane);
+                        let next = self.pixel(objects, [x, y], Some(front.source));
                         let next = self.foremost(next, behind)?;
                         Some(mix([front.colour, next], glow))
                     })
@@ -389,24 +398,25 @@ impl Picture {
         }
     }
 
-    /// Returns the foremost pixel of planes and sprites, leaving out one of the planes.
+    /// Returns the foremost pixel of planes and sprites, leaving out one of the sources.
     ///
     /// Only the given sprites are considered.
     fn pixel(
         &self,
         objects: &[&Object],
         [x, y]: [usize; 2],
-        without: Option<usize>,
+        without: Option<Source>,
     ) -> Option<Cover> {
         let object = objects
             .iter()
+            .filter(|_| without != Some(Source::Sprites))
             .filter_map(|object| Some((object, object.pixel(&self.object_tiles, x, y)?)))
             .min_by_key(|(object, _)| object.priority);
         let plane = self
             .planes
             .iter()
             .enumerate()
-            .filter(|(number, _)| Some(*number) != without)
+            .filter(|(number, _)| without != Some(Source::Plane(*number)))
             .filter_map(|(number, (plane, fade))| Some((plane, fade, number, plane.pixel(x, y)?)))
             .min_by_key(|(plane, ..)| plane.priority);
 
@@ -418,8 +428,8 @@ impl Picture {
             return Some(Cover {
                 priority: object.priority,
                 colour: self.object_palette.colour(object.bank, index),
-                glow: None,
-                plane: None,
+                glow: self.object_glow,
+                source: Source::Sprites,
             });
         }
 
@@ -429,7 +439,7 @@ impl Picture {
                 priority: plane.priority,
                 colour: fade.apply(colour),
                 glow: plane.glow,
-                plane: Some(number),
+                source: Source::Plane(number),
             }
         })
     }

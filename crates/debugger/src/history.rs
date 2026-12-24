@@ -1,6 +1,6 @@
 use std::{collections::BTreeSet, sync::Arc};
 
-use perihelion_game::{Card, Choice, Event, Game, GameData, Pending, PlayTime};
+use perihelion_game::{Card, Choice, Dice, Event, Game, GameData, Pending, PlayTime};
 use perihelion_script::{Operand, Scene, Step, StepReason, TextPart};
 
 const CHECKPOINT_INTERVAL: usize = 64;
@@ -109,8 +109,8 @@ pub struct History {
 
 impl History {
     /// Starts the history of a new game, with a card for its saves.
-    pub fn new(data: &GameData, card: Arc<Card>) -> Self {
-        let now = Game::new(data, Arc::clone(&card));
+    pub fn new(data: &GameData, card: Arc<Card>, dice: Dice) -> Self {
+        let now = Game::new(data, Arc::clone(&card), dice);
         let (record, next) = Record::make(data, &now, None, 0);
 
         Self {

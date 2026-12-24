@@ -1,6 +1,6 @@
 use std::{mem, sync::Arc};
 
-use perihelion_game::{Card, Choice, Game, GameData, Input, Pending, PlayTime, TextSpeed};
+use perihelion_game::{Card, Choice, Dice, Game, GameData, Input, Pending, PlayTime, TextSpeed};
 use perihelion_script::{Listing, Phrasing, Scene};
 use perihelion_sound::Request as SoundRequest;
 use serde::{Deserialize, Serialize};
@@ -124,9 +124,9 @@ pub struct Session {
 
 impl Session {
     /// Starts a game with a card for its saves. The phrasing decides the names that are shown.
-    pub fn new(data: Arc<GameData>, phrasing: Phrasing, card: Arc<Card>) -> Self {
-        let shown = Game::new(&data, Arc::clone(&card));
-        let history = History::new(&data, card);
+    pub fn new(data: Arc<GameData>, phrasing: Phrasing, card: Arc<Card>, dice: Dice) -> Self {
+        let shown = Game::new(&data, Arc::clone(&card), dice);
+        let history = History::new(&data, card, dice);
 
         Self {
             data,
@@ -393,7 +393,8 @@ impl Session {
             }
             Request::Run { group } => self.choose(Choice::RunGroup(group)),
             Request::Restart => {
-                self.history = History::new(&self.data, Arc::clone(self.history.card()));
+                let card = Arc::clone(self.history.card());
+                self.history = History::new(&self.data, card, self.shown.world.dice);
                 self.position = 0;
             }
         }

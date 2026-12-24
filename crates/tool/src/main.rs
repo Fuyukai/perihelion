@@ -9,6 +9,7 @@ mod port;
 mod recording;
 mod saves;
 mod sound;
+mod title;
 mod title_menu;
 mod travel;
 
@@ -46,7 +47,7 @@ struct Travel {
     /// melonDS save state from just before the scene.
     state: PathBuf,
     /// Trace written by `map_trace.py`, `navi_trace.py`, `port_trace.py`, `save_trace.py`,
-    /// `menu_trace.py`, `config_trace.py`, or `library_trace.py` in `autodocs/tools`.
+    /// `title_trace.py`, `menu_trace.py`, `config_trace.py`, or `library_trace.py` in `autodocs/tools`.
     trace: PathBuf,
     /// Directory that receives the screen that each pass draws.
     #[arg(long)]
@@ -84,6 +85,7 @@ impl Travel {
         match scene {
             Scene::Spaceport => port::run(&replay, &data),
             Scene::Save => saves::run(&replay, &data),
+            Scene::Title => title::run(&replay, &data),
             Scene::TitleMenu => title_menu::run(&replay, &data),
             Scene::Config => config::run(&replay, &data),
             Scene::Library => library::run(&replay, &data),
@@ -136,6 +138,8 @@ enum Action {
     Port(Travel),
     /// Replays a trace of the original's list of saves, for comparison.
     Saves(Travel),
+    /// Replays a trace of the original's title screen, for comparison.
+    Title(Travel),
     /// Replays a trace of the original's title menu, for comparison.
     Menu(Travel),
     /// Replays a trace of the original's settings, for comparison.
@@ -230,6 +234,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         Action::Voyage(travel) => travel.replay(rom, Scene::Navi)?,
         Action::Port(travel) => travel.replay(rom, Scene::Spaceport)?,
         Action::Saves(travel) => travel.replay(rom, Scene::Save)?,
+        Action::Title(travel) => travel.replay(rom, Scene::Title)?,
         Action::Menu(travel) => travel.replay(rom, Scene::TitleMenu)?,
         Action::Config(travel) => travel.replay(rom, Scene::Config)?,
         Action::Library(travel) => travel.replay(rom, Scene::Library)?,
