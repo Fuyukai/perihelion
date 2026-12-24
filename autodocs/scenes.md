@@ -17,7 +17,7 @@ passes through `Game::follow`, so no scene knows which one comes next.
 | SPACEPORT | `0x129` | the buttons on screen; Depart: `0x1cb`, then `0x1a4`. See [space-port.md](space-port.md) |
 | SAVE | `0x48` for each ship | the saves; Back or done: `0x61` or `0x21d`. See [saving.md](saving.md) |
 | CONFIG | none | the options; Default; Done or Back: SPACEPORT. See [settings.md](settings.md) |
-| ENCOUNTER | `0x155`, exit ignored; goes straight to GAME if `PS_SKIP_ENCOUNT` is 1 | Battle: GAME. Escape: `0x189`, offered if `IPT_CANT_LEAVE` of party row 5 is 0 |
+| ENCOUNTER | `0x155`, exit ignored; goes straight to GAME if `PS_SKIP_ENCOUNT` is 1 | Battle: GAME. Escape: `0x189`, offered if `IPT_CANT_LEAVE` of party row 5 is 0. See [encounter.md](encounter.md) |
 | GAME (stub) | waits | sets `PC_RESULT_FG` to 1, 2, or 3, then `0x1d0` |
 | RESULT | `0xf8`, exit ignored | Accept: `0x1b0` |
 | other scenes that a space port opens | wait, and do not run yet | Back: SPACEPORT |

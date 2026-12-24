@@ -4,9 +4,9 @@ use perihelion_game::{Dialogue, Game, GameData};
 use perihelion_graphics::{Command, Fade, Frame, Picture};
 
 use crate::{
-    Moment, ViewError, config::ConfigView, cutscene::CutsceneView, library::LibraryView,
-    map::MapView, port::PortView, saves::SavesView, stage::StageView, title::TitleView,
-    title_menu::TitleMenuView, voyage::VoyageView,
+    Moment, ViewError, config::ConfigView, cutscene::CutsceneView, encounter::EncounterView,
+    library::LibraryView, map::MapView, port::PortView, saves::SavesView, stage::StageView,
+    title::TitleView, title_menu::TitleMenuView, voyage::VoyageView,
 };
 
 const SCENE_PRIORITY: u8 = 3;
@@ -24,6 +24,7 @@ pub struct GameView {
     title_menu: TitleMenuView,
     config: ConfigView,
     library: LibraryView,
+    encounter: EncounterView,
 }
 
 impl GameView {
@@ -40,6 +41,7 @@ impl GameView {
             title_menu: TitleMenuView::new(data)?,
             config: ConfigView::new(data)?,
             library: LibraryView::new(data)?,
+            encounter: EncounterView::new(data)?,
         })
     }
 
@@ -96,6 +98,8 @@ impl GameView {
                 view.config.draw(layer)
             } else if game.library().is_some() {
                 view.library.draw(layer)
+            } else if game.encounter().is_some() {
+                view.encounter.draw(layer)
             } else {
                 view.cutscenes.draw(&game.world, layer)
             };
@@ -129,10 +133,14 @@ impl GameView {
         }
 
         for (layer, frame) in frames.iter().enumerate() {
-            if let Some(frame) = frame
-                && game.title().is_some()
-            {
+            let Some(frame) = frame else {
+                continue;
+            };
+            if game.title().is_some() {
                 self.title.watch(frame, layer);
+            }
+            if game.encounter().is_some() {
+                self.encounter.watch(frame, layer);
             }
         }
     }
@@ -171,9 +179,14 @@ impl GameView {
         if let Some(config) = game.config().filter(|_| moment == Moment::Now) {
             return self.config.arrange(data, game, config, layer).map(Some);
         }
-
         if let Some(library) = game.library().filter(|_| moment == Moment::Now) {
             return self.library.arrange(data, game, library, layer).map(Some);
+        }
+        if let Some(encounter) = game.encounter().filter(|_| moment == Moment::Now) {
+            return self
+                .encounter
+                .arrange(data, game, encounter, layer)
+                .map(Some);
         }
 
         let Some(dialogue) = game.dialogue() else {
@@ -239,6 +252,9 @@ impl GameView {
         }
         if let Some(library) = game.library() {
             return self.library.commands(data, game, library, layer);
+        }
+        if let Some(encounter) = game.encounter() {
+            return self.encounter.commands(data, game, encounter, layer);
         }
         let Some(dialogue) = game.dialogue() else {
             return Ok(Vec::new());

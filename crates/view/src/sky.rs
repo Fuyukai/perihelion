@@ -68,6 +68,10 @@ impl Sky {
         let mut skins = BTreeMap::new();
 
         let mut get = |name: &str| {
+            // Ships of the same type do not share their colours, which glimmer.
+            if name.starts_with('S') {
+                skins.clear();
+            }
             let moves = data.file(&format!("/data/Cg/Motion/{name}.mot")).is_ok();
             load_prop(data, name, moves, &mut memory, &mut shelf, &mut skins)
         };

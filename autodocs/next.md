@@ -2,7 +2,7 @@
 
 Last updated 2026-12-24. The script debugger works and has been tried by the
 owner. TITLE, TITMENU, TEXT, MAP3, NAVI,
-SPACEPORT, SAVE, CONFIG, and LIBRARY play in a window, and the page follows them.
+SPACEPORT, SAVE, CONFIG, LIBRARY, and ENCOUNTER play in a window, and the page follows them.
 
 ## TEXT scene
 
@@ -73,6 +73,13 @@ It matches the original in seven recordings. See [database.md](database.md). Sti
 - The smooth mode adds no pictures between those of the original here.
 - The debugger shows records by number, because most of their names exist only as pictures.
 
+## ENCOUNTER scene
+
+It matches the original in six recordings. See [encounter.md](encounter.md). Still open:
+
+- After NAVI the glints differ, because of a picture that NAVI leaves in memory.
+- The smooth mode adds no pictures between those of the original here.
+
 ## Sound
 
 Music, effects, and recordings match the original, and so does when the scenes ask for them.
@@ -90,7 +97,7 @@ about 6 ms in a release build, and 9 ms in a debug build.
 
 ## After that
 
-The battle comes next: ENCOUNTER, then GAME, then RESULT. The game starts with a battle that cannot be
+The battle comes next: GAME, then RESULT. The game starts with a battle that cannot be
 avoided, so until then the money and the fame at the first space port are wrong.
 
 Then SHIPMENU, FORMATION, and the other scenes that a space port opens, which are easier to try with
@@ -98,7 +105,7 @@ battles; MAP4; rendering controls in egui.
 
 ## Also open
 
-- ENCOUNTER, GAME, and RESULT use the search for white spots that
+- GAME and RESULT use the search for white spots that
   [title.md](title.md) describes.
 - RESULT runs its script after a defeat, but has not been compared with the original.
 - NAVI's scripts expect a caller. Run by hand, they can go around forever at segment 0,

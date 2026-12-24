@@ -3,8 +3,11 @@
 mod config;
 mod cutscene;
 mod effects;
+mod encounter;
+mod flyby;
 mod game;
 mod glimmer;
+mod glints;
 mod library;
 mod map;
 mod panel;

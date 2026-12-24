@@ -8,10 +8,11 @@ use perihelion_script::{
 };
 
 use crate::{
-    Bookmark, Card, Category, ConfigScreen, Curtain, Dialogue, Dice, Errand, GameData, Input,
-    Library, Offer, Port, Reel, SLOT_COUNT, SaveScreen, SettingOption, StarMap, Title, TitleMenu,
-    Voyage, World, WorldHost,
+    Bookmark, Card, Category, ConfigScreen, Curtain, Dialogue, Dice, Encounter, Errand, GameData,
+    Input, Library, Offer, Port, Reel, SLOT_COUNT, SaveScreen, SettingOption, StarMap, Title,
+    TitleMenu, Voyage, World, WorldHost,
     card::{AUTOMATIC_SLOT, Loaded},
+    encounter::can_escape,
     library::{self, LibraryWish},
     map::{Parting, set},
     port::{self, Outcome, Wish},
@@ -24,14 +25,14 @@ use crate::{
 
 const RESULT_FLAG: usize = 1866;
 const SKIP_ENCOUNTER: usize = 1335;
-const CANNOT_LEAVE: usize = 1491;
 const DEPARTS: usize = 1227;
 const HERE: usize = 1165;
-const FIRST_ENEMY: i32 = 5;
 const LIBRARY_MUSIC: i32 = 14;
 const LAUNCH_SCRIPT: u16 = 0x1a5;
 const TRAVEL_SCRIPT: u16 = 0x171;
 const ARRIVAL_SCRIPT: u16 = 0x1a2;
+const ENEMY_SCRIPT: u16 = 0x155;
+const ESCAPE_SCRIPT: u16 = 0x189;
 const MOORING_SCRIPT: u16 = 0x129;
 const ASCENT_SCRIPT: u16 = 0x1d2;
 const SAVE_CHECK_SCRIPT: u16 = 0x1cb;
@@ -48,6 +49,12 @@ const SYSTEM_PANEL: u8 = 11;
 const IS_FINISHED: usize = 241;
 /// The variable that says whether the game may be saved now.
 const MAY_SAVE: usize = 1336;
+
+/// The effect that plays all the time before a battle.
+const HUM: i32 = 7;
+const HUM_FADE: i32 = 20;
+/// An effect that ends with the screen before a battle.
+const ALARM: i32 = 29;
 
 /// Something the player can do at a moment when the game waits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -229,6 +236,7 @@ enum Stage {
     TitleMenu(Box<TitleMenu>),
     Config(Box<ConfigScreen>),
     Library(Box<Library>),
+    Encounter(Box<Encounter>),
 }
 
 /// How the current scene ends once it has disappeared.
@@ -331,6 +339,14 @@ impl Game {
         }
     }
 
+    /// Returns the state of the screen before a battle, while in it.
+    pub fn encounter(&self) -> Option<&Encounter> {
+        match &self.stage {
+            Stage::Encounter(encounter) => Some(encounter),
+            _ => None,
+        }
+    }
+
     /// Returns the state of the title menu, while in it.
     pub fn title_menu(&self) -> Option<&TitleMenu> {
         match &self.stage {
@@ -379,7 +395,9 @@ impl Game {
             Stage::Port(port) => port.is_still(),
             Stage::Saves(saves) => saves.is_still() && self.curtain.is_open(),
             Stage::TitleMenu(menu) => menu.is_still() && self.curtain.is_open(),
-            Stage::Title(_) | Stage::Config(_) | Stage::Library(_) => self.curtain.is_open(),
+            Stage::Title(_) | Stage::Config(_) | Stage::Library(_) | Stage::Encounter(_) => {
+                self.curtain.is_open()
+            }
         }
     }
 
@@ -460,6 +478,7 @@ impl Game {
             Stage::TitleMenu(_) => self.pass_title_menu(data, input, lower),
             Stage::Config(_) => self.pass_config(data, input),
             Stage::Library(_) => self.pass_library(data, input, lower),
+            Stage::Encounter(_) => self.pass_encounter(data, input, lower),
         });
 
         if is_over && let Some(departure) = self.leaving.take() {
@@ -869,6 +888,35 @@ impl Game {
         Vec::new()
     }
 
+    fn pass_encounter(&mut self, data: &GameData, input: Input, lower: bool) -> Vec<Event> {
+        let is_open = self.curtain.is_open() && self.leaving.is_none();
+        if self.leaving.is_some() {
+            self.curtain.close();
+        } else {
+            self.curtain.open();
+        }
+
+        let Stage::Encounter(encounter) = &mut self.stage else {
+            return Vec::new();
+        };
+        let Some(choice) = encounter.pass(data, input, is_open, lower, &mut self.world.dice) else {
+            return Vec::new();
+        };
+
+        let mut events = Vec::new();
+        if choice == Choice::Escape {
+            events.push(Event::from(choice));
+            self.start_own(data, ESCAPE_SCRIPT);
+            events.extend(self.run_through(data));
+        } else {
+            self.leave(Event::from(choice), Some(Scene::Game));
+        }
+        self.world.sounds.reply(Reply::Decide);
+        self.world.sounds.stop_recording(&self.script);
+
+        events
+    }
+
     /// Prepares to leave the database, and returns the scene that comes next.
     fn leave_library(&mut self, data: &GameData, wish: LibraryWish) -> Scene {
         let category = self.world.category;
@@ -1250,6 +1298,10 @@ impl Game {
             self.world.sounds.stop_recording(&self.script);
             self.world.sounds.stop_music(&mut self.script, 0);
         }
+        if self.encounter().is_some() {
+            self.world.sounds.stop_effect(HUM, HUM_FADE);
+            self.world.sounds.stop_effect(ALARM, 0);
+        }
         if !matches!(self.scene, Scene::Title | Scene::Movie) {
             self.world.highlights = self.world.area.highlights;
         }
@@ -1308,7 +1360,7 @@ impl Game {
                     self.script.segment = segment;
                 }
             }
-            Scene::Encounter => self.start(data, 0x155, Exit::Ignore),
+            Scene::Encounter => self.start(data, ENEMY_SCRIPT, Exit::Ignore),
             Scene::Result => self.start(data, 0xf8, Exit::Ignore),
             Scene::Spaceport => self.start(data, MOORING_SCRIPT, Exit::Ignore),
             Scene::Save => self.inspect_ships(data, 0),
@@ -1333,9 +1385,16 @@ impl Game {
     fn finish_script(&mut self, data: &GameData) -> bool {
         self.activity = Activity::Waiting;
 
-        if self.scene == Scene::Encounter && self.script.variables[SKIP_ENCOUNTER].value == 1 {
-            self.enter(data, Scene::Game);
-            return true;
+        if self.scene == Scene::Encounter && matches!(self.stage, Stage::None) {
+            if self.script.variables[SKIP_ENCOUNTER].value == 1 {
+                self.enter(data, Scene::Game);
+                return true;
+            }
+
+            self.curtain.open();
+            self.world.sounds.play_effect(HUM);
+            let encounter = Encounter::open(data, &mut self.world, &self.script);
+            self.stage = Stage::Encounter(Box::new(encounter));
         }
 
         if self.scene == Scene::Spaceport && matches!(self.stage, Stage::None) {
@@ -1351,19 +1410,10 @@ impl Game {
         match self.scene {
             Scene::Title => vec![Choice::Start, Choice::Wait],
             Scene::Movie => vec![Choice::Skip],
-            Scene::Encounter => {
-                let column = data.script.variables()[CANNOT_LEAVE].value;
-                let held = self
-                    .world
-                    .table(Table::Party)
-                    .get(FIRST_ENEMY, column.into());
-
-                if held == 0 {
-                    vec![Choice::Battle, Choice::Escape]
-                } else {
-                    vec![Choice::Battle]
-                }
+            Scene::Encounter if can_escape(data, &self.world) => {
+                vec![Choice::Battle, Choice::Escape]
             }
+            Scene::Encounter => vec![Choice::Battle],
             Scene::Game => vec![Choice::Win, Choice::Lose, Choice::Draw],
             Scene::Result => vec![Choice::Accept],
             _ => match &self.stage {
@@ -1419,7 +1469,7 @@ impl Game {
                 };
                 self.enter(data, scene);
             }
-            Choice::Escape => return self.start_own(data, 0x189),
+            Choice::Escape => return self.start_own(data, ESCAPE_SCRIPT),
             Choice::Accept => return self.start_own(data, 0x1b0),
             Choice::Win => return self.end_battle(data, 1),
             Choice::Lose => return self.end_battle(data, 2),

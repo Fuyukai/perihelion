@@ -181,7 +181,7 @@ pub struct Actor {
 }
 
 /// What a cutscene looks for when it starts.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Default)]
 pub struct Setting {
     /// The region of space.
     pub area: Area,
@@ -194,6 +194,8 @@ pub struct Setting {
 pub struct Cutscene {
     /// Steps that have passed.
     pub time: i32,
+    /// Steps that had passed at the start.
+    start: i32,
     /// Models in it, in the order in which they are drawn.
     pub actors: Vec<Actor>,
     /// Numbers of the models that surround the camera, if it takes place in space.
@@ -226,6 +228,7 @@ impl Cutscene {
 
         let mut scene = Self {
             time: 1,
+            start: 1,
             keys: records(files.camera, "CAM", "cam", KEY_SIZE, 1)
                 .into_iter()
                 .flatten()
@@ -262,6 +265,28 @@ impl Cutscene {
         scene.assemble(data, &cast, setting);
 
         scene
+    }
+
+    /// Loads the path of the camera around a flagship before a battle.
+    pub(crate) fn preview(data: &GameData, ship: i32) -> Self {
+        const FIRST_FILE: i32 = 40_500;
+
+        let files = CutsceneFiles {
+            camera: Some(FIRST_FILE + ship),
+            events: None,
+            cast: None,
+        };
+        Self {
+            time: 0,
+            start: 0,
+            ..Self::load(data, files, &Setting::default())
+        }
+    }
+
+    /// Moves the camera on by one step along a path that repeats, and returns where it is.
+    pub(crate) fn film(&mut self) -> Option<CameraPose> {
+        self.play(&mut CameraPose::default(), true);
+        self.path[1]
     }
 
     /// Finds the models that take part.
@@ -355,7 +380,7 @@ impl Cutscene {
         let is_last = self.keys.get(self.key + 1).is_none_or(|key| key.time == 0);
         if repeats && is_last {
             self.key = 0;
-            self.time = 1;
+            self.time = self.start;
         } else {
             self.path = [self.path[1], Some(pose)];
             *camera = pose;

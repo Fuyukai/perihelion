@@ -31,11 +31,7 @@ pub fn run(replay: &Replay, data: &GameData) -> Result<(), Box<dyn Error>> {
     game.world.clock = u32::try_from(clock)?;
     game.world.has_departed = has_departed != 0;
     game.enter(data, Scene::Spaceport);
-    while !game.is_live() {
-        if game.advance(data, None).step.is_none() {
-            return Err("the scene does not start".into());
-        }
-    }
+    self::start(data, &mut game)?;
     println!("{start}");
 
     replay.follow(data, &mut game, lines, &recorded, |game| {
@@ -45,6 +41,17 @@ pub fn run(replay: &Replay, data: &GameData) -> Result<(), Box<dyn Error>> {
     if let Some(state) = replay.after {
         leave(data, &mut game);
         report(data, &game, &EmulatedHost::new(Memory::open(state)?));
+    }
+
+    Ok(())
+}
+
+/// Runs the opening script of a scene.
+pub fn start(data: &GameData, game: &mut Game) -> Result<(), Box<dyn Error>> {
+    while !game.is_live() {
+        if game.advance(data, None).step.is_none() {
+            return Err("the scene does not start".into());
+        }
     }
 
     Ok(())

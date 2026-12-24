@@ -214,6 +214,8 @@ These are no bugs, but good material.
 - A choice can have a condition for being offered, but no script uses that.
 - The original fades 16 colours for portraits that nothing shows.
 - Ships of the same type each load their own copy of the same texture.
+- The screen before a battle prepares 100 specks of dust and never draws them. It also listens to the direction keys, but
+  nothing uses the result.
 
 ## Looked like bugs, but are not
 

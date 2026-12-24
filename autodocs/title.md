@@ -44,7 +44,8 @@ they were, and start from the clock of the computer. They are used in this order
 
 `0x01ff83fc` looks for white spots in a copy of the screen, and puts one of seven sprites from
 `debugfont.obd` on each (pictures 64 to 70), blended with 5 and 16 sixteenths. It looks at every
-eighth row and column, starting at random. The battle scenes use it too.
+eighth row and column, starting at random. The battle scenes use it too, so it is `Glints` in ours. The
+flight is `Flight`, and [encounter.md](encounter.md) uses it as well.
 
 - The copy is of the second last picture of the same screen, without the curtain.
 - At first the copies are white. The search ends when there are 128 sprites, which is in the fifth row
