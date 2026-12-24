@@ -54,7 +54,7 @@ const MAY_SAVE: usize = 1336;
 const HUM: i32 = 7;
 const HUM_FADE: i32 = 20;
 /// An effect that ends with the screen before a battle.
-const ALARM: i32 = 29;
+const FLYBY: i32 = 29;
 
 /// Something the player can do at a moment when the game waits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -1300,7 +1300,7 @@ impl Game {
         }
         if self.encounter().is_some() {
             self.world.sounds.stop_effect(HUM, HUM_FADE);
-            self.world.sounds.stop_effect(ALARM, 0);
+            self.world.sounds.stop_effect(FLYBY, 0);
         }
         if !matches!(self.scene, Scene::Title | Scene::Movie) {
             self.world.highlights = self.world.area.highlights;
