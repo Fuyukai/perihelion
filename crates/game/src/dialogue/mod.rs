@@ -609,8 +609,11 @@ impl Dialogue {
         &mut self,
         engine: &mut Engine<'_, Host>,
     ) -> Result<(), ScriptFault> {
-        for _ in 0..self.rate {
+        // Reaching the end of a page can lower the rate.
+        let mut step = 0;
+        while step < self.rate {
             self.reveal_step(engine)?;
+            step += 1;
         }
 
         self.hasten(engine)
