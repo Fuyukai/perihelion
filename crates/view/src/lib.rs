@@ -2,6 +2,7 @@
 
 mod cutscene;
 mod dialogue;
+mod effects;
 
 use perihelion_rom::RomError;
 use thiserror::Error;

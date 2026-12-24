@@ -17,7 +17,7 @@ use stage::Marks;
 pub use stage::{Figure, Plate, Stage};
 
 use crate::{
-    GameData,
+    Dice, Effects, GameData,
     cutscene::{CameraPose, Cutscene, Setting},
 };
 
@@ -143,6 +143,8 @@ pub struct Dialogue {
     pub layers: [Layer; 2],
     /// Where the camera is. Both layers move the same one.
     pub camera: CameraPose,
+    /// Effects in the cutscene of the lower layer.
+    pub effects: Effects,
     /// Screen shake.
     pub shake: Shake,
     /// Whether the dialogue window shows.
@@ -186,6 +188,7 @@ impl Default for Dialogue {
             speaker: 0,
             layers: [Layer::default(), Layer::default()],
             camera: CameraPose::default(),
+            effects: Effects::default(),
             shake: Shake::default(),
             window: true,
             hidden: false,
@@ -713,11 +716,27 @@ impl Dialogue {
 
 impl Dialogue {
     /// Moves the cutscene of a layer on by one step.
-    pub(crate) fn play(&mut self, layer: usize) {
+    ///
+    /// The effects of both layers move with the upper one.
+    pub(crate) fn play(&mut self, data: &GameData, dice: &mut Dice, layer: usize) {
+        self.play_scene(data, dice, layer);
+
+        if let Some(lower) = self.layers[0].scene.as_ref().filter(|_| layer == 0) {
+            let depths = lower.actors.iter().map(|actor| actor.position[2]);
+            self.effects.follow(depths);
+        }
+        if layer == 1 {
+            self.effects.step(&data.effects, dice);
+        }
+    }
+
+    fn play_scene(&mut self, data: &GameData, dice: &mut Dice, layer: usize) {
         let Some(scene) = &mut self.layers[layer].scene else {
             return;
         };
-        scene.play(&mut self.camera);
+        if let Some(burst) = scene.play(&mut self.camera) {
+            self.effects.start(&data.effects, burst, dice);
+        }
 
         // The original always moves the models of the lower layer, whichever one it draws.
         let moving: Vec<_> = scene.actors.iter().map(|actor| actor.moves).collect();
@@ -735,9 +754,15 @@ impl Dialogue {
 
     /// Loads the cutscenes that the layers have changed to.
     pub(crate) fn load(&mut self, data: &GameData, setting: &Setting) {
-        for layer in &mut self.layers {
-            if mem::take(&mut layer.is_due) {
-                layer.scene = Some(Cutscene::load(data, layer.shown, setting));
+        for (index, layer) in self.layers.iter_mut().enumerate() {
+            if !mem::take(&mut layer.is_due) {
+                continue;
+            }
+
+            layer.scene = Some(Cutscene::load(data, layer.shown, setting));
+            self.effects.clear();
+            if index == 0 {
+                self.effects.follow(std::iter::empty());
             }
         }
     }

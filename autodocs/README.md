@@ -5,6 +5,7 @@
 | [next.md](next.md) | Where to continue, and what is open |
 | [script-engine.md](script-engine.md) | How scripts work, and how our interpreter was checked |
 | [dialogue.md](dialogue.md) | How the dialogue scene works, and how ours was checked |
+| [cutscenes.md](cutscenes.md) | How cutscenes and their effects work, and how ours were checked |
 | [rendering.md](rendering.md) | How pictures are drawn, and how the renderer was checked |
 | [scenes.md](scenes.md) | Which scenes run, how they start their scripts, and what is missing |
 | [debugger.md](debugger.md) | How the debugger keeps history and answers the page |
@@ -22,6 +23,7 @@
 |---|---|
 | `app` | The program, `perihelion` |
 | `debugger` | History of the running game, and the web page |
+| `fixed` | Arithmetic with whole numbers, as the game does it |
 | `game` | Tables, ships, scenes, and the shared router |
 | `graphics` | Tiles, sprites, and geometry as the DS draws them |
 | `rom` | Finds files in the ROM |

@@ -1,8 +1,8 @@
 use std::{error::Error, fs, path::Path};
 
-use perihelion_graphics::{Backing, Geometry, HEIGHT, SpacePixel, TextureMemory, WIDTH, draw};
+use perihelion_graphics::{Backing, Geometry, HEIGHT, TextureMemory, WIDTH, draw};
 
-use crate::recording::{Entry, read, words};
+use crate::recording::{Entry, bytes, difference, read, words};
 
 const TEXEL_BYTES: usize = 0x8_0000;
 
@@ -31,27 +31,12 @@ pub fn compare(prefix: &str, output: Option<&Path>) -> Result<(), Box<dyn Error>
             };
         }
 
-        let original = fs::read(format!("{prefix}{value:05}.3d"))?;
         let picture = draw(&geometry, &textures, &backing(&settings));
-        let wrong: Vec<_> = original
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .zip(&picture)
-            .enumerate()
-            .filter(|(_, (original, ours))| **original != bytes(ours))
-            .map(|(at, _)| at)
-            .collect();
 
         pictures += 1;
-        if let Some(first) = wrong.first() {
+        if let Some(difference) = difference(prefix, value, &picture)? {
             different += 1;
-            println!(
-                "picture {value}: {} pixels differ, first at {}, {}",
-                wrong.len(),
-                first % WIDTH,
-                first / WIDTH,
-            );
+            println!("picture {value}: {difference}");
         }
         if let Some(output) = output {
             let pixels: Vec<_> = picture.iter().flat_map(bytes).collect();
@@ -76,9 +61,4 @@ fn backing(settings: &[u8]) -> Backing {
             u16::from_le_bytes([table[at * 2], table[at * 2 + 1]])
         }),
     }
-}
-
-fn bytes(pixel: &SpacePixel) -> [u8; 4] {
-    let [red, green, blue] = pixel.colour;
-    [red, green, blue, pixel.alpha]
 }

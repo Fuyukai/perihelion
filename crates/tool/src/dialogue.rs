@@ -1,11 +1,11 @@
-use std::{error::Error, fs, path::Path};
+use std::{error::Error, fs, mem, path::Path};
 
 use perihelion_game::{Choice, DialogueInput, Game, GameData, Pending};
 use perihelion_graphics::{Command, HEIGHT, Picture, WIDTH};
 use perihelion_script::Scene;
 use perihelion_view::{CutsceneView, DialogueView};
 
-use crate::recording::{Entry, read};
+use crate::recording::{Entry, difference, read};
 
 /// What to compare with the original.
 pub struct Replay<'argument> {
@@ -15,10 +15,12 @@ pub struct Replay<'argument> {
     pub segment: Option<usize>,
     /// Value of the counter that shakes and backdrops follow.
     pub clock: u32,
+    /// State of the random numbers that effects use.
+    pub dice: Option<u64>,
     /// Directory that receives pictures.
     pub pictures: Option<&'argument Path>,
-    /// Recording of the original's geometry commands.
-    pub commands: Option<&'argument str>,
+    /// Recording of the original's geometry.
+    pub recording: Option<&'argument str>,
 }
 
 impl Replay<'_> {
@@ -28,17 +30,18 @@ impl Replay<'_> {
     /// and the state of the scene, and the elements of the page. If `pictures` names a
     /// directory, it receives the flat parts of the lower screen after each pass that
     /// draws it, named after the line of the trace. Differences from the recorded geometry
-    /// commands go to the standard error stream.
+    /// go to the standard error stream.
     pub fn run(self, data: &GameData) -> Result<(), Box<dyn Error>> {
         let Self {
             trace,
             segment,
             clock,
+            dice,
             pictures,
-            commands,
+            recording,
         } = self;
         let mut cutscenes = CutsceneView::new(data)?;
-        let recorded = commands
+        let recorded = recording
             .map(recorded_passes)
             .transpose()?
             .unwrap_or_default();
@@ -54,6 +57,9 @@ impl Replay<'_> {
             game.script.segment = segment;
         }
         game.set_clock(clock);
+        if let Some(state) = dice {
+            game.world.dice.state = state;
+        }
 
         for (index, line) in fs::read_to_string(trace)?.lines().enumerate() {
             let input = line.split(" | ").next().unwrap_or_default();
@@ -81,10 +87,17 @@ impl Replay<'_> {
             };
             println!("{input} | {} {}", game.script.segment, dialogue.trace());
 
-            if let Some(original) = recorded.get(index) {
-                let ours =
-                    cutscenes.commands(data, &game.world, dialogue, usize::from(phase == 0))?;
-                compare(index, original, &ours);
+            if let Some((prefix, original)) = recording.zip(recorded.get(index)) {
+                let layer = usize::from(phase == 0);
+                let ours = cutscenes.commands(data, &game.world, dialogue, layer)?;
+                compare(index, &original.commands, &ours);
+
+                let picture = cutscenes.draw(data, &game.world, dialogue, layer)?;
+                if let Some(number) = original.picture
+                    && let Some(difference) = difference(prefix, number, &picture)?
+                {
+                    eprintln!("picture {index}: {difference}");
+                }
             }
 
             if let Some(directory) = pictures.filter(|_| phase == 1) {
@@ -97,25 +110,43 @@ impl Replay<'_> {
     }
 }
 
-/// Splits a recording into the commands of each pass.
+/// What the original did in a pass.
+#[derive(Default)]
+struct Pass {
+    commands: Vec<Command>,
+    /// Number of the frame in which the hardware drew the result.
+    picture: Option<u32>,
+}
+
+/// Splits a recording into passes.
 ///
-/// The scene sets its lights just before its first pass, so older commands are left out.
-fn recorded_passes(prefix: &str) -> Result<Vec<Vec<Command>>, Box<dyn Error>> {
-    let mut passes = vec![Vec::new()];
+/// The scene sets its lights just before its first pass, so what is older is left out.
+fn recorded_passes(prefix: &str) -> Result<Vec<Pass>, Box<dyn Error>> {
+    let mut passes = Vec::new();
+    let mut pass = Pass::default();
+
     for entry in read(prefix)? {
-        let Entry::Command(command) = entry else {
-            continue;
+        let command = match entry {
+            Entry::Command(command) => command,
+            Entry::Picture { number, .. } => {
+                if let Some(last) = passes.last_mut() {
+                    let Pass { picture, .. } = last;
+                    picture.get_or_insert(number);
+                }
+                continue;
+            }
         };
 
         if matches!(command, Command::LightColour(..)) {
-            passes = vec![Vec::new()];
+            passes.clear();
+            pass = Pass::default();
             continue;
         }
-        if let Some(pass) = passes.last_mut() {
-            pass.push(command);
-        }
-        if command == Command::Swap {
-            passes.push(Vec::new());
+
+        let ends = command == Command::Swap;
+        pass.commands.push(command);
+        if ends {
+            passes.push(mem::take(&mut pass));
         }
     }
 

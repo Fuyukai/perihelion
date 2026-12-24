@@ -6,6 +6,7 @@
 mod cutscene;
 mod data;
 mod dialogue;
+mod effects;
 mod game;
 mod table;
 mod world;
@@ -16,6 +17,7 @@ pub use dialogue::{
     Choices, Dialogue, DialogueInput, Figure, Font, Glyph, Item, Layer, Mark, Plate, Portrait,
     Shake, Stage,
 };
+pub use effects::{Dice, EffectTable, Effects, Particle};
 pub use game::{Choice, Event, Game, Pending};
 pub use table::DataTable;
 pub use world::{World, WorldHost};

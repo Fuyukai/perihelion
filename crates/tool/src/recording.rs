@@ -1,6 +1,6 @@
 use std::{error::Error, fs};
 
-use perihelion_graphics::Command;
+use perihelion_graphics::{Command, SpacePixel, WIDTH};
 
 /// Marks a picture in the recording. Lower numbers are commands.
 const PICTURE: u32 = 0x100;
@@ -62,6 +62,42 @@ pub fn read(prefix: &str) -> Result<Vec<Entry>, Box<dyn Error>> {
     }
 
     Ok(entries)
+}
+
+/// Compares a picture with the one that the hardware drew in a frame.
+///
+/// Returns the number of pixels that differ and where the first of them is, unless all
+/// are the same.
+pub fn difference(
+    prefix: &str,
+    number: u32,
+    picture: &[SpacePixel],
+) -> Result<Option<String>, Box<dyn Error>> {
+    let original = fs::read(format!("{prefix}{number:05}.3d"))?;
+    let wrong: Vec<_> = original
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(picture)
+        .enumerate()
+        .filter(|(_, (original, ours))| **original != bytes(ours))
+        .map(|(at, _)| at)
+        .collect();
+
+    Ok(wrong.first().map(|first| {
+        format!(
+            "{} pixels differ, first at {}, {}",
+            wrong.len(),
+            first % WIDTH,
+            first / WIDTH,
+        )
+    }))
+}
+
+/// Returns a pixel as recordings have it.
+pub fn bytes(pixel: &SpacePixel) -> [u8; 4] {
+    let [red, green, blue] = pixel.colour;
+    [red, green, blue, pixel.alpha]
 }
 
 /// Reads the words at the start of a record.

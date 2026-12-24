@@ -5,6 +5,7 @@ version.workspace = true
 publish.workspace = true
 
 [dependencies]
+perihelion-fixed.workspace = true
 perihelion-game.workspace = true
 perihelion-graphics.workspace = true
 perihelion-rom.workspace = true

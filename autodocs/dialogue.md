@@ -86,7 +86,8 @@ Not covered:
 
 The main engine draws the lower screen in phase 1 and the upper screen in phase 0.
 The other screen shows a 15-bit capture of its last picture. The planes and sprites
-of the lower screen are implemented. The cutscenes and the upper screen are not.
+of the lower screen are implemented, and so are the cutscenes of both, which
+[cutscenes.md](cutscenes.md) describes. The screens are not put together yet.
 
 | Layer | Contents | Priority |
 |---|---|---|

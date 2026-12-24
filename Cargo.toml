@@ -9,6 +9,7 @@ publish = false
 
 [workspace.dependencies]
 perihelion-debugger = { path = "crates/debugger" }
+perihelion-fixed = { path = "crates/fixed" }
 perihelion-game = { path = "crates/game" }
 perihelion-graphics = { path = "crates/graphics" }
 perihelion-rom = { path = "crates/rom" }

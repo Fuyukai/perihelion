@@ -208,7 +208,7 @@ impl Game {
         } else {
             dialogue.tick();
         }
-        dialogue.play(usize::from(!lower));
+        dialogue.play(data, &mut self.world.dice, usize::from(!lower));
         dialogue.change(usize::from(lower), self.script.parameters[0]);
         dialogue.load(data, &self.world.setting());
         dialogue.brighten();

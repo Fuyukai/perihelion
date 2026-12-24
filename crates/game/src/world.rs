@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use perihelion_script::{Effect, NativeField, Operand, ScriptHost, ScriptState, Table};
 
-use crate::{Area, DataTable, GameData, cutscene::Setting};
+use crate::{Area, DataTable, Dice, GameData, cutscene::Setting};
 
 const UNIDENTIFIED_COUNT: usize = 35;
 const SHIP_COUNT: usize = 10;
@@ -22,6 +22,8 @@ pub struct World {
     ships: Arc<[[u8; SHIP_SIZE]; SHIP_COUNT]>,
     /// The region of space in which the game takes place.
     pub area: Area,
+    /// The random numbers that effects use.
+    pub dice: Dice,
 }
 
 impl World {
@@ -29,6 +31,8 @@ impl World {
     pub fn new(data: &GameData) -> Self {
         /// The area that the title scenes load in a new game.
         const FIRST_AREA: i32 = 1;
+        /// Any state will do. The original's depends on when the console was switched on.
+        const FIRST_STATE: u64 = 1;
 
         let mut ship = [0; SHIP_SIZE];
         ship[SHIP_TYPE..SHIP_TYPE + 4].copy_from_slice(&(-1_i32).to_le_bytes());
@@ -38,6 +42,7 @@ impl World {
             unidentified: [0; UNIDENTIFIED_COUNT],
             ships: Arc::new([ship; SHIP_COUNT]),
             area: Area::load(data, FIRST_AREA).unwrap_or_default(),
+            dice: Dice { state: FIRST_STATE },
         }
     }
 

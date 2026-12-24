@@ -46,11 +46,14 @@ enum Action {
         /// Value of the counter at `0x027e00a0` when the trace starts. Shakes follow it.
         #[arg(long, default_value_t = 0)]
         clock: u32,
-        /// Recording of the commands that the original sent during the trace, to compare
+        /// State of the generator at `0x02074134` when the trace starts. Effects follow it.
+        #[arg(long)]
+        dice: Option<u64>,
+        /// Recording of the geometry that the original drew during the trace, to compare
         /// with ours. This is what `geometry` was given in the script of
         /// `autodocs/tools/melon`.
         #[arg(long)]
-        commands: Option<String>,
+        recording: Option<String>,
     },
     /// Draws recorded geometry commands, and compares the pictures with the original's.
     Geometry {
@@ -96,15 +99,17 @@ fn main() -> Result<(), Box<dyn Error>> {
             segment,
             pictures,
             clock,
-            commands,
+            dice,
+            recording,
         } => {
             let data = GameData::load(rom)?;
             let replay = dialogue::Replay {
                 trace: &trace,
                 segment,
                 clock,
+                dice,
                 pictures: pictures.as_deref(),
-                commands: commands.as_deref(),
+                recording: recording.as_deref(),
             };
             replay.run(&data)?;
         }

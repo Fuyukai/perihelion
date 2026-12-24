@@ -1,12 +1,13 @@
 use std::collections::BTreeMap;
 
+use perihelion_fixed::sine_cosine;
 use perihelion_game::{Actor, CameraPose, Cutscene, Dialogue, GameData, World};
 use perihelion_graphics::{
     Backing, Camera, Command, Geometry, Lens, Matrix, MatrixMode, Model, MotionSet, Pose, Skin,
     SpaceFrame, Texture, TextureMemory, draw,
 };
 
-use crate::ViewError;
+use crate::{ViewError, effects::EffectView};
 
 /// Distance between the camera and the point that its pose names.
 const DISTANCE: i32 = 0x1000;
@@ -98,6 +99,7 @@ pub struct CutsceneView {
     geometry: Geometry,
     shelves: [Shelf; 2],
     casts: [Cast; 2],
+    effects: EffectView,
 }
 
 impl CutsceneView {
@@ -116,9 +118,14 @@ impl CutsceneView {
         };
 
         let mut skins = BTreeMap::new();
-        for name in EFFECTS {
-            load_prop(data, name, false, &mut memory, &mut lower, &mut skins)?;
-        }
+        let props = EFFECTS
+            .iter()
+            .map(|name| load_prop(data, name, false, &mut memory, &mut lower, &mut skins))
+            .collect::<Result<Vec<_>, _>>()?;
+        let effects = EffectView {
+            skin: props.first().map(|prop| prop.skin).unwrap_or_default(),
+            sets: props.into_iter().map(|prop| prop.model).collect(),
+        };
 
         let mut geometry = Geometry::default();
         for command in lights() {
@@ -130,6 +137,7 @@ impl CutsceneView {
             geometry,
             shelves: [lower, upper],
             casts: <[Cast; 2]>::default(),
+            effects,
         })
     }
 
@@ -141,17 +149,17 @@ impl CutsceneView {
         dialogue: &Dialogue,
         layer: usize,
     ) -> Result<SpaceFrame, ViewError> {
-        const CLEAR: Backing = Backing {
+        let backing = Backing {
             colour: 0,
             alpha: 31,
-            highlights: [0; 32],
+            highlights: world.area.highlights,
         };
 
         for command in self.commands(data, world, dialogue, layer)? {
             self.geometry.run(&command);
         }
 
-        Ok(draw(&self.geometry, &self.memory, &CLEAR))
+        Ok(draw(&self.geometry, &self.memory, &backing))
     }
 
     /// Returns the commands that draw a layer of the scene.
@@ -194,6 +202,9 @@ impl CutsceneView {
                 perform(motions, actor, &mut poses);
             }
             prop.model.draw(&poses, &camera, prop.skin, &mut commands);
+        }
+        if layer == 0 {
+            self.effects.draw(&dialogue.effects, &camera, &mut commands);
         }
         commands.push(Command::Swap);
 
@@ -266,7 +277,7 @@ fn drift(index: usize, speed: usize, time: i32, clock: u32) -> [u16; 3] {
         0 => (clock & 0xff) << 8,
         _ => (clock & 0x1fff) << 3,
     };
-    let [sway, _] = perihelion_graphics::sine_cosine(phase as u16);
+    let [sway, _] = sine_cosine(phase as u16);
     let turned = (time - 1).wrapping_mul((TURNS[index] * factor) as i32);
 
     [

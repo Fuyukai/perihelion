@@ -4,7 +4,7 @@ use perihelion_rom::{Rom, RomError};
 use perihelion_script::{Script, ScriptError, SpeakerNames, VariableNames};
 use thiserror::Error;
 
-use crate::{DataTable, dialogue::Font};
+use crate::{DataTable, EffectTable, dialogue::Font};
 
 /// Files that hold the initial tables, in the order the scripts number them.
 const TABLE_FILES: [&str; 17] = [
@@ -45,6 +45,9 @@ pub enum LoadError {
     /// The program does not contain the dialogue font's measurements.
     #[error("the ROM has no dialogue font")]
     Font,
+    /// The file that describes the effects of cutscenes is truncated.
+    #[error("the description of the effects is truncated")]
+    Effects,
 }
 
 /// Everything about the game that does not change while it runs.
@@ -58,6 +61,8 @@ pub struct GameData {
     pub speakers: SpeakerNames,
     /// Measurements of the dialogue characters.
     pub font: Font,
+    /// The effects that cutscenes can start.
+    pub effects: EffectTable,
     pub(crate) tables: Vec<Arc<DataTable>>,
     rom: Rom,
 }
@@ -70,6 +75,7 @@ impl GameData {
         let speakers =
             SpeakerNames::read(|address| rom.program(address)).ok_or(LoadError::Speakers)?;
         let font = Font::read(|address| rom.program(address)).ok_or(LoadError::Font)?;
+        let effects = EffectTable::load(&rom)?.ok_or(LoadError::Effects)?;
         let tables = TABLE_FILES
             .iter()
             .map(|name| {
@@ -84,6 +90,7 @@ impl GameData {
             variables,
             speakers,
             font,
+            effects,
             tables,
             rom,
         })

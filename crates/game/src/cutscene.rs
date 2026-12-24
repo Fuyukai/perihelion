@@ -2,12 +2,15 @@
 
 use perihelion_script::CutsceneFiles;
 
-use crate::GameData;
+use crate::{GameData, effects::Burst};
 
 const KEY_SIZE: usize = 0x18;
 const PLACE_SIZE: usize = 0x28;
 const EVENT_SIZE: usize = 0x24;
 const PLACE_LIMIT: usize = 32;
+
+const START_EFFECT: i32 = 0;
+const CHANGE_MOTION: i32 = 5;
 
 const NAME: usize = 0x18;
 const BACKDROPS: &str = "P000";
@@ -55,18 +58,24 @@ pub struct Area {
     pub backdrops: [u32; 2],
     /// How fast each of them moves.
     pub speeds: [usize; 2],
+    /// Colours of highlights, from the darkest to the brightest.
+    pub highlights: [u16; 32],
 }
 
 impl Area {
     /// Loads an area by number.
     pub(crate) fn load(data: &GameData, id: i32) -> Option<Self> {
-        let path = format!("/data/Config/AREA{id:03}.dat");
-        let [first, second, _, speeds] = numbers(data.file(&path).ok()?)?;
+        const HIGHLIGHTS: usize = 0x10;
+
+        let file = data.file(&format!("/data/Config/AREA{id:03}.dat")).ok()?;
+        let [first, second, _, speeds] = numbers(file)?;
+        let highlights = file.get(HIGHLIGHTS..)?.as_chunks().0.first_chunk()?;
         let speed = |shift: i32| usize::try_from(speeds >> shift & 7).unwrap_or_default();
 
         Some(Self {
             backdrops: [first, second].map(i32::cast_unsigned),
             speeds: [speed(0), speed(3)],
+            highlights: highlights.map(u16::from_le_bytes),
         })
     }
 }
@@ -106,6 +115,8 @@ pub struct Cutscene {
     pub actors: Vec<Actor>,
     /// Numbers of the models that surround the camera, if it takes place in space.
     pub backdrops: Option<[u32; 2]>,
+    /// Position, pitch, and yaw of everyone in the file, also of those who are left out.
+    places: Vec<([i32; 3], [i32; 2])>,
     keys: Vec<Key>,
     key: usize,
     events: Vec<Event>,
@@ -158,6 +169,11 @@ impl Cutscene {
             .flatten()
             .take(PLACE_LIMIT)
             .collect();
+        scene.places = cast
+            .iter()
+            .filter_map(|record| numbers(record))
+            .map(|[_, x, y, z, pitch, yaw]| ([x, y, z], [pitch, yaw]))
+            .collect();
         scene.assemble(data, &cast, setting);
 
         scene
@@ -184,25 +200,23 @@ impl Cutscene {
             }
 
             // Models that are left out do not take their places with them.
-            let Some([_, x, y, z, _, angle]) =
-                cast.get(self.actors.len()).and_then(|place| numbers(place))
-            else {
+            let Some((position, [_, angle])) = self.places.get(self.actors.len()) else {
                 continue;
             };
 
             self.actors.push(Actor {
                 moves: exists(format!("/data/Cg/Motion/{name}.mot")),
                 name,
-                position: [x, y, z],
-                angle: angle as u16,
+                position: *position,
+                angle: *angle as u16,
                 motion: None,
                 age: 0,
             });
         }
     }
 
-    /// Moves the cutscene on by one step, and the camera with it.
-    pub(crate) fn play(&mut self, camera: &mut CameraPose) {
+    /// Moves the cutscene on by one step, and the camera with it. This can start an effect.
+    pub(crate) fn play(&mut self, camera: &mut CameraPose) -> Option<Burst> {
         self.time += 1;
         let reached = self
             .keys
@@ -211,9 +225,7 @@ impl Cutscene {
             .position(|key| key.time == self.time);
         self.key = reached.unwrap_or(self.key);
 
-        let Some(key) = self.keys.get(self.key) else {
-            return;
-        };
+        let key = self.keys.get(self.key)?;
 
         let next = self.keys.get(self.key + 1).unwrap_or(key);
         let elapsed = self.time - key.time;
@@ -234,21 +246,47 @@ impl Cutscene {
             }),
         };
 
-        for event in self.events.iter().filter(|event| event.time == self.time) {
-            const CHANGE_MOTION: i32 = 5;
+        // Of several events at one moment, only the first happens.
+        let event = *self.events.iter().find(|event| event.time == self.time)?;
+        let owner = usize::try_from(event.values[0]).ok();
 
-            let [actor, motion, ..] = event.values;
-            let actor = usize::try_from(actor)
-                .ok()
-                .and_then(|actor| self.actors.get_mut(actor));
-
-            if event.kind == CHANGE_MOTION
-                && let Some(actor) = actor
-            {
-                actor.motion = usize::try_from(motion).ok();
-                actor.age = 0;
+        match event.kind {
+            START_EFFECT => return self.burst(event.values, owner),
+            CHANGE_MOTION => {
+                if let Some(actor) = owner.and_then(|owner| self.actors.get_mut(owner)) {
+                    actor.motion = usize::try_from(event.values[1]).ok();
+                    actor.age = 0;
+                }
             }
+            _ => {}
         }
+
+        None
+    }
+
+    /// Returns the effect that an event starts at one of the places.
+    fn burst(&self, values: [i32; 7], owner: Option<usize>) -> Option<Burst> {
+        const LAST_ANGLE: i32 = 0xffff;
+
+        let [_, effect, x, y, z, pitch, yaw] = values;
+        let (start, angles) = owner
+            .and_then(|owner| self.places.get(owner).copied())
+            .unwrap_or_default();
+
+        // Angles past either end of the range become the other end.
+        let angles = [pitch + angles[0], yaw + angles[1]].map(|angle| match angle {
+            ..0 => LAST_ANGLE,
+            0..=LAST_ANGLE => angle,
+            _ => 0,
+        });
+
+        Some(Burst {
+            effect: usize::try_from(effect).ok()?,
+            owner,
+            position: [x + start[0], y + start[1], z + start[2]],
+            angles: angles.map(|angle| angle as u16),
+            repeats: None,
+        })
     }
 }
 

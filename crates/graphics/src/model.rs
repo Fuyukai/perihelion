@@ -23,13 +23,23 @@ pub struct Pose {
     pub position: [i32; 3],
 }
 
+/// How a part turns with the camera. In a whole model, this only matters for the first part.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Facing {
+    /// It does not.
+    Fixed,
+    /// It always faces the camera.
+    Camera,
+    /// It turns around its vertical axis.
+    Upright,
+}
+
 /// A part of a model.
 #[derive(Debug, Clone)]
 struct Node {
     child: Option<usize>,
     sibling: Option<usize>,
-    /// Whether it always faces the camera. This only matters for the first part.
-    faces_camera: bool,
+    facing: Facing,
     /// Numbers of a material and a list of commands for each of its surfaces.
     surfaces: Vec<[usize; 2]>,
 }
@@ -74,24 +84,44 @@ impl Material {
 
     /// Returns the commands that prepare for a surface.
     fn commands(&self, skin: Skin) -> impl Iterator<Item = Command> {
+        self.colours()
+            .into_iter()
+            .chain([Command::Attributes(self.attributes)])
+            .chain(self.textures(skin))
+    }
+
+    const fn colours(&self) -> [Command; 2] {
+        [
+            Command::DiffuseAmbient(self.diffuse_ambient),
+            Command::SpecularEmission(self.specular_emission),
+        ]
+    }
+
+    fn textures(&self, skin: Skin) -> impl Iterator<Item = Command> {
         let texture = if self.is_textured {
             skin.texture | self.wrapping
         } else {
             0
         };
+        let palette = self
+            .has_palette
+            .then_some(Command::TexturePalette(skin.palette));
 
-        [
-            Command::DiffuseAmbient(self.diffuse_ambient),
-            Command::SpecularEmission(self.specular_emission),
-            Command::Attributes(self.attributes),
-            Command::Texture(texture),
-        ]
-        .into_iter()
-        .chain(
-            self.has_palette
-                .then_some(Command::TexturePalette(skin.palette)),
-        )
+        [Command::Texture(texture)].into_iter().chain(palette)
     }
+}
+
+/// One of the shapes in a model that is a collection of them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Shape {
+    /// Number of the shape.
+    pub index: usize,
+    /// Position in space.
+    pub position: [i32; 3],
+    /// Pitch and yaw, for a shape that does not turn with the camera.
+    pub angles: [u16; 2],
+    /// Attributes of its polygons.
+    pub attributes: u32,
 }
 
 /// A model (`.mdl`).
@@ -127,7 +157,11 @@ impl Model {
             nodes.push(Node {
                 child: link(0x41),
                 sibling: link(0x42),
-                faces_camera: record[0x43] == 1,
+                facing: match record[0x43] {
+                    1 => Facing::Camera,
+                    2 => Facing::Upright,
+                    _ => Facing::Fixed,
+                },
                 surfaces: (0..usize::from(count))
                     .map(|surface| {
                         let at = surfaces + surface * 8;
@@ -182,6 +216,49 @@ impl Model {
         self.cover(0, skin, commands);
     }
 
+    /// Adds the commands that draw one shape of a model that is a collection of them.
+    ///
+    /// The surface has the look of the same number in `looks`, which `skin` belongs to.
+    pub fn draw_shape(
+        &self,
+        shape: &Shape,
+        looks: &Self,
+        skin: Skin,
+        camera: &Camera,
+        commands: &mut Vec<Command>,
+    ) {
+        // The first part only holds the others together.
+        let index = shape.index;
+        let (Some(node), Some(look), Some(list)) = (
+            self.nodes.get(index + 1),
+            looks.materials.get(index),
+            self.lists.get(index),
+        ) else {
+            return;
+        };
+
+        let mut frame = camera.frame();
+        frame.shift(shape.position);
+        let [pitch, yaw] = match node.facing {
+            Facing::Fixed => shape.angles,
+            Facing::Camera => camera.angles,
+            Facing::Upright => [0, camera.angles[1]],
+        };
+        frame.turn(1, yaw);
+        frame.turn(0, pitch.wrapping_neg());
+
+        commands.extend(look.colours());
+        commands.extend(look.textures(skin));
+        commands.extend([
+            Command::Attributes(shape.attributes),
+            Command::Mode(MatrixMode::PositionAndDirection),
+            Command::Mode(MatrixMode::Position),
+            Command::Load(Matrix::from_rows(&frame.position)),
+            Command::Store(index as u8),
+        ]);
+        commands.extend(list);
+    }
+
     /// Prepares the matrices of a part, and of those that belong to it or follow it.
     fn place(
         &self,
@@ -195,7 +272,7 @@ impl Model {
             return;
         };
 
-        let faces_camera = index == 0 && node.faces_camera;
+        let faces_camera = index == 0 && node.facing == Facing::Camera;
         let [mut pitch, mut yaw, roll] = pose.angles;
         if faces_camera {
             pitch = pitch.wrapping_sub(camera.angles[0]);
