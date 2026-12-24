@@ -1,5 +1,6 @@
 //! Runs the game, with its debugger on a local web page.
 
+mod audio;
 mod names;
 mod storage;
 mod window;
@@ -18,7 +19,7 @@ use perihelion_game::GameData;
 use perihelion_rom::Rom;
 use perihelion_script::Phrasing;
 
-use crate::storage::Storage;
+use crate::{audio::Audio, storage::Storage};
 
 #[derive(Debug, Parser)]
 #[command(about)]
@@ -42,7 +43,8 @@ struct Arguments {
 
 fn main() -> Result<(), Box<dyn Error>> {
     let arguments = Arguments::parse();
-    let data = GameData::load(Rom::open(&arguments.rom)?)?;
+    let rom = Arc::new(Rom::open(&arguments.rom)?);
+    let data = GameData::load(Arc::clone(&rom))?;
 
     let mut labels = data.script.labels().clone();
     if let Some(directory) = &arguments.names {
@@ -80,5 +82,6 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
     });
 
-    window::open(session, data, storage)
+    let audio = Audio::open(rom).map_err(|problem| format!("There is no sound: {problem}"));
+    window::open(session, data, storage, audio)
 }

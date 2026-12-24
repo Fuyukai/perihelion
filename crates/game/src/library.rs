@@ -4,6 +4,7 @@ use crate::{
     Button, Buttons, Category, Choice, Face, GameData, Input, World,
     map::hit,
     scroller::{Scroller, TOP, Track},
+    sounds::{Reply, Sounds},
 };
 
 const ROW_HEIGHT: i32 = 24;
@@ -280,6 +281,7 @@ impl Library {
         input: Input,
         is_open: bool,
         lower: bool,
+        sounds: &mut Sounds,
     ) -> Option<LibraryWish> {
         const INFO: u8 = 1;
         const BACK: u8 = 2;
@@ -292,7 +294,7 @@ impl Library {
             self.listed = self.selected;
         }
 
-        self.touch_row(input);
+        self.touch_row(input, sounds);
         self.spin = (self.spin - (self.spin >> 5)).clamp(0, FASTEST);
         if lower {
             self.named = self.selected;
@@ -320,13 +322,16 @@ impl Library {
             BACK => Some(LibraryWish::Back),
             _ => None,
         };
+        if wish.is_some() {
+            sounds.reply(Reply::Press);
+        }
 
         self.distance = self.next_distance;
         self.zoom(input);
         wish
     }
 
-    fn touch_row(&mut self, input: Input) {
+    fn touch_row(&mut self, input: Input, sounds: &mut Sounds) {
         let row = input
             .tap
             .filter(|[x, y]| (0x71..0xf0).contains(x) && (TOP + 1..0x98).contains(y))
@@ -337,6 +342,7 @@ impl Library {
         if let Some(row) = row.filter(|row| *row < self.records.len() && *row != self.selected) {
             self.selected = row;
             self.spin = PUSH;
+            sounds.reply(Reply::Press);
         }
     }
 

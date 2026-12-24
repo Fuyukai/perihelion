@@ -104,3 +104,51 @@ index 1204741..a198322 100644
  }
  
  void GPU3D::SetRenderXPos(u16 xpos) noexcept
+diff --git a/src/SPU.cpp b/src/SPU.cpp
+index 3c4aca7..3fe18ec 100644
+--- a/src/SPU.cpp
++++ b/src/SPU.cpp
+@@ -25,6 +25,7 @@
+ #include "DSi.h"
+ #include "DSi_I2S.h"
+ #include "SPU.h"
++#include "Trace.h"
+ 
+ #include "blip-buf/blip_buf.h"
+ 
+@@ -1000,6 +1001,8 @@ void SPU::Mix(u32 spucycles)
+         output[1] &= 0xFFC0;
+     }
+ 
++    if (Trace::OnSoundMix) Trace::OnSoundMix(output[0], output[1]);
++
+     BlipTimer += spucycles;
+     if (BlipTimer >= 8191 * 512)
+         BlipTimer = 8191 * 512;
+@@ -1265,6 +1268,8 @@ u32 SPU::Read32(u32 addr)
+ 
+ void SPU::Write8(u32 addr, u8 val)
+ {
++    if (Trace::OnSoundWrite) Trace::OnSoundWrite(addr, val, 1);
++
+     if (addr < 0x04000500)
+     {
+         SPUChannel* chan = &Channels[(addr >> 4) & 0xF];
+@@ -1306,6 +1311,8 @@ void SPU::Write8(u32 addr, u8 val)
+ 
+ void SPU::Write16(u32 addr, u16 val)
+ {
++    if (Trace::OnSoundWrite) Trace::OnSoundWrite(addr, val, 2);
++
+     if (addr < 0x04000500)
+     {
+         SPUChannel* chan = &Channels[(addr >> 4) & 0xF];
+@@ -1355,6 +1362,8 @@ void SPU::Write16(u32 addr, u16 val)
+ 
+ void SPU::Write32(u32 addr, u32 val)
+ {
++    if (Trace::OnSoundWrite) Trace::OnSoundWrite(addr, val, 4);
++
+     if (addr < 0x04000500)
+     {
+         SPUChannel* chan = &Channels[(addr >> 4) & 0xF];

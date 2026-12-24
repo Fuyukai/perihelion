@@ -19,8 +19,15 @@ pub enum Effect {
     StopMusic {
         fade: i32,
     },
-    PlaySound(i32),
-    StopSound(i32),
+    PlayRecording(i32),
+    StopRecording,
+    PlaySoundEffect(i32),
+    StopSoundEffect {
+        id: i32,
+        fade: i32,
+    },
+    /// Plays a recording in place of the music, or ends it.
+    PlayRecordedMusic(Option<i32>),
     QueueBattleEffect([i32; 4]),
     PrepareEnemies(i32),
     LoadArea(i32),
@@ -301,8 +308,8 @@ impl<'game, Host: ScriptHost> Engine<'game, Host> {
                 }
             }
             Command::StopMusic { fade } => self.perform(Effect::StopMusic { fade }),
-            Command::PlaySound(id) => self.perform(Effect::PlaySound(id)),
-            Command::StopSound(mode) => self.perform(Effect::StopSound(mode)),
+            Command::PlayRecording(id) => self.perform(Effect::PlayRecording(id)),
+            Command::StopRecording => self.perform(Effect::StopRecording),
             Command::SetParameter { index, value } => {
                 self.state.parameters[index] = truncate(self.read(value)?);
             }
@@ -457,7 +464,8 @@ impl<'game, Host: ScriptHost> Engine<'game, Host> {
         Ok(())
     }
 
-    fn perform(&mut self, effect: Effect) {
+    /// Asks for something outside of the engine.
+    pub fn perform(&mut self, effect: Effect) {
         self.host.perform(effect, self.state);
     }
 

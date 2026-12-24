@@ -7,7 +7,7 @@ mod stage;
 use std::{mem, ops::Range};
 
 use perihelion_script::{
-    Command, CutsceneFiles, Engine, Next, Operand, ScriptFault, ScriptHost, Step, TextPart,
+    Command, CutsceneFiles, Effect, Engine, Next, Operand, ScriptFault, ScriptHost, Step, TextPart,
 };
 
 pub use font::Font;
@@ -18,7 +18,8 @@ use stage::{MARK_STEPS, Marks};
 
 use crate::{
     Buttons, Dice, Effects, GameData, Input,
-    cutscene::{CameraPose, Cutscene, Setting},
+    cutscene::{CameraPose, Cue, Cutscene, Setting},
+    sounds::{Reply, Sounds},
 };
 
 /// Number of the speaker while nobody speaks.
@@ -188,6 +189,8 @@ pub struct Dialogue {
     selected: Option<i32>,
     /// The choice that lights up before it counts, and the age of its look.
     pressed: Option<(i32, u32)>,
+    /// Whether that choice has already been heard.
+    has_answered: bool,
     /// The choice made in the current segment, once the page has gone.
     pub(crate) picked: Option<i32>,
     cooldown: i32,
@@ -225,6 +228,7 @@ impl Default for Dialogue {
             selecting: false,
             selected: None,
             pressed: None,
+            has_answered: false,
             picked: None,
             cooldown: COOLDOWN,
             skip: false,
@@ -291,6 +295,7 @@ impl Dialogue {
         reply: Option<i32>,
     ) -> Result<Step, ScriptFault> {
         self.pressed = None;
+        self.has_answered = false;
 
         loop {
             self.finish_page(engine)?;
@@ -366,6 +371,7 @@ impl Dialogue {
             }
 
             self.selected = Some(row);
+            self.has_answered = true;
             None
         });
 
@@ -407,7 +413,7 @@ impl Dialogue {
     }
 
     /// Reacts to the player. This happens on every pass of the scene.
-    pub fn listen(&mut self, input: Input) {
+    pub(crate) fn listen(&mut self, input: Input, sounds: &mut Sounds) {
         const SKIP: Buttons = Buttons::L.with(Buttons::R);
 
         let skip = input.held.any(SKIP);
@@ -458,6 +464,7 @@ impl Dialogue {
             && let Some(row) = self.choice_at(touch)
         {
             if input.lights_buttons {
+                sounds.reply(Reply::Choose);
                 self.pressed = Some((row, 0));
             } else {
                 self.selected = Some(row);
@@ -589,6 +596,9 @@ impl Dialogue {
                 return Ok(false);
             };
 
+            if !mem::take(&mut self.has_answered) {
+                engine.perform(Effect::PlaySoundEffect(Reply::Choose as i32));
+            }
             if let Some(result) = self.layout.choices.result {
                 engine.write(result, selected)?;
             }
@@ -597,6 +607,10 @@ impl Dialogue {
             self.layout.choices.count = 0;
         } else if self.needs_player && !self.advance {
             return Ok(false);
+        }
+
+        if self.advance && !self.skip {
+            engine.perform(Effect::PlaySoundEffect(Reply::Press as i32));
         }
 
         self.prompt = false;
@@ -786,6 +800,24 @@ impl Dialogue {
             }
             TextPart::ChoiceStart { .. } => self.selected = None,
             TextPart::NewLine => self.prompt = false,
+            TextPart::SoundEffect(id) => engine.perform(Effect::PlaySoundEffect(*id)),
+            TextPart::StopSoundEffect { id, fade } => engine.perform(Effect::StopSoundEffect {
+                id: *id,
+                fade: *fade,
+            }),
+            TextPart::RecordedMusic { ends, recording } => {
+                let recording = engine.read(*recording)?;
+                match engine.read(*ends)? {
+                    0 => engine.perform(Effect::PlayRecordedMusic(Some(recording))),
+                    1 => engine.perform(Effect::PlayRecordedMusic(None)),
+                    _ => {}
+                }
+            }
+            // Here, the script decides how slowly the music fades away.
+            TextPart::Command(Command::StopMusic { fade: 1.. }) => {
+                let fade = engine.state.parameters[1].into();
+                engine.perform(Effect::StopMusic { fade });
+            }
             TextPart::Command(command) if acts_late(command) => engine.run(command)?,
             _ => {}
         }
@@ -813,9 +845,15 @@ impl Dialogue {
     /// Moves the cutscene of a layer on by one step.
     ///
     /// The effects of both layers move with the upper one. If `repeats` is set, the cutscene of
-    /// the lower one starts again at its end.
-    pub(crate) fn play(&mut self, data: &GameData, dice: &mut Dice, layer: usize, repeats: bool) {
-        self.play_scene(data, dice, layer, repeats && layer == 0);
+    /// the lower one starts again at its end. Returns what is to be heard.
+    pub(crate) fn play(
+        &mut self,
+        data: &GameData,
+        dice: &mut Dice,
+        layer: usize,
+        repeats: bool,
+    ) -> Option<Cue> {
+        let cue = self.play_scene(data, dice, layer, repeats && layer == 0);
 
         if let Some(lower) = self.layers[0].scene.as_ref().filter(|_| layer == 0) {
             let depths = lower.actors.iter().map(|actor| actor.position[2]);
@@ -824,14 +862,22 @@ impl Dialogue {
         if layer == 1 {
             self.effects.step(&data.effects, dice);
         }
+
+        cue
     }
 
-    fn play_scene(&mut self, data: &GameData, dice: &mut Dice, layer: usize, repeats: bool) {
-        let Some(scene) = &mut self.layers[layer].scene else {
-            return;
-        };
-        if let Some(burst) = scene.play(&mut self.camera, repeats) {
+    fn play_scene(
+        &mut self,
+        data: &GameData,
+        dice: &mut Dice,
+        layer: usize,
+        repeats: bool,
+    ) -> Option<Cue> {
+        let scene = self.layers[layer].scene.as_mut()?;
+        let mut cue = scene.play(&mut self.camera, repeats);
+        if let Some(Cue::Burst(burst)) = cue {
             self.effects.start(&data.effects, burst, dice);
+            cue = None;
         }
 
         // The original always moves the models of the lower layer, whichever one it draws.
@@ -846,6 +892,8 @@ impl Dialogue {
                 actor.age += 1;
             }
         }
+
+        cue
     }
 
     /// Loads the cutscenes that the layers have changed to.
@@ -993,7 +1041,7 @@ const fn acts_late(command: &Command) -> bool {
             | Command::PlayMusic(_)
             | Command::PlayMusicFrom(_)
             | Command::StopMusic { .. }
-            | Command::PlaySound(_)
-            | Command::StopSound(_)
+            | Command::PlayRecording(_)
+            | Command::StopRecording
     )
 }

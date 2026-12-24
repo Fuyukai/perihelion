@@ -18,15 +18,12 @@ SPACEPORT, SAVE, CONFIG, and LIBRARY play in a window, and the page follows them
 
 Still open in it:
 
-- `\e,61` is ignored, and `\m,3` fades by 20 instead of by scene parameter 1.
-- Sounds, and the cutscene events 1, 2, 3, and 6, wait for audio.
 - Pass 207 of segment 159 is unexplained.
 
 ## MAP3 scene
 
 It matches the original in five recordings. See [star-map.md](star-map.md). Still open:
 
-- Sounds wait for audio.
 - The smooth mode adds no pictures between those of the original here.
 - The debugger shows places by number, because their names exist only as models.
 
@@ -34,7 +31,6 @@ It matches the original in five recordings. See [star-map.md](star-map.md). Stil
 
 It matches the original in six recordings. See [voyage.md](voyage.md). Still open:
 
-- Sounds wait for audio.
 - The smooth mode adds no pictures between those of the original here.
 - Regions other than the first, and arrival at the end of a route, have not been compared.
 - The history of the debugger grows by about 25 MB per minute while travelling, because the travel
@@ -44,7 +40,6 @@ It matches the original in six recordings. See [voyage.md](voyage.md). Still ope
 
 It matches the original in seven recordings. See [space-port.md](space-port.md). Still open:
 
-- Sounds wait for audio, and so does `PM_BGM_NOW`, which scripts read.
 - The smooth mode adds no pictures between those of the original here.
 - The views after some scenes that do not run yet are assumed.
 
@@ -53,27 +48,33 @@ It matches the original in seven recordings. See [space-port.md](space-port.md).
 It matches the original in five recordings. See [saving.md](saving.md). Still open:
 
 - Saving a finished game, and loading it, have not been compared.
-- Sounds wait for audio.
 
 ## TITMENU scene
 
 It matches the original in seven recordings. See [title-menu.md](title-menu.md). Still open:
 
 - TITLE before it does not run yet.
-- Sounds wait for audio.
 - The smooth mode adds no pictures between those of the original here.
 
 ## CONFIG scene
 
-It matches the original in two recordings. See [settings.md](settings.md). Sounds wait for audio.
+It matches the original in two recordings. See [settings.md](settings.md).
 
 ## LIBRARY scene
 
 It matches the original in seven recordings. See [database.md](database.md). Still open:
 
-- Sounds wait for audio.
 - The smooth mode adds no pictures between those of the original here.
 - The debugger shows records by number, because most of their names exist only as pictures.
+
+## Sound
+
+Music, effects, and recordings match the original, and so does when the scenes ask for them.
+See [sound.md](sound.md). Still open:
+
+- The sound of films is not read.
+- The voices of the crew, which only battles have.
+- Scenes that do not run yet are silent, except for their music.
 
 ## Rendering
 
@@ -84,8 +85,7 @@ about 6 ms in a release build, and 9 ms in a debug build.
 ## After that
 
 The other scenes that a space
-port opens, and MAP4; rendering controls in egui; audio (ffmpeg for ADX,
-vgmtrans-cli for Nitro music on first boot, stored as Opus); the battle last.
+port opens, and MAP4; rendering controls in egui; the battle last.
 
 ## Also open
 

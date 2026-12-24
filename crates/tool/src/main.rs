@@ -8,6 +8,7 @@ mod library;
 mod port;
 mod recording;
 mod saves;
+mod sound;
 mod title_menu;
 mod travel;
 
@@ -16,6 +17,7 @@ use std::{
     fs::File,
     io::{BufWriter, Write},
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 use clap::{Args, Parser, Subcommand};
@@ -59,6 +61,9 @@ struct Travel {
     /// Passes that the original took to use its card.
     #[arg(long, default_value_t = 0)]
     delay: u32,
+    /// File that receives what the scene asks to hear, as `sound_trace.py` writes it.
+    #[arg(long)]
+    sounds: Option<PathBuf>,
 }
 
 impl Travel {
@@ -72,9 +77,10 @@ impl Travel {
             recording: self.recording.as_deref(),
             after: self.after.as_deref(),
             delay: self.delay,
+            sounds: self.sounds.as_deref(),
         };
 
-        let data = GameData::load(rom)?;
+        let data = GameData::load(Arc::new(rom))?;
         match scene {
             Scene::Spaceport => port::run(&replay, &data),
             Scene::Save => saves::run(&replay, &data),
@@ -118,6 +124,9 @@ enum Action {
         /// `autodocs/tools/melon`.
         #[arg(long)]
         recording: Option<String>,
+        /// File that receives what the scene asks to hear, as `sound_trace.py` writes it.
+        #[arg(long)]
+        sounds: Option<PathBuf>,
     },
     /// Replays a trace of the original's star map, for comparison.
     Map(Travel),
@@ -148,6 +157,20 @@ enum Action {
         /// File that receives all of its pictures, with three bytes for each pixel.
         #[arg(long)]
         pictures: Option<PathBuf>,
+    },
+    /// Plays music and sounds into files, for comparison.
+    Sound {
+        /// What to play, such as `music=14`, `effect=20`, or `recording=00001`. A time in
+        /// samples can come first, as in `32768:stop-music=20`.
+        #[arg(required = true)]
+        cues: Vec<sound::Cue>,
+        /// Samples to play, of which a second has 32768.
+        #[arg(long, default_value_t = 327_680)]
+        length: usize,
+        /// Start of the names of the files: `PREFIXmix` with the samples, and `PREFIXlog`
+        /// with what the channels did.
+        #[arg(long)]
+        out: String,
     },
     /// Runs every group from a save state and prints a digest of each result.
     RunAll {
@@ -188,8 +211,9 @@ fn main() -> Result<(), Box<dyn Error>> {
             dice,
             repeats,
             recording,
+            sounds,
         } => {
-            let data = GameData::load(rom)?;
+            let data = GameData::load(Arc::new(rom))?;
             let replay = dialogue::Replay {
                 trace: &trace,
                 segment,
@@ -198,6 +222,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 shows_record: repeats,
                 pictures: pictures.as_deref(),
                 recording: recording.as_deref(),
+                sounds: sounds.as_deref(),
             };
             replay.run(&data)?;
         }
@@ -210,6 +235,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         Action::Library(travel) => travel.replay(rom, Scene::Library)?,
         Action::Geometry { prefix, pictures } => geometry::compare(&prefix, pictures.as_deref())?,
         Action::Film { path, pictures } => decode_film(rom.file(&path)?, pictures.as_deref())?,
+        Action::Sound { cues, length, out } => sound::run(rom, &cues, length, &out)?,
         Action::RunAll { state, limit } => run_all(&script, &Memory::open(&state)?, limit),
     }
 

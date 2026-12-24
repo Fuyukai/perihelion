@@ -4,6 +4,7 @@ use crate::{
     Button, Buttons, Effects, Face, GameData, Input, World,
     effects::Burst,
     map::{hit, set},
+    sounds::Reply,
 };
 
 // Script variables.
@@ -240,9 +241,21 @@ impl Voyage {
         let opens_map = !is_over && (input.pressed.any(Buttons::B) || tapped == MAP);
         let changes_monitor = !is_over && tapped == MONITOR;
         let changes_view = tapped == FLEET;
-        self.is_hurrying = input.held.any(Buttons::L.with(Buttons::R)) || touched == HURRY;
+        let hurries = input.held.any(Buttons::L.with(Buttons::R)) || touched == HURRY;
+        let starts_to_hurry = hurries && !self.is_hurrying;
+        self.is_hurrying = hurries;
         world.shows_outside ^= changes_monitor;
         world.shows_fleet ^= changes_view;
+
+        if opens_map {
+            world.sounds.reply(Reply::Decide);
+        }
+        for _ in [changes_monitor, starts_to_hurry, changes_view]
+            .into_iter()
+            .filter(|happens| *happens)
+        {
+            world.sounds.reply(Reply::Press);
+        }
 
         let presses = [opens_map, changes_monitor, changes_view];
         for (button, is_pressed) in self.buttons.iter_mut().zip(presses) {

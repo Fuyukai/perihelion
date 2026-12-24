@@ -16,16 +16,19 @@ use crate::{
     map::{Parting, set},
     port::{self, Outcome, Wish},
     save_screen::SaveWish,
+    sounds::{Reply, recording},
     voyage::Incident,
     world::{Muster, SHIP_COUNT},
 };
 
 const RESULT_FLAG: usize = 1866;
+const HAS_FINISHED: usize = 1744;
 const SKIP_ENCOUNTER: usize = 1335;
 const CANNOT_LEAVE: usize = 1491;
 const DEPARTS: usize = 1227;
 const HERE: usize = 1165;
 const FIRST_ENEMY: i32 = 5;
+const LIBRARY_MUSIC: i32 = 14;
 const LAUNCH_SCRIPT: u16 = 0x1a5;
 const TRAVEL_SCRIPT: u16 = 0x171;
 const ARRIVAL_SCRIPT: u16 = 0x1a2;
@@ -460,7 +463,7 @@ impl Game {
             if lower {
                 dialogue.prepare();
             }
-            dialogue.listen(input);
+            dialogue.listen(input, &mut self.world.sounds);
         } else if lower {
             dialogue.disappear();
         }
@@ -482,7 +485,10 @@ impl Game {
             dialogue.quake(clock);
         }
         let layer = usize::from(!lower);
-        dialogue.play(data, &mut self.world.dice, layer, self.world.shows_record);
+        let repeats = self.world.shows_record;
+        if let Some(cue) = dialogue.play(data, &mut self.world.dice, layer, repeats) {
+            self.world.play_cue(&self.script, cue);
+        }
         dialogue.change(usize::from(lower), self.script.parameters[0]);
         dialogue.load(data, &self.world.setting());
 
@@ -658,12 +664,22 @@ impl Game {
 
         match port.pass(data, &self.world, input, is_open, lower) {
             Some(Wish::Depart) => {
+                self.world.sounds.reply(Reply::Decide);
                 events.push(Event::from(Choice::Depart));
                 self.cast_off(data);
                 events.extend(self.run_through(data));
             }
             Some(Wish::Select(item)) => {
                 let event = Event::from(Choice::Select(item));
+                let is_undecided = match item.result() {
+                    Outcome::Descent(_) => true,
+                    Outcome::Return => port.is_in_town(),
+                    _ => false,
+                };
+                if !is_undecided {
+                    self.world.sounds.reply(Reply::Press);
+                }
+
                 if let Outcome::Scene(scene) = item.result() {
                     self.world.errand = errand(item);
                     self.leave(event, Some(scene));
@@ -691,7 +707,9 @@ impl Game {
             return Vec::new();
         };
         let errand = saves.errand;
-        let Some(wish) = saves.pass(data, input, is_open, self.world.card_delay) else {
+        let world = &mut self.world;
+        let Some(wish) = saves.pass(data, input, is_open, world.card_delay, &mut world.sounds)
+        else {
             return Vec::new();
         };
 
@@ -737,7 +755,7 @@ impl Game {
         let Stage::TitleMenu(menu) = &mut self.stage else {
             return Vec::new();
         };
-        let Some(choice) = menu.pass(data, input, is_open, lower) else {
+        let Some(choice) = menu.pass(data, input, is_open, lower, &mut self.world.sounds) else {
             return Vec::new();
         };
 
@@ -766,6 +784,11 @@ impl Game {
             return Vec::new();
         };
 
+        self.world.sounds.reply(match choice {
+            Choice::Back => Reply::Return,
+            Choice::Done => Reply::Decide,
+            _ => Reply::Choose,
+        });
         self.configure(choice);
         if matches!(choice, Choice::Set(_) | Choice::Defaults) {
             return vec![Event::from(choice)];
@@ -786,7 +809,7 @@ impl Game {
         let Stage::Library(library) = &mut self.stage else {
             return Vec::new();
         };
-        let Some(wish) = library.pass(data, input, is_open, lower) else {
+        let Some(wish) = library.pass(data, input, is_open, lower, &mut self.world.sounds) else {
             return Vec::new();
         };
 
@@ -808,6 +831,7 @@ impl Game {
         let category = self.world.category;
         let bookmark = &mut self.world.bookmarks[category as usize];
         if wish == LibraryWish::Back {
+            self.world.sounds.stop_music(&mut self.script, 0);
             *bookmark = Bookmark::default();
             self.world.opens_database = true;
             self.world.shows_record = false;
@@ -1003,6 +1027,7 @@ impl Game {
             (_, Exit::Renew) => {
                 let card = Arc::clone(&self.world.card);
                 card.load_progress(&mut self.script, &mut self.world);
+                self.world.sounds.restart_music(&mut self.script);
                 self.return_to_port(data, Errand::Load);
                 false
             }
@@ -1023,6 +1048,7 @@ impl Game {
             }
             (_, Exit::Descend | Exit::Ascend) => {
                 self.activity = Activity::Waiting;
+                self.world.sounds.reply(Reply::Press);
                 if let Stage::Port(port) = &mut self.stage {
                     if exit == Exit::Descend {
                         port.descend();
@@ -1078,6 +1104,7 @@ impl Game {
     /// Starts the whole program again. Only the card stays as it is.
     fn reset(&mut self, data: &GameData) {
         *self = Self::new(data, Arc::clone(&self.world.card));
+        self.world.sounds.begin_in_silence();
     }
 
     /// Saves the game in a slot.
@@ -1097,6 +1124,7 @@ impl Game {
         match card.load(slot, &mut self.script, &mut self.world) {
             Loaded::Game => {
                 card.load_progress(&mut self.script, &mut self.world);
+                self.world.sounds.restart_music(&mut self.script);
                 self.return_to_port(data, Errand::Load);
             }
             Loaded::Legacy => self.start(data, NEW_GAME_SCRIPT, Exit::Renew),
@@ -1208,6 +1236,9 @@ impl Game {
 
                 self.curtain.open();
                 self.script.parameters[0] = FADE_SPEED;
+                self.world
+                    .sounds
+                    .play_music(&mut self.script, LIBRARY_MUSIC);
                 Stage::Library(Box::new(Library::open(data, &self.world)))
             }
             _ => Stage::None,
@@ -1215,6 +1246,10 @@ impl Game {
 
         if scene == Scene::Title {
             self.pick_area(data);
+            self.play_title_music();
+        }
+        if scene == Scene::Movie {
+            self.world.sounds.stop_music(&mut self.script, 0);
         }
 
         match scene {
@@ -1232,9 +1267,22 @@ impl Game {
         }
     }
 
+    /// Starts the music of the title, or a song once the game was finished in every way.
+    fn play_title_music(&mut self) {
+        const MUSIC: i32 = 15;
+        const SONG: i32 = 119;
+        const FINISHED_TWICE: i16 = 2;
+
+        let sounds = &mut self.world.sounds;
+        if self.script.variables[HAS_FINISHED].value == FINISHED_TWICE {
+            sounds.play_recording(&self.script, recording(SONG));
+        } else {
+            sounds.play_music(&mut self.script, MUSIC);
+        }
+    }
+
     /// Chooses what the title scenes show behind everything. It changes once the game was finished.
     fn pick_area(&mut self, data: &GameData) {
-        const HAS_FINISHED: usize = 1744;
         const FIRST_AREA: i32 = 1;
         const AREA_COUNT: u32 = 33;
 
@@ -1316,7 +1364,12 @@ impl Game {
     /// Carries out a choice, and returns whether it entered another scene.
     fn choose(&mut self, data: &GameData, choice: Choice) -> bool {
         match choice {
-            Choice::Start => self.enter(data, Scene::TitleMenu),
+            Choice::Start => {
+                self.world.sounds.reply(Reply::Decide);
+                self.world.sounds.stop_recording(&self.script);
+                self.world.sounds.stop_music(&mut self.script, 0);
+                self.enter(data, Scene::TitleMenu);
+            }
             Choice::Battle => self.enter(data, Scene::Game),
             Choice::NewGame => return self.start_own(data, NEW_GAME_SCRIPT),
             Choice::ExtraMode => return self.start_own(data, EXTRA_MODE_SCRIPT),

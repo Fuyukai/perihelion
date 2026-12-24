@@ -1,4 +1,4 @@
-// Reports executed addresses and memory writes of the ARM9, and what the 3D engine does.
+// Reports executed addresses and memory writes of the ARM9, and what the 3D engine and the sound chip do.
 
 #pragma once
 
@@ -22,6 +22,8 @@ extern void (*OnWrite)(ARM&, u32, u32, int);
 extern void (*OnGeometry)(u8, u32);
 extern void (*OnVBlank)();
 extern void (*OnRender)(GPU&);
+extern void (*OnSoundWrite)(u32, u32, int);
+extern void (*OnSoundMix)(s16, s16);
 
 inline void Execute(ARM& cpu, u32 address)
 {

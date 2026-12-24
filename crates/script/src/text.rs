@@ -75,6 +75,14 @@ pub enum TextPart {
         /** Fade length, in frames. */
         fade: i32,
     },
+    /// Plays a recording in place of the music if the first value is zero, and ends it if that
+    /// is one.
+    RecordedMusic {
+        /// Whether it ends.
+        ends: Operand,
+        /// Recording number.
+        recording: Operand,
+    },
     /// Pauses for a number of reveal steps.
     Pause {
         /** Number of steps. */
@@ -171,6 +179,10 @@ impl TextPart {
                 (58, value) => Self::CharacterName(value),
                 (59, first) => Self::Pictures([first, arguments.operand()?, arguments.operand()?]),
                 (60, _) => Self::ShipPicture,
+                (61, ends) => Self::RecordedMusic {
+                    ends,
+                    recording: arguments.operand()?,
+                },
                 _ => return Command::parse(body).map(Self::Command),
             },
             _ => return Command::parse(body).map(Self::Command),

@@ -2,7 +2,7 @@ use perihelion_script::{Scene, ScriptState, Table};
 
 use crate::{
     Area, Buttons, Choice, Effects, GameData, Input, Place, Route, Situation, World,
-    chart::distance, effects::Burst,
+    chart::distance, effects::Burst, sounds::Reply,
 };
 
 // Script variables.
@@ -303,26 +303,27 @@ impl StarMap {
         picks.chain(launch).chain(back).collect()
     }
 
-    /// Changes the route for a place that the player picks, and returns whether it did.
+    /// Changes the route for a place that the player picks, and returns the answer if it did.
     ///
     /// The place before the last one takes the last away, and others are added.
-    pub(crate) fn pick(&mut self, route: &mut Route, row: i32) -> bool {
+    pub(crate) fn pick(&mut self, route: &mut Route, row: i32) -> Option<Reply> {
         if route.last_but_one() == Some(row) {
             if route.length == 2 && self.is_underway {
                 route.nodes.swap(0, 1);
                 self.remaining = route.legs[0] - self.remaining;
-            } else {
-                route.shorten();
+                return Some(Reply::Press);
             }
-            return true;
+
+            route.shorten();
+            return Some(Reply::Return);
         }
 
         if route.places().contains(&row) {
-            return false;
+            return None;
         }
 
         route.extend(row);
-        true
+        Some(Reply::Press)
     }
 
     /// Adds up the length of the route.
@@ -405,9 +406,11 @@ impl StarMap {
 
         if (input.pressed.any(DEEPER) || touched == Spot::Deeper) && self.layer != last {
             self.target = (self.target / LAYER_DEPTH + 1) * LAYER_DEPTH;
+            world.sounds.reply(Reply::Return);
         }
         if (input.pressed.any(SHALLOWER) || touched == Spot::Shallower) && self.layer != first {
             self.target = (self.target / LAYER_DEPTH - 1) * LAYER_DEPTH;
+            world.sounds.reply(Reply::Return);
         }
 
         let spots = [
@@ -430,6 +433,12 @@ impl StarMap {
             Spot::Return if self.can_return => Some(Parting::Return),
             _ => None,
         };
+        if let Some(parting) = parting {
+            world.sounds.reply(match parting {
+                Parting::Launch => Reply::Decide,
+                Parting::Return => Reply::Return,
+            });
+        }
         self.measure(data, world);
 
         parting
@@ -478,8 +487,9 @@ impl StarMap {
                 if is_near
                     && !self.has_launched
                     && self.is_touched(&place, touch)
-                    && self.pick(&mut world.route, row)
+                    && let Some(reply) = self.pick(&mut world.route, row)
                 {
+                    world.sounds.reply(reply);
                     picked = Some(row);
                 }
 

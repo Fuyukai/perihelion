@@ -147,10 +147,10 @@ pub enum Command {
         /** Fade length. */
         fade: i32,
     },
-    /// Plays a numbered sound effect.
-    PlaySound(i32),
-    /// Stops sound effects, using one of two modes.
-    StopSound(i32),
+    /// Plays a numbered recording.
+    PlayRecording(i32),
+    /// Stops the recording.
+    StopRecording,
     /// Sets one of the two parameters handed to the next scene.
     SetParameter {
         /** Parameter number. */
@@ -276,8 +276,8 @@ impl Command {
                 _ => return None,
             },
             b'v' => match arguments.number()? {
-                0 => Self::PlaySound(arguments.number()?),
-                mode @ (1 | 2) => Self::StopSound(mode),
+                0 => Self::PlayRecording(arguments.number()?),
+                1 | 2 => Self::StopRecording,
                 _ => return None,
             },
             b'e' => return Self::parse_event(body, &mut arguments),

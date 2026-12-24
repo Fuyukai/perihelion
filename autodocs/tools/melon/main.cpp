@@ -11,6 +11,7 @@
 #include <iostream>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -35,6 +36,8 @@ void (*OnWrite)(ARM&, u32, u32, int) = nullptr;
 void (*OnGeometry)(u8, u32) = nullptr;
 void (*OnVBlank)() = nullptr;
 void (*OnRender)(GPU&) = nullptr;
+void (*OnSoundWrite)(u32, u32, int) = nullptr;
+void (*OnSoundMix)(s16, s16) = nullptr;
 }
 
 namespace melonDS::Platform
@@ -162,6 +165,7 @@ void* DynamicLibrary_LoadFunction(DynamicLibrary*, const char*) { return nullptr
 
 static int frame = 0;
 static std::vector<Trace::Watch> shown;
+static std::set<u32> reported;
 
 static std::vector<u8> readFile(const std::string& path)
 {
@@ -201,8 +205,36 @@ static u32 keyBit(const std::string& name)
     exit(1);
 }
 
+// A call that the original did not make, inserted where the ARM9 reaches an address.
+struct Call { u32 at, target; std::vector<u32> arguments; bool runs = false; u32 kept[16] = {}, flags = 0; };
+static std::vector<Call> calls;
+
+static bool runCall(ARM& cpu, u32 address)
+{
+    if (calls.empty() || calls[0].at != address) return false;
+
+    Call& call = calls[0];
+    if (call.runs)
+    {
+        std::copy(call.kept, call.kept + 15, cpu.R);
+        cpu.CPSR = call.flags;
+        calls.erase(calls.begin());
+        return calls.empty() ? false : runCall(cpu, address);
+    }
+
+    call.runs = true;
+    call.flags = cpu.CPSR;
+    std::copy(cpu.R, cpu.R + 15, call.kept);
+    std::copy(call.arguments.begin(), call.arguments.end(), cpu.R);
+    cpu.R[14] = address;
+    cpu.JumpTo(call.target);
+    return true;
+}
+
 static void onExecute(ARM& cpu, u32 address)
 {
+    if (runCall(cpu, address) || !reported.count(address)) return;
+
     printf("exec %d %08x", frame, address);
     for (int i = 0; i < 12; i++) printf(" r%d=%x", i, cpu.R[i]);
     printf(" sp=%x lr=%x", cpu.R[13], cpu.R[14]);
@@ -271,6 +303,44 @@ static void onRender(GPU& gpu)
 
     std::ofstream picture(numbered("3d"), std::ios::binary);
     for (int line = 0; line < 192; line++) picture.write((char*)gpu.GPU3D.GetLine(line), 256 * 4);
+}
+
+static std::ofstream soundWrites, soundMix;
+static u32 soundTime = 0;
+static u8 soundRegisters[0x100];
+
+static void putSound(u32 frame, u32 address, u32 value, u32 size, u32 digest)
+{
+    u32 record[6] = {soundTime, frame, address, value, size, digest};
+    soundWrites.write((char*)record, sizeof record);
+}
+
+// The samples that a channel is about to play, as an FNV-1a digest.
+static u32 sampleDigest(u32 channel)
+{
+    u32 source, length;
+    u16 loop;
+    memcpy(&source, soundRegisters + channel * 16 + 4, 4);
+    memcpy(&loop, soundRegisters + channel * 16 + 10, 2);
+    memcpy(&length, soundRegisters + channel * 16 + 12, 4);
+
+    u32 digest = 0x811C9DC5, size = (loop + length) * 4;
+    for (u32 i = 0; i < size && size < 0x100000; i++) digest = (digest ^ NDS::Current->ARM7Read8(source + i)) * 0x01000193;
+    return digest;
+}
+
+static void onSoundWrite(u32 address, u32 value, int size)
+{
+    if (address < 0x04000500) memcpy(soundRegisters + (address & 0xFF), &value, size);
+    bool starts = address < 0x04000500 && ((address & 0xF) == 0 && size == 4 || (address & 0xF) == 3) && value >> (size * 8 - 1);
+    putSound(frame, address, value, size, starts ? sampleDigest((address >> 4) & 0xF) : 0);
+}
+
+static void onSoundMix(s16 left, s16 right)
+{
+    s16 sample[2] = {left, right};
+    soundMix.write((char*)sample, sizeof sample);
+    soundTime++;
 }
 
 int main(int count, char** arguments)
@@ -364,7 +434,19 @@ int main(int count, char** arguments)
                 else nds->ARM9Write8(address + i, value >> (i * 8));
             }
         }
-        else if (command == "exec") Trace::Executed[(number() >> 1) & 0xFFFFFF] = true;
+        else if (command == "exec")
+        {
+            u32 address = number();
+            reported.insert(address);
+            Trace::Executed[(address >> 1) & 0xFFFFFF] = true;
+        }
+        else if (command == "call")
+        {
+            Call call{number(), number()};
+            for (std::string word; words >> word;) call.arguments.push_back(std::stoul(word, nullptr, 0));
+            Trace::Executed[(call.at >> 1) & 0xFFFFFF] = true;
+            calls.push_back(call);
+        }
         else if (command == "show") { u32 start = number(), size = number(); shown.push_back({start, size}); }
         else if (command == "watch") { u32 start = number(), size = number(); Trace::Watches.push_back({start, size}); }
         else if (command == "geometry")
@@ -377,12 +459,23 @@ int main(int count, char** arguments)
             Trace::OnVBlank = onVBlank;
             Trace::OnRender = onRender;
         }
-        else if (command == "clear") { Trace::Executed.assign(1 << 24, false); Trace::Watches.clear(); shown.clear(); }
+        else if (command == "sound")
+        {
+            words >> path;
+            soundWrites = std::ofstream(path + "writes", std::ios::binary);
+            soundMix = std::ofstream(path + "mix", std::ios::binary);
+            soundTime = 0;
+            Trace::OnSoundWrite = onSoundWrite;
+            Trace::OnSoundMix = onSoundMix;
+        }
+        else if (command == "clear") { Trace::Executed.assign(1 << 24, false); Trace::Watches.clear(); shown.clear(); reported.clear(); }
         else { fprintf(stderr, "no command %s\n", command.c_str()); return 1; }
         fflush(stdout);
     }
 
     fflush(stdout);
     geometry.close();
+    soundWrites.close();
+    soundMix.close();
     _Exit(0);
 }

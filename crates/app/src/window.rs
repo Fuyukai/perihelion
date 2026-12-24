@@ -5,7 +5,7 @@ use std::{
 };
 
 use eframe::egui::{
-    self, Align2, CentralPanel, Color32, ColorImage, Key, Panel, PointerButton, Pos2, Rect,
+    self, Align2, CentralPanel, Color32, ColorImage, Key, Panel, PointerButton, Pos2, Rect, Slider,
     TextureHandle, TextureOptions, Ui, Vec2, ViewportBuilder, vec2,
 };
 use perihelion_debugger::{Playback, Request, Session, view::Options};
@@ -13,7 +13,7 @@ use perihelion_game::{Buttons, GameData, Input, TextSpeed};
 use perihelion_graphics::{Frame, HEIGHT, WIDTH};
 use perihelion_view::{GameView, Moment};
 
-use crate::storage::Storage;
+use crate::{audio::Audio, storage::Storage};
 
 /// Frames that the DS shows in a second.
 const FRAME_RATE: f64 = 59.8261;
@@ -58,6 +58,10 @@ struct Window {
     storage: Storage,
     /// Why the last save could not be written to the file.
     storage_problem: Option<String>,
+    /// The sound output, or why there is none.
+    audio: Result<Audio, String>,
+    /// How loud the sound is, where one is as loud as the original.
+    volume: f32,
 }
 
 /// Opens the window, and runs the session's game in it until it is closed.
@@ -65,6 +69,7 @@ pub fn open(
     session: Arc<Mutex<Session>>,
     data: Arc<GameData>,
     storage: Storage,
+    audio: Result<Audio, String>,
 ) -> Result<(), Box<dyn Error>> {
     let view = GameView::new(&data)?;
     let options = lock(&session).options();
@@ -104,6 +109,8 @@ pub fn open(
                 problem: None,
                 storage,
                 storage_problem: None,
+                audio,
+                volume: 1.0,
             }))
         }),
     )?;
@@ -183,6 +190,10 @@ impl Window {
     fn go_on(&mut self, is_late: bool) {
         let mut session = lock(&self.session);
         let layers = session.frame(self.input);
+        let sounds = session.take_sounds();
+        if let Ok(audio) = &mut self.audio {
+            audio.follow(sounds, session.playback() == Playback::Running);
+        }
         self.input.pressed = Buttons::default();
         self.input.tap = None;
         self.touch_frames = self.touch_frames.saturating_sub(1);
@@ -212,7 +223,7 @@ impl Window {
         }
     }
 
-    fn controls(&self, ui: &mut Ui, playback: Playback) {
+    fn controls(&mut self, ui: &mut Ui, playback: Playback) {
         ui.horizontal_centered(|ui| {
             let (label, request) = match playback {
                 Playback::Running => ("Pause", Request::Pause),
@@ -231,6 +242,19 @@ impl Window {
             ui.selectable_value(speed, TextSpeed::Original, "Original");
             ui.selectable_value(speed, TextSpeed::Fast, "Fast");
             ui.selectable_value(speed, TextSpeed::Instant, "Instant");
+
+            match &self.audio {
+                Ok(audio) => {
+                    ui.label("Sound");
+                    let slider = Slider::new(&mut self.volume, 0.0..=1.0).show_value(false);
+                    if ui.add(slider).changed() {
+                        audio.set_volume(self.volume);
+                    }
+                }
+                Err(problem) => {
+                    ui.weak("No sound").on_hover_text(problem);
+                }
+            }
 
             ui.weak("Keys")
                 .on_hover_text("Z: A\nB: B\nEnter: Start\nQ: L\nW or X: R\nArrows: Up, Down");

@@ -1,7 +1,8 @@
-use std::sync::Arc;
+use std::{mem, sync::Arc};
 
 use perihelion_game::{Card, Choice, Game, GameData, Input, Pending, PlayTime, TextSpeed};
 use perihelion_script::{Listing, Phrasing, Scene};
+use perihelion_sound::Request as SoundRequest;
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -113,6 +114,12 @@ pub struct Session {
     pub(crate) showing: Showing,
     /// Whether the next pass of the dialogue scene is for the lower screen.
     lower: bool,
+    /// What is to be heard, and has not been taken yet.
+    sounds: Vec<SoundRequest>,
+    /// The music that is heard once those are carried out.
+    music: SoundRequest,
+    /// Whether the game goes on somewhere else than where it was.
+    has_jumped: bool,
 }
 
 impl Session {
@@ -135,6 +142,9 @@ impl Session {
             shown,
             showing: Showing::Outdated,
             lower: false,
+            sounds: Vec::new(),
+            music: SoundRequest::StopMusic { fade: 0 },
+            has_jumped: false,
         }
     }
 
@@ -159,6 +169,11 @@ impl Session {
     /// Returns the game as it is to be shown.
     pub const fn shown(&self) -> &Game {
         &self.shown
+    }
+
+    /// Takes what is to be heard since the last time.
+    pub fn take_sounds(&mut self) -> Vec<SoundRequest> {
+        mem::take(&mut self.sounds)
     }
 
     /// Returns the card with everything that was saved.
@@ -186,6 +201,7 @@ impl Session {
             self.shown = self.game();
             self.showing = Showing::Live;
             self.lower = false;
+            self.adjust_sounds();
         }
 
         if !self.shown.is_live() {
@@ -212,6 +228,10 @@ impl Session {
         let events = self.shown.pass(&self.data, input, lower);
         self.lower = !lower;
 
+        let world = &mut self.shown.world;
+        self.sounds.extend(world.sounds.take());
+        self.music = world.sounds.music(&self.shown.script);
+
         for event in &events {
             match event.choice {
                 Some(choice) => self.choose(choice),
@@ -237,6 +257,29 @@ impl Session {
         }
 
         if lower { &[0] } else { &[1] }
+    }
+
+    /// Lets the music fit the game that is shown from now on.
+    ///
+    /// Everything else ends if the game was somewhere else before.
+    fn adjust_sounds(&mut self) {
+        if mem::take(&mut self.has_jumped) {
+            self.sounds.extend([
+                SoundRequest::StopRecording,
+                SoundRequest::StopEffect {
+                    effect: None,
+                    fade: 0,
+                },
+            ]);
+        }
+
+        let world = &mut self.shown.world;
+        world.sounds.take();
+        let music = world.sounds.music(&self.shown.script);
+        if music != self.music {
+            self.sounds.push(music.clone());
+            self.music = music;
+        }
     }
 
     /// Runs a script of a scene that does not work yet, until it ends or leaves for another scene.
@@ -307,6 +350,7 @@ impl Session {
             _ => {}
         }
         self.outdate();
+        self.has_jumped = true;
 
         match request {
             Request::Look | Request::Play | Request::Pause => {}

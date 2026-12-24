@@ -11,6 +11,8 @@ const EVENT_SIZE: usize = 0x24;
 const PLACE_LIMIT: usize = 32;
 
 const START_EFFECT: i32 = 0;
+const PLAY_EFFECT: i32 = 1;
+const PLAY_RECORDING: i32 = 2;
 const CHANGE_MOTION: i32 = 5;
 
 const NAME: usize = 0x18;
@@ -68,6 +70,16 @@ struct Event {
     time: i32,
     kind: i32,
     values: [i32; 7],
+}
+
+/// What a cutscene asks for at one of its moments.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Cue {
+    /// An effect that is seen.
+    Burst(Burst),
+    /// A sound effect.
+    Effect(i32),
+    Recording(i32),
 }
 
 /// Pictures of the region of space in which the game takes place.
@@ -332,10 +344,10 @@ impl Cutscene {
         Some((index, pose))
     }
 
-    /// Moves the cutscene on by one step, and the camera with it. This can start an effect.
+    /// Moves the cutscene on by one step, and the camera with it.
     ///
     /// One that `repeats` starts again at its end.
-    pub(crate) fn play(&mut self, camera: &mut CameraPose, repeats: bool) -> Option<Burst> {
+    pub(crate) fn play(&mut self, camera: &mut CameraPose, repeats: bool) -> Option<Cue> {
         self.time += 1;
         let pose;
         (self.key, pose) = self.pose(self.key, self.time)?;
@@ -354,7 +366,9 @@ impl Cutscene {
         let owner = usize::try_from(event.values[0]).ok();
 
         match event.kind {
-            START_EFFECT => return self.burst(event.values, owner),
+            START_EFFECT => return self.burst(event.values, owner).map(Cue::Burst),
+            PLAY_EFFECT => return Some(Cue::Effect(event.values[1])),
+            PLAY_RECORDING => return Some(Cue::Recording(event.values[1])),
             CHANGE_MOTION => {
                 if let Some(actor) = owner.and_then(|owner| self.actors.get_mut(owner)) {
                     actor.motion = usize::try_from(event.values[1]).ok();

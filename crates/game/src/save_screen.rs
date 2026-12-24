@@ -3,6 +3,7 @@ use crate::{
     card::{SEALED_PLACE, SLOT_COUNT},
     map::hit,
     scroller::{Scroller, TOP, Track},
+    sounds::{Reply, Sounds},
 };
 
 const TRACK: Track = Track {
@@ -208,6 +209,7 @@ impl SaveScreen {
         input: Input,
         is_open: bool,
         delay: u32,
+        sounds: &mut Sounds,
     ) -> Option<SaveWish> {
         self.passes += 1;
         self.busy = self.busy.saturating_add(1);
@@ -217,18 +219,25 @@ impl SaveScreen {
         }
 
         match self.phase {
-            Phase::Browse => self.browse(data, input, is_open),
+            Phase::Browse => self.browse(data, input, is_open, sounds),
             Phase::Start => self.start(),
             Phase::Show => {
                 let touch = input.touch.filter(|_| is_open);
-                self.show(touch.map_or(0, |touch| hit(data, "S000", 1, touch)), delay)
+                let touched = touch.map_or(0, |touch| hit(data, "S000", 1, touch));
+                self.show(touched, delay, sounds)
             }
             Phase::Hide => self.hide(),
             Phase::Over => None,
         }
     }
 
-    fn browse(&mut self, data: &GameData, input: Input, is_open: bool) -> Option<SaveWish> {
+    fn browse(
+        &mut self,
+        data: &GameData,
+        input: Input,
+        is_open: bool,
+        sounds: &mut Sounds,
+    ) -> Option<SaveWish> {
         const BACK: u8 = 3;
         const ACTION: u8 = 4;
         const STEADY: u32 = 5;
@@ -237,7 +246,7 @@ impl SaveScreen {
         let tap = input.tap.filter(|_| is_open);
         let touched = tap.map_or(0, |tap| hit(data, "S000", 0, tap));
         self.scroller.scroll(input);
-        self.select(input);
+        self.select(input, sounds);
 
         let goes_back = touched == BACK && self.can_leave();
         let face = match (self.can_leave(), goes_back) {
@@ -259,7 +268,11 @@ impl SaveScreen {
         };
         self.action.show(face, steady);
 
+        if goes_back {
+            sounds.reply(Reply::Return);
+        }
         if acts {
+            sounds.reply(Reply::Decide);
             self.phase = Phase::Start;
         }
         if goes_back && self.errand != Errand::LoadAtTitle {
@@ -268,7 +281,7 @@ impl SaveScreen {
         goes_back.then_some(SaveWish::Back)
     }
 
-    fn select(&mut self, input: Input) {
+    fn select(&mut self, input: Input, sounds: &mut Sounds) {
         let slot = input
             .tap
             .filter(|[x, y]| (0x11..0xf0).contains(x) && (0x21..0xa8).contains(y))
@@ -276,8 +289,10 @@ impl SaveScreen {
                 usize::try_from((self.scroller.position + y - TOP) / ROW_HEIGHT).ok()
             });
 
-        if let Some(slot) = slot.filter(|slot| self.is_open(*slot)) {
+        let is_new = |slot: &usize| self.is_open(*slot) && self.selected != Some(*slot);
+        if let Some(slot) = slot.filter(is_new) {
             self.selected = Some(slot);
+            sounds.reply(Reply::Press);
         }
     }
 
@@ -312,7 +327,7 @@ impl SaveScreen {
     }
 
     /// Lets a notice arrive, and waits for what it is about.
-    fn show(&mut self, touched: u8, delay: u32) -> Option<SaveWish> {
+    fn show(&mut self, touched: u8, delay: u32, sounds: &mut Sounds) -> Option<SaveWish> {
         const YES: u8 = 1;
         const NO: u8 = 2;
         const ACCEPT: u8 = 3;
@@ -325,6 +340,17 @@ impl SaveScreen {
         notice.leaving = None;
         if notice.slide >= 1.0 {
             return None;
+        }
+
+        let answer = match (notice.message, touched) {
+            (Message::Overwrite | Message::Load, YES) | (Message::Damaged, ACCEPT) => {
+                Some(Reply::Choose)
+            }
+            (Message::Overwrite | Message::Load, NO) => Some(Reply::Press),
+            _ => None,
+        };
+        if let Some(answer) = answer {
+            sounds.reply(answer);
         }
 
         let mut wish = None;

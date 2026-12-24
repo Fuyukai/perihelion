@@ -13,6 +13,7 @@
 | [database.md](database.md) | How the database works, and how ours was checked |
 | [saving.md](saving.md) | How saving works, what a save contains, and how ours was checked |
 | [cutscenes.md](cutscenes.md) | How cutscenes and their effects work, and how ours were checked |
+| [sound.md](sound.md) | How music, effects, and recordings play, what asks for them, and how ours were checked |
 | [rendering.md](rendering.md) | How pictures are drawn, and how the renderer was checked |
 | [scenes.md](scenes.md) | Which scenes run, how they start their scripts, and what is missing |
 | [debugger.md](debugger.md) | How the game is played in the window, and how the debugger keeps history |
@@ -29,6 +30,8 @@
 | [tools/pictures.py](tools/pictures.py) | Compares pictures of a scene with screenshots |
 | [tools/port_trace.py](tools/port_trace.py) | Condenses a trace of the original's space port |
 | [tools/save_trace.py](tools/save_trace.py) | Condenses a trace of the original's list of saves |
+| [tools/sound_compare.py](tools/sound_compare.py) | Compares what the sound channels do |
+| [tools/sound_trace.py](tools/sound_trace.py) | Condenses a trace of the sounds that the original asks for |
 | [tools/text_trace.py](tools/text_trace.py) | Condenses a trace of the original's dialogue scene |
 
 ## Crates
@@ -43,6 +46,7 @@
 | `graphics` | Tiles, sprites, and geometry as the DS draws them |
 | `rom` | Finds files in the ROM |
 | `script` | Script file, commands, interpreter, and listings |
+| `sound` | Plays music, effects, and recordings as the DS does |
 | `savestate` | Emulated memory from melonDS save states |
 | `tool` | Command-line access to scripts, and comparison with the original |
 | `view` | Turns the state of a scene into pictures |

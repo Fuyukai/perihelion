@@ -2,7 +2,11 @@ use std::fmt::{self, Display, Formatter};
 
 use perihelion_script::{ScriptState, Table};
 
-use crate::{Button, Choice, Face, GameData, Input, World, map::hit};
+use crate::{
+    Button, Choice, Face, GameData, Input, World,
+    map::hit,
+    sounds::{Reply, Sounds},
+};
 
 /// Brightest that the database shows, in thirty-firsts.
 const FULL: i32 = 31;
@@ -190,6 +194,7 @@ impl TitleMenu {
         input: Input,
         is_open: bool,
         lower: bool,
+        sounds: &mut Sounds,
     ) -> Option<Choice> {
         const TURN: u16 = 0x32;
 
@@ -206,14 +211,14 @@ impl TitleMenu {
         }
 
         let choice = match self.page {
-            Page::Main => self.choose_entry(touched),
-            Page::Opening | Page::Database => self.choose_category(touched),
+            Page::Main => self.choose_entry(touched, sounds),
+            Page::Opening | Page::Database => self.choose_category(touched, sounds),
             Page::Closing => {
                 self.blend -= 1;
                 if self.blend == 0 {
                     self.page = Page::Main;
                 }
-                self.choose_entry(0)
+                self.choose_entry(0, sounds)
             }
         };
 
@@ -223,18 +228,19 @@ impl TitleMenu {
         choice
     }
 
-    fn choose_entry(&mut self, touched: u8) -> Option<Choice> {
+    fn choose_entry(&mut self, touched: u8, sounds: &mut Sounds) -> Option<Choice> {
         const STEADY: u32 = 2;
 
         wait(&mut self.categories);
         let entry = ENTRIES[press(&mut self.entries, touched, STEADY)?];
+        sounds.reply(Reply::Choose);
         if entry == Entry::Database {
             self.page = Page::Opening;
         }
         entry.choice()
     }
 
-    fn choose_category(&mut self, touched: u8) -> Option<Choice> {
+    fn choose_category(&mut self, touched: u8, sounds: &mut Sounds) -> Option<Choice> {
         const STEADY: u32 = 5;
 
         self.page = Page::Database;
@@ -243,6 +249,7 @@ impl TitleMenu {
 
         wait(&mut self.entries);
         let pressed = press(&mut self.categories, touched, STEADY)?;
+        sounds.reply(Reply::Choose);
         let Some(category) = CATEGORIES.get(pressed) else {
             self.page = Page::Closing;
             return None;

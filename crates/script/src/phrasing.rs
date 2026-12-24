@@ -110,6 +110,19 @@ impl Phrasing {
                 "stop sound effect {} over {fade} frames",
                 labelled(id, self.labels.sound(*id))
             ),
+            TextPart::RecordedMusic {
+                ends: Operand::Literal(0),
+                recording,
+            } => format!("play recording {} as music", self.operand(*recording)),
+            TextPart::RecordedMusic {
+                ends: Operand::Literal(1),
+                ..
+            } => "end the recording that plays as music".to_owned(),
+            TextPart::RecordedMusic { ends, recording } => format!(
+                "play recording {} as music, or end it if {} == 1",
+                self.operand(*recording),
+                self.operand(*ends)
+            ),
             TextPart::Pictures(pictures) => {
                 format!("cutscene 0 = pictures {}", self.operands(pictures))
             }
@@ -244,8 +257,8 @@ impl Phrasing {
             }
             Command::PlayMusicFrom(value) => format!("play music {}", self.operand(*value)),
             Command::StopMusic { fade } => format!("stop music over {fade} frames"),
-            Command::PlaySound(id) => format!("play sound {id}"),
-            Command::StopSound(mode) => format!("stop sound, mode {mode}"),
+            Command::PlayRecording(id) => format!("play recording {id}"),
+            Command::StopRecording => "stop recording".to_owned(),
             Command::SetParameter { index, value } => {
                 format!("parameter {index} = {}", self.operand(*value))
             }

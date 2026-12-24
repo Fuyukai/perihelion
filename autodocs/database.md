@@ -57,8 +57,8 @@ Texts about places need this after 1,500 steps.
 Seven recordings cover all four categories, a list with fewer than five records, scrolling with
 buttons and the knob, zooming, both buttons, and a remembered place. All 1,232 passes have the
 same state and geometry commands. The pictures are the same, except for the last copy before the
-scene changes, as in all scenes. After Info and after Back, the variables and tables are the same, except
-for `PM_BGM_NOW`, which waits for audio.
+scene changes, as in all scenes. After Info and after Back, the variables and tables
+are the same.
 
 The texts of a person, a ship, and a place were followed from LIBRARY into TEXT, with the same
 result. One recording of a place runs until after its cutscene repeats.

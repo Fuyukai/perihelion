@@ -40,6 +40,8 @@ impl Record {
         let mut after = before.clone();
         let pending = before.pending(data);
         let Event { step, entered, .. } = after.advance(data, choice);
+        // Nobody hears what is only worked out.
+        after.world.sounds.take();
 
         let guarded = step.is_some_and(|step| {
             let branches = &data.script.segments()[step.decider()].branches;

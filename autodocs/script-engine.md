@@ -81,7 +81,7 @@ Limits of that result:
 
 - The runs reached 6,050 of the 15,295 segments.
 - About two thirds of the runs ended at the limit.
-- These native effects were dropped on both sides, so they are untested: sound,
+- These native effects were dropped on both sides, so they are untested there: sound,
   area loading, enemy setup, ship resets, and unlock updates.
 - Commands 26 and 57 (table writes) and 62 (music) were never reached.
 

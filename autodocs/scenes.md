@@ -56,7 +56,7 @@ a type of -1.
 | Reset ship | `/data/defship/SHIP%03d.sdp` (0x174 bytes), then both values set to 0 |
 | Update unlocks | Categories 1 and 2 give the same tables as `020340bc` run in the CPU emulator on save state 3. Category 0 tells whether a place is ahead on the route |
 | Load area, queue battle effect | Not carried out |
-| Music and sound | Not carried out |
+| Music and sound | Done. See [sound.md](sound.md) |
 
 ## Limits
 

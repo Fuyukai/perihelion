@@ -1,0 +1,13 @@
+[package]
+name = "perihelion-sound"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+perihelion-rom.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

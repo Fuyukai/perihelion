@@ -9,6 +9,7 @@ license.workspace = true
 perihelion-fixed.workspace = true
 perihelion-rom.workspace = true
 perihelion-script.workspace = true
+perihelion-sound.workspace = true
 thiserror.workspace = true
 
 [lints]

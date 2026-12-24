@@ -5,6 +5,7 @@ use perihelion_script::{Effect, NativeField, Operand, ScriptHost, ScriptState, T
 use crate::{
     Area, Bookmark, Card, Category, DataTable, Dice, Errand, GameData, PlayTime, Route,
     cutscene::Setting,
+    sounds::{Sounds, recording},
 };
 
 const UNIDENTIFIED_COUNT: usize = 35;
@@ -73,6 +74,8 @@ pub struct World {
     pub card_delay: u32,
     /// How long the player has been playing.
     pub played: PlayTime,
+    /// What is to be heard.
+    pub sounds: Sounds,
 }
 
 impl World {
@@ -106,6 +109,7 @@ impl World {
             card,
             card_delay: 0,
             played: PlayTime::default(),
+            sounds: Sounds::default(),
         }
     }
 
@@ -495,6 +499,7 @@ impl ScriptHost for WorldHost<'_> {
         const SHIP_NAME: u16 = 733;
         const ORGANIZE_NUMBER: u16 = 734;
 
+        let sounds = &mut self.world.sounds;
         match effect {
             Effect::LoadArea(id) => match Area::load(self.data, id) {
                 Some(area) => self.world.area = area,
@@ -537,11 +542,14 @@ impl ScriptHost for WorldHost<'_> {
                     variable.value = i16::from(category == 0 && is_ahead);
                 }
             }
-            Effect::PlayMusic(_)
-            | Effect::StopMusic { .. }
-            | Effect::PlaySound(_)
-            | Effect::StopSound(_)
-            | Effect::QueueBattleEffect(_) => self.unhandled.push(effect),
+            Effect::PlayMusic(number) => sounds.play_music(state, number),
+            Effect::StopMusic { fade } => sounds.stop_music(state, fade),
+            Effect::PlayRecording(number) => sounds.play_recording(state, recording(number)),
+            Effect::StopRecording => sounds.stop_recording(state),
+            Effect::PlaySoundEffect(number) => sounds.play_effect(number),
+            Effect::StopSoundEffect { id, fade } => sounds.stop_effect(id, fade),
+            Effect::PlayRecordedMusic(number) => sounds.play_recorded_music(state, number),
+            Effect::QueueBattleEffect(_) => self.unhandled.push(effect),
         }
     }
 }

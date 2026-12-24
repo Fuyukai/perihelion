@@ -9,6 +9,7 @@ use perihelion_view::{GameView, Moment};
 use crate::{
     emulated::EmulatedHost,
     recording::{compare, pixels, recorded_scene, recorded_scenes},
+    sound::SoundList,
 };
 
 /// What to compare with the original.
@@ -27,6 +28,8 @@ pub struct Replay<'argument> {
     pub after: Option<&'argument Path>,
     /// Passes that the original takes to use its card.
     pub delay: u32,
+    /// File that receives what is to be heard.
+    pub sounds: Option<&'argument Path>,
 }
 
 impl Replay<'_> {
@@ -82,6 +85,7 @@ impl Replay<'_> {
         game.script = original.script_state();
         original.restore(data, &mut game.world);
         game.world.card_delay = self.delay;
+        game.world.sounds.take();
         Ok(game)
     }
 
@@ -104,6 +108,10 @@ impl Replay<'_> {
         describe: impl Fn(&Game) -> Option<String>,
     ) -> Result<(), Box<dyn Error>> {
         let mut view = GameView::new(data)?;
+        let mut sounds = self.sounds.map(SoundList::create).transpose()?;
+        if let Some(sounds) = &mut sounds {
+            sounds.note("start", game)?;
+        }
 
         for (index, line) in lines.enumerate() {
             let shown = line.split(" | ").next().unwrap_or_default();
@@ -120,6 +128,9 @@ impl Replay<'_> {
                 ..Input::default()
             };
             game.pass(data, input, phase == 1);
+            if let Some(sounds) = &mut sounds {
+                sounds.note(index, game)?;
+            }
 
             let Some(state) = describe(game) else {
                 break;

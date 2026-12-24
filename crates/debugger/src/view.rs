@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use perihelion_game::{Choice, Game, Pending, WorldHost};
 use perihelion_script::{
-    Command, Comparison, Condition, Effect, Engine, Join, Line, Next, Operand, Segment, StepReason,
+    Command, Comparison, Condition, Engine, Join, Line, Next, Operand, Segment, StepReason,
     TextPart, Transfer, VariableKind,
 };
 use serde::Serialize;
@@ -810,16 +810,7 @@ impl<'session> Describer<'session> {
             return fault.to_string();
         }
 
-        let unhandled = host.unhandled.iter().any(|effect| {
-            !matches!(
-                effect,
-                Effect::PlayMusic(_)
-                    | Effect::StopMusic { .. }
-                    | Effect::PlaySound(_)
-                    | Effect::StopSound(_)
-            )
-        });
-        if unhandled {
+        if !host.unhandled.is_empty() {
             return "not carried out yet".to_owned();
         }
 

@@ -4,7 +4,10 @@ use perihelion_game::{Buttons, Choice, Game, GameData, Input, Pending};
 use perihelion_script::Scene;
 use perihelion_view::{GameView, Moment};
 
-use crate::recording::{compare, pixels, recorded_scenes};
+use crate::{
+    recording::{compare, pixels, recorded_scenes},
+    sound::SoundList,
+};
 
 /// What to compare with the original.
 pub struct Replay<'argument> {
@@ -22,6 +25,8 @@ pub struct Replay<'argument> {
     pub pictures: Option<&'argument Path>,
     /// Recording of the original's geometry.
     pub recording: Option<&'argument str>,
+    /// File that receives what is to be heard.
+    pub sounds: Option<&'argument Path>,
 }
 
 impl Replay<'_> {
@@ -41,6 +46,7 @@ impl Replay<'_> {
             shows_record,
             pictures,
             recording,
+            sounds,
         } = self;
         let recorded = recording
             .map(recorded_scenes)
@@ -64,6 +70,9 @@ impl Replay<'_> {
             game.world.dice.state = state;
         }
 
+        game.world.sounds.take();
+        let mut sounds = sounds.map(SoundList::create).transpose()?;
+
         for (index, line) in fs::read_to_string(trace)?.lines().enumerate() {
             let shown = line.split(" | ").next().unwrap_or_default();
             let numbers = shown
@@ -82,6 +91,9 @@ impl Replay<'_> {
                 ..Input::default()
             };
             game.pass(data, input, phase == 1);
+            if let Some(sounds) = &mut sounds {
+                sounds.note(index, &mut game)?;
+            }
 
             let Some(dialogue) = game.dialogue() else {
                 return Ok(());

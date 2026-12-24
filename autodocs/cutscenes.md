@@ -41,7 +41,8 @@ highlights. A new game starts in area 1.
 | Kind | Meaning | State |
 |---|---|---|
 | 0 | Start an effect at the place of a model | Done |
-| 1, 2, 3, 6 | Sound, sound, music, voice | Waits for audio |
+| 1, 2 | Sound effect, recording | Done |
+| 3, 6 | Music, voice | Left out. No file has the first, and only battles have the second. See [sound.md](sound.md) |
 | 5 | Give a model a motion | Done |
 
 ## Effects

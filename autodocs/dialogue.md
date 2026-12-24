@@ -98,9 +98,6 @@ Not covered:
 
 - Codes that no segment with text uses: `\e` 13, 17, 21, 25, 29, 38, 39, 40, 44,
   47, 49, 51, 56, and 62.
-- `\e,61` (stop music, play sound) is ignored. The sounds for choosing (`0x13`) and
-  advancing (`0x16`) are not requested. `\m,3` fades by scene parameter 1 in the
-  original, and by 20 in ours. These wait for audio.
 
 ## Picture
 

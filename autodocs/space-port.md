@@ -89,7 +89,7 @@ The recordings start with each of the four views, at five places. They cover bot
 the way down and up, a special place, remodelling, departure with and without saving, and
 a fleet without a flagship. They were made by changing variables in save state 1. After a departure
 without saving, all table cells and variables were equal except for `PM_BGM_NOW`, the number of the
-music, which the original's sound engine sets.
+music, which ours did not set yet.
 
 In our window, the first station was reached from New Game, and its tavern, elevator, panels, and
 departure were tried.

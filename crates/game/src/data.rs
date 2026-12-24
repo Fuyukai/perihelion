@@ -66,12 +66,12 @@ pub struct GameData {
     /// The effects that show movement during a voyage.
     pub(crate) travel_effects: EffectTable,
     pub(crate) tables: Vec<Arc<DataTable>>,
-    rom: Rom,
+    rom: Arc<Rom>,
 }
 
 impl GameData {
     /// Loads the game's data from a ROM.
-    pub fn load(rom: Rom) -> Result<Self, LoadError> {
+    pub fn load(rom: Arc<Rom>) -> Result<Self, LoadError> {
         let script = Script::parse(rom.file("/data/Event/SpaceShip.scx")?.to_vec())?;
         let variables = VariableNames::parse(rom.file("/data/Event/SpaceShip.h")?);
         let speakers =
