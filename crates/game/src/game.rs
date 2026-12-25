@@ -10,7 +10,7 @@ use perihelion_script::{
 
 use crate::{
     Battle, Bookmark, Card, Category, ConfigScreen, Curtain, Dialogue, Dice, DockPage, Encounter,
-    Errand, GameData, Input, Library, Offer, Orders, Outcome, Part, Port, Reel, Results,
+    Errand, Formation, GameData, Input, Library, Offer, Orders, Outcome, Part, Port, Reel, Results,
     SLOT_COUNT, SaveScreen, SettingOption, ShipMenu, StarMap, Title, TitleMenu, Voyage, World,
     WorldHost,
     card::{AUTOMATIC_SLOT, Loaded},
@@ -50,6 +50,7 @@ const EXTRA_MODE_SCRIPT: u16 = 0x36;
 const SAVED_SCRIPT: u16 = 0x61;
 const LOADED_SCRIPT: u16 = 0x21d;
 const UNDOCKING_SCRIPT: u16 = 0x1cc;
+const REGROUPED_SCRIPT: u16 = 0x2e6;
 /// The view of a space port that shows the panel for saving and the settings.
 const SYSTEM_PANEL: u8 = 11;
 /// The variable that says that a finished game waits to be saved.
@@ -130,6 +131,10 @@ pub enum Choice {
     Remodel(usize),
     /// Goes on to change a part of that ship.
     Edit(Part),
+    /// Gives one of the player's ships a number in the formation, by its record.
+    Place(usize, i32),
+    /// Takes all ships out of the formation.
+    Clear,
     /// Goes back to where the player came from.
     Back,
     /// Runs a script group, which the player cannot do in the game itself.
@@ -176,6 +181,8 @@ impl Display for Choice {
             Self::Sell(record) => write!(f, "Sell ship {record}"),
             Self::Remodel(record) => write!(f, "Remodel ship {record}"),
             Self::Edit(part) => write!(f, "Change the {part}"),
+            Self::Place(record, number) => write!(f, "Give ship {record} number {number}"),
+            Self::Clear => write!(f, "Clear"),
             Self::Back => write!(f, "Back"),
             Self::RunGroup(group) => write!(f, "Run group {group:#x}"),
         }
@@ -269,6 +276,7 @@ pub enum SceneState {
     Config(Box<ConfigScreen>),
     Library(Box<Library>),
     ShipMenu(Box<ShipMenu>),
+    Formation(Box<Formation>),
     Encounter(Box<Encounter>),
     Battle(Box<Battle>),
     Results(Box<Results>),
@@ -435,6 +443,14 @@ impl Game {
         }
     }
 
+    /// Returns the state of the screen for arranging the fleet, while in it.
+    pub fn formation(&self) -> Option<&Formation> {
+        match &self.state {
+            SceneState::Formation(formation) => Some(formation),
+            _ => None,
+        }
+    }
+
     /// Keeps a voyage or a battle where it is, while everything else goes on.
     pub fn hold(&mut self) {
         if let SceneState::Battle(battle) = &mut self.state {
@@ -463,6 +479,7 @@ impl Game {
             SceneState::Saves(saves) => saves.is_still() && self.curtain.is_open(),
             SceneState::TitleMenu(menu) => menu.is_still() && self.curtain.is_open(),
             SceneState::ShipMenu(menu) => menu.is_still() && self.curtain.is_open(),
+            SceneState::Formation(formation) => formation.is_still() && self.curtain.is_open(),
             SceneState::Battle(battle) => battle.is_still() && self.curtain.is_open(),
             SceneState::Title(_)
             | SceneState::Config(_)
@@ -550,6 +567,7 @@ impl Game {
             SceneState::Config(_) => self.pass_config(data, input),
             SceneState::Library(_) => self.pass_library(data, input, lower),
             SceneState::ShipMenu(_) => self.pass_ship_menu(data, input, lower),
+            SceneState::Formation(_) => self.pass_formation(data, input, lower),
             SceneState::Encounter(_) => self.pass_encounter(data, input, lower),
             SceneState::Battle(_) => self.pass_battle(data, input, lower),
             SceneState::Results(_) => self.pass_results(data, input),
@@ -1007,6 +1025,29 @@ impl Game {
             DockWish::InspectAll => self.inspect_ships(data, 0..SHIP_COUNT),
         }
 
+        events.extend(self.run_through(data));
+        events
+    }
+
+    fn pass_formation(&mut self, data: &GameData, input: Input, lower: bool) -> Vec<Event> {
+        let is_open = self.curtain.is_open() && self.leaving.is_none();
+        if self.leaving.is_some() {
+            self.curtain.close();
+        } else {
+            self.curtain.open();
+        }
+
+        let SceneState::Formation(formation) = &mut self.state else {
+            return Vec::new();
+        };
+        let world = &mut self.world;
+        let choice = formation.pass(data, world, &self.script, input, is_open, lower);
+        let Some(choice) = choice else {
+            return Vec::new();
+        };
+
+        self.start_own(data, REGROUPED_SCRIPT);
+        let mut events = vec![Event::from(choice)];
         events.extend(self.run_through(data));
         events
     }
@@ -1470,13 +1511,20 @@ impl Game {
         }
 
         self.curtain.open();
-        self.state = if self.scene == Scene::ShipMenu {
-            let menu = ShipMenu::open(data, &mut self.world, &self.script);
-            SceneState::ShipMenu(Box::new(menu))
-        } else {
-            let is_finished = self.script.variables[IS_FINISHED].value == 1;
-            let saves = SaveScreen::open(&self.world, is_finished);
-            SceneState::Saves(Box::new(saves))
+        self.state = match self.scene {
+            Scene::ShipMenu => {
+                let menu = ShipMenu::open(data, &mut self.world, &self.script);
+                SceneState::ShipMenu(Box::new(menu))
+            }
+            Scene::Formation => {
+                let formation = Formation::open(data, &mut self.world, &self.script);
+                SceneState::Formation(Box::new(formation))
+            }
+            _ => {
+                let is_finished = self.script.variables[IS_FINISHED].value == 1;
+                let saves = SaveScreen::open(&self.world, is_finished);
+                SceneState::Saves(Box::new(saves))
+            }
         };
     }
 
@@ -1541,6 +1589,9 @@ impl Game {
         }
         if let SceneState::ShipMenu(menu) = &self.state {
             menu.close(data, &mut self.world, &mut self.script);
+        }
+        if let SceneState::Formation(formation) = &self.state {
+            formation.close(&mut self.world);
         }
         if let SceneState::Battle(battle) = &self.state {
             battle.quieten(&mut self.world, &mut self.script);
@@ -1611,7 +1662,9 @@ impl Game {
             Scene::Encounter => self.start(data, ENEMY_SCRIPT, Exit::Ignore),
             Scene::Result => self.start(data, REWARD_SCRIPT, Exit::Ignore),
             Scene::Spaceport => self.start(data, MOORING_SCRIPT, Exit::Ignore),
-            Scene::Save | Scene::ShipMenu => self.inspect_ships(data, 0..SHIP_COUNT),
+            Scene::Save | Scene::ShipMenu | Scene::Formation => {
+                self.inspect_ships(data, 0..SHIP_COUNT);
+            }
             _ => self.activity = Activity::Waiting,
         }
     }
@@ -1704,6 +1757,9 @@ impl Game {
                 }
                 SceneState::Library(library) => library.choices(),
                 SceneState::ShipMenu(menu) => menu.choices(data, &self.world),
+                SceneState::Formation(formation) => {
+                    formation.choices(data, &self.world, &self.script)
+                }
                 _ if scene_after(self.scene).is_some() => vec![Choice::Back],
                 _ => Vec::new(),
             },
@@ -1822,6 +1878,11 @@ impl Game {
             {
                 return self.use_dock(data, choice);
             }
+            Choice::Place(..) | Choice::Clear | Choice::Done | Choice::Back
+                if self.formation().is_some() =>
+            {
+                return self.regroup(data, choice);
+            }
             Choice::Done | Choice::Back if let Some((scene, view)) = scene_after(self.scene) => {
                 self.configure(choice);
                 self.prepare(scene, view);
@@ -1837,6 +1898,8 @@ impl Game {
             | Choice::Sell(_)
             | Choice::Remodel(_)
             | Choice::Edit(_)
+            | Choice::Place(..)
+            | Choice::Clear
             | Choice::Done
             | Choice::Reply(_)
             | Choice::RunGroup(_) => return false,
@@ -1885,6 +1948,33 @@ impl Game {
             self.inspect_ships(data, record..record + 1);
         }
         false
+    }
+
+    /// Carries out a choice about the formation, and returns whether it entered another scene.
+    fn regroup(&mut self, data: &GameData, choice: Choice) -> bool {
+        let SceneState::Formation(formation) = &mut self.state else {
+            return false;
+        };
+        let world = &mut self.world;
+
+        match choice {
+            Choice::Place(record, number) => {
+                let mut cells = formation.cells.iter();
+                if let Some(place) = cells.position(|cell| cell.number == number) {
+                    formation.place(world, record, place);
+                }
+                false
+            }
+            Choice::Clear => {
+                formation.clear(world);
+                false
+            }
+            Choice::Done => {
+                formation.accept();
+                self.start_own(data, REGROUPED_SCRIPT)
+            }
+            _ => self.start_own(data, REGROUPED_SCRIPT),
+        }
     }
 
     /// Carries out a choice at a space port, and returns whether it entered another scene.
@@ -1951,7 +2041,7 @@ const fn scene_after(scene: Scene) -> Option<(Scene, u8)> {
 
     match scene {
         Scene::NetPlay => Some((Scene::Spaceport, 0)),
-        Scene::CrewEdit | Scene::Formation | Scene::Help | Scene::Status | Scene::Ranking => {
+        Scene::CrewEdit | Scene::Help | Scene::Status | Scene::Ranking => {
             Some((Scene::Spaceport, 1))
         }
         Scene::Config => Some((Scene::Spaceport, SYSTEM_PANEL)),

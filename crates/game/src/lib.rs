@@ -18,6 +18,7 @@ mod dock;
 mod effects;
 mod encounter;
 mod flight;
+mod formation;
 mod game;
 mod glints;
 mod input;
@@ -59,6 +60,9 @@ pub use dock::{Bill, Dock, DockPage, DockShip, Part, SortKey};
 pub use effects::{Dice, EffectTable, Effects, Particle};
 pub use encounter::{Display, Encounter, Enemy};
 pub use flight::{Flight, Shot, Viewpoint};
+pub use formation::{
+    Cell, Formation, FormationButtons, FormationLabels, FormationQuestion, FormationStage,
+};
 pub use game::{Choice, Event, Game, Pending, SceneState};
 pub use glints::Glints;
 pub use input::{Buttons, Input};

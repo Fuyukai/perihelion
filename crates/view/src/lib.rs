@@ -8,6 +8,7 @@ mod cutscene;
 mod effects;
 mod encounter;
 mod flyby;
+mod formation;
 mod game;
 mod glimmer;
 mod glints;

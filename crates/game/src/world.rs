@@ -17,7 +17,7 @@ pub(crate) const SHIP_SIZE: usize = 0x174;
 pub(crate) const SHIP_NAME_LENGTH: usize = 12;
 pub(crate) const SHIP_TYPE: usize = 0x0c;
 pub(crate) const SHIP_ORDER: usize = 0x10;
-const SHIP_PLACE: usize = 0x14;
+pub(crate) const SHIP_PLACE: usize = 0x14;
 pub(crate) const SHIP_WEAPONS: usize = 0x18;
 pub(crate) const WEAPON_COUNT: usize = 5;
 pub(crate) const SHIP_FIGHTERS: usize = 0x2c;
@@ -164,7 +164,7 @@ impl World {
         const FIRST_GAZE: [i32; 2] = [3000, 41_564];
 
         let mut ship = [0; SHIP_SIZE];
-        ship[SHIP_TYPE..SHIP_TYPE + 4].copy_from_slice(&(-1_i32).to_le_bytes());
+        set_ship_number(&mut ship, SHIP_TYPE, -1);
 
         let ships = Arc::new([ship; SHIP_COUNT]);
 
@@ -472,6 +472,11 @@ pub(crate) fn ship_number(ship: &[u8; SHIP_SIZE], at: usize) -> i32 {
         .map_or(0, |bytes| i32::from_le_bytes(*bytes))
 }
 
+/// Changes a number in the record of a ship.
+pub(crate) fn set_ship_number(ship: &mut [u8; SHIP_SIZE], at: usize, value: i32) {
+    ship[at..at + 4].copy_from_slice(&value.to_le_bytes());
+}
+
 /// Lets scripts act on a world.
 #[derive(Debug)]
 pub struct WorldHost<'game> {
@@ -591,7 +596,7 @@ impl ScriptHost for WorldHost<'_> {
         };
 
         if let Some(ship) = self.world.ship_bytes(record) {
-            ship[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+            set_ship_number(ship, offset, value);
         }
     }
 

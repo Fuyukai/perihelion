@@ -11,7 +11,7 @@ use crate::{
     world::{
         FIRST_MUSTERED, MODULE_COUNT, SHIP_FIGHTER_COUNT, SHIP_FIGHTERS, SHIP_MODULES,
         SHIP_NAME_LENGTH, SHIP_ORDER, SHIP_SIZE, SHIP_TYPE, SHIP_WEAPONS, WEAPON_COUNT,
-        ship_number,
+        set_ship_number, ship_number,
     },
 };
 
@@ -414,8 +414,7 @@ impl World {
         let record = self.ships.iter().position(is_empty)?;
 
         // Not every ship has a file with the record of a new one. The type is all that others get.
-        Arc::make_mut(&mut self.ships)[record][SHIP_TYPE..SHIP_TYPE + 4]
-            .copy_from_slice(&kind.to_le_bytes());
+        set_ship_number(&mut Arc::make_mut(&mut self.ships)[record], SHIP_TYPE, kind);
         self.mark(data, Table::Ship, kind, IS_KNOWN);
         let effect = Effect::ResetShip {
             record: i32::try_from(record).ok()?,
@@ -430,8 +429,11 @@ impl World {
     pub(crate) fn remove_ship(&mut self, record: usize) {
         const NOTHING: i32 = -1;
 
-        let ship = &mut Arc::make_mut(&mut self.ships)[record];
-        ship[SHIP_TYPE..SHIP_TYPE + 4].copy_from_slice(&NOTHING.to_le_bytes());
+        set_ship_number(
+            &mut Arc::make_mut(&mut self.ships)[record],
+            SHIP_TYPE,
+            NOTHING,
+        );
     }
 
     /// Prepares to remodel one of the player's ships.

@@ -6,7 +6,7 @@ use crate::{
     button::hit,
     dock::Bill,
     naming::{NamingWish, STEADY},
-    showroom::{FADE, LOWER},
+    showroom::{FADE, LOWER, TURN},
     sounds::{Reply, Sounds},
 };
 
@@ -524,10 +524,8 @@ impl ShipMenu {
                     };
                 }
                 match self.stage {
-                    DockStage::Idle if self.page == DockPage::Yard => {
-                        self.shop(world, touched, lower)
-                    }
-                    DockStage::Idle => self.manage(world, touched, lower),
+                    DockStage::Idle if self.page == DockPage::Yard => self.shop(world, touched),
+                    DockStage::Idle => self.manage(world, touched),
                     _ => None,
                 }
             }
@@ -549,6 +547,7 @@ impl ShipMenu {
 
         if !lower {
             self.room.finish(input);
+            self.room.angle = (world.clock as u16).wrapping_sub(1).wrapping_mul(TURN);
         }
         wish
     }
@@ -585,7 +584,7 @@ impl ShipMenu {
     }
 
     /// Lets the player choose a ship to buy.
-    fn shop(&mut self, world: &mut World, touched: u8, lower: bool) -> Option<DockWish> {
+    fn shop(&mut self, world: &mut World, touched: u8) -> Option<DockWish> {
         let has_berth = world.has_free_berth();
         let ship = self.room.chosen();
         let wanted = ship.filter(|ship| has_berth && ship.price <= self.credits);
@@ -609,15 +608,13 @@ impl ShipMenu {
             Some(_) => Face::Ready,
             None => Face::Off,
         };
-        if !lower {
-            self.buttons.buy.turn(face, STEADY);
-        }
+        self.buttons.buy.turn(face, STEADY);
         self.room.choose_order(touched, &mut world.sounds);
         None
     }
 
     /// Lets the player choose one of their ships.
-    fn manage(&mut self, world: &mut World, touched: u8, lower: bool) -> Option<DockWish> {
+    fn manage(&mut self, world: &mut World, touched: u8) -> Option<DockWish> {
         const SELL: u8 = 21;
 
         let ship = self.room.chosen().cloned();
@@ -654,10 +651,8 @@ impl ShipMenu {
             ship.is_some_and(|ship| self.can_sell(ship)),
         ];
         let face = |works: bool| if works { Face::Ready } else { Face::Off };
-        if !lower {
-            self.buttons.remodel.turn(face(remodels), STEADY);
-            self.buttons.sell.turn(face(sells), STEADY);
-        }
+        self.buttons.remodel.turn(face(remodels), STEADY);
+        self.buttons.sell.turn(face(sells), STEADY);
         wish
     }
 

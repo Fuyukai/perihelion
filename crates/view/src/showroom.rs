@@ -9,7 +9,7 @@ use crate::{
     Shot, ViewError,
     glimmer::Glimmer,
     panel::{Digits, PairDigits, number, paint, pairs},
-    props::{Prop, aim, fitting_size, load_prop, look_through, reset, stand},
+    props::{Prop, Shelf, aim, fitting_size, load_prop, look_through, reset, stand},
     sky::{Sky, UPPER},
     stage::load,
 };
@@ -24,7 +24,7 @@ const LIST_BANK: u8 = 9;
 const LOWER: usize = 0;
 
 /// The grid behind a ship, and effects, which take up memory.
-const STAGE: &str = "A001";
+pub const STAGE: &str = "A001";
 const EFFECTS: [&str; 5] = ["E000", "E001", "E002", "E003", "E004"];
 /// How far what is far away moves on the lower and the upper screen.
 const SHIFTS: [i32; 2] = [-0x188, 0x188];
@@ -39,8 +39,6 @@ const LENS: Lens = Lens {
 };
 /// The part of the upper screen in which a ship shows.
 const WINDOW: [u8; 4] = [4, 0x60, 0x88, 0xa5];
-/// How far a ship turns with the clock.
-const TURN: u16 = 0x32;
 const SCALE: f32 = 4.0;
 
 /// The colour of a screen where nothing else is.
@@ -67,6 +65,8 @@ pub struct ShowroomView {
     pages: [Backdrop; 2],
     list: Backdrop,
     signs: SpriteSheet,
+    /// The models that load before space. The last one is the grid.
+    stages: &'static [&'static str],
     sky: Option<Box<Sky>>,
     /// The light on ships, which is that of the space port.
     light: Light,
@@ -75,13 +75,19 @@ pub struct ShowroomView {
 
 impl ShowroomView {
     /// Loads the pictures. Those of the list and of what is in front of it differ among scenes.
-    pub fn new(data: &GameData, list: &str, signs: &str) -> Result<Self, ViewError> {
+    pub fn new(
+        data: &GameData,
+        list: &str,
+        signs: &str,
+        stages: &'static [&'static str],
+    ) -> Result<Self, ViewError> {
         let signs = format!("/data/Cg/obd/{signs}.obd");
 
         Ok(Self {
             pages: [load(data, "N000BG2")?, load(data, "N001BG2")?],
             list: load(data, list)?,
             signs: SpriteSheet::parse(data.file(&signs)?).ok_or(ViewError::Format(signs))?,
+            stages,
             sky: None,
             light: Light::default(),
             exhibit: None,
@@ -125,7 +131,7 @@ impl ShowroomView {
         let mut sky = match self.sky.take() {
             Some(sky) if sky.area == area && self.light == light => sky,
             _ => {
-                let mut sky = Sky::load(data, area, &[STAGE], &EFFECTS)?;
+                let mut sky = Sky::load(data, area, self.stages, &EFFECTS)?;
                 sky.shifts = SHIFTS;
                 sky.light(light);
                 self.light = light;
@@ -141,9 +147,9 @@ impl ShowroomView {
             let ship = room.shown.as_ref().filter(|_| !room.is_loading);
             if let Some((ship, kind)) = ship.zip(room.model) {
                 self.load(data, &mut sky, kind)?;
-                self.show(room, Some(ship), &sky, clock, &mut commands);
+                self.show(room, Some(ship), &sky, &mut commands);
             } else {
-                self.show(room, None, &sky, clock, &mut commands);
+                self.show(room, None, &sky, &mut commands);
             }
         }
 
@@ -160,9 +166,19 @@ impl ShowroomView {
         }
 
         let name = format!("S{kind:03}");
+        // A ship takes the place of the one that was loaded first, if there was one.
+        let mut shelf = if self.stages.len() > 1 {
+            Shelf {
+                texels: 0,
+                palette: 0,
+                is_reversed: false,
+            }
+        } else {
+            sky.shelf
+        };
         let memory = Arc::make_mut(&mut sky.memory);
         let skins = &mut BTreeMap::new();
-        let prop = load_prop(data, &name, false, memory, &mut sky.shelf.clone(), skins)?;
+        let prop = load_prop(data, &name, false, memory, &mut shelf, skins)?;
         self.exhibit = Some(Exhibit {
             kind,
             glimmer: Glimmer::ship(memory, prop.skin),
@@ -177,7 +193,6 @@ impl ShowroomView {
         room: &Showroom,
         ship: Option<&DockShip>,
         sky: &Sky,
-        clock: u32,
         commands: &mut Vec<Command>,
     ) {
         let camera = Camera::around([0; 3], [0; 2], DISTANCE);
@@ -187,19 +202,23 @@ impl ShowroomView {
         commands.extend(look_through(&LENS));
 
         if let Some((ship, Exhibit { prop, .. })) = ship.zip(self.exhibit.as_ref()) {
-            let angle = (clock as u16).wrapping_mul(TURN);
-            let mut poses = stand(prop, None, [0, 0, room.distance], angle);
+            let mut poses = stand(prop, None, [0, 0, room.distance], room.angle);
             if let Some(root) = poses.first_mut() {
                 root.scale = [(SCALE * fitting_size(ship.length)) as i32; 3];
             }
             prop.model.draw(&poses, &camera, prop.skin, None, commands);
         }
 
-        let stage = &sky.props[0];
+        let stage = &sky.props[self.stages.len() - 1];
         let poses = stand(stage, None, [0; 3], 0);
         stage
             .model
             .draw(&poses, &camera, stage.skin, None, commands);
+    }
+
+    /// Returns the colours of what is in front of the list.
+    pub fn sign_palette(&self) -> &[u16] {
+        &self.signs.palette
     }
 
     /// Returns the page about the chosen ship, and its name as the original has it so far.
@@ -443,8 +462,8 @@ pub fn write_rows(
     });
 }
 
-/// Writes one of the player's ships. Those that `is_marked` have another colour.
-pub fn write_own(show: &mut impl FnMut(i32, [i32; 2]), row: &DockRow, y: i32, is_marked: bool) {
+/// Writes one of the player's ships.
+pub fn write_own(show: &mut impl FnMut(i32, [i32; 2]), row: &DockRow, y: i32) {
     const LEFT: i32 = 0xf;
     const PANELS: i32 = 0x523;
     const NOTHING: i32 = 0x525;
@@ -457,7 +476,7 @@ pub fn write_own(show: &mut impl FnMut(i32, [i32; 2]), row: &DockRow, y: i32, is
         show(NOTHING, [LEFT, y]);
         return;
     };
-    let look = i32::from(row.is_selected) + 2 * i32::from(is_marked);
+    let look = i32::from(row.is_selected);
     let class = if ship.is_fixed {
         FIXED
     } else {

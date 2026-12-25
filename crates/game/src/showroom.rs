@@ -11,6 +11,8 @@ const FEWEST_ROWS: usize = 5;
 pub(crate) const LOWER: usize = 0;
 const UPPER: usize = 1;
 pub(crate) const FADE: i32 = 2;
+/// How far a model turns from one picture of the upper screen to the next.
+pub(crate) const TURN: u16 = 0x32;
 /// A blend that shows everything on a screen.
 const SHOWN: i32 = 31;
 
@@ -63,6 +65,11 @@ impl Order {
         class_menu: Menu::Untouched,
         key_menu: Menu::Untouched,
     };
+
+    /// Tells whether one of the menus covers the screen.
+    pub(crate) fn has_open_menu(&self) -> bool {
+        [self.class_menu, self.key_menu].contains(&Menu::Open)
+    }
 }
 
 /// A row of the list.
@@ -112,6 +119,8 @@ pub struct Showroom {
     pub blends: [i32; 2],
     /// Where the model is, along the line of sight.
     pub distance: i32,
+    /// How far the model has turned.
+    pub angle: u16,
     /// Passes so far.
     pub passes: u32,
     /// Position in the list of the last ship whose model was asked for.
@@ -144,6 +153,7 @@ impl Showroom {
             shows_drawing: false,
             blends: [SHOWN; 2],
             distance: START,
+            angle: 0,
             passes: 0,
             last: None,
         }

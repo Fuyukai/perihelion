@@ -6,7 +6,9 @@ use perihelion_graphics::{Backdrop, Command, Picture, Plane};
 use crate::{
     Shot, ViewError,
     panel::{PairDigits, number, paint, pairs},
-    showroom::{DIGITS, ShowroomView, Sign, knob, question, write_menus, write_own, write_rows},
+    showroom::{
+        DIGITS, STAGE, ShowroomView, Sign, knob, question, write_menus, write_own, write_rows,
+    },
     sky::UPPER,
     stage::load,
 };
@@ -28,7 +30,7 @@ impl ShipMenuView {
                 load(data, "N001BG1")?,
                 load(data, "N003BG1")?,
             ],
-            room: ShowroomView::new(data, "N000BG3", "N000OBJ")?,
+            room: ShowroomView::new(data, "N000BG3", "N000OBJ", &[STAGE])?,
         })
     }
 
@@ -147,7 +149,7 @@ fn write_list(backdrop: &Backdrop, plane: &mut Plane, menu: &ShipMenu) {
         }
         DockPage::Fleet | DockPage::Refit => {
             write_rows(backdrop, plane, room, OWN_LEFT, |mut show, row, y| {
-                write_own(&mut show, row, y, false);
+                write_own(&mut show, row, y);
             });
         }
     }
