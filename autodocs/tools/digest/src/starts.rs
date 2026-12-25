@@ -63,7 +63,11 @@ pub fn starts(data: &GameData, card: &Arc<Card>) -> Vec<Game> {
     let silent_film = choose(data, &film, Choice::Wait);
     let last_logos = choose(data, &silent_film, Choice::Wait);
 
-    let title = open(data, &logo, Scene::Title);
+    // Versions without the logos have used the dice before, and end the music of another title.
+    let mut fresh = logo.clone();
+    fresh.world.dice = Dice { state: 1 };
+    let mut title = open(data, &fresh, Scene::Title);
+    title.world.sounds.take();
     let opening = choose(data, &title, Choice::Wait);
     let menu = open(data, &title, Scene::TitleMenu);
     let text = choose(data, &menu, Choice::NewGame);
