@@ -42,6 +42,8 @@ The results are in `save-1/version-13`. All seven run for 660 frames, and all bu
 | 8 | TEXT | the start of the story |
 
 - The first three frames can show a broken 3D picture. Compare from the fourth on.
+- Until 2026-12-25 the converter left a limit of 0 for polygons of a single dot, where a DS has `0xffffff`.
+  A few pixels at the edges of models then differed. States from before that have to be converted again.
 - The clock has the time of the template, and the wireless hardware is not converted.
 - The ARM7 waited in the BIOS, whose code differs between the original and the free one. The converter finishes that
   call, so the states should not depend on which BIOS runs. In state 3 the ARM7 was busy, and the call to finish is

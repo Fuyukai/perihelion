@@ -38,6 +38,8 @@ CLOCK_INTERVAL = 1023
 VERTEX, VERTICES, TEMPORARY_VERTICES = 56, 6144 * 2, 4
 POLYGON, POLYGONS = 188, 2048 * 2
 FIFO_HEADER = 12
+# Where the 3D hardware has the distance from which polygons of a single dot are not drawn.
+DOT_LIMIT = 2 * FIFO_HEADER + (256 + 4) * 8 + 6 * 4 + 275
 STATUS, THUMB = 18, 0x20
 STACK, LINK, PROGRAM = 13, 14, 15
 BIOS_END = 0x4000
@@ -154,7 +156,13 @@ def merge_graphics(merge: Merge) -> None:
     # Everything up to the vertices, which the end of the section tells the size of.
     after = 5 * 4 + (FIFO_HEADER + 64 * 8) + 6 + 3 + 4 + 4 + 6 + 24 + 12 + 4 * 3 + 4 + 128
     lists = 7 * 4 + VERTICES * VERTEX + POLYGONS * POLYGON
-    merge.copy(len(merge.old) - after - lists - TEMPORARY_VERTICES * VERTEX)
+    before = len(merge.old) - after - lists - TEMPORARY_VERTICES * VERTEX
+    merge.copy(DOT_LIMIT)
+    # The old version starts with 0 here, which hides distant polygons as small as a pixel. The
+    # game never sets it, so what a DS starts with is right.
+    merge.take(4)
+    merge.keep(4)
+    merge.copy(before - DOT_LIMIT - 4)
     vertices(TEMPORARY_VERTICES)
     merge.copy(7 * 4)
     vertices(VERTICES)
