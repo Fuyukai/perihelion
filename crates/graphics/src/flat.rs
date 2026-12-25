@@ -165,27 +165,26 @@ impl Object {
         }
     }
 
-    /// Tells whether a row of the screen passes through the sprite.
-    fn covers_row(&self, y: usize) -> bool {
-        distance(y, self.y, self.size[1] * 8, 256).is_some()
-    }
+    /// Returns the columns and the indices of the colours that the sprite has in a row of the
+    /// screen, without those that are transparent.
+    fn row(&self, tiles: &[u8], y: usize) -> impl Iterator<Item = (usize, u8)> {
+        let [width, height] = self.size.map(|tiles| tiles * 8);
+        let start = self.x;
+        let [mirrored, upside_down] = self.mirrored;
+        let line =
+            distance(y, self.y, height, 256).map(|y| if upside_down { height - 1 - y } else { y });
 
-    /// Returns the index of the colour of a pixel, unless it is transparent.
-    fn pixel(&self, tiles: &[u8], x: usize, y: usize) -> Option<u8> {
-        let size = self.size.map(|tiles| tiles * 8);
-        let mut x = distance(x, self.x, size[0], 512)?;
-        let mut y = distance(y, self.y, size[1], 256)?;
-        if self.mirrored[0] {
-            x = size[0] - 1 - x;
-        }
-        if self.mirrored[1] {
-            y = size[1] - 1 - y;
-        }
+        line.into_iter().flat_map(move |y| {
+            let first = usize::from(self.tile) + y / 8 * self.size[0];
 
-        let tile = usize::from(self.tile) + y / 8 * self.size[0] + x / 8;
-        let index = texel(tiles, tile, x % 8, y % 8);
+            (0..width).zip(start..).filter_map(move |(x, column)| {
+                let column = usize::try_from(column.rem_euclid(512)).ok()?;
+                let x = if mirrored { width - 1 - x } else { x };
+                let index = texel(tiles, first + x / 8, x % 8, y % 8);
 
-        (index != 0).then_some(index)
+                (index != 0).then_some((column, index))
+            })
+        })
     }
 }
 
@@ -274,6 +273,14 @@ struct Cover {
     source: Source,
 }
 
+/// The foremost sprite of a pixel.
+#[derive(Debug, Clone, Copy)]
+struct Speck {
+    priority: u8,
+    bank: u16,
+    index: u8,
+}
+
 /// Adds two colours, each with a brightness in sixteenths.
 fn mix(colours: [Colour; 2], brightness: [i32; 2]) -> Colour {
     let [front, back] = colours;
@@ -340,29 +347,19 @@ impl Frame {
 impl Picture {
     /// Draws the picture over a scene in three dimensions.
     pub fn draw(&self, scene: &SpaceFrame) -> Frame {
+        let mut planes: Vec<_> = self.planes.iter().enumerate().collect();
+        planes.sort_by_key(|(_, (plane, _))| plane.priority);
+
         let mut pixels = Vec::with_capacity(WIDTH * HEIGHT);
         for y in 0..HEIGHT {
-            let [columns, rows] = self.object_window.clone().unwrap_or([0..WIDTH, 0..HEIGHT]);
-            let objects: Vec<_> = self
-                .objects
-                .iter()
-                .take(OBJECT_LIMIT)
-                .filter(|object| rows.contains(&y) && object.covers_row(y))
-                .collect();
-
-            for x in 0..WIDTH {
-                let objects = if columns.contains(&x) {
-                    &objects[..]
-                } else {
-                    &[]
-                };
+            for (x, sprite) in self.sprites(y).into_iter().enumerate() {
                 let behind = || self.scene_colour(scene, x, y);
-                let front = self.pixel(objects, [x, y], None);
+                let front = self.pixel(&planes, sprite, [x, y], None);
                 let colour = front
                     .filter(|front| front.priority < self.scene_priority)
                     .and_then(|front| {
                         let glow = front.glow?;
-                        let next = self.pixel(objects, [x, y], Some(front.source));
+                        let next = self.pixel(&planes, sprite, [x, y], Some(front.source));
                         let next = self.foremost(next, behind)?;
                         Some(mix([front.colour, next], glow))
                     })
@@ -376,6 +373,33 @@ impl Picture {
             pixels,
             whiteness: self.whiteness,
         }
+    }
+
+    /// Returns the foremost sprite of each pixel in a row.
+    fn sprites(&self, y: usize) -> [Option<Speck>; WIDTH] {
+        let mut row = [None; WIDTH];
+        let [columns, rows] = self.object_window.clone().unwrap_or([0..WIDTH, 0..HEIGHT]);
+        if !rows.contains(&y) {
+            return row;
+        }
+
+        for object in self.objects.iter().take(OBJECT_LIMIT) {
+            for (x, index) in object.row(&self.object_tiles, y) {
+                if !columns.contains(&x) {
+                    continue;
+                }
+
+                if row[x].is_none_or(|speck: Speck| object.priority < speck.priority) {
+                    row[x] = Some(Speck {
+                        priority: object.priority,
+                        bank: object.bank,
+                        index,
+                    });
+                }
+            }
+        }
+
+        row
     }
 
     /// Returns the colour of the scene in three dimensions, unless it is transparent.
@@ -398,49 +422,42 @@ impl Picture {
         }
     }
 
-    /// Returns the foremost pixel of planes and sprites, leaving out one of the sources.
+    /// Returns the foremost of the planes and the sprite of a pixel, leaving out one of the sources.
     ///
-    /// Only the given sprites are considered.
+    /// The planes come with their numbers, the foremost first.
     fn pixel(
         &self,
-        objects: &[&Object],
+        planes: &[(usize, &(Plane, Fade))],
+        sprite: Option<Speck>,
         [x, y]: [usize; 2],
         without: Option<Source>,
     ) -> Option<Cover> {
-        let object = objects
+        let sprite = sprite.filter(|_| without != Some(Source::Sprites));
+        let plane = planes
             .iter()
-            .filter(|_| without != Some(Source::Sprites))
-            .filter_map(|object| Some((object, object.pixel(&self.object_tiles, x, y)?)))
-            .min_by_key(|(object, _)| object.priority);
-        let plane = self
-            .planes
-            .iter()
-            .enumerate()
             .filter(|(number, _)| without != Some(Source::Plane(*number)))
-            .filter_map(|(number, (plane, fade))| Some((plane, fade, number, plane.pixel(x, y)?)))
-            .min_by_key(|(plane, ..)| plane.priority);
+            .take_while(|(_, (plane, _))| {
+                sprite.is_none_or(|sprite| plane.priority < sprite.priority)
+            })
+            .find_map(|(number, (plane, fade))| {
+                let (bank, index) = plane.pixel(x, y)?;
+                let colour = self.plane_palette.colour(bank, index);
 
-        if let Some((object, index)) = object
-            && plane
-                .as_ref()
-                .is_none_or(|(plane, ..)| object.priority <= plane.priority)
-        {
-            return Some(Cover {
-                priority: object.priority,
-                colour: self.object_palette.colour(object.bank, index),
+                Some(Cover {
+                    priority: plane.priority,
+                    colour: fade.apply(colour),
+                    glow: plane.glow,
+                    source: Source::Plane(*number),
+                })
+            });
+
+        plane.or_else(|| {
+            sprite.map(|sprite| Cover {
+                priority: sprite.priority,
+                colour: self.object_palette.colour(sprite.bank, sprite.index),
                 glow: self.object_glow,
                 source: Source::Sprites,
-            });
-        }
-
-        plane.map(|(plane, fade, number, (bank, index))| {
-            let colour = self.plane_palette.colour(bank, index);
-            Cover {
-                priority: plane.priority,
-                colour: fade.apply(colour),
-                glow: plane.glow,
-                source: Source::Plane(number),
-            }
+            })
         })
     }
 }
