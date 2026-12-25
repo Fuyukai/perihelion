@@ -416,8 +416,27 @@ impl<'session> Describer<'session> {
                 )
             }
             (Choice::Relieve(post), _) => format!("Clear the post of the {}", post_name(post)),
+            (Choice::Install(module), _) => {
+                let name = self.session.phrasing.row(Table::Module, module.into());
+                name.map_or_else(|| choice.to_string(), |name| format!("Add {name}"))
+            }
+            (Choice::Fit(at, [x, y]), _) => self.fitting_name(at).map_or_else(
+                || choice.to_string(),
+                |name| format!("Put {name} at {x}, {y}"),
+            ),
+            (Choice::Remove(at), _) => self
+                .fitting_name(at)
+                .map_or_else(|| choice.to_string(), |name| format!("Take out {name}")),
             _ => choice.to_string(),
         }
+    }
+
+    /// Returns the name of a module on the ship that the player remodels.
+    fn fitting_name(&self, at: usize) -> Option<&str> {
+        let fitting = self.before.module_editor()?.fittings.get(at)?;
+        self.session
+            .phrasing
+            .row(Table::Module, fitting.module.number)
     }
 
     fn path(&self) -> Vec<Link> {

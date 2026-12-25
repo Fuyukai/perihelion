@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use perihelion_game::{Area, Card, GameData, Route, Site, World, WorldHost};
+use perihelion_game::{Area, Bill, Card, GameData, Route, Site, World, WorldHost};
 use perihelion_savestate::Memory;
 use perihelion_script::{
     Effect, NativeField, Random, ScriptHost, ScriptState, Table, Variable, VariableKind,
@@ -112,6 +112,7 @@ impl EmulatedHost {
                 .collect();
             world.restore_ship(record.cast_signed(), &bytes);
         }
+        self.restore_dock(world);
         for index in 0..POST_COUNT {
             let field = NativeField::Post(index);
             let value = self.native_field(field);
@@ -123,6 +124,25 @@ impl EmulatedHost {
             legs: words(ROUTE_LEGS),
             length: self.memory.u32(ROUTE_LENGTH) as usize,
         };
+    }
+
+    /// Copies what a shipyard knows about the ship that is remodeled.
+    fn restore_dock(&self, world: &mut World) {
+        const RECORD: u32 = 0x020d_bae4;
+        const BACKUP: u32 = 0x020d_bd68;
+        const SPENT: [u32; 3] = [0x027e_0118, 0x027e_0110, 0x027e_0114];
+        const RETURNED: [u32; 3] = [0x027e_010c, 0x027e_0104, 0x027e_0108];
+
+        let number = |address: u32| self.memory.u32(address).cast_signed();
+        let bill = Bill {
+            spent: SPENT.map(number),
+            returned: RETURNED.map(number),
+        };
+        let backup: Vec<_> = (BACKUP..BACKUP + SHIP_COUNT * SHIP_RECORD_SIZE)
+            .step_by(2)
+            .flat_map(|at| self.memory.u16(at).to_le_bytes())
+            .collect();
+        world.restore_dock(self.memory.u32(RECORD) as usize, &backup, bill);
     }
 
     /// Returns the saves on the game card.

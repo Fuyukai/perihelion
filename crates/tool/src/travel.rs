@@ -1,8 +1,8 @@
 use std::{error::Error, fs, path::Path, sync::Arc};
 
 use perihelion_game::{
-    Blueprint, Buttons, Dice, Game, GameData, Input, POST_COUNT, SHIP_COUNT, Ship, StarMap, Voyage,
-    World,
+    Blueprint, Buttons, Dice, Game, GameData, Hold, Input, POST_COUNT, SHIP_COUNT, Ship, StarMap,
+    Voyage, World,
 };
 use perihelion_graphics::Command;
 use perihelion_savestate::Memory;
@@ -202,15 +202,35 @@ fn describe_voyage(world: &World, voyage: &Voyage) -> String {
     )
 }
 
-/// Everything that choices can change: the player's ships, blueprints in a shop, and the crew.
-type Belongings = (Vec<Option<Ship>>, Vec<Blueprint>, [i32; POST_COUNT]);
+/// Everything that choices can change: the player's ships, blueprints in a shop, the crew, and the
+/// modules of the ship that is remodeled, each with its place if it has one.
+type Belongings = (
+    Vec<Option<Ship>>,
+    Vec<Blueprint>,
+    [i32; POST_COUNT],
+    Vec<(i32, Option<[i32; 2]>)>,
+);
 
 /// Returns what the player's choices have led to.
 fn belongings(data: &GameData, game: &Game) -> Belongings {
     let ships = (0..SHIP_COUNT).map(|record| game.world.ship(data, record));
     let stock = game.blueprint_shop().map(|shop| shop.stock.clone());
 
-    (ships.collect(), stock.unwrap_or_default(), game.world.crew)
+    let modules = game.module_editor().map(|editor| {
+        let fittings = editor.fittings.iter().map(|fitting| {
+            // The player can change their mind about one that they hold.
+            let place = (fitting.hold == Hold::Fixed).then_some(fitting.position);
+            (fitting.module.number, place)
+        });
+        fittings.collect()
+    });
+
+    (
+        ships.collect(),
+        stock.unwrap_or_default(),
+        game.world.crew,
+        modules.unwrap_or_default(),
+    )
 }
 
 /// Reads the numbers in a line, whose first word is a name.

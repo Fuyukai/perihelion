@@ -6,6 +6,7 @@ use crate::{
     Button, Choice, DockShip, Face, Flip, GameData, Input, Inquiry, Order, SHIP_COUNT, Showroom,
     World,
     button::hit,
+    inquiry::Answers,
     naming::STEADY,
     showroom::{FADE, LOWER, TURN},
     sounds::{Reply, Sounds},
@@ -17,6 +18,11 @@ pub const CELL_COUNT: usize = 9;
 /// The file that says where the buttons are, and the layer with the formation and the answers.
 const HIT_MAP: &str = "O000";
 const GRID: usize = 1;
+const ANSWERS: Answers = Answers {
+    file: HIT_MAP,
+    layer: GRID,
+    yes: 1,
+};
 /// The number of the flagship.
 const FLAGSHIP: i32 = 1;
 /// The variable that says that the player has to change the formation.
@@ -291,7 +297,7 @@ impl Formation {
             }
             FormationStage::Ask => {
                 let inquiry = self.inquiry.as_mut()?;
-                if inquiry.ask(data, (HIT_MAP, GRID), point, sounds).is_some() {
+                if inquiry.ask(data, ANSWERS, point, sounds).is_some() {
                     self.stage = FormationStage::Answer;
                 }
             }

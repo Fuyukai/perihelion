@@ -6,7 +6,7 @@ use perihelion_graphics::{Command, SpaceScene};
 use crate::{
     ViewError,
     glimmer::Glimmer,
-    props::stand,
+    props::{Prop, stand},
     sky::{Sky, UPPER},
 };
 
@@ -36,15 +36,19 @@ impl Cast {
     fn commands(&self, clock: u32, passes: u32, layer: usize) -> Vec<Command> {
         let mut commands = self.sky.commands(passes, clock, layer);
 
-        let station = &self.sky.props[0];
-        let turned = (passes as u16).wrapping_mul(TURN);
-        let poses = stand(station, None, POSITION, turned.wrapping_neg());
-        station
-            .model
-            .draw(&poses, &Sky::camera(), station.skin, None, &mut commands);
+        turn(&self.sky.props[0], passes, &mut commands);
         commands.push(Command::Swap);
         commands
     }
+}
+
+/// Adds the commands that draw a station, which has turned for a number of passes.
+pub fn turn(station: &Prop, passes: u32, commands: &mut Vec<Command>) {
+    let turned = (passes as u16).wrapping_mul(TURN);
+    let poses = stand(station, None, POSITION, turned.wrapping_neg());
+    station
+        .model
+        .draw(&poses, &Sky::camera(), station.skin, None, commands);
 }
 
 /// The station that turns behind a menu, in front of what is far away.
@@ -92,6 +96,6 @@ impl Station {
 
 /// Returns the clock for a screen. The original counts a picture of the upper one after it has
 /// drawn it.
-fn clock(world: &World, layer: usize) -> u32 {
+pub fn clock(world: &World, layer: usize) -> u32 {
     world.clock.wrapping_sub(u32::from(layer == UPPER))
 }

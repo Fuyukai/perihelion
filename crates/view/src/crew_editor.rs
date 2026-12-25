@@ -2,7 +2,7 @@ use perihelion_game::{
     Button, Comparison, CrewEditor, CrewQuestion, CrewRow, Face, Game, GameData, Light, Profile,
 };
 use perihelion_graphics::{
-    Backdrop, Camera, Command, Fade, Lens, List, Picture, Plane, SpriteSheet,
+    Backdrop, Camera, Command, Fade, Lens, List, Picture, Plane, SpriteSheet, Window,
 };
 
 use crate::{
@@ -370,7 +370,7 @@ fn write_rows(backdrop: &Backdrop, plane: &mut Plane, editor: &CrewEditor) {
 
     let scroll = editor.scroller.position % ROW_HEIGHT;
     plane.scroll[1] = scroll;
-    plane.window = Some([0x98..0xf0, 0x20..0x80]);
+    plane.window = Some(Window::Within([0x98..0xf0, 0x20..0x80]));
     plane.list = Some(List {
         passed: editor.scroller.position - scroll,
         start: 0,

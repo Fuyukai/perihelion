@@ -1,7 +1,9 @@
 use perihelion_game::{
     Battle, BattleEvent, Board, Crew, Foe, Game, GameData, Key, Retreat, Vessel, Weapon,
 };
-use perihelion_graphics::{Backdrop, Command, Fade, Frame, Object, Picture, Plane, SpriteSheet};
+use perihelion_graphics::{
+    Backdrop, Command, Fade, Frame, Object, Picture, Plane, SpriteSheet, Window,
+};
 
 use crate::{
     Shot, ViewError,
@@ -169,7 +171,7 @@ impl BattleView {
         const NAMES: i32 = 0xe1;
 
         let mut plane = self.labels.plane(LABEL_PRIORITY, LABEL_BANK);
-        plane.window = Some([24..239, 16..55]);
+        plane.window = Some(Window::Within([24..239, 16..55]));
 
         if let Some(label) = event.label {
             let (frame, at, name_at) = if label.is_enemy {

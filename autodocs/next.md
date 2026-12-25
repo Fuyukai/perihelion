@@ -2,7 +2,7 @@
 
 Last updated 2026-12-25. The script debugger works and has been tried by the
 owner. TITLE, TITMENU, TEXT, MAP3, NAVI,
-MAP4, SPACEPORT, SAVE, CONFIG, LIBRARY, ENCOUNTER, GAME, RESULT, SHIPMENU, FORMATION, CHREDIT, and PLAN play in a window, and the page follows them.
+MAP4, SPACEPORT, SAVE, CONFIG, LIBRARY, ENCOUNTER, GAME, RESULT, SHIPMENU, FORMATION, CHREDIT, SHIPEDIT, and PLAN play in a window, and the page follows them.
 
 ## TEXT scene
 
@@ -94,7 +94,7 @@ It matches the original in nine recordings. See [results.md](results.md). Still 
 
 It matches the original in nine recordings. See [shipyard.md](shipyard.md). Still open:
 
-- The three editors for remodeling do not run yet.
+- Two of the editors for remodeling, WEPEDIT and CVEDIT, do not run yet.
 
 ## FORMATION scene
 
@@ -103,6 +103,10 @@ It matches the original in seven recordings. See [formation.md](formation.md).
 ## CHREDIT scene
 
 It matches the original in eight recordings. See [crew.md](crew.md).
+
+## SHIPEDIT scene
+
+It matches the original in nine recordings, all with one ship. See [modules.md](modules.md).
 
 ## PLAN scene
 
@@ -124,7 +128,7 @@ smoothly as the display can show it. See [smoothness.md](smoothness.md).
 
 ## After that
 
-The three editors of SHIPMENU come next. Then the other scenes that a space port opens; rendering controls in egui.
+WEPEDIT and CVEDIT come next. Then the other scenes that a space port opens; rendering controls in egui.
 
 ## Polish, and later ideas
 

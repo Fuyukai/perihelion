@@ -4,6 +4,16 @@ use crate::{
     sounds::{Reply, Sounds},
 };
 
+/// Where the buttons for the answers to a question are on the screen.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Answers {
+    /// The file with the parts of the screen, and the layer of it.
+    pub file: &'static str,
+    pub layer: usize,
+    /// The number of the button for yes, which that for no follows.
+    pub yes: u8,
+}
+
 /// A question that slides over the lower screen.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Inquiry<Question> {
@@ -40,18 +50,14 @@ impl<Question> Inquiry<Question> {
     }
 
     /// Lets the question appear, and returns what the player says once it is there.
-    ///
-    /// The buttons for both answers are in a layer of a file with the parts of the screen.
     pub(crate) fn ask(
         &mut self,
         data: &GameData,
-        (hit_map, layer): (&str, usize),
+        Answers { file, layer, yes }: Answers,
         point: Option<[i32; 2]>,
         sounds: &mut Sounds,
     ) -> Option<bool> {
         const SHARE: f32 = 0.1;
-        const YES: u8 = 1;
-        const NO: u8 = 2;
 
         self.slide -= SHARE * self.slide;
         self.offset = self.slide as i32;
@@ -60,11 +66,12 @@ impl<Question> Inquiry<Question> {
             return None;
         }
 
-        let says_yes = match point.map(|point| hit(data, hit_map, layer, point)) {
-            Some(YES) => true,
-            Some(NO) => false,
-            _ => return None,
-        };
+        let answer = hit(data, file, layer, point?).checked_sub(yes)?;
+        if answer > 1 {
+            return None;
+        }
+
+        let says_yes = answer == 0;
         sounds.reply(if says_yes {
             Reply::Choose
         } else {

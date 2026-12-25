@@ -17,6 +17,7 @@ mod glimmer;
 mod glints;
 mod library;
 mod map;
+mod module_editor;
 mod monitor;
 mod panel;
 mod port;

@@ -5,6 +5,7 @@ use perihelion_script::{ScriptState, Table};
 use crate::{
     Button, Buttons, Choice, Face, GameData, Input, Inquiry, World,
     button::hit,
+    inquiry::Answers,
     library::ship_scale,
     naming::STEADY,
     purse,
@@ -14,7 +15,11 @@ use crate::{
 
 /// The file that says where the buttons are, and the part of it with the answers to a question.
 const HIT_MAP: &str = "X000";
-const ANSWERS: usize = 1;
+const ANSWERS: Answers = Answers {
+    file: HIT_MAP,
+    layer: 1,
+    yes: 1,
+};
 /// Where the list is on the screen.
 const TOP: i32 = 24;
 const BOTTOM: i32 = 0xa8;
@@ -471,10 +476,7 @@ impl BlueprintShop {
         match self.stage {
             ShopStage::Idle | ShopStage::Over => {}
             ShopStage::Ask => {
-                if inquiry
-                    .ask(data, (HIT_MAP, ANSWERS), point, sounds)
-                    .is_some()
-                {
+                if inquiry.ask(data, ANSWERS, point, sounds).is_some() {
                     self.stage = ShopStage::Answer;
                 }
             }

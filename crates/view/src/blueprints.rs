@@ -2,7 +2,9 @@ use perihelion_game::{
     Blueprint, BlueprintKind, BlueprintShop, Button, Face, Game, GameData, Light, ShopQuestion,
     ShopRow,
 };
-use perihelion_graphics::{Backdrop, Command, Fade, Finish, List, Picture, Plane, SpriteSheet};
+use perihelion_graphics::{
+    Backdrop, Command, Fade, Finish, List, Picture, Plane, SpriteSheet, Window,
+};
 
 use crate::{
     Shot, ViewError,
@@ -274,7 +276,7 @@ fn write_rows(backdrop: &Backdrop, plane: &mut Plane, shop: &BlueprintShop) {
 
     let scroll = shop.scroller.position % ROW_HEIGHT;
     plane.scroll[1] = LOWER_TOP + scroll;
-    plane.window = Some([0x70..0xf0, 0x18..0xa8]);
+    plane.window = Some(Window::Within([0x70..0xf0, 0x18..0xa8]));
     plane.list = Some(List {
         passed: shop.scroller.position - scroll,
         start: LOWER_TOP,

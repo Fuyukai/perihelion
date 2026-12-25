@@ -4,7 +4,7 @@ use perihelion_game::{
     DockRow, DockShip, Game, GameData, Inquiry, Light, Menu, Order, Scroller, Showroom,
 };
 use perihelion_graphics::{
-    Backdrop, Camera, Command, Fade, Lens, List, Object, Picture, Plane, SpriteSheet,
+    Backdrop, Camera, Command, Fade, Lens, List, Object, Picture, Plane, SpriteSheet, Window,
 };
 
 use crate::{
@@ -289,7 +289,7 @@ impl ShowroomView {
 }
 
 /// Returns the brightness of something that fades, and that of what is behind it.
-fn blend(value: i32) -> [i32; 2] {
+pub fn blend(value: i32) -> [i32; 2] {
     const FULL: i32 = 16;
     const WHOLE: i32 = 31;
 
@@ -461,7 +461,7 @@ pub fn write_rows(
     }
 
     let scroll = room.scroller.position % ROW_HEIGHT;
-    plane.window = Some([left..RIGHT, ROWS]);
+    plane.window = Some(Window::Within([left..RIGHT, ROWS]));
     plane.scroll[1] = LOWER_TOP + scroll;
     plane.list = Some(List {
         passed: room.scroller.position - scroll,

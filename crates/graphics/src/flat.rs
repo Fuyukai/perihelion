@@ -76,8 +76,8 @@ pub struct Plane {
     /// How bright the plane shows together with what is right behind it, and how bright that
     /// shows, in sixteenths. The plane hides everything behind it without this.
     pub glow: Option<[i32; 2]>,
-    /// The part of the screen in which it shows, as columns and rows, if not everywhere.
-    pub window: Option<[Range<usize>; 2]>,
+    /// The part of the screen in which it shows, if not everywhere.
+    pub window: Option<Window>,
     pub(crate) map: Vec<u16>,
     /// Number of blocks of the map that are next to each other.
     blocks: usize,
@@ -113,9 +113,8 @@ impl Plane {
     fn pixel(&self, x: usize, y: usize) -> Option<(u16, u8)> {
         const BLOCK_SIZE: usize = MAP_SIZE * 8;
 
-        if let Some([columns, rows]) = &self.window
-            && !(columns.contains(&x) && rows.contains(&y))
-        {
+        let window = self.window.as_ref();
+        if window.is_some_and(|window| !window.shows(x, y)) {
             return None;
         }
 
@@ -244,15 +243,15 @@ impl Fade {
     }
 }
 
-/// Where sprites show, as columns and rows of the screen.
+/// Where a plane or sprites show, as columns and rows of the screen.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[allow(missing_docs, reason = "the names say everything")]
-pub enum ObjectWindow {
+pub enum Window {
     Within([Range<usize>; 2]),
     Outside([Range<usize>; 2]),
 }
 
-impl ObjectWindow {
+impl Window {
     fn shows(&self, x: usize, y: usize) -> bool {
         let has = |[columns, rows]: &[Range<usize>; 2]| columns.contains(&x) && rows.contains(&y);
 
@@ -277,14 +276,15 @@ pub struct Picture {
     /// Sprites. The first covers the others.
     pub objects: Vec<Object>,
     /// The part of the screen in which sprites show, if not everywhere.
-    pub object_window: Option<ObjectWindow>,
+    pub object_window: Option<Window>,
     /// How bright sprites show together with what is behind them, and how bright that shows, in
     /// sixteenths. They hide everything behind them without this.
     pub object_glow: Option<[i32; 2]>,
     /// Whether everything with a glow hides planes and sprites behind it, and only shows together
     /// with the scene in three dimensions, or with the colour that fills the screen.
     pub glows_alone: bool,
-    /// Priority of the scene in three dimensions, which any plane of the same priority is behind.
+    /// Priority of the scene in three dimensions. Sprites with the same one are before it, and
+    /// planes behind it.
     pub scene_priority: u8,
     /// How far that scene moves to the left.
     pub scene_shift: i32,
@@ -411,7 +411,7 @@ impl Picture {
             let behind = || self.scene_colour(scene, x, y);
             let front = self.pixel(planes, sprite, [x, y], None);
             let colour = front
-                .filter(|front| front.priority < self.scene_priority)
+                .filter(|front| self.is_before_scene(front))
                 .and_then(|front| {
                     let glow = front.glow?;
                     let next = self.pixel(planes, sprite, [x, y], Some(front.source));
@@ -460,6 +460,14 @@ impl Picture {
         (pixel.alpha != 0).then(|| self.scene_fade.apply(pixel.colour))
     }
 
+    /// Tells whether a pixel hides the scene in three dimensions.
+    fn is_before_scene(&self, cover: &Cover) -> bool {
+        match cover.source {
+            Source::Sprites => cover.priority <= self.scene_priority,
+            Source::Plane(_) => cover.priority < self.scene_priority,
+        }
+    }
+
     /// Returns the colour of a pixel or of the scene in three dimensions, whichever is in front.
     fn foremost(
         &self,
@@ -467,7 +475,7 @@ impl Picture {
         scene: impl FnOnce() -> Option<Colour>,
     ) -> Option<Colour> {
         match cover {
-            Some(cover) if cover.priority < self.scene_priority => Some(cover.colour),
+            Some(cover) if self.is_before_scene(&cover) => Some(cover.colour),
             cover => scene().or(cover.map(|cover| cover.colour)),
         }
     }

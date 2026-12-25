@@ -3,6 +3,7 @@ use perihelion_script::Table;
 use crate::{
     Button, Buttons, Choice, Face, GameData, Input, Inquiry, POST_COUNT, World,
     button::hit,
+    inquiry::Answers,
     naming::STEADY,
     scroller::{Scroller, Track},
     sorting::sort,
@@ -11,7 +12,11 @@ use crate::{
 
 /// The file that says where the buttons are, and the part of it with the answers to a question.
 const HIT_MAP: &str = "A000";
-const ANSWERS: usize = 1;
+const ANSWERS: Answers = Answers {
+    file: HIT_MAP,
+    layer: 1,
+    yes: 1,
+};
 /// Where the list is on the screen.
 const TOP: i32 = 32;
 const BOTTOM: i32 = 0x80;
@@ -779,7 +784,7 @@ impl CrewEditor {
             return None;
         }
 
-        let says_yes = inquiry.ask(data, (HIT_MAP, ANSWERS), touch, &mut world.sounds)?;
+        let says_yes = inquiry.ask(data, ANSWERS, touch, &mut world.sounds)?;
         if !says_yes {
             return None;
         }

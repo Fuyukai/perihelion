@@ -9,9 +9,7 @@ mod resource;
 mod rig;
 mod space;
 
-pub use flat::{
-    Colour, Fade, Frame, HEIGHT, List, Object, ObjectWindow, Palette, Picture, Plane, WIDTH,
-};
+pub use flat::{Colour, Fade, Frame, HEIGHT, List, Object, Palette, Picture, Plane, WIDTH, Window};
 pub use model::{Finish, Model, MotionSet, Pose, Shape, Skin, Texture};
 pub use resource::{Animation, Backdrop, Key, SpriteSheet};
 pub use rig::{Camera, Lens};

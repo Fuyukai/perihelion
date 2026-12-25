@@ -5,6 +5,7 @@ use crate::{
     SHIP_COUNT, Showroom, SortKey, World,
     button::hit,
     dock::Bill,
+    inquiry::Answers,
     naming::{NamingWish, STEADY},
     purse,
     showroom::{FADE, LOWER, TURN},
@@ -17,7 +18,11 @@ const HIT_MAP: &str = "N000";
 const ACTION: u8 = 1;
 const BACK: u8 = 2;
 /// The part of that file with the answers to a question.
-const ANSWERS: (&str, usize) = (HIT_MAP, 2);
+const ANSWERS: Answers = Answers {
+    file: HIT_MAP,
+    layer: 2,
+    yes: 1,
+};
 
 /// What a shipyard asks the player.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -117,6 +117,7 @@ top two lines still have the old one.
 - The colours that pulse on ships during a voyage are one picture late.
 - Buttons and signs in the database (LIBRARY) show one pass late.
 - The list with its buttons after a battle (RESULT) shows one pass late, and so do the panels above it.
+- On the screen for modules (SHIPEDIT), the name of the chosen module is one pass behind the rest of its description.
 - What is far away on the title screen (TITLE) turns one pass later than the ship.
 
 ### Turning forwards falls one step short

@@ -28,6 +28,7 @@ mod input;
 mod inquiry;
 mod library;
 mod map;
+mod module_editor;
 mod naming;
 mod port;
 mod purse;
@@ -82,6 +83,10 @@ pub use input::{Buttons, Input, Typed};
 pub use inquiry::Inquiry;
 pub use library::{Bookmark, Category, Details, Library, Record};
 pub use map::{Sheet, Sign, StarMap, Symbol};
+pub use module_editor::{
+    CATEGORY_COUNT, Fitting, Hold, Module, ModuleEditor, ModuleLabels, ModuleQuestion, ModuleRow,
+    ModuleStage, SHAPE_COUNT, Selection, Trait,
+};
 pub use naming::{Cursor, Naming};
 pub use port::{Entry, Header, Mode, Motion, Offer, Outlook, Panel, Port, Site, Vista};
 pub use results::{Headline, Promotion, Results, Tally};

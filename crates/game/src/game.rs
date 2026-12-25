@@ -12,8 +12,8 @@ use perihelion_script::{
 use crate::{
     Battle, BlueprintKind, BlueprintShop, Bookmark, Card, Category, ConfigScreen, CrewEditor,
     Curtain, Dialogue, Dice, DockPage, Encounter, Errand, Formation, GameData, GateMap, Input,
-    Library, Offer, Orders, Outcome, Part, Port, Reel, Results, SLOT_COUNT, SaveScreen,
-    SettingOption, ShipMenu, StarMap, Title, TitleMenu, Voyage, World, WorldHost,
+    Library, ModuleEditor, Offer, Orders, Outcome, Part, Port, Reel, Results, SLOT_COUNT,
+    SaveScreen, SettingOption, ShipMenu, StarMap, Title, TitleMenu, Voyage, World, WorldHost,
     card::{AUTOMATIC_SLOT, Loaded},
     encounter::can_escape,
     gate_map::GateWish,
@@ -151,8 +151,14 @@ pub enum Choice {
     Assign(u16, usize),
     /// Takes the person with a post away from it.
     Relieve(usize),
-    /// Takes all ships out of the formation, takes back the changes to a ship, or takes all ticks
-    /// or posts away.
+    /// Adds a module to a ship, by its row in the table of modules. It has no place yet.
+    Install(u16),
+    /// Moves one of the ship's modules, by position, to a place on the plan of the hull.
+    Fit(usize, [i32; 2]),
+    /// Takes one of the ship's modules out, by position.
+    Remove(usize),
+    /// Takes all ships out of the formation, takes back the changes to a ship, or takes all ticks,
+    /// posts, or modules away.
     Clear,
     /// Goes back to where the player came from.
     Back,
@@ -212,6 +218,9 @@ impl Display for Choice {
             Self::TickAll => write!(f, "Tick all"),
             Self::Assign(person, post) => write!(f, "Give person {person} post {post}"),
             Self::Relieve(post) => write!(f, "Clear post {post}"),
+            Self::Install(module) => write!(f, "Add module {module}"),
+            Self::Fit(at, [x, y]) => write!(f, "Put module number {} at {x}, {y}", at + 1),
+            Self::Remove(at) => write!(f, "Remove module number {}", at + 1),
             Self::Clear => write!(f, "Clear"),
             Self::Back => write!(f, "Back"),
             Self::RunGroup(group) => write!(f, "Run group {group:#x}"),
@@ -310,6 +319,7 @@ pub enum SceneState {
     Formation(Box<Formation>),
     Blueprints(Box<BlueprintShop>),
     CrewEditor(Box<CrewEditor>),
+    ModuleEditor(Box<ModuleEditor>),
     Encounter(Box<Encounter>),
     Battle(Box<Battle>),
     Results(Box<Results>),
@@ -493,6 +503,14 @@ impl Game {
         }
     }
 
+    /// Returns the state of the screen for building modules into a ship, while in it.
+    pub fn module_editor(&self) -> Option<&ModuleEditor> {
+        match &self.state {
+            SceneState::ModuleEditor(editor) => Some(editor),
+            _ => None,
+        }
+    }
+
     /// Returns the state of the shipyard, while in it.
     pub fn ship_menu(&self) -> Option<&ShipMenu> {
         match &self.state {
@@ -547,6 +565,7 @@ impl Game {
             SceneState::Formation(formation) => formation.is_still() && self.curtain.is_open(),
             SceneState::Blueprints(shop) => shop.is_still() && self.curtain.is_open(),
             SceneState::CrewEditor(editor) => editor.is_still() && self.curtain.is_open(),
+            SceneState::ModuleEditor(editor) => editor.is_still() && self.curtain.is_open(),
             SceneState::Battle(battle) => battle.is_still() && self.curtain.is_open(),
             SceneState::Title(_)
             | SceneState::Config(_)
@@ -637,7 +656,9 @@ impl Game {
             SceneState::ShipMenu(_) => self.pass_ship_menu(data, input, lower),
             SceneState::Formation(_) => self.pass_formation(data, input, lower),
             SceneState::Blueprints(_) => self.pass_blueprints(data, input, lower),
-            SceneState::CrewEditor(_) => self.pass_crew_editor(data, input, lower),
+            SceneState::CrewEditor(_) | SceneState::ModuleEditor(_) => {
+                self.pass_editor(data, input, lower)
+            }
             SceneState::Encounter(_) => self.pass_encounter(data, input, lower),
             SceneState::Battle(_) => self.pass_battle(data, input, lower),
             SceneState::Results(_) => self.pass_results(data, input),
@@ -1171,7 +1192,7 @@ impl Game {
         events
     }
 
-    fn pass_crew_editor(&mut self, data: &GameData, input: Input, lower: bool) -> Vec<Event> {
+    fn pass_editor(&mut self, data: &GameData, input: Input, lower: bool) -> Vec<Event> {
         let is_open = self.curtain.is_open() && self.leaving.is_none();
         if self.leaving.is_some() {
             self.curtain.close();
@@ -1179,10 +1200,15 @@ impl Game {
             self.curtain.open();
         }
 
-        let SceneState::CrewEditor(editor) = &mut self.state else {
-            return Vec::new();
+        let world = &mut self.world;
+        let choice = match &mut self.state {
+            SceneState::CrewEditor(editor) => editor.pass(data, world, input, is_open, lower),
+            SceneState::ModuleEditor(editor) => {
+                editor.pass(data, world, &self.script, input, is_open, lower)
+            }
+            _ => None,
         };
-        let Some(choice) = editor.pass(data, &mut self.world, input, is_open, lower) else {
+        let Some(choice) = choice else {
             return Vec::new();
         };
 
@@ -1355,13 +1381,14 @@ impl Game {
         Scene::Text
     }
 
-    /// Carries out a choice in the settings or about the crew, except for leaving the scene.
+    /// Carries out a choice in the settings, about the crew, or about a ship, except for leaving the scene.
     fn settle(&mut self, choice: Choice) {
         match (&mut self.state, choice) {
             (SceneState::Config(config), Choice::Set(option)) => config.set(option),
             (SceneState::Config(config), Choice::Defaults) => config.restore(),
             (SceneState::Config(config), Choice::Done) => config.apply(&mut self.script),
             (SceneState::CrewEditor(editor), Choice::Done) => editor.accept(),
+            (SceneState::ModuleEditor(editor), Choice::Done) => editor.accept(),
             _ => {}
         }
     }
@@ -1765,6 +1792,9 @@ impl Game {
         if let SceneState::CrewEditor(editor) = &self.state {
             editor.close(&mut self.world);
         }
+        if let SceneState::ModuleEditor(editor) = &self.state {
+            editor.close(&mut self.world);
+        }
         if let SceneState::Battle(battle) = &self.state {
             battle.quieten(&mut self.world, &mut self.script);
         }
@@ -1825,6 +1855,10 @@ impl Game {
             Scene::CrewEdit => {
                 self.curtain.open();
                 SceneState::CrewEditor(Box::new(CrewEditor::open(data, &self.world)))
+            }
+            Scene::ShipEdit => {
+                self.curtain.open();
+                SceneState::ModuleEditor(Box::new(ModuleEditor::open(data, &self.world)))
             }
             Scene::Game => {
                 self.curtain.open();
@@ -1949,6 +1983,7 @@ impl Game {
                 }
                 SceneState::Blueprints(shop) => shop.choices(),
                 SceneState::CrewEditor(editor) => editor.choices(&self.world),
+                SceneState::ModuleEditor(editor) => editor.choices(data, &self.world, &self.script),
                 _ if scene_after(self.scene).is_some() => vec![Choice::Back],
                 _ => Vec::new(),
             },
@@ -2091,6 +2126,12 @@ impl Game {
                 self.change_crew(choice);
                 return false;
             }
+            Choice::Install(_) | Choice::Fit(..) | Choice::Remove(_) | Choice::Clear
+                if self.module_editor().is_some() =>
+            {
+                self.change_modules(data, choice);
+                return false;
+            }
             Choice::Done | Choice::Back if let Some((scene, view)) = scene_after(self.scene) => {
                 self.settle(choice);
                 self.prepare(scene, view);
@@ -2113,6 +2154,9 @@ impl Game {
             | Choice::TickAll
             | Choice::Assign(..)
             | Choice::Relieve(_)
+            | Choice::Install(_)
+            | Choice::Fit(..)
+            | Choice::Remove(_)
             | Choice::Clear
             | Choice::Done
             | Choice::Reply(_)
@@ -2206,6 +2250,23 @@ impl Game {
             Choice::Relieve(post) => editor.relieve(world, post),
             _ => editor.clear(world),
         }
+    }
+
+    /// Carries out a choice about the modules of a ship.
+    fn change_modules(&mut self, data: &GameData, choice: Choice) {
+        let SceneState::ModuleEditor(editor) = &mut self.state else {
+            return;
+        };
+
+        match choice {
+            Choice::Install(module) => editor.install(data, &self.world, module.into()),
+            Choice::Fit(at, place) => {
+                editor.fit(at, place);
+            }
+            Choice::Remove(at) => editor.remove(at),
+            _ => editor.clear(),
+        }
+        editor.charge(&mut self.world);
     }
 
     /// Carries out a choice in a shop for blueprints, and returns whether it entered another scene.

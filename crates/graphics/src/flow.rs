@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use crate::{Fade, List, Object, Picture, Plane, Share, space::part};
+use crate::{Fade, List, Object, Picture, Plane, Share, Window, space::part};
 
 /// Distance in pixels from which a change is a leap to another place.
 const LEAP: u32 = 48;
@@ -30,8 +30,12 @@ impl Plane {
         let scroll = [0, 1].map(|axis| glide(self.scroll[axis], next.scroll[axis], share));
         self.scroll = scroll;
 
-        if let (Some(from), Some(to)) = (&mut self.window, &next.window) {
-            glide_window(from, to, share);
+        match (&mut self.window, &next.window) {
+            (Some(Window::Within(from)), Some(Window::Within(to)))
+            | (Some(Window::Outside(from)), Some(Window::Outside(to))) => {
+                glide_window(from, to, share);
+            }
+            _ => {}
         }
     }
 }

@@ -3,7 +3,7 @@ use std::sync::Arc;
 use perihelion_script::{Effect, NativeField, Operand, ScriptHost, ScriptState, Table, read_name};
 
 use crate::{
-    Area, BlueprintKind, Bookmark, Card, Category, DataTable, Dice, Dock, Errand, GameData,
+    Area, Bill, BlueprintKind, Bookmark, Card, Category, DataTable, Dice, Dock, Errand, GameData,
     PlayTime, Route, Site,
     cutscene::Setting,
     sounds::{Sounds, recording},
@@ -25,6 +25,7 @@ pub(crate) const SHIP_FIGHTERS: usize = 0x2c;
 pub(crate) const SHIP_FIGHTER_COUNT: usize = 0x30;
 pub(crate) const SHIP_MODULES: usize = 0x34;
 pub(crate) const MODULE_COUNT: usize = 40;
+pub(crate) const SHIP_MODULE_PLACES: usize = 0xd4;
 
 /// One of the player's ships, with what is on board. Everything is a row of its table, and zero
 /// or less stands for nothing.
@@ -241,6 +242,18 @@ impl World {
             for (byte, new) in ship.iter_mut().zip(bytes) {
                 *byte = *new;
             }
+        }
+    }
+
+    /// Replaces what a running original knows about the ship that is remodeled: its record, all
+    /// ships before the changes, and what the changes cost.
+    pub fn restore_dock(&mut self, record: usize, backup: &[u8], bill: Bill) {
+        self.dock.record = record;
+        self.dock.bill = bill;
+
+        let ships = Arc::make_mut(&mut self.dock.backup);
+        for (ship, bytes) in ships.iter_mut().zip(backup.as_chunks().0) {
+            *ship = *bytes;
         }
     }
 

@@ -212,6 +212,8 @@ pub fn look_through(lens: &Lens) -> [Command; 3] {
 }
 
 /// Loads a model, and its texture unless one of the `skins` is the same.
+///
+/// The name can end with a colon and the name of a texture, for a model that has several.
 pub fn load_prop(
     data: &GameData,
     name: &str,
@@ -220,6 +222,10 @@ pub fn load_prop(
     shelf: &mut Shelf,
     skins: &mut BTreeMap<usize, Skin>,
 ) -> Result<Prop, ViewError> {
+    let (name, texture) = match name.split_once(':') {
+        Some((name, texture)) => (name, Some(texture)),
+        None => (name, None),
+    };
     let model = parse(data, format!("/data/Cg/Model/{name}.mdl"), Model::parse)?;
     let motions = moves
         .then(|| {
@@ -231,11 +237,15 @@ pub fn load_prop(
         })
         .transpose()?;
 
-    let skin = match skins.get(&model.skin) {
-        Some(skin) => *skin,
-        None => {
-            let path = format!("/data/Cg/Texture/{:04}.tex", model.skin);
-            let skin = shelf.put(memory, &parse(data, path, Texture::parse)?);
+    let mut load = |texture: String| {
+        let path = format!("/data/Cg/Texture/{texture}.tex");
+        Ok::<_, ViewError>(shelf.put(memory, &parse(data, path, Texture::parse)?))
+    };
+    let skin = match (texture, skins.get(&model.skin)) {
+        (Some(texture), _) => load(texture.to_owned())?,
+        (None, Some(skin)) => *skin,
+        (None, None) => {
+            let skin = load(format!("{:04}", model.skin))?;
             skins.insert(model.skin, skin);
             skin
         }

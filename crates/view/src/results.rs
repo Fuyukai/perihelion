@@ -1,7 +1,7 @@
 use std::ops::Range;
 
 use perihelion_game::{Game, GameData, Headline, Outcome, Results};
-use perihelion_graphics::{Backdrop, Camera, Command, Fade, Frame, ObjectWindow, Picture, Plane};
+use perihelion_graphics::{Backdrop, Camera, Command, Fade, Frame, Picture, Plane, Window};
 
 use crate::{
     Shot, ViewError,
@@ -89,7 +89,7 @@ impl ResultsView {
                 (self.panels(results, layer), Fade::default()),
                 (writing, Fade::default()),
             ],
-            object_window: shows_rewards.then_some(ObjectWindow::Outside(window)),
+            object_window: shows_rewards.then_some(Window::Outside(window)),
             ..self.glints.picture(&results.glints, layer)
         };
         for (bank, backdrop) in [

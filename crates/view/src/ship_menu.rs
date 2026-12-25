@@ -1,7 +1,7 @@
 use perihelion_game::{
     Bill, Button, Cursor, DockPage, DockRow, Face, Game, GameData, Labels, Question, ShipMenu,
 };
-use perihelion_graphics::{Backdrop, Command, Picture, Plane};
+use perihelion_graphics::{Backdrop, Command, Picture, Plane, Window};
 
 use crate::{
     Shot, ViewError,
@@ -146,7 +146,7 @@ fn write_list(backdrop: &Backdrop, plane: &mut Plane, menu: &ShipMenu) {
                 paint(backdrop, plane, code.into(), 0, [x, y]);
             }
             plane.scroll[1] = LOWER_TOP;
-            plane.window = Some([0x50..0xb0, 0x10..0x20]);
+            plane.window = Some(Window::Within([0x50..0xb0, 0x10..0x20]));
         }
         DockPage::Fleet | DockPage::Refit => {
             write_rows(backdrop, plane, room, OWN_LEFT, |mut show, row, y| {

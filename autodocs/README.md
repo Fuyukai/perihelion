@@ -19,6 +19,7 @@
 | [shipyard.md](shipyard.md) | How the shipyard works, and how ours was checked |
 | [formation.md](formation.md) | How the screen for arranging the fleet works, and how ours was checked |
 | [crew.md](crew.md) | How the screen for giving people posts works, and how ours was checked |
+| [modules.md](modules.md) | How the screen for building modules into a ship works, and how ours was checked |
 | [blueprints.md](blueprints.md) | How the shop for blueprints works, and how ours was checked |
 | [saving.md](saving.md) | How saving works, what a save contains, and how ours was checked |
 | [cutscenes.md](cutscenes.md) | How cutscenes and their effects work, and how ours were checked |
@@ -31,6 +32,7 @@
 | [save-states.md](save-states.md) | Reading melonDS save states as reference data |
 | [tools/digest](tools/digest/compare.sh) | Tells whether a change alters any scene, by comparing with an earlier commit. Also measures smoothness and speed |
 | [tools/disassemble.py](tools/disassemble.py) | Disassembles functions from the memory of a save state |
+| [tools/fold.py](tools/fold.py) | Turns disassembly into short statements, also where Ghidra fails |
 | [tools/upgrade_state.py](tools/upgrade_state.py) | Converts old save states for melonDS 1.1 |
 | [tools/drive_page.py](tools/drive_page.py) | Tries the debugger page in a browser |
 | [tools/melon](tools/melon/README.md) | Runs the original in melonDS from a script: screenshots, memory, traces |
@@ -44,6 +46,7 @@
 | [tools/library_trace.py](tools/library_trace.py) | Condenses a trace of the original's database |
 | [tools/menu_trace.py](tools/menu_trace.py) | Condenses a trace of the original's title menu |
 | [tools/map_trace.py](tools/map_trace.py) | Condenses a trace of the original's star map |
+| [tools/modules_trace.py](tools/modules_trace.py) | Condenses a trace of the original's screen for building modules into a ship |
 | [tools/navi_trace.py](tools/navi_trace.py) | Condenses a trace of the original's voyage scene |
 | [tools/pictures.py](tools/pictures.py) | Compares pictures of a scene with screenshots |
 | [tools/plan_trace.py](tools/plan_trace.py) | Condenses a trace of the original's shop for blueprints |
