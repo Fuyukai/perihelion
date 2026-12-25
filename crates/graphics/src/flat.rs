@@ -55,6 +55,15 @@ fn expand(colour: u16) -> Colour {
     [component(0), component(5), component(10)]
 }
 
+/// How far a list has moved that a map has only a part of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct List {
+    /// Height of the rows that have gone by, and that the map does not have.
+    pub passed: i32,
+    /// Vertical scroll at which the first row on the map is at the top.
+    pub start: i32,
+}
+
 /// A background.
 #[derive(Debug, Clone)]
 pub struct Plane {
@@ -62,6 +71,8 @@ pub struct Plane {
     pub priority: u8,
     /// How far the picture moves to the left and up.
     pub scroll: [i32; 2],
+    /// The list on it, if its map only has the rows in view.
+    pub list: Option<List>,
     /// How bright the plane shows together with what is right behind it, and how bright that
     /// shows, in sixteenths. The plane hides everything behind it without this.
     pub glow: Option<[i32; 2]>,
@@ -88,6 +99,7 @@ impl Plane {
         Self {
             priority,
             scroll: [0; 2],
+            list: None,
             glow: None,
             window: None,
             map: vec![0; cells.max(MAP_SIZE * MAP_SIZE)],

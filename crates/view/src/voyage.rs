@@ -548,6 +548,7 @@ impl VoyageView {
         const START: i32 = 100;
         const TOP: i32 = 10;
         const LINE_LENGTH: i32 = 0x9c;
+        const DASHES: i32 = 8;
         const DASH_LENGTH: i32 = 32;
         const FIRST_DASH: i32 = 0x4f;
 
@@ -559,8 +560,11 @@ impl VoyageView {
         if way < LINE_LENGTH {
             signs.extend(self.signs.objects(PLACE, 0, [START + way, TOP]));
         }
-        let first = (gauges.distance >> 4) % DASH_LENGTH + FIRST_DASH;
-        for dash in 0..8 {
+        // Each dash keeps its place in the list while it moves, until it starts again at the right.
+        let way = gauges.distance >> 4;
+        let first = way % DASH_LENGTH + FIRST_DASH;
+        for number in 0..DASHES {
+            let dash = (number + way / DASH_LENGTH).rem_euclid(DASHES);
             let x = first + dash * DASH_LENGTH;
             signs.extend(self.signs.objects(DASH, 0, [x, TOP]));
         }

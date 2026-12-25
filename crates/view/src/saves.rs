@@ -1,7 +1,7 @@
 use perihelion_game::{
     Button, Errand, Face, Game, GameData, Message, Notice, Phase, SaveScreen, Slot, Summary,
 };
-use perihelion_graphics::{Backdrop, Command, Fade, Object, Picture, Plane, SpriteSheet};
+use perihelion_graphics::{Backdrop, Command, Fade, List, Object, Picture, Plane, SpriteSheet};
 
 use crate::{Shot, ViewError, panel::paint, sky::UPPER, stage::load, station::Station};
 
@@ -123,6 +123,10 @@ impl SavesView {
         let mut plane = self.list.plane(LIST_PRIORITY, self.list_bank());
         let (rows, scroll) = saves.rows();
         plane.scroll[1] = scroll;
+        plane.list = Some(List {
+            passed: saves.scroller.position - scroll,
+            start: 0,
+        });
         plane.window = Some([16..240, 32..168]);
 
         for (number, y) in rows.into_iter().zip((TOP..).step_by(HEIGHT as usize)) {

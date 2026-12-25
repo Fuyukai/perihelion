@@ -2,8 +2,8 @@ use std::{collections::BTreeMap, sync::Arc};
 
 use perihelion_game::{Category, Details, Face, Game, GameData, Library, Light, Record};
 use perihelion_graphics::{
-    Backdrop, Backing, Camera, Command, Fade, Geometry, Lens, Picture, Plane, Pose, SpriteSheet,
-    TextureMemory,
+    Backdrop, Backing, Camera, Command, Fade, Geometry, Lens, List, Picture, Plane, Pose,
+    SpriteSheet, TextureMemory,
 };
 
 use crate::{
@@ -369,6 +369,10 @@ fn write_rows(backdrop: &Backdrop, plane: &mut Plane, library: &Library) {
 
     let (rows, scroll) = library.rows();
     plane.scroll[1] = LOWER_TOP + scroll;
+    plane.list = Some(List {
+        passed: library.scroller.position - scroll,
+        start: LOWER_TOP,
+    });
     plane.window = Some([0x70..0xf0, 0x20..0x98]);
     let mut show = |animation: i32, at: [i32; 2]| paint(backdrop, plane, animation, 0, at);
 

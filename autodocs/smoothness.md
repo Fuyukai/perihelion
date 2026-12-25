@@ -17,7 +17,14 @@ the pictures change. The rules, the sounds, and the comparisons with the origina
 - In flat pictures, scrolls, windows, fades, and places of sprites are mixed. Sprites are only paired
   if both lists are as long, and most of their entries look the same.
 
-Scenes need no code of their own for this. A new scene only has to return shots.
+A new scene only has to return shots. Things that start again after some distance need care, though:
+
+- Sprites in a row that wraps, such as the chevrons in NAVI, keep their place in the list of sprites
+  while they move. Otherwise each is paired with its neighbour, and slides back at every wrap.
+- A list whose map only has the rows in view sets `Plane::list`, which tells how far it has moved.
+  SAVE and LIBRARY do.
+
+The `smooth` tool does not notice such mistakes when the rest of the screen moves.
 
 ## What keeps the original's steps
 

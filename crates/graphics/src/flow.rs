@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use crate::{Fade, Object, Picture, Plane, Share, space::part};
+use crate::{Fade, List, Object, Picture, Plane, Share, space::part};
 
 /// Distance in pixels from which a change is a leap to another place.
 const LEAP: u32 = 48;
@@ -22,12 +22,37 @@ impl Fade {
 
 impl Plane {
     fn glide(&mut self, next: &Self, share: Share) {
+        if let (Some(from), Some(to)) = (self.list, next.list) {
+            self.glide_list(from, next, to, share);
+            return;
+        }
+
         let scroll = [0, 1].map(|axis| glide(self.scroll[axis], next.scroll[axis], share));
         self.scroll = scroll;
 
         if let (Some(from), Some(to)) = (&mut self.window, &next.window) {
             glide_window(from, to, share);
         }
+    }
+}
+
+impl Plane {
+    /// Moves a list, and takes the next map once the row that is at the top is on that one only.
+    fn glide_list(&mut self, from: List, next: &Self, to: List, share: Share) {
+        let start = from.passed + self.scroll[1] - from.start;
+        let end = to.passed + next.scroll[1] - to.start;
+        let place = glide(start, end, share);
+
+        let turns = if to.passed > from.passed {
+            place >= to.passed
+        } else {
+            place < from.passed
+        };
+        let list = if turns { to } else { from };
+        if turns {
+            *self = next.clone();
+        }
+        self.scroll[1] = place - list.passed + list.start;
     }
 }
 
@@ -96,7 +121,10 @@ impl Picture {
     pub fn is_still(&self, next: &Self) -> bool {
         let planes = self.planes.iter().zip(&next.planes);
         let mut planes = planes.map(|((from, fade), (to, to_fade))| {
-            from.scroll == to.scroll && from.window == to.window && fade == to_fade
+            from.scroll == to.scroll
+                && from.list == to.list
+                && from.window == to.window
+                && fade == to_fade
         });
         let mut objects = self.objects.iter().zip(&next.objects);
 
@@ -105,5 +133,35 @@ impl Picture {
             && self.scene_fade == next.scene_fade
             && planes.all(|is_still| is_still)
             && objects.all(|(from, to)| [from.x, from.y] == [to.x, to.y])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const HALF: Share = 2048;
+
+    fn list(passed: i32, scroll: i32) -> Plane {
+        let mut plane = Plane::new(Vec::new(), [32, 1024], 0, 0);
+        plane.scroll[1] = scroll;
+        plane.list = Some(List { passed, start: 0 });
+        plane
+    }
+
+    /// Returns how far a list has moved halfway between two steps.
+    fn halfway([before, next]: [&Plane; 2]) -> i32 {
+        let mut plane = before.clone();
+        plane.glide(next, HALF);
+        plane.list.map_or(0, |list| list.passed + plane.scroll[1])
+    }
+
+    #[test]
+    fn lists_go_on_past_a_row() {
+        let steps = [list(24, 20), list(48, 4)];
+        let [before, next] = &steps;
+
+        assert_eq!(halfway([before, next]), 48);
+        assert_eq!(halfway([next, before]), 48);
     }
 }
