@@ -1,7 +1,7 @@
-use std::{borrow::Cow, panic::resume_unwind, thread};
+use std::borrow::Cow;
 
 use perihelion_game::{Dialogue, Game, GameData, SceneState};
-use perihelion_graphics::{Command, Fade, Frame, Picture, Share};
+use perihelion_graphics::{Command, Fade, Frame, Picture, Share, both};
 
 use crate::{
     Shot, ViewError,
@@ -140,14 +140,7 @@ impl GameView {
     pub fn between(&self, shares: [Share; 2]) -> [Option<Cow<'_, Frame>>; 2] {
         let [lower, upper] = &self.reels;
 
-        thread::scope(|scope| {
-            let upper = scope.spawn(|| upper.between(shares[1]));
-            let lower = lower.between(shares[0]);
-            [
-                lower,
-                upper.join().unwrap_or_else(|panic| resume_unwind(panic)),
-            ]
-        })
+        both(|| lower.between(shares[0]), || upper.between(shares[1])).into()
     }
 
     /// Returns what there is to draw on both screens at a moment between their last two steps.

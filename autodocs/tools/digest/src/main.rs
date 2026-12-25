@@ -1,7 +1,8 @@
 //! Plays every scene that runs, and prints a digest of its pictures and sounds, and one of its state.
 //!
 //! Two versions of the program that behave alike print the same digests. That of the state also
-//! changes when something is added to the state.
+//! changes when something is added to the state. They do not depend on the machine, so WebAssembly has to give
+//! the same ones.
 
 mod starts;
 
@@ -20,10 +21,36 @@ use starts::{PASSES, input, load, starts};
 /// Passes between two looks at the whole state, which take long.
 const STATE_INTERVAL: usize = 20;
 
+/// A hasher to which lengths look the same on every machine.
+#[derive(Default)]
+struct Digest(DefaultHasher);
+
+impl Hasher for Digest {
+    fn finish(&self) -> u64 {
+        self.0.finish()
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        self.0.write(bytes);
+    }
+
+    fn write_usize(&mut self, number: usize) {
+        self.0.write_u64(number as u64);
+    }
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
     let (data, card) = load()?;
 
     let starts = starts(&data, &card);
+    // WebAssembly has no threads.
+    if cfg!(target_family = "wasm") {
+        for game in starts {
+            println!("{}", play(&data, game));
+        }
+        return Ok(());
+    }
+
     let lines: Vec<_> = thread::scope(|scope| {
         let runs: Vec<_> = starts
             .into_iter()
@@ -42,8 +69,8 @@ fn main() -> Result<(), Box<dyn Error>> {
 fn play(data: &GameData, mut game: Game) -> String {
     let scene = game.scene();
     let mut view = GameView::new(data).expect("the pictures are in the ROM");
-    let mut digest = DefaultHasher::new();
-    let mut state = DefaultHasher::new();
+    let mut digest = Digest::default();
+    let mut state = Digest::default();
     let mut drawing = Duration::ZERO;
     let mut passes = 0;
 
