@@ -6,10 +6,13 @@ use crate::{
     Button, Buttons, Choice, Face, GameData, Input, World,
     button::hit,
     scroller::{Scroller, TOP, Track},
+    sorting::sort,
     sounds::{Reply, Sounds},
 };
 
 const ROW_HEIGHT: i32 = 24;
+/// Size of a record in the original.
+const RECORD_SIZE: usize = 44;
 /// Rows that the list has at least, and that fit on the screen.
 const FEWEST_ROWS: usize = 5;
 /// How fast a model turns when it appears, besides its usual speed.
@@ -242,7 +245,7 @@ impl Library {
             .map(|row| Record::read(data, world, category, row))
             .map(|record| (record.order(data, world), record))
             .collect();
-        sort(&mut records);
+        sort::<RECORD_SIZE, _>(&mut records);
         let records: Vec<_> = records.into_iter().map(|(_, record)| record).collect();
 
         let seen = i32::try_from(records.len()).unwrap_or(i32::MAX);
@@ -440,51 +443,4 @@ pub(crate) fn text(category: Category, row: i32) -> Option<(u16, usize)> {
 fn ship_scale(length: i32) -> i32 {
     let length = length as f32;
     (345.0 * (4608.0 / length) + length * 0.01) as i32
-}
-
-/// Sorts records by the number that comes with each of them.
-///
-/// This leaves those with the same number in the order in which the original does.
-fn sort(records: &mut [(i32, Record)]) {
-    /// Size of a record in the original, which finds the middle of a list with it.
-    const RECORD_SIZE: usize = 44;
-    const ROUNDED_SIZE: usize = 64;
-
-    let last = match records.len() {
-        0 | 1 => return,
-        count => count - 1,
-    };
-    if last == 1 {
-        if records[0].0 > records[1].0 {
-            records.swap(0, 1);
-        }
-        return;
-    }
-
-    records.swap(0, last * RECORD_SIZE / ROUNDED_SIZE);
-    let pivot = records[0].0;
-    let [mut low, mut high] = [1, last];
-    loop {
-        while low < last && records[low].0 < pivot {
-            low += 1;
-        }
-        while records[high].0 > pivot {
-            high -= 1;
-        }
-        if high <= low {
-            break;
-        }
-
-        records.swap(low, high);
-        low += 1;
-        high -= 1;
-        if low > high {
-            break;
-        }
-    }
-
-    records.swap(0, high);
-    let (before, after) = records.split_at_mut(high);
-    sort(before);
-    sort(&mut after[1..]);
 }

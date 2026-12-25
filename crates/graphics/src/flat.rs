@@ -281,6 +281,9 @@ pub struct Picture {
     /// How bright sprites show together with what is behind them, and how bright that shows, in
     /// sixteenths. They hide everything behind them without this.
     pub object_glow: Option<[i32; 2]>,
+    /// Whether everything with a glow hides planes and sprites behind it, and only shows together
+    /// with the scene in three dimensions, or with the colour that fills the screen.
+    pub glows_alone: bool,
     /// Priority of the scene in three dimensions, which any plane of the same priority is behind.
     pub scene_priority: u8,
     /// How far that scene moves to the left.
@@ -412,7 +415,13 @@ impl Picture {
                 .and_then(|front| {
                     let glow = front.glow?;
                     let next = self.pixel(planes, sprite, [x, y], Some(front.source));
-                    let next = self.foremost(next, behind)?;
+                    if self.glows_alone && next.is_some() {
+                        return None;
+                    }
+                    let next = match self.foremost(next, behind) {
+                        None if self.glows_alone => self.plane_palette.colour(0, 0),
+                        next => next?,
+                    };
                     Some(mix([front.colour, next], glow))
                 })
                 .or_else(|| self.foremost(front, behind));

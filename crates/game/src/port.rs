@@ -265,9 +265,13 @@ pub struct Site {
 impl Site {
     /// Loads the looks of the space port at a place.
     fn load(data: &GameData, place: i32) -> Option<Self> {
+        Self::parse(data.file(&format!("/data/Config/SP{place:03}.dat")).ok()?)
+    }
+
+    /// Reads the looks of a space port from its file.
+    pub fn parse(file: &[u8]) -> Option<Self> {
         const LIGHTS: usize = 0x24;
 
-        let file = data.file(&format!("/data/Config/SP{place:03}.dat")).ok()?;
         let models: [i32; 9] = numbers(file)?;
         let models = models.map(i32::cast_unsigned);
         let [
@@ -472,7 +476,7 @@ impl Port {
             sign: SIGN_AWAY,
             signed_for: 0,
         };
-        world.station = port.site.orbit.station;
+        world.site = port.site;
         if let Mode::Panel(panel, _) = port.mode {
             port.lift_card(panel, 0);
         }

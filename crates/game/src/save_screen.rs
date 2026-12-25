@@ -142,7 +142,7 @@ impl SaveScreen {
             action: button,
             phase: Phase::Browse,
             notice: None,
-            station: world.station,
+            station: world.site.orbit.station,
             passes: 0,
             must_save: must_save && world.errand == Errand::Save,
             busy: 0,

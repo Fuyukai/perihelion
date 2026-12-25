@@ -3,7 +3,7 @@ use std::sync::Arc;
 use perihelion_script::{Effect, NativeField, Operand, ScriptHost, ScriptState, Table, read_name};
 
 use crate::{
-    Area, Bookmark, Card, Category, DataTable, Dice, Errand, GameData, PlayTime, Route,
+    Area, Bookmark, Card, Category, DataTable, Dice, Dock, Errand, GameData, PlayTime, Route, Site,
     cutscene::Setting,
     sounds::{Sounds, recording},
 };
@@ -14,16 +14,16 @@ pub const POST_COUNT: usize = 35;
 pub const SHIP_COUNT: usize = 10;
 /// Size of the record of a ship.
 pub(crate) const SHIP_SIZE: usize = 0x174;
-const SHIP_NAME_LENGTH: usize = 12;
-const SHIP_TYPE: usize = 0x0c;
-const SHIP_ORDER: usize = 0x10;
+pub(crate) const SHIP_NAME_LENGTH: usize = 12;
+pub(crate) const SHIP_TYPE: usize = 0x0c;
+pub(crate) const SHIP_ORDER: usize = 0x10;
 const SHIP_PLACE: usize = 0x14;
-const SHIP_WEAPONS: usize = 0x18;
-const WEAPON_COUNT: usize = 5;
-const SHIP_FIGHTERS: usize = 0x2c;
-const SHIP_FIGHTER_COUNT: usize = 0x30;
-const SHIP_MODULES: usize = 0x34;
-const MODULE_COUNT: usize = 40;
+pub(crate) const SHIP_WEAPONS: usize = 0x18;
+pub(crate) const WEAPON_COUNT: usize = 5;
+pub(crate) const SHIP_FIGHTERS: usize = 0x2c;
+pub(crate) const SHIP_FIGHTER_COUNT: usize = 0x30;
+pub(crate) const SHIP_MODULES: usize = 0x34;
+pub(crate) const MODULE_COUNT: usize = 40;
 
 /// One of the player's ships, with what is on board. Everything is a row of its table, and zero
 /// or less stands for nothing.
@@ -130,8 +130,10 @@ pub struct World {
     pub port_view: u8,
     /// Whether the fleet has left a space port since the last arrival at one.
     pub has_departed: bool,
-    /// Number of the model of the last space port.
-    pub station: u32,
+    /// Looks of the last space port.
+    pub site: Site,
+    /// What the shipyard works on.
+    pub dock: Dock,
     /// What the player wants from the list of saves.
     pub errand: Errand,
     /// Whether the title menu opens with the database.
@@ -164,10 +166,13 @@ impl World {
         let mut ship = [0; SHIP_SIZE];
         ship[SHIP_TYPE..SHIP_TYPE + 4].copy_from_slice(&(-1_i32).to_le_bytes());
 
+        let ships = Arc::new([ship; SHIP_COUNT]);
+
         Self {
             tables: data.tables.clone(),
             crew: [0; POST_COUNT],
-            ships: Arc::new([ship; SHIP_COUNT]),
+            dock: Dock::new(Arc::clone(&ships)),
+            ships,
             area: Area::default(),
             highlights: [0; 32],
             dice,
@@ -179,7 +184,7 @@ impl World {
             shows_outside: false,
             port_view: 0,
             has_departed: true,
-            station: 0,
+            site: Site::default(),
             errand: Errand::Save,
             opens_database: false,
             category: Category::Ships,
@@ -461,7 +466,7 @@ impl World {
 }
 
 /// Reads a number from the record of a ship.
-fn ship_number(ship: &[u8; SHIP_SIZE], at: usize) -> i32 {
+pub(crate) fn ship_number(ship: &[u8; SHIP_SIZE], at: usize) -> i32 {
     ship[at..]
         .first_chunk()
         .map_or(0, |bytes| i32::from_le_bytes(*bytes))
@@ -612,7 +617,8 @@ impl ScriptHost for WorldHost<'_> {
                 let source = self.data.ship(ship).and_then(<[u8]>::first_chunk);
                 match (source, self.world.ship_bytes(record)) {
                     (Some(source), Some(target)) => *target = *source,
-                    _ => self.unhandled.push(effect),
+                    (None, Some(_)) => {}
+                    (_, None) => self.unhandled.push(effect),
                 }
 
                 self.set_native_field(NativeField::ShipOrder(record), 0);

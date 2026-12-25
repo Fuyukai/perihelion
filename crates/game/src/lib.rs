@@ -14,6 +14,7 @@ mod curtain;
 mod cutscene;
 mod data;
 mod dialogue;
+mod dock;
 mod effects;
 mod encounter;
 mod flight;
@@ -22,10 +23,13 @@ mod glints;
 mod input;
 mod library;
 mod map;
+mod naming;
 mod port;
 mod results;
 mod save_screen;
 mod scroller;
+mod ship_menu;
+mod sorting;
 mod sounds;
 mod table;
 mod title;
@@ -49,6 +53,7 @@ pub use dialogue::{
     Choices, Dialogue, Figure, Font, Glyph, Item, Layer, Mark, Plate, Portrait, Shake, Stage,
     TextSpeed,
 };
+pub use dock::{Bill, Dock, DockPage, DockShip, Part, SortKey};
 pub use effects::{Dice, EffectTable, Effects, Particle};
 pub use encounter::{Display, Encounter, Enemy};
 pub use flight::{Flight, Shot, Viewpoint};
@@ -57,10 +62,14 @@ pub use glints::Glints;
 pub use input::{Buttons, Input};
 pub use library::{Bookmark, Category, Details, Library, Record};
 pub use map::{Sheet, Sign, StarMap, Symbol};
+pub use naming::{Cursor, Naming};
 pub use port::{Entry, Header, Mode, Motion, Offer, Outlook, Panel, Port, Site, Vista};
 pub use results::{Headline, Promotion, Results, Tally};
 pub use save_screen::{Errand, Message, Notice, Phase, SaveScreen};
 pub use scroller::Scroller;
+pub use ship_menu::{
+    DockButtons, DockRow, DockStage, Inquiry, Labels, Menu, Order, Question, ShipMenu,
+};
 pub use sounds::Sounds;
 pub use table::DataTable;
 pub use title::Title;

@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use perihelion_game::{Area, Card, GameData, Route, World, WorldHost};
+use perihelion_game::{Area, Card, GameData, Route, Site, World, WorldHost};
 use perihelion_savestate::Memory;
 use perihelion_script::{
     Effect, NativeField, Random, ScriptHost, ScriptState, Table, Variable, VariableKind,
@@ -19,7 +19,7 @@ const ROUTE_NODES: u32 = 0x020d_bb50;
 const ROUTE_LEGS: u32 = 0x020d_bbd0;
 const SHOWS_FLEET: u32 = 0x027e_00b8;
 const SHOWS_FILM: u32 = 0x027e_00bc;
-const STATION: u32 = 0x020d_3e68;
+const SITE: u32 = 0x020d_3e68;
 const SHIP_COUNT: u32 = 10;
 /// Where a ship's type is in its record.
 const SHIP_TYPE: u32 = 0x0c;
@@ -95,7 +95,8 @@ impl EmulatedHost {
         let is_set = |address: u32| self.memory.u32(address) == 1;
         world.shows_fleet = is_set(SHOWS_FLEET);
         world.shows_outside = !is_set(SHOWS_FILM);
-        world.station = self.memory.u32(STATION);
+        let site = self.memory.tail(SITE).and_then(Site::parse);
+        world.site = site.unwrap_or_default();
         world.card = Arc::new(self.card());
         world.gaze = GAZE.map(|address| self.memory.u32(address).cast_signed());
         world.dust = (0..SPECK_COUNT)

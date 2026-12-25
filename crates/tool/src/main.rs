@@ -12,6 +12,7 @@ mod port;
 mod recording;
 mod results;
 mod saves;
+mod ship_menu;
 mod sound;
 mod title;
 mod title_menu;
@@ -51,7 +52,8 @@ struct Travel {
     /// melonDS save state from just before the scene.
     state: PathBuf,
     /// Trace written by `map_trace.py`, `navi_trace.py`, `port_trace.py`, `save_trace.py`,
-    /// `title_trace.py`, `menu_trace.py`, `config_trace.py`, or `library_trace.py` in `autodocs/tools`.
+    /// `title_trace.py`, `menu_trace.py`, `config_trace.py`, `library_trace.py`, or
+    /// `shipmenu_trace.py` in `autodocs/tools`.
     trace: PathBuf,
     /// Directory that receives the screen that each pass draws.
     #[arg(long)]
@@ -93,6 +95,7 @@ impl Travel {
             Scene::TitleMenu => title_menu::run(&replay, &data),
             Scene::Config => config::run(&replay, &data),
             Scene::Library => library::run(&replay, &data),
+            Scene::ShipMenu => ship_menu::run(&replay, &data),
             Scene::Encounter => encounter::run(&replay, &data),
             Scene::Game => fight::run(&replay, &data),
             Scene::Result => results::run(&replay, &data),
@@ -159,6 +162,8 @@ enum Action {
     Config(Travel),
     /// Replays a trace of the original's database, for comparison.
     Library(Travel),
+    /// Replays a trace of the original's shipyard, for comparison.
+    Yard(Travel),
     /// Runs the rules of a battle from a trace of the original, for comparison.
     Battle {
         /// melonDS save state from which the trace was recorded.
@@ -257,6 +262,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         Action::Menu(travel) => travel.replay(rom, Scene::TitleMenu)?,
         Action::Config(travel) => travel.replay(rom, Scene::Config)?,
         Action::Library(travel) => travel.replay(rom, Scene::Library)?,
+        Action::Yard(travel) => travel.replay(rom, Scene::ShipMenu)?,
         Action::Battle { state, trace } => {
             battle::run(&Arc::new(GameData::load(Arc::new(rom))?), &state, &trace)?;
         }

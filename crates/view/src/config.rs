@@ -56,7 +56,7 @@ impl ConfigView {
         let world = &game.world;
 
         self.station
-            .commands(data, world, world.station, config.passes, layer)
+            .commands(data, world, world.site.orbit.station, config.passes, layer)
     }
 
     /// Writes the options and the buttons.

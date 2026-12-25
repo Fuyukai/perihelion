@@ -6,8 +6,8 @@ use perihelion_graphics::{Command, Fade, Frame, Picture, Share};
 use crate::{
     Shot, ViewError, battle::BattleView, config::ConfigView, cutscene::CutsceneView,
     encounter::EncounterView, library::LibraryView, map::MapView, port::PortView,
-    results::ResultsView, saves::SavesView, shot::Reel, stage::StageView, title::TitleView,
-    title_menu::TitleMenuView, voyage::VoyageView,
+    results::ResultsView, saves::SavesView, ship_menu::ShipMenuView, shot::Reel, stage::StageView,
+    title::TitleView, title_menu::TitleMenuView, voyage::VoyageView,
 };
 
 const SCENE_PRIORITY: u8 = 3;
@@ -25,6 +25,7 @@ pub struct GameView {
     title_menu: TitleMenuView,
     config: ConfigView,
     library: LibraryView,
+    ship_menu: ShipMenuView,
     encounter: EncounterView,
     battle: BattleView,
     results: ResultsView,
@@ -46,6 +47,7 @@ impl GameView {
             title_menu: TitleMenuView::new(data)?,
             config: ConfigView::new(data)?,
             library: LibraryView::new(data)?,
+            ship_menu: ShipMenuView::new(data)?,
             encounter: EncounterView::new(data)?,
             battle: BattleView::new(data)?,
             results: ResultsView::new(data)?,
@@ -130,6 +132,7 @@ impl GameView {
             SceneState::TitleMenu(menu) => self.title_menu.arrange(data, game, menu, layer),
             SceneState::Config(config) => self.config.arrange(data, game, config, layer),
             SceneState::Library(library) => self.library.arrange(data, game, library, layer),
+            SceneState::ShipMenu(menu) => self.ship_menu.arrange(data, game, menu, layer),
             SceneState::Encounter(encounter) => {
                 self.encounter.arrange(data, game, encounter, layer)
             }
@@ -183,6 +186,7 @@ impl GameView {
             SceneState::TitleMenu(menu) => self.title_menu.commands(data, game, menu, layer),
             SceneState::Config(config) => self.config.commands(data, game, config, layer),
             SceneState::Library(library) => self.library.commands(data, game, library, layer),
+            SceneState::ShipMenu(menu) => self.ship_menu.commands(data, game, menu, layer),
             SceneState::Encounter(encounter) => {
                 self.encounter.commands(data, game, encounter, layer)
             }

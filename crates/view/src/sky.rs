@@ -45,6 +45,10 @@ pub struct Sky {
     pub highlights: [u16; 32],
     /// The textures of everything.
     pub memory: Arc<TextureMemory>,
+    /// The memory that they leave free.
+    pub shelf: Shelf,
+    /// How far the pictures on the lower and the upper screen are moved.
+    pub shifts: [i32; 2],
     backdrops: Vec<Prop>,
     engine: Geometry,
 }
@@ -98,9 +102,18 @@ impl Sky {
             props,
             highlights: area.highlights,
             memory: Arc::new(memory),
+            shelf,
+            shifts: [LENS.shift + LOWER_SHIFT, LENS.shift],
             backdrops,
             engine,
         })
+    }
+
+    /// Lights the models, instead of with the usual light.
+    pub fn light(&mut self, light: Light) {
+        for command in shine(0, light) {
+            self.engine.run(&command);
+        }
     }
 
     /// Returns the camera in front of it.
@@ -111,9 +124,8 @@ impl Sky {
     /// Returns the commands that draw what is far away, after a number of passes.
     pub fn commands(&self, passes: u32, clock: u32, layer: usize) -> Vec<Command> {
         let camera = Self::camera();
-        let shift = if layer == UPPER { 0 } else { LOWER_SHIFT };
         let lens = Lens {
-            shift: LENS.shift + shift,
+            shift: self.shifts[layer],
             ..LENS
         };
 

@@ -45,6 +45,17 @@ impl Scroller {
         }
     }
 
+    /// Changes how far the list can move.
+    pub(crate) const fn stretch(&mut self, length: i32) {
+        self.track.length = length;
+    }
+
+    /// Puts the list back to its start.
+    pub(crate) const fn reset(&mut self) {
+        self.position = 0;
+        self.target = 0.0;
+    }
+
     /// Tells whether the player holds the knob.
     pub const fn is_dragged(&self) -> bool {
         self.held_at.is_some()

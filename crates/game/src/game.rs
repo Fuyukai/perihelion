@@ -1,5 +1,6 @@
 use std::{
     fmt::{self, Display, Formatter},
+    ops::Range,
     sync::Arc,
 };
 
@@ -8,15 +9,17 @@ use perihelion_script::{
 };
 
 use crate::{
-    Battle, Bookmark, Card, Category, ConfigScreen, Curtain, Dialogue, Dice, Encounter, Errand,
-    GameData, Input, Library, Offer, Orders, Outcome, Port, Reel, Results, SLOT_COUNT, SaveScreen,
-    SettingOption, StarMap, Title, TitleMenu, Voyage, World, WorldHost,
+    Battle, Bookmark, Card, Category, ConfigScreen, Curtain, Dialogue, Dice, DockPage, Encounter,
+    Errand, GameData, Input, Library, Offer, Orders, Outcome, Part, Port, Reel, Results,
+    SLOT_COUNT, SaveScreen, SettingOption, ShipMenu, StarMap, Title, TitleMenu, Voyage, World,
+    WorldHost,
     card::{AUTOMATIC_SLOT, Loaded},
     encounter::can_escape,
     library::{self, LibraryWish},
     map::Parting,
     port::{self, Wish},
     save_screen::SaveWish,
+    ship_menu::DockWish,
     sounds::{Reply, recording},
     title::is_finished_twice,
     voyage::Incident,
@@ -46,6 +49,7 @@ const NEW_GAME_SCRIPT: u16 = 0x1d6;
 const EXTRA_MODE_SCRIPT: u16 = 0x36;
 const SAVED_SCRIPT: u16 = 0x61;
 const LOADED_SCRIPT: u16 = 0x21d;
+const UNDOCKING_SCRIPT: u16 = 0x1cc;
 /// The view of a space port that shows the panel for saving and the settings.
 const SYSTEM_PANEL: u8 = 11;
 /// The variable that says that a finished game waits to be saved.
@@ -116,8 +120,16 @@ pub enum Choice {
     Set(SettingOption),
     /// Chooses the usual options in the settings.
     Defaults,
-    /// Leaves the settings, and keeps the options.
+    /// Accepts what the player has done, such as the options in the settings.
     Done,
+    /// Buys a ship, by its row in the table of ships.
+    Buy(u16),
+    /// Sells one of the player's ships, by its record.
+    Sell(usize),
+    /// Opens the page on which one of the player's ships is remodeled.
+    Remodel(usize),
+    /// Goes on to change a part of that ship.
+    Edit(Part),
     /// Goes back to where the player came from.
     Back,
     /// Runs a script group, which the player cannot do in the game itself.
@@ -160,6 +172,10 @@ impl Display for Choice {
             Self::Set(option) => write!(f, "{option}"),
             Self::Defaults => write!(f, "Default"),
             Self::Done => write!(f, "Done"),
+            Self::Buy(kind) => write!(f, "Buy ship type {kind}"),
+            Self::Sell(record) => write!(f, "Sell ship {record}"),
+            Self::Remodel(record) => write!(f, "Remodel ship {record}"),
+            Self::Edit(part) => write!(f, "Change the {part}"),
             Self::Back => write!(f, "Back"),
             Self::RunGroup(group) => write!(f, "Run group {group:#x}"),
         }
@@ -214,8 +230,8 @@ enum Exit {
     CastOff,
     /// The scene goes on to another one after the script.
     Enter(Scene),
-    /// The scene looks at the player's ships from this one on, before it opens.
-    Inspect(usize),
+    /// The scene looks at the player's ships from this one on, before it opens or goes on.
+    Inspect(usize, usize),
     /// The scene follows it if there is one, and otherwise goes to the space port.
     Return,
 }
@@ -252,6 +268,7 @@ pub enum SceneState {
     TitleMenu(Box<TitleMenu>),
     Config(Box<ConfigScreen>),
     Library(Box<Library>),
+    ShipMenu(Box<ShipMenu>),
     Encounter(Box<Encounter>),
     Battle(Box<Battle>),
     Results(Box<Results>),
@@ -410,6 +427,14 @@ impl Game {
         }
     }
 
+    /// Returns the state of the shipyard, while in it.
+    pub fn ship_menu(&self) -> Option<&ShipMenu> {
+        match &self.state {
+            SceneState::ShipMenu(menu) => Some(menu),
+            _ => None,
+        }
+    }
+
     /// Keeps a voyage or a battle where it is, while everything else goes on.
     pub fn hold(&mut self) {
         if let SceneState::Battle(battle) = &mut self.state {
@@ -437,6 +462,7 @@ impl Game {
             SceneState::Port(port) => port.is_still(),
             SceneState::Saves(saves) => saves.is_still() && self.curtain.is_open(),
             SceneState::TitleMenu(menu) => menu.is_still() && self.curtain.is_open(),
+            SceneState::ShipMenu(menu) => menu.is_still() && self.curtain.is_open(),
             SceneState::Battle(battle) => battle.is_still() && self.curtain.is_open(),
             SceneState::Title(_)
             | SceneState::Config(_)
@@ -523,6 +549,7 @@ impl Game {
             SceneState::TitleMenu(_) => self.pass_title_menu(data, input, lower),
             SceneState::Config(_) => self.pass_config(data, input),
             SceneState::Library(_) => self.pass_library(data, input, lower),
+            SceneState::ShipMenu(_) => self.pass_ship_menu(data, input, lower),
             SceneState::Encounter(_) => self.pass_encounter(data, input, lower),
             SceneState::Battle(_) => self.pass_battle(data, input, lower),
             SceneState::Results(_) => self.pass_results(data, input),
@@ -935,6 +962,55 @@ impl Game {
         Vec::new()
     }
 
+    fn pass_ship_menu(&mut self, data: &GameData, input: Input, lower: bool) -> Vec<Event> {
+        let is_open = self.curtain.is_open() && self.leaving.is_none();
+        if self.leaving.is_some() {
+            self.curtain.close();
+        } else {
+            self.curtain.open();
+        }
+
+        let mut events = Vec::new();
+        if let SceneState::ShipMenu(menu) = &mut self.state
+            && let Some(wish) =
+                menu.advance(data, &mut self.world, &mut self.script, input, is_open)
+        {
+            events.extend(self.grant(data, wish));
+        }
+        if let SceneState::ShipMenu(menu) = &mut self.state
+            && let Some(wish) = menu.present(data, &mut self.world, input, is_open, lower)
+        {
+            events.extend(self.grant(data, wish));
+        }
+
+        events
+    }
+
+    /// Does what the shipyard cannot do by itself.
+    fn grant(&mut self, data: &GameData, wish: DockWish) -> Vec<Event> {
+        let mut events = Vec::new();
+
+        match wish {
+            DockWish::Back => {
+                events.push(Event::from(Choice::Back));
+                self.start_own(data, UNDOCKING_SCRIPT);
+            }
+            DockWish::Finish => {
+                self.world.dock.page = DockPage::Fleet;
+                self.leave(Event::from(Choice::Done), Some(Scene::ShipMenu));
+            }
+            DockWish::Edit(part) => {
+                self.world.dock.page = DockPage::Refit;
+                self.leave(Event::from(Choice::Edit(part)), Some(editor(part)));
+            }
+            DockWish::Inspect(record) => self.inspect_ships(data, record..record + 1),
+            DockWish::InspectAll => self.inspect_ships(data, 0..SHIP_COUNT),
+        }
+
+        events.extend(self.run_through(data));
+        events
+    }
+
     fn pass_encounter(&mut self, data: &GameData, input: Input, lower: bool) -> Vec<Event> {
         let is_open = self.curtain.is_open() && self.leaving.is_none();
         if self.leaving.is_some() {
@@ -1242,8 +1318,8 @@ impl Game {
                 self.follow(data, route)
             }
             (_, Exit::Enter(scene)) => self.change(data, scene),
-            (_, Exit::Inspect(record)) => {
-                self.inspect_ships(data, record);
+            (_, Exit::Inspect(first, end)) => {
+                self.inspect_ships(data, first..end);
                 false
             }
             (Next::Scene { route, .. }, Exit::Return) if !ends_here(step) => {
@@ -1299,12 +1375,8 @@ impl Game {
                 if scene == Scene::Movie {
                     self.world.reel = Reel::Ending;
                 }
-                if scene == Scene::Spaceport {
-                    self.world.port_view = view.unwrap_or(self.world.port_view);
-                }
-                if scene == Scene::Library {
-                    let category = view.and_then(Category::from_number);
-                    self.world.category = category.unwrap_or(self.world.category);
+                if let Some(view) = view {
+                    self.prepare(scene, view);
                 }
                 self.world.errand = Errand::Save;
                 return self.change(data, scene);
@@ -1317,6 +1389,19 @@ impl Game {
         }
 
         true
+    }
+
+    /// Chooses the view with which a scene opens that has several.
+    fn prepare(&mut self, scene: Scene, view: u8) {
+        match scene {
+            Scene::Spaceport => self.world.port_view = view,
+            Scene::Library => {
+                let category = Category::from_number(view);
+                self.world.category = category.unwrap_or(self.world.category);
+            }
+            Scene::ShipMenu => self.world.dock.page = DockPage::from_number(view),
+            _ => {}
+        }
     }
 
     /// Starts the whole program again. Only the card stays as it is.
@@ -1360,26 +1445,39 @@ impl Game {
         self.start(data, group, Exit::Return);
     }
 
-    /// Lets a script work out the values of each of the player's ships, starting with one of
-    /// them, and then opens the list of saves.
-    fn inspect_ships(&mut self, data: &GameData, first: usize) {
+    /// Lets a script work out the values of some of the player's ships, and then opens the scene
+    /// or goes on with it.
+    fn inspect_ships(&mut self, data: &GameData, records: Range<usize>) {
         const FROM: usize = 37;
         const TO: usize = 35;
 
-        for record in first..SHIP_COUNT {
+        for record in records.clone() {
             if let Some(row) = self.world.muster_ship(data, record, Muster::Inspection) {
                 self.script.set(FROM, row);
                 self.script.set(TO, row);
-                self.start(data, INSPECTION_SCRIPT, Exit::Inspect(record + 1));
+                self.start(
+                    data,
+                    INSPECTION_SCRIPT,
+                    Exit::Inspect(record + 1, records.end),
+                );
                 return;
             }
         }
 
-        self.curtain.open();
-        let is_finished = self.script.variables[IS_FINISHED].value == 1;
-        let saves = SaveScreen::open(&self.world, is_finished);
-        self.state = SceneState::Saves(Box::new(saves));
         self.activity = Activity::Waiting;
+        if self.is_live() {
+            return;
+        }
+
+        self.curtain.open();
+        self.state = if self.scene == Scene::ShipMenu {
+            let menu = ShipMenu::open(data, &mut self.world, &self.script);
+            SceneState::ShipMenu(Box::new(menu))
+        } else {
+            let is_finished = self.script.variables[IS_FINISHED].value == 1;
+            let saves = SaveScreen::open(&self.world, is_finished);
+            SceneState::Saves(Box::new(saves))
+        };
     }
 
     /// Tells whether the screen after a battle says that the game is over.
@@ -1440,6 +1538,9 @@ impl Game {
         }
         if self.results().is_some() && !self.has_lost() {
             self.world.sounds.stop_effect(FLYBY, 0);
+        }
+        if let SceneState::ShipMenu(menu) = &self.state {
+            menu.close(data, &mut self.world, &mut self.script);
         }
         if let SceneState::Battle(battle) = &self.state {
             battle.quieten(&mut self.world, &mut self.script);
@@ -1510,7 +1611,7 @@ impl Game {
             Scene::Encounter => self.start(data, ENEMY_SCRIPT, Exit::Ignore),
             Scene::Result => self.start(data, REWARD_SCRIPT, Exit::Ignore),
             Scene::Spaceport => self.start(data, MOORING_SCRIPT, Exit::Ignore),
-            Scene::Save => self.inspect_ships(data, 0),
+            Scene::Save | Scene::ShipMenu => self.inspect_ships(data, 0..SHIP_COUNT),
             _ => self.activity = Activity::Waiting,
         }
     }
@@ -1602,7 +1703,8 @@ impl Game {
                     orders.chain(outcomes.map(Choice::EndBattle)).collect()
                 }
                 SceneState::Library(library) => library.choices(),
-                _ if view_after(self.scene).is_some() => vec![Choice::Back],
+                SceneState::ShipMenu(menu) => menu.choices(data, &self.world),
+                _ if scene_after(self.scene).is_some() => vec![Choice::Back],
                 _ => Vec::new(),
             },
         }
@@ -1710,10 +1812,20 @@ impl Game {
                 self.return_to_port(data, errand);
                 return false;
             }
-            Choice::Done | Choice::Back if let Some(view) = view_after(self.scene) => {
+            Choice::Buy(_)
+            | Choice::Sell(_)
+            | Choice::Remodel(_)
+            | Choice::Edit(_)
+            | Choice::Done
+            | Choice::Back
+                if self.ship_menu().is_some() =>
+            {
+                return self.use_dock(data, choice);
+            }
+            Choice::Done | Choice::Back if let Some((scene, view)) = scene_after(self.scene) => {
                 self.configure(choice);
-                self.world.port_view = view;
-                self.enter(data, Scene::Spaceport);
+                self.prepare(scene, view);
+                self.enter(data, scene);
             }
             Choice::Back => {
                 let Some(scene) = self.leave_map(data) else {
@@ -1721,10 +1833,58 @@ impl Game {
                 };
                 self.enter(data, scene);
             }
-            Choice::Done | Choice::Reply(_) | Choice::RunGroup(_) => return false,
+            Choice::Buy(_)
+            | Choice::Sell(_)
+            | Choice::Remodel(_)
+            | Choice::Edit(_)
+            | Choice::Done
+            | Choice::Reply(_)
+            | Choice::RunGroup(_) => return false,
         }
 
         true
+    }
+
+    /// Carries out a choice at the shipyard, and returns whether it entered another scene.
+    fn use_dock(&mut self, data: &GameData, choice: Choice) -> bool {
+        let SceneState::ShipMenu(menu) = &mut self.state else {
+            return false;
+        };
+        let world = &mut self.world;
+        let script = &mut self.script;
+
+        let bought = match choice {
+            Choice::Buy(kind) => menu.purchase(data, world, script, kind.into()),
+            Choice::Done if menu.page == DockPage::Naming => menu.accept_name(data, world, script),
+            Choice::Done => {
+                menu.pay();
+                world.dock.page = DockPage::Fleet;
+                self.enter(data, Scene::ShipMenu);
+                return true;
+            }
+            Choice::Edit(part) => {
+                world.dock.page = DockPage::Refit;
+                self.enter(data, editor(part));
+                return true;
+            }
+            Choice::Back => {
+                match menu.go_back(data, world) {
+                    Some(true) => self.inspect_ships(data, 0..SHIP_COUNT),
+                    Some(false) => {}
+                    None => return self.start_own(data, UNDOCKING_SCRIPT),
+                }
+                return false;
+            }
+            _ => {
+                menu.handle(data, world, choice);
+                None
+            }
+        };
+
+        if let Some(record) = bought {
+            self.inspect_ships(data, record..record + 1);
+        }
+        false
     }
 
     /// Carries out a choice at a space port, and returns whether it entered another scene.
@@ -1784,16 +1944,29 @@ impl Game {
     }
 }
 
-/// Returns the view with which a space port opens after a scene without a script.
-const fn view_after(scene: Scene) -> Option<u8> {
+/// Returns the scene to which one without a script goes back, and the view with which it opens.
+const fn scene_after(scene: Scene) -> Option<(Scene, u8)> {
+    /// The page of the shipyard on which a ship is remodeled.
+    const REFIT: u8 = 3;
+
     match scene {
-        Scene::NetPlay | Scene::ShipMenu => Some(0),
+        Scene::NetPlay => Some((Scene::Spaceport, 0)),
         Scene::CrewEdit | Scene::Formation | Scene::Help | Scene::Status | Scene::Ranking => {
-            Some(1)
+            Some((Scene::Spaceport, 1))
         }
-        Scene::Config => Some(SYSTEM_PANEL),
-        Scene::Plan => Some(6),
+        Scene::Config => Some((Scene::Spaceport, SYSTEM_PANEL)),
+        Scene::Plan => Some((Scene::Spaceport, 6)),
+        Scene::ShipEdit | Scene::WeaponEdit | Scene::FighterEdit => Some((Scene::ShipMenu, REFIT)),
         _ => None,
+    }
+}
+
+/// Returns the scene in which the player changes a part of a ship.
+const fn editor(part: Part) -> Scene {
+    match part {
+        Part::Modules => Scene::ShipEdit,
+        Part::Weapons => Scene::WeaponEdit,
+        Part::Fighters => Scene::FighterEdit,
     }
 }
 

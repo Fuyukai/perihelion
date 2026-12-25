@@ -19,6 +19,7 @@ mod port;
 mod props;
 mod results;
 mod saves;
+mod ship_menu;
 mod shot;
 mod sky;
 mod stage;
