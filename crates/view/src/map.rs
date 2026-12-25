@@ -112,6 +112,7 @@ impl Cast {
         let mut lights = EffectView {
             sets: Vec::new(),
             skin: perihelion_graphics::Skin::default(),
+            restarts: true,
         };
         for (set, name) in LIGHTS {
             let prop = get(name, false)?;

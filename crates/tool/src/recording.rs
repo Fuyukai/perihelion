@@ -238,13 +238,15 @@ pub fn recorded_library(
 
 /// Prints the first difference between the commands of a pass.
 pub fn compare(index: usize, original: &[Command], ours: &[Command]) {
+    let is_real = |command: &&Command| !matches!(command, Command::Name(_));
+    let ours: Vec<_> = ours.iter().filter(is_real).copied().collect();
     if original == ours {
         return;
     }
 
     let same = original
         .iter()
-        .zip(ours)
+        .zip(&ours)
         .take_while(|(a, b)| a == b)
         .count();
     eprintln!(
@@ -253,7 +255,7 @@ pub fn compare(index: usize, original: &[Command], ours: &[Command]) {
         original.len(),
     );
     let around = same.saturating_sub(2)..same + 6;
-    for (name, list) in [("original", original), ("ours", ours)] {
+    for (name, list) in [("original", original), ("ours", &ours)] {
         for command in around.clone().filter_map(|at| list.get(at)) {
             eprintln!("  {name} {command:?}");
         }

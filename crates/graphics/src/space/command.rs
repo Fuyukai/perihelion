@@ -71,6 +71,9 @@ pub enum Primitive {
 /// The game's models use no others.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Command {
+    /// Names what is drawn next, so that it can be found again in the next picture. It is not
+    /// for the hardware.
+    Name(u64),
     /// Has no effect: padding, or the table of highlights, which no material of the game uses.
     Nothing,
     /// Chooses the matrices that the next commands change.

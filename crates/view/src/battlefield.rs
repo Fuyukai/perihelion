@@ -109,6 +109,7 @@ impl BattleCast {
         let effects = EffectView {
             skin: sets.first().map(|prop| prop.skin).unwrap_or_default(),
             sets: sets.into_iter().map(|prop| Some(prop.model)).collect(),
+            restarts: false,
         };
 
         let mut ships = [const { None }; HULL_COUNT];

@@ -144,6 +144,7 @@ impl Cast {
         let effects = EffectView {
             skin: sets.first().map(|prop| prop.skin).unwrap_or_default(),
             sets: sets.into_iter().map(|prop| Some(prop.model)).collect(),
+            restarts: false,
         };
 
         let ship_skins = ships.iter().flatten().map(|prop| prop.skin);

@@ -95,6 +95,7 @@ impl CutsceneView {
         let effects = EffectView {
             skin: props.first().map(|prop| prop.skin).unwrap_or_default(),
             sets: props.into_iter().map(|prop| Some(prop.model)).collect(),
+            restarts: false,
         };
 
         let mut engine = Geometry::default();

@@ -156,6 +156,8 @@ impl Material {
 /// One of the shapes in a model that is a collection of them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Shape {
+    /// A name by which the next picture shows it again, if its attributes do not tell.
+    pub name: Option<u64>,
     /// Number of the shape.
     pub index: usize,
     /// Position in space.
@@ -300,6 +302,7 @@ impl Model {
         frame.turn(1, yaw);
         frame.turn(0, pitch.wrapping_neg());
 
+        commands.extend(shape.name.map(Command::Name));
         commands.extend(look.tinted(shape.colour).colours());
         commands.extend(look.textures(skin));
         commands.extend([

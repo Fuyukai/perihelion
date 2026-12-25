@@ -299,6 +299,11 @@ impl Particle {
         }
     }
 
+    /// Returns the number of the effect that it belongs to, and where that started.
+    pub const fn origin(&self) -> (usize, [i32; 3]) {
+        (self.burst.effect, self.burst.position)
+    }
+
     /// Returns the colour that it has instead of its usual one, if there is one.
     pub const fn colour(&self) -> Option<u16> {
         self.burst.colour

@@ -226,7 +226,7 @@ impl Geometry {
     /// Carries out a command.
     pub fn run(&mut self, command: &Command) {
         match *command {
-            Command::Nothing | Command::End => {}
+            Command::Nothing | Command::Name(_) | Command::End => {}
             Command::Mode(mode) => self.mode = mode,
             Command::Pop(count) => self.pop(count),
             Command::Store(slot) => self.store(slot),

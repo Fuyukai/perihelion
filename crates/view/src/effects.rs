@@ -1,3 +1,5 @@
+use std::hash::{DefaultHasher, Hash, Hasher};
+
 use perihelion_fixed::dot;
 use perihelion_game::{Effects, Particle};
 use perihelion_graphics::{Camera, Command, Model, Shape, Skin};
@@ -13,6 +15,8 @@ pub struct EffectView {
     pub sets: Vec<Option<Model>>,
     /// Where that texture is.
     pub skin: Skin,
+    /// Whether effects start in every step, and always in the same places on the screen.
+    pub restarts: bool,
 }
 
 impl EffectView {
@@ -38,6 +42,7 @@ impl EffectView {
             };
 
             let shape = Shape {
+                name: self.restarts.then(|| name(particle)),
                 index: particle.shape,
                 position,
                 angles: particle.angles,
@@ -47,6 +52,16 @@ impl EffectView {
             model.draw_shape(&shape, looks, self.skin, camera, commands);
         }
     }
+}
+
+/// Returns a name for a particle that starts again in every step.
+///
+/// The number of its place is no help, because others can take that.
+fn name(particle: &Particle) -> u64 {
+    let (effect, [x, y, _]) = particle.origin();
+    let mut name = DefaultHasher::new();
+    (effect, particle.set, particle.shape, x, y).hash(&mut name);
+    name.finish()
 }
 
 /// Returns the attributes of a particle's polygons.

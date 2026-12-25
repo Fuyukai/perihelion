@@ -24,6 +24,11 @@ A new scene only has to return shots. Things that start again after some distanc
 - A list whose map only has the rows in view sets `Plane::list`, which tells how far it has moved.
   SAVE and LIBRARY do.
 
+- Particles are paired by the number of their place, which is in the attributes of their polygons. The lights
+  between the places on the star map start again in every step, and take any place that is free. So
+  `EffectView::restarts` gives them a name (`Command::Name`) from their effect and where they are. Without it, dots
+  slid to their neighbours whenever the light that travels along a line took or left a place.
+
 The `smooth` tool does not notice such mistakes when the rest of the screen moves.
 
 ## What keeps the original's steps

@@ -193,9 +193,18 @@ fn units(commands: &[Command]) -> Vec<Unit> {
 
 impl Unit {
     fn new(commands: &[Command], range: Range<usize>) -> Self {
+        /// The parts of the attributes that say how opaque polygons are, and which belong together.
+        const ALPHA: u32 = 31 << 16;
+        const GROUP: u32 = 63 << 24;
+
+        let commands = &commands[range.clone()];
+        let is_named = commands.iter().any(|it| matches!(it, Command::Name(_)));
+        // Something with a name can get another group in each picture.
+        let ignored = if is_named { ALPHA | GROUP } else { ALPHA };
+
         let mut look = DefaultHasher::new();
-        for command in &commands[range.clone()] {
-            hash(command, &mut look);
+        for command in commands {
+            hash(command, ignored, &mut look);
         }
 
         Self {
@@ -205,14 +214,12 @@ impl Unit {
     }
 }
 
-/// Adds what a command says about the look of a thing.
-fn hash(command: &Command, look: &mut impl Hasher) {
-    /// The part of the attributes that says how opaque polygons are.
-    const ALPHA: u32 = 31 << 16;
-
+/// Adds what a command says about the look of a thing, without the `ignored` attributes.
+fn hash(command: &Command, ignored: u32, look: &mut impl Hasher) {
     std::mem::discriminant(command).hash(look);
     match command {
-        Command::Attributes(attributes) => (attributes & !ALPHA).hash(look),
+        Command::Attributes(attributes) => (attributes & !ignored).hash(look),
+        Command::Name(name) => name.hash(look),
         Command::Texture(texture) => texture.hash(look),
         Command::TexturePalette(palette) => palette.hash(look),
         Command::Vertex(corner) => corner.hash(look),
@@ -309,6 +316,27 @@ mod tests {
             place: [x, y],
             depth: 1,
         }
+    }
+
+    #[test]
+    fn names_find_things_in_other_groups() {
+        let thing = |name: u64, group: u32, x: i32| {
+            let mut matrix = Matrix::IDENTITY;
+            matrix.0[3][0] = x;
+            [
+                Command::Name(name),
+                Command::Attributes(group << 24),
+                Command::Load(matrix),
+                Command::Begin(crate::Primitive::Quads),
+                Command::End,
+            ]
+        };
+        let before = [thing(1, 1, 0), thing(2, 2, 100)].concat();
+        let now = [thing(3, 1, 200), thing(1, 2, 0), thing(2, 3, 100)].concat();
+
+        let motion = Motion::new(&Motion::default(), &before, &now);
+        assert!(!motion.is_cut);
+        assert!(motion.at(2048, &before).eq(before.iter().copied()));
     }
 
     #[test]

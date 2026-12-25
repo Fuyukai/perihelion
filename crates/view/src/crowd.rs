@@ -86,6 +86,7 @@ impl CrowdCast {
                 .iter()
                 .map(|name| model(name).map(Some))
                 .collect::<Result<_, _>>()?,
+            restarts: false,
         };
         self.crews = Some(Crews {
             uniform,
