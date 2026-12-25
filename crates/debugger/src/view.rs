@@ -456,13 +456,16 @@ impl<'session> Describer<'session> {
         let (group, offset) = article.script();
         let start = self.session.data.script.group_start(group)?;
         let lines = self.session.phrasing.lines(&self.parts(start + offset));
-        let text = lines.into_iter().find_map(|line| match line {
+        let texts = lines.iter().filter_map(|line| match line {
             Line::Text(text) => Some(text),
             _ => None,
-        })?;
+        });
+        let words: Vec<_> = texts
+            .flat_map(|text| text.split_whitespace())
+            .take(WORDS)
+            .collect();
 
-        let words: Vec<_> = text.split_whitespace().take(WORDS).collect();
-        Some(words.join(" "))
+        (!words.is_empty()).then(|| words.join(" "))
     }
 
     /// Returns the name of a module on the ship that the player remodels.
