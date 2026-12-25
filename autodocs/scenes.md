@@ -20,6 +20,7 @@ passes through `Game::follow`, so no scene knows which one comes next.
 | CONFIG | none | the options; Default; Done or Back: SPACEPORT. See [settings.md](settings.md) |
 | STATUS | none | Back: SPACEPORT. See [progress.md](progress.md) |
 | RANKING | `0x344`, exit ignored | Back: `0x391`. See [ranking.md](ranking.md) |
+| HELPG | none | articles to read: TEXT, at the segment of the article; Back: `0x254`. See [help.md](help.md) |
 | ENCOUNTER | `0x155`, exit ignored; goes straight to GAME if `PS_SKIP_ENCOUNT` is 1 | Battle: GAME. Escape: `0x189`, offered if `IPT_CANT_LEAVE` of party row 5 is 0. See [encounter.md](encounter.md) |
 | GAME | `0x137` in every pass of the upper screen | The script ends it with 1, 2, or 3, which `PC_RESULT_FG` keeps, then `0x1d0`. See [battle.md](battle.md) |
 | RESULT | `0xf8`, exit ignored | Accept: `0x1b0`; after a defeat, the program resets to TITLE. See [results.md](results.md) |

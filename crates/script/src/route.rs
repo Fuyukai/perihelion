@@ -92,7 +92,7 @@ impl Destination {
             14 => (Scene::Plan, Some(2)),
             15 | 25 => return Some(Self::Reset),
             16 => (Scene::Result, None),
-            17 => (Scene::Help, None),
+            17 => (Scene::Help, Some(1)),
             18 => (Scene::Library, Some(0)),
             19 => (Scene::Library, Some(1)),
             20 => (Scene::Library, Some(2)),

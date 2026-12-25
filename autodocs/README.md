@@ -15,6 +15,7 @@
 | [results.md](results.md) | How the screen after a battle works, and how ours was checked |
 | [title-menu.md](title-menu.md) | How the title menu works, and how ours was checked |
 | [settings.md](settings.md) | How the settings work, and how ours were checked |
+| [help.md](help.md) | How the help works, and how ours was checked |
 | [ranking.md](ranking.md) | How the ranking of fleets works, and how ours was checked |
 | [progress.md](progress.md) | How the overview of the player's progress works, and how ours was checked |
 | [database.md](database.md) | How the database works, and how ours was checked |
@@ -43,6 +44,7 @@
 | [tools/script_oracle.py](tools/script_oracle.py) | Runs the original interpreter for comparison |
 | [tools/battle_trace.py](tools/battle_trace.py) | Condenses a trace of the original's battle |
 | [tools/config_trace.py](tools/config_trace.py) | Condenses a trace of the original's settings |
+| [tools/help_trace.py](tools/help_trace.py) | Condenses a trace of the original's help |
 | [tools/ranking_trace.py](tools/ranking_trace.py) | Condenses a trace of the original's ranking of fleets |
 | [tools/status_trace.py](tools/status_trace.py) | Condenses a trace of the original's overview of the player's progress |
 | [tools/crew_trace.py](tools/crew_trace.py) | Condenses a trace of the original's screen for giving people posts |

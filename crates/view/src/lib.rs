@@ -17,6 +17,7 @@ mod game;
 mod gate_map;
 mod glimmer;
 mod glints;
+mod help;
 mod library;
 mod map;
 mod module_editor;

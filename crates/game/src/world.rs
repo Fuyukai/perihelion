@@ -4,7 +4,7 @@ use perihelion_script::{Effect, NativeField, Operand, ScriptHost, ScriptState, T
 
 use crate::{
     Area, Bill, BlueprintKind, Bookmark, Card, Category, DataTable, Dice, Dock, Errand, GameData,
-    PlayTime, Route, Site,
+    HelpPlace, PlayTime, Route, Site,
     cutscene::Setting,
     sounds::{Sounds, recording},
 };
@@ -138,6 +138,8 @@ pub struct World {
     pub dock: Dock,
     /// What the next shop sells blueprints of.
     pub blueprints: BlueprintKind,
+    /// Where the player was in the help.
+    pub help: HelpPlace,
     /// What the player wants from the list of saves.
     pub errand: Errand,
     /// Whether the title menu opens with the database.
@@ -190,6 +192,7 @@ impl World {
             has_departed: true,
             site: Site::default(),
             blueprints: BlueprintKind::Ships,
+            help: HelpPlace::default(),
             errand: Errand::Save,
             opens_database: false,
             category: Category::Ships,

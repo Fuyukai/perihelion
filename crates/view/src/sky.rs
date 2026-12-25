@@ -28,8 +28,10 @@ const TARGET: [i32; 3] = [-8370, 43_200, -17_912];
 const ANGLES: [u16; 2] = [0x1e78, 0x9430];
 const DISTANCE: i32 = 0xffff;
 
-const LIGHT_DIRECTION: [i32; 3] = [0x999, -0xb33, 0x800 - 0x999];
-const LIGHT_COLOUR: [i32; 3] = [31; 3];
+/// Returns the light in most rooms, and in front of what is far away.
+pub fn light() -> Light {
+    Light::new([0x999, -0xb33, 0x800 - 0x999], [31; 3])
+}
 
 /// The whole screen as a viewport.
 pub const WHOLE_SCREEN: [u8; 4] = [0, 0, 255, 191];
@@ -93,7 +95,7 @@ impl Sky {
 
         // The scene is lit once, before the camera turns anything.
         let mut engine = Geometry::default();
-        for command in shine(0, Light::new(LIGHT_DIRECTION, LIGHT_COLOUR)) {
+        for command in shine(0, light()) {
             engine.run(&command);
         }
 

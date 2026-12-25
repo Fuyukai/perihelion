@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use perihelion_game::{Battle, Choice, Game, Melee, Pending, WorldHost};
+use perihelion_game::{Article, Battle, Choice, Game, Melee, Pending, WorldHost};
 use perihelion_script::{
     Command, Comparison, Condition, Engine, Join, Line, Next, Operand, Segment, StepReason, Table,
     TextPart, Transfer, VariableKind,
@@ -441,8 +441,28 @@ impl<'session> Describer<'session> {
                     |name| format!("Take one {name} on board, and nothing else"),
                 )
             }
+            (Choice::Explain(article), _) => self.excerpt(article).map_or_else(
+                || choice.to_string(),
+                |excerpt| format!("Read {article}: “{excerpt} …”"),
+            ),
             _ => choice.to_string(),
         }
+    }
+
+    /// Returns the first words of an article in the help.
+    fn excerpt(&self, article: Article) -> Option<String> {
+        const WORDS: usize = 9;
+
+        let (group, offset) = article.script();
+        let start = self.session.data.script.group_start(group)?;
+        let lines = self.session.phrasing.lines(&self.parts(start + offset));
+        let text = lines.into_iter().find_map(|line| match line {
+            Line::Text(text) => Some(text),
+            _ => None,
+        })?;
+
+        let words: Vec<_> = text.split_whitespace().take(WORDS).collect();
+        Some(words.join(" "))
     }
 
     /// Returns the name of a module on the ship that the player remodels.

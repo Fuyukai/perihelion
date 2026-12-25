@@ -95,6 +95,7 @@ pub fn starts(data: &GameData, card: &Arc<Card>) -> Vec<Game> {
         Scene::Config,
         Scene::Status,
         Scene::Ranking,
+        Scene::Help,
         Scene::Library,
         Scene::ShipMenu,
         Scene::Formation,

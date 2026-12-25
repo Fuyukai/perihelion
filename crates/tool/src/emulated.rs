@@ -1,6 +1,8 @@
 use std::sync::Arc;
 
-use perihelion_game::{Area, Bill, Card, GameData, Route, Site, World, WorldHost};
+use perihelion_game::{
+    Area, Bill, Card, GameData, HelpList, HelpPlace, Route, Site, World, WorldHost,
+};
 use perihelion_savestate::Memory;
 use perihelion_script::{
     Effect, NativeField, Random, ScriptHost, ScriptState, Table, Variable, VariableKind,
@@ -113,6 +115,7 @@ impl EmulatedHost {
             world.restore_ship(record.cast_signed(), &bytes);
         }
         self.restore_dock(world);
+        self.restore_help(world);
         for index in 0..POST_COUNT {
             let field = NativeField::Post(index);
             let value = self.native_field(field);
@@ -123,6 +126,32 @@ impl EmulatedHost {
             nodes: words(ROUTE_NODES),
             legs: words(ROUTE_LEGS),
             length: self.memory.u32(ROUTE_LENGTH) as usize,
+        };
+    }
+
+    /// Copies where the player was in the help.
+    fn restore_help(&self, world: &mut World) {
+        const START: u32 = 0x020d_baa4;
+
+        let [
+            article_position,
+            topic_position,
+            first_article,
+            topic,
+            first_topic,
+            is_kept,
+        ] = std::array::from_fn(|at| self.memory.u32(START + at as u32 * 4).cast_signed());
+        world.help = HelpPlace {
+            topic: usize::try_from(topic).unwrap_or_default(),
+            topics: HelpList {
+                first: first_topic,
+                position: topic_position,
+            },
+            articles: HelpList {
+                first: first_article,
+                position: article_position,
+            },
+            is_kept: is_kept == 1,
         };
     }
 

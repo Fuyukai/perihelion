@@ -10,15 +10,15 @@ The game calls this scene SPACEPORT. It covers the station in orbit and the grou
 | View | Opens with | Set by |
 |---|---|---|
 | 0 | The menu. The camera comes from farther away if the fleet has travelled | Script route 1 |
-| 1 | The CTA panel | Script route 2, FORMATION, CHREDIT, STATUS, RANKING |
+| 1 | The CTA panel | Script route 2, FORMATION, CHREDIT, STATUS, RANKING, HELPG |
 | 6 | The ground | Script route 4 |
 | 11 | The System panel | Script route 3, CONFIG, SAVE |
 
 - MAP3 leaves the view as it was.
 - `0x027e00fc` says that the fleet has departed since. It is 1 in a new game. Views 0 and 1
   clear it.
-- For the scenes that do not run yet, `scene_after` holds the view after Back. Those of HELPG and
-  NETPALY2 are assumed.
+- For the scenes that do not run yet, `scene_after` holds the view after Back. That of
+  NETPALY2 is assumed.
 
 ## Choices
 

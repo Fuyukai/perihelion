@@ -26,6 +26,7 @@ mod formation;
 mod game;
 mod gate_map;
 mod glints;
+mod help;
 mod input;
 mod inquiry;
 mod library;
@@ -90,6 +91,9 @@ pub use formation::{
 pub use game::{Choice, Event, Game, Pending, SceneState};
 pub use gate_map::{GateMap, GateSign, GateSymbol};
 pub use glints::Glints;
+pub use help::{
+    Article, HelpButtons, HelpLabel, HelpList, HelpLook, HelpPlace, HelpScreen, HelpSign, HelpStage,
+};
 pub use input::{Buttons, Input, Typed};
 pub use inquiry::Inquiry;
 pub use library::{Bookmark, Category, Details, Library, Record};

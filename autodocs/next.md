@@ -2,7 +2,7 @@
 
 Last updated 2026-12-25. The script debugger works and has been tried by the
 owner. TITLE, TITMENU, TEXT, MAP3, NAVI,
-MAP4, SPACEPORT, SAVE, CONFIG, LIBRARY, ENCOUNTER, GAME, RESULT, SHIPMENU, FORMATION, CHREDIT, SHIPEDIT, WEPEDIT, CVEDIT, STATUS, RANKING, and PLAN play in a window, and the page follows them.
+MAP4, SPACEPORT, SAVE, CONFIG, LIBRARY, ENCOUNTER, GAME, RESULT, SHIPMENU, FORMATION, CHREDIT, SHIPEDIT, WEPEDIT, CVEDIT, STATUS, RANKING, HELPG, and PLAN play in a window, and the page follows them.
 
 ## TEXT scene
 
@@ -124,6 +124,10 @@ It matches the original in two recordings. See [progress.md](progress.md).
 
 It matches the original in four recordings. See [ranking.md](ranking.md).
 
+## HELPG scene
+
+It matches the original in three recordings. See [help.md](help.md).
+
 ## PLAN scene
 
 It matches the original in eight recordings. See [blueprints.md](blueprints.md).
@@ -144,7 +148,7 @@ smoothly as the display can show it. See [smoothness.md](smoothness.md).
 
 ## After that
 
-Next are the other scenes that a space port opens; rendering controls in egui.
+Next are MOVIE with its sound, and the logos when the game starts; then rendering controls in egui.
 
 ## Polish, and later ideas
 

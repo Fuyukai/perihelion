@@ -10,11 +10,11 @@ use perihelion_script::{
 };
 
 use crate::{
-    Battle, BlueprintKind, BlueprintShop, Bookmark, Card, Category, ConfigScreen, CrewEditor,
-    Curtain, Dialogue, Dice, DockPage, Encounter, Errand, FighterEditor, Formation, GameData,
-    GateMap, Input, Library, ModuleEditor, Offer, Orders, Outcome, Part, Port, Ranking, Reel,
-    Results, SLOT_COUNT, SaveScreen, SettingOption, ShipMenu, StarMap, StatusScreen, Title,
-    TitleMenu, Voyage, WeaponEditor, World, WorldHost,
+    Article, Battle, BlueprintKind, BlueprintShop, Bookmark, Card, Category, ConfigScreen,
+    CrewEditor, Curtain, Dialogue, Dice, DockPage, Encounter, Errand, FighterEditor, Formation,
+    GameData, GateMap, HelpScreen, Input, Library, ModuleEditor, Offer, Orders, Outcome, Part,
+    Port, Ranking, Reel, Results, SLOT_COUNT, SaveScreen, SettingOption, ShipMenu, StarMap,
+    StatusScreen, Title, TitleMenu, Voyage, WeaponEditor, World, WorldHost,
     card::{AUTOMATIC_SLOT, Loaded},
     encounter::can_escape,
     gate_map::GateWish,
@@ -48,6 +48,8 @@ const MOORING_SCRIPT: u16 = 0x129;
 const RIVALS_SCRIPT: u16 = 0x344;
 /// The script that runs when the player leaves the ranking, which counts their successes.
 const RANKED_SCRIPT: u16 = 0x391;
+/// The script that runs when the player leaves the help.
+const HELPED_SCRIPT: u16 = 0x254;
 const ASCENT_SCRIPT: u16 = 0x1d2;
 const SAVE_CHECK_SCRIPT: u16 = 0x1cb;
 const DEPARTURE_SCRIPT: u16 = 0x1a4;
@@ -96,6 +98,8 @@ pub enum Choice {
     LoadGame,
     /// Opens a part of the database.
     Browse(Category),
+    /// Lets the help explain something.
+    Explain(Article),
     /// Opens a text about something in the database, by its row in the table of its category.
     Read(u16),
     /// Enters battle.
@@ -197,6 +201,7 @@ impl Display for Choice {
             Self::ExtraMode => write!(f, "Extra Mode"),
             Self::LoadGame => write!(f, "Load Game"),
             Self::Browse(category) => write!(f, "Browse {category}"),
+            Self::Explain(article) => write!(f, "Explain {article}"),
             Self::Read(row) => write!(f, "Read about record {row}"),
             Self::Battle => write!(f, "Battle"),
             Self::Escape => write!(f, "Escape"),
@@ -341,6 +346,7 @@ pub enum SceneState {
     FighterEditor(Box<FighterEditor>),
     Status(Box<StatusScreen>),
     Ranking(Box<Ranking>),
+    Help(Box<HelpScreen>),
     Encounter(Box<Encounter>),
     Battle(Box<Battle>),
     Results(Box<Results>),
@@ -516,6 +522,14 @@ impl Game {
         }
     }
 
+    /// Returns the state of the help, while in it.
+    pub fn help(&self) -> Option<&HelpScreen> {
+        match &self.state {
+            SceneState::Help(help) => Some(help),
+            _ => None,
+        }
+    }
+
     /// Returns the state of the database, while in it.
     pub fn library(&self) -> Option<&Library> {
         match &self.state {
@@ -628,6 +642,7 @@ impl Game {
             | SceneState::Status(_)
             | SceneState::Encounter(_) => self.curtain.is_open(),
             SceneState::Ranking(ranking) => ranking.is_still() && self.curtain.is_open(),
+            SceneState::Help(help) => help.is_still() && self.curtain.is_open(),
             SceneState::Results(results) => results.is_still() && self.curtain.is_open(),
         }
     }
@@ -711,6 +726,7 @@ impl Game {
             SceneState::Config(_) => self.pass_config(data, input),
             SceneState::Library(_) => self.pass_library(data, input, lower),
             SceneState::Status(_) => self.pass_status(data, input),
+            SceneState::Help(_) => self.pass_help(data, input, lower),
             SceneState::Ranking(_) => self.pass_ranking(data, input, lower),
             SceneState::ShipMenu(_) => self.pass_ship_menu(data, input, lower),
             SceneState::Formation(_) => self.pass_formation(data, input, lower),
@@ -998,6 +1014,7 @@ impl Game {
 
                 if let port::Outcome::Scene(scene) = item.result() {
                     self.world.errand = errand(item);
+                    self.world.help.is_kept = false;
                     self.leave(event, Some(scene));
                 } else {
                     events.push(event);
@@ -1187,6 +1204,38 @@ impl Game {
         self.start_own(data, RANKED_SCRIPT);
         events.extend(self.run_through(data));
         events
+    }
+
+    fn pass_help(&mut self, data: &GameData, input: Input, lower: bool) -> Vec<Event> {
+        let is_open = self.curtain.is_open() && self.leaving.is_none();
+        if self.leaving.is_some() {
+            self.curtain.close();
+        } else {
+            self.curtain.open();
+        }
+
+        let SceneState::Help(help) = &mut self.state else {
+            return Vec::new();
+        };
+        let (choice, reply) = help.pass(data, &self.script, input, is_open, lower);
+        if let Some(reply) = reply {
+            self.world.sounds.reply(reply);
+        }
+
+        match choice {
+            Some(Choice::Explain(article)) => {
+                self.leave_help(data, article);
+                self.leave(Event::from(Choice::Explain(article)), Some(Scene::Text));
+                Vec::new()
+            }
+            Some(choice) => {
+                let mut events = vec![Event::from(choice)];
+                self.start_own(data, HELPED_SCRIPT);
+                events.extend(self.run_through(data));
+                events
+            }
+            None => Vec::new(),
+        }
     }
 
     fn pass_library(&mut self, data: &GameData, input: Input, lower: bool) -> Vec<Event> {
@@ -1472,6 +1521,18 @@ impl Game {
         }
     }
 
+    /// Prepares to leave the help for an article, after which the player comes back.
+    fn leave_help(&mut self, data: &GameData, article: Article) {
+        if let SceneState::Help(help) = &mut self.state {
+            help.turn_to(article);
+            self.world.help = help.place();
+        }
+
+        let (group, offset) = article.script();
+        let start = data.script.group_start(group);
+        self.world.next_segment = start.map(|start| start + offset);
+    }
+
     /// Prepares to leave the database, and returns the scene that comes next.
     fn leave_library(&mut self, data: &GameData, wish: LibraryWish) -> Scene {
         let category = self.world.category;
@@ -1753,6 +1814,7 @@ impl Game {
             }
             Scene::ShipMenu => self.world.dock.page = DockPage::from_number(view),
             Scene::Plan => self.world.blueprints = BlueprintKind::from_number(view),
+            Scene::Help => self.world.help.is_kept = view == 1,
             _ => {}
         }
     }
@@ -1974,6 +2036,14 @@ impl Game {
                 let status = StatusScreen::open(data, &self.world, &self.script);
                 SceneState::Status(Box::new(status))
             }
+            Scene::Help => {
+                const FADE_SPEED: i16 = 4;
+
+                self.curtain.open();
+                self.script.parameters[0] = FADE_SPEED;
+                let help = HelpScreen::open(data, &self.world, &self.script);
+                SceneState::Help(Box::new(help))
+            }
             Scene::Plan => {
                 self.curtain.open();
                 let shop = BlueprintShop::open(data, &self.world, &self.script);
@@ -2121,6 +2191,7 @@ impl Game {
                 }
                 SceneState::Library(library) => library.choices(),
                 SceneState::Ranking(_) => vec![Choice::Back],
+                SceneState::Help(_) => HelpScreen::choices(data, &self.script),
                 SceneState::ShipMenu(menu) => menu.choices(data, &self.world),
                 SceneState::Formation(formation) => {
                     formation.choices(data, &self.world, &self.script)
@@ -2225,6 +2296,13 @@ impl Game {
             Choice::Set(_) | Choice::Defaults => {
                 self.settle(choice);
                 return false;
+            }
+            Choice::Explain(article) => {
+                self.leave_help(data, article);
+                self.enter(data, Scene::Text);
+            }
+            Choice::Back if self.help().is_some() => {
+                return self.start_own(data, HELPED_SCRIPT);
             }
             Choice::Back if self.ranking().is_some() => {
                 return self.start_own(data, RANKED_SCRIPT);
@@ -2484,6 +2562,7 @@ impl Game {
         let (group, exit) = match item.result() {
             port::Outcome::Scene(scene) => {
                 self.world.errand = errand(item);
+                self.world.help.is_kept = false;
                 return self.change(data, scene);
             }
             port::Outcome::Script(group) => (group, Exit::Follow),
@@ -2541,7 +2620,7 @@ const fn scene_after(scene: Scene) -> Option<(Scene, u8)> {
 
     match scene {
         Scene::NetPlay => Some((Scene::Spaceport, 0)),
-        Scene::CrewEdit | Scene::Help | Scene::Status => Some((Scene::Spaceport, 1)),
+        Scene::CrewEdit | Scene::Status => Some((Scene::Spaceport, 1)),
         Scene::Config => Some((Scene::Spaceport, SYSTEM_PANEL)),
         Scene::ShipEdit | Scene::WeaponEdit | Scene::FighterEdit => Some((Scene::ShipMenu, REFIT)),
         _ => None,
