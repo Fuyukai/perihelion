@@ -1,9 +1,8 @@
 # Where to continue
 
-Last updated 2026-12-24. The script debugger works and has been tried by the
+Last updated 2026-12-25. The script debugger works and has been tried by the
 owner. TITLE, TITMENU, TEXT, MAP3, NAVI,
-SPACEPORT, SAVE, CONFIG, LIBRARY, and ENCOUNTER play in a window, and the page follows them. GAME does
-too, with its melees.
+SPACEPORT, SAVE, CONFIG, LIBRARY, ENCOUNTER, GAME, and RESULT play in a window, and the page follows them.
 
 ## TEXT scene
 
@@ -89,6 +88,13 @@ It matches the original in its rules, pictures, and sounds. See [battle.md](batt
 - One button that goes out early, and the few other points listed there.
 - The history of the debugger grows by 30 steps per second.
 
+## RESULT scene
+
+It matches the original in nine recordings. See [results.md](results.md). Still open:
+
+- Five ships of our own, and a list of several enemies, have not been compared.
+- The smooth mode adds no pictures between those of the original here.
+
 ## Sound
 
 Music, effects, and recordings match the original, and so does when the scenes ask for them.
@@ -105,17 +111,14 @@ about 6 ms in a release build, and 9 ms in a debug build.
 
 ## After that
 
-RESULT comes next. Its script (`0xf8`) already runs behind the stub, and adds the money, the fame, and the experience of a
-battle, so these are right. The scene itself is not drawn.
-
-Then SHIPMENU, FORMATION, and the other scenes that a space port opens, which are easier to try with
+The polish below comes next. Then SHIPMENU, FORMATION, and the other scenes that a space port opens, which are easier to try with
 battles; MAP4; rendering controls in egui.
 
 ## Polish, and later ideas
 
 Asked for by the owner on 2026-12-24. The estimates come from reading the code, not from trials.
 
-Polish, after RESULT:
+Polish, next:
 
 1. **60 pictures per second outside cutscenes** (SPACEPORT, NAVI, MAP3, GAME, and the rest).
    Feasible, a scene at a time. Cutscenes can be asked for a pose between two steps; the other
@@ -146,9 +149,6 @@ Later:
 
 ## Also open
 
-- GAME and RESULT use the search for white spots that
-  [title.md](title.md) describes.
-- RESULT runs its script after a defeat, but has not been compared with the original.
 - NAVI's scripts expect a caller. Run by hand, they can go around forever at segment 0,
   which the debugger stops after 200,000 segments.
 - The run from New Game to MAP3 has not been compared step by step with the

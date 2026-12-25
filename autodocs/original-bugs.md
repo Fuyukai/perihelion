@@ -116,6 +116,7 @@ top two lines still have the old one.
   is copied to the screen only on the passes of one of the screens.
 - The colours that pulse on ships during a voyage are one picture late.
 - Buttons and signs in the database (LIBRARY) show one pass late.
+- The list with its buttons after a battle (RESULT) shows one pass late, and so do the panels above it.
 - What is far away on the title screen (TITLE) turns one pass later than the ship.
 
 ### Turning forwards falls one step short

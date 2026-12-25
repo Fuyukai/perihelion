@@ -9,7 +9,7 @@ use perihelion_script::{
 
 use crate::{
     Battle, Bookmark, Card, Category, ConfigScreen, Curtain, Dialogue, Dice, Encounter, Errand,
-    GameData, Input, Library, Offer, Orders, Outcome, Port, Reel, SLOT_COUNT, SaveScreen,
+    GameData, Input, Library, Offer, Orders, Outcome, Port, Reel, Results, SLOT_COUNT, SaveScreen,
     SettingOption, StarMap, Title, TitleMenu, Voyage, World, WorldHost,
     card::{AUTOMATIC_SLOT, Loaded},
     encounter::can_escape,
@@ -34,6 +34,8 @@ const ARRIVAL_SCRIPT: u16 = 0x1a2;
 const ENEMY_SCRIPT: u16 = 0x155;
 const ESCAPE_SCRIPT: u16 = 0x189;
 const AFTERMATH_SCRIPT: u16 = 0x1d0;
+const REWARD_SCRIPT: u16 = 0xf8;
+const HOMEWARD_SCRIPT: u16 = 0x1b0;
 const MOORING_SCRIPT: u16 = 0x129;
 const ASCENT_SCRIPT: u16 = 0x1d2;
 const SAVE_CHECK_SCRIPT: u16 = 0x1cb;
@@ -54,8 +56,12 @@ const MAY_SAVE: usize = 1336;
 /// The effect that plays all the time before a battle.
 const HUM: i32 = 7;
 const HUM_FADE: i32 = 20;
-/// An effect that ends with the screen before a battle.
+/// An effect that ends with the screens before and after a battle.
 const FLYBY: i32 = 29;
+/// The effect that plays when a battle is won.
+const TRIUMPH: i32 = 0x4c;
+/// How slowly the music ends when the game is over.
+const GAME_OVER_FADE: i32 = 20;
 
 /// Something the player can do at a moment when the game waits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -248,6 +254,7 @@ pub enum SceneState {
     Library(Box<Library>),
     Encounter(Box<Encounter>),
     Battle(Box<Battle>),
+    Results(Box<Results>),
 }
 
 /// How the current scene ends once it has disappeared.
@@ -371,6 +378,14 @@ impl Game {
         }
     }
 
+    /// Returns the state of the screen after a battle, if that is the current scene.
+    pub fn results(&self) -> Option<&Results> {
+        match &self.state {
+            SceneState::Results(results) => Some(results),
+            _ => None,
+        }
+    }
+
     /// Returns the state of the title menu, while in it.
     pub fn title_menu(&self) -> Option<&TitleMenu> {
         match &self.state {
@@ -427,6 +442,7 @@ impl Game {
             | SceneState::Config(_)
             | SceneState::Library(_)
             | SceneState::Encounter(_) => self.curtain.is_open(),
+            SceneState::Results(results) => results.is_still() && self.curtain.is_open(),
         }
     }
 
@@ -509,6 +525,7 @@ impl Game {
             SceneState::Library(_) => self.pass_library(data, input, lower),
             SceneState::Encounter(_) => self.pass_encounter(data, input, lower),
             SceneState::Battle(_) => self.pass_battle(data, input, lower),
+            SceneState::Results(_) => self.pass_results(data, input),
         });
 
         if is_over && let Some(departure) = self.leaving.take() {
@@ -947,6 +964,36 @@ impl Game {
         events
     }
 
+    fn pass_results(&mut self, data: &GameData, input: Input) -> Vec<Event> {
+        let is_open = self.curtain.is_open() && self.leaving.is_none();
+        if self.leaving.is_some() {
+            self.curtain.close();
+        } else {
+            self.curtain.open();
+        }
+
+        let SceneState::Results(results) = &mut self.state else {
+            return Vec::new();
+        };
+        if !results.pass(data, &mut self.world, input, is_open) {
+            return Vec::new();
+        }
+
+        if results.outcome == Outcome::Defeat {
+            self.world
+                .sounds
+                .stop_music(&mut self.script, GAME_OVER_FADE);
+            self.leave(Event::from(Choice::Accept), Some(Scene::Title));
+            return Vec::new();
+        }
+
+        self.world.port_view = 0;
+        self.start_own(data, HOMEWARD_SCRIPT);
+        let mut events = vec![Event::from(Choice::Accept)];
+        events.extend(self.run_through(data));
+        events
+    }
+
     fn pass_battle(&mut self, data: &GameData, input: Input, lower: bool) -> Vec<Event> {
         let is_leaving = self.leaving.is_some();
         let is_open = self.curtain.is_open() && !is_leaving;
@@ -1335,6 +1382,12 @@ impl Game {
         self.activity = Activity::Waiting;
     }
 
+    /// Tells whether the screen after a battle says that the game is over.
+    fn has_lost(&self) -> bool {
+        self.results()
+            .is_some_and(|results| results.outcome == Outcome::Defeat)
+    }
+
     /// Leaves the current scene for another, and returns whether that has already been entered.
     fn change(&mut self, data: &GameData, scene: Scene) -> bool {
         const SERVICES: usize = 1760;
@@ -1342,13 +1395,12 @@ impl Game {
         /// The value of the highest bits of the services at every ordinary place.
         const ORDINARY: i32 = 1;
 
-        // A finished game that has been saved is over.
+        // A finished game that has been saved is over, and so is one that was lost.
         let is_finished = self.script.variables[IS_FINISHED].value == 1;
-        if is_finished
-            && self
-                .saves()
-                .is_some_and(|saves| saves.errand == Errand::Save)
-        {
+        let is_saved = self
+            .saves()
+            .is_some_and(|saves| saves.errand == Errand::Save);
+        if is_finished && is_saved || scene == Scene::Title && self.has_lost() {
             self.reset(data);
             return true;
         }
@@ -1384,6 +1436,9 @@ impl Game {
         }
         if self.encounter().is_some() {
             self.world.sounds.stop_effect(HUM, HUM_FADE);
+            self.world.sounds.stop_effect(FLYBY, 0);
+        }
+        if self.results().is_some() && !self.has_lost() {
             self.world.sounds.stop_effect(FLYBY, 0);
         }
         if let SceneState::Battle(battle) = &self.state {
@@ -1453,7 +1508,7 @@ impl Game {
                 }
             }
             Scene::Encounter => self.start(data, ENEMY_SCRIPT, Exit::Ignore),
-            Scene::Result => self.start(data, 0xf8, Exit::Ignore),
+            Scene::Result => self.start(data, REWARD_SCRIPT, Exit::Ignore),
             Scene::Spaceport => self.start(data, MOORING_SCRIPT, Exit::Ignore),
             Scene::Save => self.inspect_ships(data, 0),
             _ => self.activity = Activity::Waiting,
@@ -1487,6 +1542,15 @@ impl Game {
             self.world.sounds.play_effect(HUM);
             let encounter = Encounter::open(data, &mut self.world, &self.script);
             self.state = SceneState::Encounter(Box::new(encounter));
+        }
+
+        if self.scene == Scene::Result && matches!(self.state, SceneState::None) {
+            self.curtain.open();
+            let results = Results::open(data, &mut self.world, &self.script);
+            if results.outcome == Outcome::Victory {
+                self.world.sounds.play_effect(TRIUMPH);
+            }
+            self.state = SceneState::Results(Box::new(results));
         }
 
         if self.scene == Scene::Spaceport && matches!(self.state, SceneState::None) {
@@ -1569,7 +1633,11 @@ impl Game {
                 self.enter(data, scene);
             }
             Choice::Escape => return self.start_own(data, ESCAPE_SCRIPT),
-            Choice::Accept => return self.start_own(data, 0x1b0),
+            Choice::Accept if self.has_lost() => return self.change(data, Scene::Title),
+            Choice::Accept => {
+                self.world.port_view = 0;
+                return self.start_own(data, HOMEWARD_SCRIPT);
+            }
             Choice::Fight(orders) => {
                 // A step takes a pass of each screen.
                 self.fight(data, Some(orders));

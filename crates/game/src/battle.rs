@@ -226,6 +226,15 @@ pub enum Outcome {
 }
 
 impl Outcome {
+    /// Returns the outcome that a script variable keeps. Anything unknown is no victory.
+    pub(crate) const fn from_result(result: i32) -> Self {
+        match result {
+            1 => Self::Victory,
+            2 => Self::Defeat,
+            _ => Self::Draw,
+        }
+    }
+
     const fn from_route(route: u16) -> Option<Self> {
         match route {
             1 => Some(Self::Victory),

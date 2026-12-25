@@ -13,7 +13,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-use perihelion_game::{Buttons, Card, Choice, Dice, Game, GameData, Input, Pending, TextSpeed};
+use perihelion_game::{
+    Buttons, Card, Choice, Dice, Game, GameData, Input, Outcome, Pending, TextSpeed,
+};
 use perihelion_rom::Rom;
 use perihelion_script::Scene;
 use perihelion_view::{GameView, Moment};
@@ -72,8 +74,12 @@ fn starts(data: &GameData, card: &Arc<Card>) -> Vec<Game> {
     let encounter = open(data, &meeting, Scene::Encounter);
     let battle = choose(data, &encounter, Choice::Battle);
 
+    let results = [Outcome::Victory, Outcome::Defeat]
+        .map(|outcome| choose(data, &battle, Choice::EndBattle(outcome)));
+
     let others = [Scene::Config, Scene::Library].map(|scene| open(data, &port, scene));
     let mut starts = vec![new, menu, text, saves, port, map, voyage, encounter, battle];
+    starts.extend(results);
     starts.extend(others);
     starts
 }

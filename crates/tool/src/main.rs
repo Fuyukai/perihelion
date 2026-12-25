@@ -10,6 +10,7 @@ mod geometry;
 mod library;
 mod port;
 mod recording;
+mod results;
 mod saves;
 mod sound;
 mod title;
@@ -94,6 +95,7 @@ impl Travel {
             Scene::Library => library::run(&replay, &data),
             Scene::Encounter => encounter::run(&replay, &data),
             Scene::Game => fight::run(&replay, &data),
+            Scene::Result => results::run(&replay, &data),
             _ => replay.run(&data),
         }
     }
@@ -147,6 +149,8 @@ enum Action {
     Encounter(Travel),
     /// Replays a trace of the original's battle scene, for comparison.
     Fight(Travel),
+    /// Replays a trace of the original's screen after a battle, for comparison.
+    Results(Travel),
     /// Replays a trace of the original's title screen, for comparison.
     Title(Travel),
     /// Replays a trace of the original's title menu, for comparison.
@@ -252,6 +256,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         Action::Saves(travel) => travel.replay(rom, Scene::Save)?,
         Action::Encounter(travel) => travel.replay(rom, Scene::Encounter)?,
         Action::Fight(travel) => travel.replay(rom, Scene::Game)?,
+        Action::Results(travel) => travel.replay(rom, Scene::Result)?,
         Action::Title(travel) => travel.replay(rom, Scene::Title)?,
         Action::Menu(travel) => travel.replay(rom, Scene::TitleMenu)?,
         Action::Config(travel) => travel.replay(rom, Scene::Config)?,

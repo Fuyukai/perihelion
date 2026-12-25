@@ -5,8 +5,9 @@ use perihelion_graphics::{Command, Fade, Frame, Picture};
 
 use crate::{
     Moment, ViewError, battle::BattleView, config::ConfigView, cutscene::CutsceneView,
-    encounter::EncounterView, library::LibraryView, map::MapView, port::PortView, saves::SavesView,
-    stage::StageView, title::TitleView, title_menu::TitleMenuView, voyage::VoyageView,
+    encounter::EncounterView, library::LibraryView, map::MapView, port::PortView,
+    results::ResultsView, saves::SavesView, stage::StageView, title::TitleView,
+    title_menu::TitleMenuView, voyage::VoyageView,
 };
 
 const SCENE_PRIORITY: u8 = 3;
@@ -26,6 +27,7 @@ pub struct GameView {
     library: LibraryView,
     encounter: EncounterView,
     battle: BattleView,
+    results: ResultsView,
 }
 
 impl GameView {
@@ -44,6 +46,7 @@ impl GameView {
             library: LibraryView::new(data)?,
             encounter: EncounterView::new(data)?,
             battle: BattleView::new(data)?,
+            results: ResultsView::new(data)?,
         })
     }
 
@@ -95,6 +98,7 @@ impl GameView {
                 SceneState::Library(_) => view.library.draw(layer),
                 SceneState::Encounter(_) => view.encounter.draw(layer),
                 SceneState::Battle(_) => view.battle.draw(layer),
+                SceneState::Results(_) => view.results.draw(layer),
                 SceneState::Dialogue(_) | SceneState::None => {
                     view.cutscenes.draw(&game.world, layer)
                 }
@@ -133,6 +137,7 @@ impl GameView {
                 }
                 SceneState::Title(_) => self.title.watch(frame, layer),
                 SceneState::Encounter(_) => self.encounter.watch(frame, layer),
+                SceneState::Results(_) => self.results.watch(frame, layer),
                 SceneState::Battle(_) => self.battle.watch(frame, game.world.clock, layer),
                 _ => {}
             }
@@ -170,6 +175,7 @@ impl GameView {
                 self.encounter.arrange(data, game, encounter, layer)
             }
             SceneState::Battle(battle) => self.battle.arrange(data, game, battle, layer),
+            SceneState::Results(results) => self.results.arrange(data, game, results, layer),
             SceneState::Dialogue(dialogue) => {
                 let world = &game.world;
                 if !self
@@ -228,6 +234,7 @@ impl GameView {
                 self.encounter.commands(data, game, encounter, layer)
             }
             SceneState::Battle(battle) => self.battle.commands(data, game, battle, layer),
+            SceneState::Results(results) => self.results.commands(data, game, results, layer),
             SceneState::Dialogue(dialogue) => {
                 self.cutscenes
                     .commands(data, &game.world, dialogue, layer, Moment::Now)
