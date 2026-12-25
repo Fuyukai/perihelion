@@ -9,7 +9,8 @@ Sections are read in step with the template, and each has to end where both end.
 do not fit the new version even where the layout does:
 
 - The ARM7 usually waits inside the BIOS. The scripted melonDS has a BIOS of its own, so the call
-  is finished as the original BIOS would.
+  is finished as the original BIOS would. If the ARM7 is busy, its idle thread is what waits
+  there, and goes on from registers in memory.
 - With the JIT, the old version saved outdated instructions as the next ones.
 """
 
@@ -40,6 +41,10 @@ FIFO_HEADER = 12
 STATUS, THUMB = 18, 0x20
 STACK, LINK, PROGRAM = 13, 14, 15
 BIOS_END = 0x4000
+
+# Where the game keeps the registers of the idle thread of the ARM7: status, all from R0 to R15,
+# and the stack of the supervisor.
+IDLE_THREAD, THREAD_WORDS = 0x38077C8, 18
 
 
 class Merge:
@@ -255,6 +260,22 @@ def leave_bios(words: list[int], memory: Memory) -> None:
     words[supervisor] = stack + 16
 
 
+def wake_idle_thread(system: bytes, memory: Memory) -> bytes:
+    """Finishes the call of the BIOS in which the idle thread of the ARM7 waits."""
+    at = MAIN_MEMORY + SHARED_MEMORY + IDLE_THREAD % ARM7_MEMORY
+    status, *registers, supervisor = struct.unpack_from(f"<{THREAD_WORDS}I", system, at)
+    assert registers[PROGRAM] < BIOS_END, "the idle thread does not wait"
+
+    words = [0, 0, *registers, status, *[0] * 8, supervisor]
+    leave_bios(words, memory)
+
+    # An interrupt saves the address of the next instruction plus four, in either state.
+    status = words[2 + 16]
+    program = words[2 + PROGRAM] + (2 if status & THUMB else 0)
+    thread = [status, *words[2 : 2 + PROGRAM], program, words[-1]]
+    return system[:at] + struct.pack(f"<{THREAD_WORDS}I", *thread) + system[at + 4 * THREAD_WORDS :]
+
+
 def mend_processor(section: bytes, memory: Memory, is_arm7: bool) -> bytes:
     """Sets the next instructions to those in memory, and leaves the BIOS."""
     words = list(struct.unpack(f"<{len(section) // 4}I", section))
@@ -280,6 +301,9 @@ def upgrade(old: bytes, template: bytes) -> bytes:
     before = sections(old, OLD_VERSION)
     model = sections(template, NEW_VERSION)
     memory = Memory(before["NDSG"], before["CP15"])
+    if struct.unpack_from("<I", before["ARM7"], 4 * (2 + PROGRAM))[0] >= BIOS_END:
+        before["NDSG"] = wake_idle_thread(before["NDSG"], memory)
+
     special = {
         "NDSG": merge_system,
         "GP3D": merge_graphics,
