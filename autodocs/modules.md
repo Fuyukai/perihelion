@@ -2,7 +2,10 @@
 
 The game calls the scene SHIPEDIT, and the player reaches it from the page Remod of the shipyard. `ModuleEditor` in
 `perihelion-game` holds its state, and `ModuleEditorView` in `perihelion-view` draws it. In the original it is in overlay
-7: it starts at `0x020ecb40`, and its main loop is in `0x020ecfec`. No scripts run. Finish and Back both lead to SHIPMENU.
+7: it starts at `0x020ecb40`, and its main loop is in `0x020ecfec`. No scripts run. Both ways out lead to SHIPMENU.
+
+This text and the program call the buttons by what they do. On the screen, Finish is called Back, Back is called Reset,
+taking out the chosen module is Clear, and taking out all of them is ClrAll.
 
 Ghidra cannot see through its jump tables. [tools/fold.py](tools/fold.py) can.
 
