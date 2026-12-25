@@ -5,23 +5,21 @@ use std::{
     time::Duration,
 };
 
-use eframe::egui::{
-    self, Align2, CentralPanel, Color32, InputState, Key, MouseWheelUnit, Panel, PointerButton,
-    Popup, PopupCloseBehavior, Pos2, Rect, Slider, Ui, Vec2, ViewportBuilder,
-    containers::menu::{MenuButton, MenuConfig},
-    vec2,
+use eframe::{
+    CreationContext,
+    egui::{
+        self, Align2, CentralPanel, Color32, InputState, Key, MouseWheelUnit, Panel, PointerButton,
+        Popup, PopupCloseBehavior, Pos2, Rect, Slider, Ui, Vec2,
+        containers::menu::{MenuButton, MenuConfig},
+        vec2,
+    },
 };
 use perihelion_debugger::{Playback, Request, Session, view::Options};
 use perihelion_game::{Buttons, GameData, Input, TextSpeed, Typed};
 use perihelion_graphics::{HEIGHT, Share, WIDTH};
 use perihelion_view::GameView;
 
-use crate::{
-    audio::Audio,
-    display::Display,
-    settings::{Settings, SettingsFile},
-    storage::Storage,
-};
+use crate::{Audio, Keeper, Settings, display::Display};
 
 /// Frames that the DS shows in a second.
 const FRAME_RATE: f64 = 59.8261;
@@ -50,14 +48,30 @@ const KEYS: [(Key, Buttons); 11] = [
 const TOUCH_FRAMES: u32 = 2;
 
 const SCREEN: Vec2 = vec2(WIDTH as f32, HEIGHT as f32);
+/// Size of a window with both screens at twice their size.
+pub const SIZE: Vec2 = vec2(SCREEN.x * 2.0, SCREEN.y * 4.0 + 36.0);
 const LOWER: usize = 0;
 const UPPER: usize = 1;
 
+/// What a window needs.
+pub struct Setup {
+    /// The running game.
+    pub session: Arc<Mutex<Session>>,
+    /// The data of the game.
+    pub data: Arc<GameData>,
+    /// What the player prefers.
+    pub settings: Settings,
+    /// Where all of that is kept.
+    pub keeper: Box<dyn Keeper>,
+    /// The sound output, or why there is none.
+    pub audio: Result<Audio, String>,
+}
+
 /// The window in which the game is played.
-struct Window {
+pub struct Window {
     session: Arc<Mutex<Session>>,
     data: Arc<GameData>,
-    view: GameView,
+    view: Box<GameView>,
     display: Display,
     /// Times at which the last steps of the screens were due.
     stepped: [f64; 2],
@@ -77,73 +91,14 @@ struct Window {
     /// Frames for which a touch still lasts, even if it ends sooner.
     touch_frames: u32,
     problem: Option<String>,
-    storage: Storage,
-    /// Why the last save could not be written to the file.
-    storage_problem: Option<String>,
     settings: Settings,
-    settings_file: SettingsFile,
-    /// Why the settings could not be written to their file.
+    keeper: Box<dyn Keeper>,
+    /// Why the last save could not be kept.
+    card_problem: Option<String>,
+    /// Why the settings could not be kept.
     settings_problem: Option<String>,
     /// The sound output, or why there is none.
     audio: Result<Audio, String>,
-}
-
-/// Opens the window, and runs the session's game in it until it is closed.
-pub fn open(
-    session: Arc<Mutex<Session>>,
-    data: Arc<GameData>,
-    storage: Storage,
-    settings_file: SettingsFile,
-    audio: Result<Audio, String>,
-) -> Result<(), Box<dyn Error>> {
-    let view = GameView::new(&data)?;
-    let options = lock(&session).options();
-    lock(&session).handle(Request::Play);
-
-    let settings = settings_file.settings().clone();
-    apply(&settings, &mut lock(&session));
-    if let Ok(audio) = &audio {
-        audio.set_volume(settings.volume);
-    }
-
-    let size = vec2(SCREEN.x * 2.0, SCREEN.y * 4.0 + 36.0);
-    let native = eframe::NativeOptions {
-        viewport: ViewportBuilder::default().with_inner_size(size),
-        ..Default::default()
-    };
-
-    eframe::run_native(
-        "Perihelion",
-        native,
-        Box::new(move |creation| {
-            let display = Display::new(creation, settings.is_sharp)?;
-
-            Ok(Box::new(Window {
-                session,
-                data,
-                view,
-                display,
-                stepped: [0.0; 2],
-                is_settled: true,
-                options,
-                revision: None,
-                due: 0.0,
-                input: Input::default(),
-                turned: 0.0,
-                typed: VecDeque::new(),
-                touch_frames: 0,
-                problem: None,
-                storage,
-                storage_problem: None,
-                settings,
-                settings_file,
-                settings_problem: None,
-                audio,
-            }))
-        }),
-    )?;
-
-    Ok(())
 }
 
 impl eframe::App for Window {
@@ -187,17 +142,17 @@ impl eframe::App for Window {
         let moves = self.show_moment(now);
 
         let card = Arc::clone(lock(&self.session).card());
-        self.storage_problem = self
-            .storage
-            .store(&card)
+        self.card_problem = self
+            .keeper
+            .keep_card(&card)
             .err()
             .map(|problem| format!("The game could not be saved to its file: {problem}"));
 
         // A slider has many values on its way.
         if !is_touching {
             self.settings_problem = self
-                .settings_file
-                .store(&self.settings)
+                .keeper
+                .keep_settings(&self.settings)
                 .err()
                 .map(|problem| format!("The options could not be saved to their file: {problem}"));
         }
@@ -239,6 +194,51 @@ impl eframe::App for Window {
 }
 
 impl Window {
+    /// Fills a new window, and lets the game run in it.
+    pub fn new(creation: &CreationContext<'_>, setup: Setup) -> Result<Self, Box<dyn Error>> {
+        let Setup {
+            session,
+            data,
+            settings,
+            keeper,
+            audio,
+        } = setup;
+
+        let view = Box::new(GameView::new(&data)?);
+        let display = Display::new(creation, settings.is_sharp)?;
+        let options = {
+            let mut session = lock(&session);
+            apply(&settings, &mut session);
+            session.handle(Request::Play);
+            session.options()
+        };
+        if let Ok(audio) = &audio {
+            audio.set_volume(settings.volume);
+        }
+
+        Ok(Self {
+            session,
+            data,
+            view,
+            display,
+            stepped: [0.0; 2],
+            is_settled: true,
+            options,
+            revision: None,
+            due: 0.0,
+            input: Input::default(),
+            turned: 0.0,
+            typed: VecDeque::new(),
+            touch_frames: 0,
+            problem: None,
+            settings,
+            keeper,
+            card_problem: None,
+            settings_problem: None,
+            audio,
+        })
+    }
+
     /// Runs the game for one frame, and takes in what has changed.
     fn go_on(&mut self) {
         self.input.typed = self.typed.pop_front();
@@ -323,7 +323,7 @@ impl Window {
 
             ui.weak("Keys")
                 .on_hover_text("Z: A\nB: B\nEnter: Start\nQ: L\nW or X: R\nArrows: Up, Down, Left, Right\nWheel: scrolls, or moves the view\nA ship's name can be typed");
-            for problem in [&self.storage_problem, &self.settings_problem]
+            for problem in [&self.card_problem, &self.settings_problem]
                 .into_iter()
                 .flatten()
             {
@@ -472,9 +472,13 @@ fn turned_rows(input: &InputState, scale: f32) -> f32 {
     const ROW_HEIGHT: f32 = 24.0;
     /// Rows that most lists show at once.
     const PAGE: f32 = 4.0;
+    /// What browsers report for a notch of the wheel, in points and in lines.
+    const NOTCH: [f32; 2] = [100.0, 3.0];
 
     let turns = input.events.iter().filter_map(|event| match event {
         egui::Event::MouseWheel { unit, delta, .. } => Some(match unit {
+            MouseWheelUnit::Point if cfg!(target_family = "wasm") => -delta.y / NOTCH[0],
+            MouseWheelUnit::Line if cfg!(target_family = "wasm") => -delta.y / NOTCH[1],
             MouseWheelUnit::Point => -delta.y / (ROW_HEIGHT * scale),
             MouseWheelUnit::Line => -delta.y,
             MouseWheelUnit::Page => -delta.y * PAGE,

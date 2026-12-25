@@ -36,8 +36,10 @@
 | [smoothness.md](smoothness.md) | How pictures are drawn between the steps of the original, at any refresh rate |
 | [scenes.md](scenes.md) | Which scenes run, how they start their scripts, and what is missing |
 | [debugger.md](debugger.md) | How the game is played in the window, how the debugger keeps history, and what it shows of the state |
+| [browser.md](browser.md) | How the game runs in a browser, next to the debugger |
 | [save-states.md](save-states.md) | Reading melonDS save states as reference data |
 | [tools/digest](tools/digest/compare.sh) | Tells whether a change alters any scene, by comparing with an earlier commit. Also measures smoothness and speed |
+| [tools/digest/wasm.sh](tools/digest/wasm.sh) | Tells whether the game behaves the same in WebAssembly |
 | [tools/sharp](tools/sharp/src/main.rs) | Draws every scene with both renderers, and compares the pictures |
 | [tools/disassemble.py](tools/disassemble.py) | Disassembles functions from the memory of a save state |
 | [tools/fold.py](tools/fold.py) | Turns disassembly into short statements, also where Ghidra fails |
@@ -76,7 +78,7 @@
 
 | Crate | Purpose |
 |---|---|
-| `app` | The program, `perihelion`, and its window |
+| `app` | The program, `perihelion`: files, the server, and the window on the desktop |
 | `debugger` | History of the running game, and the web page |
 | `film` | Decodes films |
 | `fixed` | Arithmetic with whole numbers, as the game does it |
@@ -89,3 +91,5 @@
 | `savestate` | Emulated memory from melonDS save states |
 | `tool` | Command-line access to scripts, and comparison with the original |
 | `view` | Turns the state of a scene into pictures |
+| `web` | The game in a web page |
+| `window` | What is in the window, on the desktop and in a browser: screens, input, sound, and options |

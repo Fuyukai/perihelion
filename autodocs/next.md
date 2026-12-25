@@ -150,19 +150,14 @@ smoothly as the display can show it. See [smoothness.md](smoothness.md).
 ## After that
 
 Every scene of the game for one player runs. The options that change pictures are in the window.
+The game runs on the desktop or in a browser. See [browser.md](browser.md).
 
 ## Polish, and later ideas
 
 Asked for by the owner on 2026-12-24. The estimates come from reading the code, not from trials.
 
-1. **The game in the browser, next to the debugger.** Feasible. The crates below `app` and
-   `debugger` are plain Rust with little that depends on the system, and `eframe`, `wgpu`, and `cpal` all have
-   web versions. To be replaced: files (the player picks a ROM, which stays in the browser, and
-   saves go to its storage), the server (the page calls the session directly), and threads. An open
-   question is the memory that the history takes. On 2026-12-25 the software renderer took 10 to 24 ms for both
-   screens in WebAssembly with one thread, and a step of the game 1 to 14 ms. That is enough for the original's
-   30 steps a second, but tight for "Smooth" at 60. The `gpu` crate keeps to the limits of WebGL2, but has not
-   run in a browser.
+1. **A page without the program.** The game runs in a browser now, but the program serves it. See [browser.md](browser.md).
+   For a plain web server, the player would pick a ROM, which stays in the browser, and saves would go to its storage.
 2. **Sharp pictures on monitors.** The monitor in NAVI and GAME, and the glints, are copies of a screen in the
    original's size. They could be copied from the sharp picture instead.
 

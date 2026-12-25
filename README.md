@@ -12,9 +12,17 @@ export PERIHELION_ROM=path/to/rom.nds
 cargo run --release -p perihelion
 ```
 
-On Linux, this needs the development files of ALSA (`alsa-lib` or `libasound2-dev`).
+To play in a browser instead, with the debugger beside the game:
 
-This opens the window: Z is A, B is B, Enter is Start, Q is L, W or X is R, A is Y, the arrows are the
+```bash
+cargo browser
+```
+
+Then open <http://127.0.0.1:7270/>. This needs WebGL2, and shares saves and options with the window.
+
+On Linux, both need the development files of ALSA (`alsa-lib` or `libasound2-dev`).
+
+The window takes these keys, and so does the page after a click on the game: Z is A, B is B, Enter is Start, Q is L, W or X is R, A is Y, the arrows are the
 direction keys, and the mouse touches the lower screen. The wheel scrolls lists and the plan of a ship, changes the
 area on the star map, and changes the distance of the camera in battle. The name of a new ship can be typed. Holding X skips dialogue. The slider sets how loud
 the sound is. The debugger is at <http://127.0.0.1:7270/>. `PERIHELION_NAMES` can name a directory with

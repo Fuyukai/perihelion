@@ -1,0 +1,26 @@
+[package]
+name = "perihelion-window"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+perihelion-debugger.workspace = true
+perihelion-game.workspace = true
+perihelion-gpu.workspace = true
+perihelion-graphics.workspace = true
+perihelion-rom.workspace = true
+perihelion-script.workspace = true
+perihelion-sound.workspace = true
+perihelion-view.workspace = true
+cpal.workspace = true
+eframe.workspace = true
+serde.workspace = true
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+cpal = { workspace = true, features = ["wasm-bindgen"] }
+web-sys = { workspace = true, features = ["Document", "Window"] }
+
+[lints]
+workspace = true

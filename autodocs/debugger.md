@@ -1,9 +1,10 @@
 # Debugger
 
-`perihelion --rom ROM [--names DIR] [--address HOST:PORT] [--save FILE] [--title] [--headless]`
+`perihelion --rom ROM [--names DIR] [--address HOST:PORT] [--save FILE] [--title] [--headless | --browser]`
 opens the window, and serves one page. With `--headless` there is only the page, and nothing plays or is saved.
+With `--browser` the game is on the page too. See [browser.md](browser.md).
 With `--title`, or the option "Skip logos", the game starts at TITLE and not with the logos, as it also does
-after Restart. The options of the window are in `Settings` (`crates/app/src/settings.rs`), and are kept in a file
+after Restart. The options of the window are in `Settings` (`crates/window/src/settings.rs`), and are kept in a file
 of their own. The game only sees those that concern it, through `Input`. `Session::new` has them all off, so the
 tools compare the original's behaviour.
 
@@ -13,6 +14,8 @@ tools compare the original's behaviour.
 - The last record has not happened yet. It shows what the next step will do.
 - Making a different choice at an earlier moment discards everything after it.
 - All of what the page shows is worked out in `view.rs`. The page only draws it.
+
+`Session::answer` answers these, over HTTP or inside the page:
 
 | Request | Answer |
 |---|---|

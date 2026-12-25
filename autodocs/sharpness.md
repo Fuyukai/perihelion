@@ -55,7 +55,7 @@ and was not looked at in an emulator. We draw both screens directly and have no 
 - Large models with few corners, such as the planet and the clouds at Popash, get brighter or darker in one step at a
   corner. The highlight of a light starts at once when the light reaches a corner, as in the hardware. The pictures
   in the original's size do the same.
-- It has only run on drivers that draw in software (Vulkan and OpenGL) here. The owner uses it on a graphics card.
+- It has only run on drivers that draw in software (Vulkan, OpenGL, and WebGL) here. The owner uses it on a graphics card.
 
 ## Checks
 

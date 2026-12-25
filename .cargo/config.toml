@@ -1,0 +1,2 @@
+[alias]
+browser = "run --release --package perihelion --features browser -- --browser"

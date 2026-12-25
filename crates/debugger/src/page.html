@@ -127,6 +127,8 @@ dialog mark { background: var(--gobg); color: inherit; display: block }
   <pre></pre>
 </dialog>
 
+<!-- player -->
+
 <script>
 const $ = id => document.getElementById(id);
 const escape = text => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
@@ -136,14 +138,21 @@ let view, looked = null, busy = false, queued = null;
 let tab = 'script', lastTab = 'player', mark = null, asked = 0;
 const question = { find: '', table: 0, row: 0, column: null };
 
+/* Asks the game that runs in this page, or else the program that has sent the page. */
+async function request(path, question) {
+  const content = question && JSON.stringify(question);
+  if (window.game) return (await window.game).answer(path, content);
+  const reply = await fetch(path, content && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: content });
+  if (!reply.ok) throw new Error(await reply.text());
+  return reply.text();
+}
+
 /* While a request runs, only the latest of the ones that follow is kept. */
-async function send(request) {
-  if (busy) { queued = request; return }
+async function send(action) {
+  if (busy) { queued = action; return }
   busy = true;
   try {
-    const reply = await fetch('/do', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request) });
-    if (!reply.ok) throw new Error(await reply.text());
-    view = await reply.json();
+    view = JSON.parse(await request('/do', action));
     draw();
   } catch (problem) {
     $('position').textContent = 'No answer: ' + problem.message;
@@ -208,9 +217,7 @@ async function ask() {
   const number = ++asked;
   const since = $('since').value === 'mark' ? { moment: mark } : $('since').value;
   try {
-    const reply = await fetch('/state', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...question, part: tab, since }) });
-    if (!reply.ok) throw new Error(await reply.text());
-    const state = await reply.json();
+    const state = JSON.parse(await request('/state', { ...question, part: tab, since }));
     if (number === asked) drawState(state);
   } catch (problem) {
     $('compared').textContent = 'No answer: ' + problem.message;
@@ -307,7 +314,7 @@ function draw() {
 }
 
 async function read(group) {
-  const text = await (await fetch('/group/' + group)).text();
+  const text = await request('/group/' + group);
   const [title, ...rest] = text.split('\n');
   const dialog = $('script');
   dialog.dataset.group = group;
@@ -367,17 +374,17 @@ $('close').onclick = () => $('script').close();
 $('script').onclose = () => document.activeElement?.blur();
 $('restart').onclick = () => { if (confirm('Start the game again? This clears the history.')) send({ do: 'restart' }) };
 
-fetch('/groups').then(reply => reply.json()).then(groups => {
+request('/groups').then(JSON.parse).then(groups => {
   $('groups').innerHTML = groups.map(group => '<option value="0x' + group.id.toString(16) + ' ' + escape(group.name) + '">' + escape(group.original) + '</option>').join('');
 });
 show(tab);
 send({ do: 'look' });
 
-/* The game goes on in its window, so look again whenever something is new. */
+/* The game goes on by itself, so look again whenever something is new. */
 setInterval(async () => {
   if (busy || !view || document.hidden) return;
   try {
-    const revision = await (await fetch('/revision')).json();
+    const revision = JSON.parse(await request('/revision'));
     if (revision !== view.revision && !busy) send({ do: 'look' });
   } catch { }
 }, 250);

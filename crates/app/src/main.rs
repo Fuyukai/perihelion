@@ -1,28 +1,29 @@
-//! Runs the game, with its debugger on a local web page.
+//! Runs the game in a window, with its debugger on a local web page, or all of it in the page.
 
-mod audio;
-mod display;
-mod names;
+#[cfg(feature = "browser")]
+mod browser;
+mod files;
+mod server;
 mod settings;
 mod storage;
-mod window;
 
 use std::{
     error::Error,
     net::SocketAddr,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex},
     thread,
     time::{SystemTime, UNIX_EPOCH},
 };
 
 use clap::Parser;
-use perihelion_debugger::{Session, serve};
-use perihelion_game::{Dice, Game, GameData};
+use eframe::egui::ViewportBuilder;
+use perihelion_debugger::Names;
+use perihelion_game::{Dice, GameData};
 use perihelion_rom::Rom;
-use perihelion_script::Phrasing;
+use perihelion_window::{Audio, SIZE, Setup, Start, Window};
 
-use crate::{audio::Audio, settings::SettingsFile, storage::Storage};
+use crate::{files::Files, settings::SettingsFile, storage::Storage};
 
 #[derive(Debug, Parser)]
 #[command(about)]
@@ -46,17 +47,15 @@ struct Arguments {
     /// Serve the debugger only, without a window to play in. Nothing is saved to the file.
     #[arg(long)]
     headless: bool,
+    /// Play in a web browser, on the debugger's page, instead of in a window.
+    #[cfg(feature = "browser")]
+    #[arg(long, conflicts_with = "headless")]
+    browser: bool,
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
     let arguments = Arguments::parse();
     let rom = Arc::new(Rom::open(&arguments.rom)?);
-    let data = GameData::load(Arc::clone(&rom))?;
-
-    let mut phrasing = Phrasing::new(&data.script, data.variables.clone(), data.speakers.clone());
-    if let Some(directory) = &arguments.names {
-        names::translate(&mut phrasing, directory)?;
-    }
 
     let path = arguments
         .save
@@ -64,35 +63,82 @@ fn main() -> Result<(), Box<dyn Error>> {
         .ok_or("there is no place for saves, so --save has to give one")?;
     let storage =
         Storage::open(path).map_err(|problem| format!("The saves cannot be read: {problem}"))?;
+    println!("Saves are in {}", storage.path().display());
 
-    let data = Arc::new(data);
-    let card = Arc::clone(storage.card());
-    let settings = SettingsFile::open();
-    let start = if arguments.title || settings.settings().skips_logos {
-        Game::at_title
-    } else {
-        Game::new
+    let files = Files {
+        storage,
+        settings: SettingsFile::open(),
     };
-    let game = start(&data, card, throw_dice());
-    let session = Session::new(Arc::clone(&data), phrasing, game);
+    let start = Start {
+        settings: files.settings.settings().clone(),
+        names: arguments.names.as_deref().map(read_names).transpose()?,
+        at_title: arguments.title,
+    };
+
+    #[cfg(feature = "browser")]
+    if arguments.browser {
+        println!("The game is at http://{}/", arguments.address);
+        browser::serve(arguments.address, &rom, files, start)?;
+        return Ok(());
+    }
+
+    let data = Arc::new(GameData::load(Arc::clone(&rom))?);
+    let card = Arc::clone(files.storage.card());
+    let session = start.session(&data, card, throw_dice())?;
     let session = Arc::new(Mutex::new(session));
 
-    println!("Saves are in {}", storage.path().display());
     println!("The debugger is at http://{}/", arguments.address);
     if arguments.headless {
-        serve(&session, arguments.address)?;
+        server::serve(&session, arguments.address)?;
         return Ok(());
     }
 
     let served = Arc::clone(&session);
     thread::spawn(move || {
-        if let Err(problem) = serve(&served, arguments.address) {
+        if let Err(problem) = server::serve(&served, arguments.address) {
             eprintln!("The debugger cannot be served: {problem}");
         }
     });
 
-    let audio = Audio::open(rom).map_err(|problem| format!("There is no sound: {problem}"));
-    window::open(session, data, storage, settings, audio)
+    let setup = Setup {
+        session,
+        data,
+        settings: start.settings,
+        keeper: Box::new(files),
+        audio: Audio::open(rom).map_err(|problem| format!("There is no sound: {problem}")),
+    };
+    open(setup)
+}
+
+/// Opens the window, and waits until it is closed.
+fn open(setup: Setup) -> Result<(), Box<dyn Error>> {
+    let native = eframe::NativeOptions {
+        viewport: ViewportBuilder::default().with_inner_size(SIZE),
+        ..Default::default()
+    };
+
+    eframe::run_native(
+        "Perihelion",
+        native,
+        Box::new(|creation| match Window::new(creation, setup) {
+            Ok(window) => Ok(Box::new(window)),
+            Err(problem) => Err(problem.to_string().into()),
+        }),
+    )?;
+    Ok(())
+}
+
+fn read_names(directory: &Path) -> Result<Names, String> {
+    let read = |name: &str| {
+        let path = directory.join(name);
+        std::fs::read_to_string(&path).map_err(|problem| format!("{}: {problem}", path.display()))
+    };
+
+    Ok(Names {
+        groups: read("script-group-names-en.txt")?,
+        cutscenes: read("scene_names.json")?,
+        records: read("record-names-en.json")?,
+    })
 }
 
 /// Returns random numbers that are different every time the program starts.

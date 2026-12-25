@@ -47,6 +47,11 @@ impl Rom {
         Ok(rom)
     }
 
+    /// Returns the whole image.
+    pub fn image(&self) -> &[u8] {
+        &self.image
+    }
+
     /// Returns the contents of a file, given its absolute path in the ROM.
     ///
     /// Paths are matched without regard to ASCII case, as the game does.
