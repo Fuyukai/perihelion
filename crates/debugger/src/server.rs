@@ -1,7 +1,7 @@
 use std::{
     io,
     net::SocketAddr,
-    sync::{Mutex, PoisonError},
+    sync::{Mutex, MutexGuard, PoisonError},
 };
 
 use serde::Serialize;
@@ -21,10 +21,7 @@ pub fn serve(session: &Mutex<Session>, address: SocketAddr) -> io::Result<()> {
     let server = Server::http(address).map_err(io::Error::other)?;
 
     for mut request in server.incoming_requests() {
-        let reply = {
-            let mut session = session.lock().unwrap_or_else(PoisonError::into_inner);
-            answer(&mut session, &mut request)
-        };
+        let reply = answer(session, &mut request);
         // The page may have gone away, which does not concern the game.
         let _ = request.respond(reply);
     }
@@ -32,19 +29,28 @@ pub fn serve(session: &Mutex<Session>, address: SocketAddr) -> io::Result<()> {
     Ok(())
 }
 
-fn answer(session: &mut Session, request: &mut Request) -> Reply {
+/// Works out the reply to a request.
+///
+/// The game stands still while the session is locked, so nothing waits for the page meanwhile.
+fn answer(session: &Mutex<Session>, request: &mut Request) -> Reply {
     let url = request.url().to_owned();
 
     match (request.method(), url.as_str()) {
         (Method::Get, "/") => reply(HTML, PAGE.as_bytes().to_vec()),
-        (Method::Get, "/groups") => json(&session.groups().collect::<Vec<_>>()),
-        (Method::Get, "/revision") => json(&session.revision()),
+        (Method::Get, "/groups") => json(&lock(session).groups().collect::<Vec<_>>()),
+        (Method::Get, "/revision") => {
+            let revision = lock(session).revision();
+            json(&revision)
+        }
         (Method::Get, path) => path
             .strip_prefix("/group/")
             .and_then(|group| group.parse().ok())
             .map_or_else(
                 || error(404, "not found"),
-                |group| reply(TEXT, session.listing(group).into_bytes()),
+                |group| {
+                    let listing = lock(session).listing(group);
+                    reply(TEXT, listing.into_bytes())
+                },
             ),
         (Method::Post, "/do") => {
             // Browsers ask before they send this type for a page of another site.
@@ -58,14 +64,22 @@ fn answer(session: &mut Session, request: &mut Request) -> Reply {
 
             match serde_json::from_reader(request.as_reader()) {
                 Ok(action) => {
-                    session.handle(action);
-                    json(&session.view())
+                    let view = {
+                        let mut session = lock(session);
+                        session.handle(action);
+                        session.view()
+                    };
+                    json(&view)
                 }
                 Err(problem) => error(400, &problem.to_string()),
             }
         }
         _ => error(404, "not found"),
     }
+}
+
+fn lock(session: &Mutex<Session>) -> MutexGuard<'_, Session> {
+    session.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn json(value: &impl Serialize) -> Reply {
