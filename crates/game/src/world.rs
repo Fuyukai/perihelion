@@ -133,6 +133,22 @@ impl World {
         }
     }
 
+    /// Puts specks of dust anywhere.
+    pub(crate) fn scatter_dust(&mut self) {
+        const SPECK_COUNT: usize = 100;
+        const SIDE: u32 = 0xffff;
+        /// Limit of a number for each speck that nothing uses.
+        const UNUSED: u32 = 0x19;
+
+        self.dust = (0..SPECK_COUNT)
+            .map(|_| {
+                let speck = [0; 3].map(|_| self.dice.below(SIDE) as u16);
+                self.dice.below(UNUSED);
+                speck
+            })
+            .collect();
+    }
+
     /// Returns one of the tables.
     pub fn table(&self, table: Table) -> &DataTable {
         &self.tables[table as usize]

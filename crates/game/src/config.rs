@@ -2,7 +2,7 @@ use std::fmt::{self, Display, Formatter};
 
 use perihelion_script::ScriptState;
 
-use crate::{Button, Choice, Face, GameData, Input, map::hit};
+use crate::{Button, Choice, Face, GameData, Input, button::hit};
 
 /// Something that the player can set, in the order of the screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

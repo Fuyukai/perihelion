@@ -2,7 +2,7 @@ use perihelion_script::{ScriptState, Table};
 
 use crate::{
     Button, Choice, Cutscene, Dice, Face, Flight, GameData, Glints, Input, Shot, Viewpoint, World,
-    map::hit, title::scatter_dust,
+    button::hit,
 };
 
 /// The rows of the enemy's ships in the table of parties.
@@ -89,7 +89,7 @@ impl Encounter {
 
         let ship = world.cell(data, Table::Party, flagship, SHIP);
         // The original prepares dust and a flight in any case, although it does not show the dust.
-        world.dust = scatter_dust(&mut world.dice);
+        world.scatter_dust();
         let flight = Flight::start(data, world, Some(ship));
         let drift = scatter(&mut world.dice, Shot::First);
         let display = if script.variables[DISPLAY].value == 0 {

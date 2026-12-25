@@ -5,10 +5,9 @@ use perihelion_script::{Effect, Engine, Next, ScriptFault, ScriptState, Table};
 use crate::{
     Battlefield, Buttons, Curtain, Cutscene, GameData, Glints, Input, World, WorldHost,
     battlefield::{Moment, Phase},
+    button::hit,
     game::BATTLE_RESULT,
-    map::{hit, set},
     sounds::Reply,
-    title::scatter_dust,
 };
 
 const SITUATION: usize = 12;
@@ -456,8 +455,8 @@ impl Battle {
         const COUNTDOWN: i32 = 60;
 
         world.clock = 0;
-        world.dust = scatter_dust(&mut world.dice);
-        set(script, MELEE_ENDED, 0);
+        world.scatter_dust();
+        script.set(MELEE_ENDED, 0);
         let music = script.variables[BATTLE_MUSIC].value.into();
         world.sounds.play_music(script, music);
 
@@ -502,7 +501,7 @@ impl Battle {
     /// Ends the battle at once.
     pub(crate) fn finish(&mut self, script: &mut ScriptState, outcome: Outcome) {
         self.outcome = Some(outcome);
-        set(script, BATTLE_RESULT, outcome as i32);
+        script.set(BATTLE_RESULT, outcome as i32);
     }
 
     /// Tells whether the scene can end now.
@@ -654,7 +653,7 @@ impl Battle {
 
         let file = world.cell(data, Table::BattleEvent, kind, EVENT_FILE) + variant;
         if let Some(length) = Cutscene::length(data, file) {
-            set(script, EVENT_LENGTH, length);
+            script.set(EVENT_LENGTH, length);
         }
 
         let label = world.cell(data, Table::BattleEvent, kind, EVENT_LABEL);
@@ -698,7 +697,7 @@ impl Battle {
             }
             Melee::Ending if curtain.is_closed() && self.outcome.is_some() => {
                 self.melee = Melee::Final;
-                set(script, MELEE_ENDED, 1);
+                script.set(MELEE_ENDED, 1);
             }
             Melee::Ending if curtain.is_closed() => {
                 self.melee = Melee::None;
@@ -1163,13 +1162,13 @@ fn carry_out(script: &mut ScriptState, orders: Orders) {
     const ENEMY_MELEE_COMMAND: usize = 795;
 
     if let Some(command) = orders.command {
-        set(script, COMMAND_ORDER, command.index() as i32 + 1);
+        script.set(COMMAND_ORDER, command.index() as i32 + 1);
     }
     if let Some(movement) = orders.movement {
-        set(script, MOVEMENT_ORDER, movement as i32 + 1);
+        script.set(MOVEMENT_ORDER, movement as i32 + 1);
     }
     if let Some(target) = orders.target {
-        set(script, TARGET_ORDER, target.into());
+        script.set(TARGET_ORDER, target.into());
     }
     if let Some(order) = orders.melee {
         // The skills follow the four orders that every crew knows.
@@ -1177,10 +1176,10 @@ fn carry_out(script: &mut ScriptState, orders: Orders) {
             MeleeOrder::Skill => i32::from(script.variables[MELEE_SKILL].value) + 4,
             _ => order as i32 + 1,
         };
-        set(script, MELEE_ORDER, number);
+        script.set(MELEE_ORDER, number);
     }
     if orders.skips_event {
-        set(script, EVENT_SKIPPED, 1);
+        script.set(EVENT_SKIPPED, 1);
     }
 
     let variables = &mut script.variables;

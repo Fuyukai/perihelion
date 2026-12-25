@@ -1,9 +1,7 @@
 use perihelion_script::{ScriptState, Table};
 
 use crate::{
-    Button, Buttons, Effects, Face, GameData, Input, World,
-    effects::Burst,
-    map::{hit, set},
+    Button, Buttons, Effects, Face, GameData, Input, World, button::hit, effects::Burst,
     sounds::Reply,
 };
 
@@ -175,12 +173,9 @@ impl Voyage {
 
     /// Adds up what remains of the route.
     pub(crate) fn measure(&mut self, world: &World, script: &ScriptState) {
-        let legs = world.route.length.saturating_sub(1);
-        let later = world.route.legs.get(1..legs).unwrap_or_default();
+        let later = world.route.distances().iter().skip(1);
 
-        self.distance = later
-            .iter()
-            .fold(value(script, REMAINING), |sum, leg| sum.wrapping_add(*leg));
+        self.distance = later.fold(value(script, REMAINING), |sum, leg| sum.wrapping_add(*leg));
     }
 
     /// Returns for how many passes a run of the travel script counts.
@@ -325,25 +320,20 @@ impl Voyage {
 
     /// Goes on from the place that has just been reached, if the route does.
     pub(crate) fn pass_place(world: &mut World, script: &mut ScriptState) -> bool {
-        const LAST_LEG: usize = 3;
-
         let route = &mut world.route;
-        if route.length < LAST_LEG {
+        if !route.pass_place() {
             return false;
         }
 
-        route.nodes.copy_within(1..route.length, 0);
-        route.legs.copy_within(1..route.length, 0);
-        route.length -= 1;
-        set(script, LEFT_BEHIND, route.nodes[0]);
-        set(script, HERE, route.nodes[1]);
-        set(script, REMAINING, route.legs[0]);
+        script.set(LEFT_BEHIND, route.nodes[0]);
+        script.set(HERE, route.nodes[1]);
+        script.set(REMAINING, route.legs[0]);
         true
     }
 
     /// Prepares the script for a map that opens during the voyage.
     pub(crate) fn interrupt(script: &mut ScriptState) {
-        set(script, HOW_MAP_STARTS, 1);
+        script.set(HOW_MAP_STARTS, 1);
     }
 }
 

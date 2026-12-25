@@ -2,11 +2,7 @@ use std::fmt::{self, Display, Formatter};
 
 use perihelion_script::{Scene, ScriptState, Table};
 
-use crate::{
-    Area, Button, Face, GameData, Input, Light, World,
-    cutscene::numbers,
-    map::{hit, set},
-};
+use crate::{Area, Button, Face, GameData, Input, Light, World, button::hit, cutscene::numbers};
 
 // Script variables.
 const AREA: usize = 220;
@@ -979,7 +975,7 @@ impl Port {
 /// Tells the script which special place the player goes to.
 pub(crate) fn visit(script: &mut ScriptState, item: Offer) {
     if let Offer::Special(number) = item {
-        set(script, EVENT, number.into());
+        script.set(EVENT, number.into());
     }
 }
 

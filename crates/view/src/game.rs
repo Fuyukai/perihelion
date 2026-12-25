@@ -1,6 +1,6 @@
 use std::{panic::resume_unwind, thread};
 
-use perihelion_game::{Dialogue, Game, GameData};
+use perihelion_game::{Dialogue, Game, GameData, SceneState};
 use perihelion_graphics::{Command, Fade, Frame, Picture};
 
 use crate::{
@@ -84,28 +84,20 @@ impl GameView {
         let view = &*self;
         let finish = |layer: usize, picture: Option<Picture>| {
             let picture = picture?;
-            let scene = if game.map().is_some() {
-                view.map.draw(layer)
-            } else if game.voyage().is_some() {
-                view.voyage.draw(layer)
-            } else if game.port().is_some() {
-                view.port.draw(layer)
-            } else if game.saves().is_some() {
-                view.saves.draw(layer)
-            } else if game.title().is_some() {
-                view.title.draw(layer)
-            } else if game.title_menu().is_some() {
-                view.title_menu.draw(layer)
-            } else if game.config().is_some() {
-                view.config.draw(layer)
-            } else if game.library().is_some() {
-                view.library.draw(layer)
-            } else if game.encounter().is_some() {
-                view.encounter.draw(layer)
-            } else if game.battle().is_some() {
-                view.battle.draw(layer)
-            } else {
-                view.cutscenes.draw(&game.world, layer)
+            let scene = match game.scene_state() {
+                SceneState::Map(_) => view.map.draw(layer),
+                SceneState::Voyage(_) => view.voyage.draw(layer),
+                SceneState::Port(_) => view.port.draw(layer),
+                SceneState::Saves(_) => view.saves.draw(layer),
+                SceneState::Title(_) => view.title.draw(layer),
+                SceneState::TitleMenu(_) => view.title_menu.draw(layer),
+                SceneState::Config(_) => view.config.draw(layer),
+                SceneState::Library(_) => view.library.draw(layer),
+                SceneState::Encounter(_) => view.encounter.draw(layer),
+                SceneState::Battle(_) => view.battle.draw(layer),
+                SceneState::Dialogue(_) | SceneState::None => {
+                    view.cutscenes.draw(&game.world, layer)
+                }
             };
             Some(picture.draw(&scene))
         };
@@ -130,24 +122,19 @@ impl GameView {
 
     /// Keeps pictures that later ones depend on.
     fn watch(&mut self, game: &Game, frames: &[Option<Frame>; 2]) {
-        if let [_, Some(upper)] = frames
-            && let Some(voyage) = game.voyage()
-        {
-            self.voyage.watch(upper, voyage.passes);
-        }
-
         for (layer, frame) in frames.iter().enumerate() {
             let Some(frame) = frame else {
                 continue;
             };
-            if game.title().is_some() {
-                self.title.watch(frame, layer);
-            }
-            if game.encounter().is_some() {
-                self.encounter.watch(frame, layer);
-            }
-            if game.battle().is_some() {
-                self.battle.watch(frame, game.world.clock, layer);
+
+            match game.scene_state() {
+                SceneState::Voyage(voyage) if layer == 1 => {
+                    self.voyage.watch(frame, voyage.passes);
+                }
+                SceneState::Title(_) => self.title.watch(frame, layer),
+                SceneState::Encounter(_) => self.encounter.watch(frame, layer),
+                SceneState::Battle(_) => self.battle.watch(frame, game.world.clock, layer),
+                _ => {}
             }
         }
     }
@@ -165,51 +152,39 @@ impl GameView {
         layer: usize,
         moment: Moment,
     ) -> Result<Option<Picture>, ViewError> {
-        if let Some(map) = game.map().filter(|_| moment == Moment::Now) {
-            return self.map.arrange(data, game, map, layer).map(Some);
-        }
-        if let Some(voyage) = game.voyage().filter(|_| moment == Moment::Now) {
-            return self.voyage.arrange(data, game, voyage, layer).map(Some);
-        }
-        if let Some(port) = game.port().filter(|_| moment == Moment::Now) {
-            return self.port.arrange(data, game, port, layer).map(Some);
-        }
-        if let Some(saves) = game.saves().filter(|_| moment == Moment::Now) {
-            return self.saves.arrange(data, game, saves, layer).map(Some);
-        }
-        if let Some(title) = game.title().filter(|_| moment == Moment::Now) {
-            return self.title.arrange(data, game, title, layer).map(Some);
-        }
-        if let Some(menu) = game.title_menu().filter(|_| moment == Moment::Now) {
-            return self.title_menu.arrange(data, game, menu, layer).map(Some);
-        }
-        if let Some(config) = game.config().filter(|_| moment == Moment::Now) {
-            return self.config.arrange(data, game, config, layer).map(Some);
-        }
-        if let Some(library) = game.library().filter(|_| moment == Moment::Now) {
-            return self.library.arrange(data, game, library, layer).map(Some);
-        }
-        if let Some(encounter) = game.encounter().filter(|_| moment == Moment::Now) {
-            return self
-                .encounter
-                .arrange(data, game, encounter, layer)
-                .map(Some);
-        }
-
-        if let Some(battle) = game.battle().filter(|_| moment == Moment::Now) {
-            return self.battle.arrange(data, game, battle, layer).map(Some);
-        }
-
-        let Some(dialogue) = game.dialogue() else {
+        // Only cutscenes can show a moment between two steps.
+        if moment == Moment::Ahead && !matches!(game.scene_state(), SceneState::Dialogue(_)) {
             return Ok(None);
-        };
-        let is_new = self
-            .cutscenes
-            .arrange(data, &game.world, dialogue, layer, moment)?;
+        }
 
-        is_new
-            .then(|| self.picture(data, dialogue, layer))
-            .transpose()
+        let picture = match game.scene_state() {
+            SceneState::Map(map) => self.map.arrange(data, game, map, layer),
+            SceneState::Voyage(voyage) => self.voyage.arrange(data, game, voyage, layer),
+            SceneState::Port(port) => self.port.arrange(data, game, port, layer),
+            SceneState::Saves(saves) => self.saves.arrange(data, game, saves, layer),
+            SceneState::Title(title) => self.title.arrange(data, game, title, layer),
+            SceneState::TitleMenu(menu) => self.title_menu.arrange(data, game, menu, layer),
+            SceneState::Config(config) => self.config.arrange(data, game, config, layer),
+            SceneState::Library(library) => self.library.arrange(data, game, library, layer),
+            SceneState::Encounter(encounter) => {
+                self.encounter.arrange(data, game, encounter, layer)
+            }
+            SceneState::Battle(battle) => self.battle.arrange(data, game, battle, layer),
+            SceneState::Dialogue(dialogue) => {
+                let world = &game.world;
+                if !self
+                    .cutscenes
+                    .arrange(data, world, dialogue, layer, moment)?
+                {
+                    return Ok(None);
+                }
+
+                self.picture(data, dialogue, layer)
+            }
+            SceneState::None => return Ok(None),
+        };
+
+        picture.map(Some)
     }
 
     /// Collects the parts of a dialogue screen that are not in three dimensions.
@@ -240,41 +215,24 @@ impl GameView {
         game: &Game,
         layer: usize,
     ) -> Result<Vec<Command>, ViewError> {
-        if let Some(map) = game.map() {
-            return self.map.commands(data, game, map, layer);
+        match game.scene_state() {
+            SceneState::Map(map) => self.map.commands(data, game, map, layer),
+            SceneState::Voyage(voyage) => self.voyage.commands(data, game, voyage, layer),
+            SceneState::Port(port) => self.port.commands(data, game, port, layer),
+            SceneState::Saves(saves) => self.saves.commands(data, game, saves, layer),
+            SceneState::Title(title) => self.title.commands(data, game, title, layer),
+            SceneState::TitleMenu(menu) => self.title_menu.commands(data, game, menu, layer),
+            SceneState::Config(config) => self.config.commands(data, game, config, layer),
+            SceneState::Library(library) => self.library.commands(data, game, library, layer),
+            SceneState::Encounter(encounter) => {
+                self.encounter.commands(data, game, encounter, layer)
+            }
+            SceneState::Battle(battle) => self.battle.commands(data, game, battle, layer),
+            SceneState::Dialogue(dialogue) => {
+                self.cutscenes
+                    .commands(data, &game.world, dialogue, layer, Moment::Now)
+            }
+            SceneState::None => Ok(Vec::new()),
         }
-        if let Some(voyage) = game.voyage() {
-            return self.voyage.commands(data, game, voyage, layer);
-        }
-        if let Some(port) = game.port() {
-            return self.port.commands(data, game, port, layer);
-        }
-        if let Some(saves) = game.saves() {
-            return self.saves.commands(data, game, saves, layer);
-        }
-        if let Some(title) = game.title() {
-            return self.title.commands(data, game, title, layer);
-        }
-        if let Some(menu) = game.title_menu() {
-            return self.title_menu.commands(data, game, menu, layer);
-        }
-        if let Some(config) = game.config() {
-            return self.config.commands(data, game, config, layer);
-        }
-        if let Some(library) = game.library() {
-            return self.library.commands(data, game, library, layer);
-        }
-        if let Some(encounter) = game.encounter() {
-            return self.encounter.commands(data, game, encounter, layer);
-        }
-        if let Some(battle) = game.battle() {
-            return self.battle.commands(data, game, battle, layer);
-        }
-        let Some(dialogue) = game.dialogue() else {
-            return Ok(Vec::new());
-        };
-
-        self.cutscenes
-            .commands(data, &game.world, dialogue, layer, Moment::Now)
     }
 }

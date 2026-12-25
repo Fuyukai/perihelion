@@ -2,7 +2,7 @@ use std::{iter, ops::Range, sync::Arc};
 
 use perihelion_script::{ScriptState, Table, Variable, VariableKind};
 
-use crate::{World, map::set, world::SHIP_SIZE};
+use crate::{World, world::SHIP_SIZE};
 
 /// Number of saves that fit on a card.
 pub const SLOT_COUNT: usize = 6;
@@ -363,18 +363,18 @@ impl Card {
                 .iter()
                 .any(|slot| matches!(slot, Slot::Filled(_)));
             if has_saved {
-                set(script, HAS_SAVED, 1);
+                script.set(HAS_SAVED, 1);
             }
             return;
         }
         if number_at(progress, PROGRESS_SUM) != checksum(&progress[SETTINGS..]) {
-            set(script, HAS_SAVED, 1);
+            script.set(HAS_SAVED, 1);
             return;
         }
 
         let settings = progress[SETTINGS..].as_chunks().0;
         for (id, bytes) in SETTING_VARIABLES.into_iter().zip(settings) {
-            set(script, id, u16::from_le_bytes(*bytes).into());
+            script.set(id, u16::from_le_bytes(*bytes).into());
         }
         for (table, column, at, rows) in SEEN {
             let table = world.table_mut(table);

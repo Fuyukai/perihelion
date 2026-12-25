@@ -11,8 +11,6 @@ const PATIENCE: u32 = 1800;
 /// The same while a song plays instead of the usual music.
 const SONG_PATIENCE: u32 = 15_000;
 
-const SPECK_COUNT: usize = 100;
-
 /// The title screen (TITLE), on which a ship flies past.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Title {
@@ -35,7 +33,7 @@ pub struct Title {
 impl Title {
     /// Opens the title screen, with a ship and a region of space by chance.
     pub(crate) fn open(data: &GameData, world: &mut World, script: &ScriptState) -> Self {
-        world.dust = scatter_dust(&mut world.dice);
+        world.scatter_dust();
         pick_area(data, world, script);
         let ship = pick_ship(data, world);
         Self {
@@ -84,21 +82,6 @@ impl Title {
 /// Tells whether the game was finished in every way.
 pub(crate) fn is_finished_twice(script: &ScriptState) -> bool {
     script.variables[HAS_FINISHED].value == FINISHED_TWICE
-}
-
-/// Puts specks of dust anywhere.
-pub(crate) fn scatter_dust(dice: &mut Dice) -> Vec<[u16; 3]> {
-    const SIDE: u32 = 0xffff;
-    /// Limit of a number for each speck that nothing uses.
-    const UNUSED: u32 = 0x19;
-
-    (0..SPECK_COUNT)
-        .map(|_| {
-            let speck = [0; 3].map(|_| dice.below(SIDE) as u16);
-            dice.below(UNUSED);
-            speck
-        })
-        .collect()
 }
 
 /// Chooses what the title scenes show behind everything. It changes once the game was finished.

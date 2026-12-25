@@ -15,8 +15,8 @@ use crate::{
     glimmer::Glimmer,
     monitor::Monitor,
     props::{
-        BACKDROP_SIZE, Prop, Shelf, aim, drift, fitting_size, load_prop, look_through, near_dust,
-        parse, reset, shine, stand, sweep, sweep_alarm,
+        BACKDROP_SIZE, Prop, Shelf, aim, around, drift, fitting_size, load_prop, look_through,
+        near_dust, parse, reset, shine, stand, sweep, sweep_alarm,
     },
     sky::{LENS, UPPER, WHOLE_SCREEN},
     voyage::COCKPIT_LENS,
@@ -443,11 +443,6 @@ fn load_ship(
         prop.motions = Some(parse(data, motions, MotionSet::parse)?);
     }
     Ok(prop)
-}
-
-/// Returns the camera for a view.
-pub fn around(view: Viewpoint) -> Camera {
-    Camera::around(view.target, view.angles, view.distance)
 }
 
 /// Returns where the player looks to through the window of the cockpit.

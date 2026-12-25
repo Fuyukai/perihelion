@@ -14,7 +14,7 @@ use crate::{
     card::{AUTOMATIC_SLOT, Loaded},
     encounter::can_escape,
     library::{self, LibraryWish},
-    map::{Parting, set},
+    map::Parting,
     port::{self, Wish},
     save_screen::SaveWish,
     sounds::{Reply, recording},
@@ -233,7 +233,9 @@ enum Activity {
 
 /// The scenes whose main loop runs, with their state.
 #[derive(Debug, Clone)]
-enum Stage {
+#[allow(missing_docs, reason = "the names are those of the scenes")]
+pub enum SceneState {
+    /// The main loop of the scene does not run.
     None,
     Dialogue(Box<Dialogue>),
     Map(Box<StarMap>),
@@ -268,7 +270,7 @@ pub struct Game {
     pub curtain: Curtain,
     /// How the scene ends, once the curtain has closed.
     leaving: Option<Departure>,
-    stage: Stage,
+    state: SceneState,
     scene: Scene,
     activity: Activity,
 }
@@ -287,7 +289,7 @@ impl Game {
             world,
             curtain: Curtain::default(),
             leaving: None,
-            stage: Stage::None,
+            state: SceneState::None,
             scene: Scene::Title,
             activity: Activity::Waiting,
         };
@@ -300,100 +302,105 @@ impl Game {
         self.scene
     }
 
+    /// Returns the state of the current scene.
+    pub const fn scene_state(&self) -> &SceneState {
+        &self.state
+    }
+
     /// Returns the state of the dialogue scene, while in it.
     pub fn dialogue(&self) -> Option<&Dialogue> {
-        match &self.stage {
-            Stage::Dialogue(dialogue) => Some(dialogue),
+        match &self.state {
+            SceneState::Dialogue(dialogue) => Some(dialogue),
             _ => None,
         }
     }
 
     /// Returns the state of the star map, while in it.
     pub fn map(&self) -> Option<&StarMap> {
-        match &self.stage {
-            Stage::Map(map) => Some(map),
+        match &self.state {
+            SceneState::Map(map) => Some(map),
             _ => None,
         }
     }
 
     /// Returns the state of the voyage, while on one.
     pub fn voyage(&self) -> Option<&Voyage> {
-        match &self.stage {
-            Stage::Voyage(voyage) => Some(voyage),
+        match &self.state {
+            SceneState::Voyage(voyage) => Some(voyage),
             _ => None,
         }
     }
 
     /// Returns the state of the space port, while at one.
     pub fn port(&self) -> Option<&Port> {
-        match &self.stage {
-            Stage::Port(port) => Some(port),
+        match &self.state {
+            SceneState::Port(port) => Some(port),
             _ => None,
         }
     }
 
     /// Returns the state of the list of saves, while in it.
     pub fn saves(&self) -> Option<&SaveScreen> {
-        match &self.stage {
-            Stage::Saves(saves) => Some(saves),
+        match &self.state {
+            SceneState::Saves(saves) => Some(saves),
             _ => None,
         }
     }
 
     /// Returns the state of the title screen, while in it.
     pub fn title(&self) -> Option<&Title> {
-        match &self.stage {
-            Stage::Title(title) => Some(title),
+        match &self.state {
+            SceneState::Title(title) => Some(title),
             _ => None,
         }
     }
 
     /// Returns the state of the screen before a battle, while in it.
     pub fn encounter(&self) -> Option<&Encounter> {
-        match &self.stage {
-            Stage::Encounter(encounter) => Some(encounter),
+        match &self.state {
+            SceneState::Encounter(encounter) => Some(encounter),
             _ => None,
         }
     }
 
     /// Returns the state of the battle, while in one.
     pub fn battle(&self) -> Option<&Battle> {
-        match &self.stage {
-            Stage::Battle(battle) => Some(battle),
+        match &self.state {
+            SceneState::Battle(battle) => Some(battle),
             _ => None,
         }
     }
 
     /// Returns the state of the title menu, while in it.
     pub fn title_menu(&self) -> Option<&TitleMenu> {
-        match &self.stage {
-            Stage::TitleMenu(menu) => Some(menu),
+        match &self.state {
+            SceneState::TitleMenu(menu) => Some(menu),
             _ => None,
         }
     }
 
     /// Returns the state of the settings, while in them.
     pub fn config(&self) -> Option<&ConfigScreen> {
-        match &self.stage {
-            Stage::Config(config) => Some(config),
+        match &self.state {
+            SceneState::Config(config) => Some(config),
             _ => None,
         }
     }
 
     /// Returns the state of the database, while in it.
     pub fn library(&self) -> Option<&Library> {
-        match &self.stage {
-            Stage::Library(library) => Some(library),
+        match &self.state {
+            SceneState::Library(library) => Some(library),
             _ => None,
         }
     }
 
     /// Keeps a voyage or a battle where it is, while everything else goes on.
     pub fn hold(&mut self) {
-        if let Stage::Battle(battle) = &mut self.stage {
+        if let SceneState::Battle(battle) = &mut self.state {
             battle.is_held = true;
         }
-        if let Stage::Voyage(voyage) = &mut self.stage {
+        if let SceneState::Voyage(voyage) = &mut self.state {
             voyage.measure(&self.world, &self.script);
             voyage.heed(&self.script, Voyage::interval(&self.script));
             voyage.is_held = true;
@@ -402,23 +409,24 @@ impl Game {
 
     /// Tells whether the scene has a main loop, for which [`Self::pass`] has to be called.
     pub const fn is_live(&self) -> bool {
-        !matches!(self.stage, Stage::None)
+        !matches!(self.state, SceneState::None)
     }
 
     /// Tells whether nothing changes any more until the player does something.
     pub fn is_waiting(&self) -> bool {
-        match &self.stage {
-            Stage::None => true,
-            Stage::Dialogue(dialogue) => dialogue.is_waiting(),
-            Stage::Map(map) => map.is_still(),
-            Stage::Voyage(voyage) => voyage.is_held && self.curtain.is_open(),
-            Stage::Port(port) => port.is_still(),
-            Stage::Saves(saves) => saves.is_still() && self.curtain.is_open(),
-            Stage::TitleMenu(menu) => menu.is_still() && self.curtain.is_open(),
-            Stage::Battle(battle) => battle.is_still() && self.curtain.is_open(),
-            Stage::Title(_) | Stage::Config(_) | Stage::Library(_) | Stage::Encounter(_) => {
-                self.curtain.is_open()
-            }
+        match &self.state {
+            SceneState::None => true,
+            SceneState::Dialogue(dialogue) => dialogue.is_waiting(),
+            SceneState::Map(map) => map.is_still(),
+            SceneState::Voyage(voyage) => voyage.is_held && self.curtain.is_open(),
+            SceneState::Port(port) => port.is_still(),
+            SceneState::Saves(saves) => saves.is_still() && self.curtain.is_open(),
+            SceneState::TitleMenu(menu) => menu.is_still() && self.curtain.is_open(),
+            SceneState::Battle(battle) => battle.is_still() && self.curtain.is_open(),
+            SceneState::Title(_)
+            | SceneState::Config(_)
+            | SceneState::Library(_)
+            | SceneState::Encounter(_) => self.curtain.is_open(),
         }
     }
 
@@ -488,19 +496,19 @@ impl Game {
         }
 
         let mut events = self.finish_run(data);
-        events.extend(match &self.stage {
-            Stage::None => return events,
-            Stage::Dialogue(_) => self.pass_dialogue(data, input, lower),
-            Stage::Map(_) => self.pass_map(data, input, lower),
-            Stage::Voyage(_) => self.pass_voyage(data, input, lower),
-            Stage::Port(_) => self.pass_port(data, input, lower),
-            Stage::Saves(_) => self.pass_saves(data, input),
-            Stage::Title(_) => self.pass_title(input),
-            Stage::TitleMenu(_) => self.pass_title_menu(data, input, lower),
-            Stage::Config(_) => self.pass_config(data, input),
-            Stage::Library(_) => self.pass_library(data, input, lower),
-            Stage::Encounter(_) => self.pass_encounter(data, input, lower),
-            Stage::Battle(_) => self.pass_battle(data, input, lower),
+        events.extend(match &self.state {
+            SceneState::None => return events,
+            SceneState::Dialogue(_) => self.pass_dialogue(data, input, lower),
+            SceneState::Map(_) => self.pass_map(data, input, lower),
+            SceneState::Voyage(_) => self.pass_voyage(data, input, lower),
+            SceneState::Port(_) => self.pass_port(data, input, lower),
+            SceneState::Saves(_) => self.pass_saves(data, input),
+            SceneState::Title(_) => self.pass_title(input),
+            SceneState::TitleMenu(_) => self.pass_title_menu(data, input, lower),
+            SceneState::Config(_) => self.pass_config(data, input),
+            SceneState::Library(_) => self.pass_library(data, input, lower),
+            SceneState::Encounter(_) => self.pass_encounter(data, input, lower),
+            SceneState::Battle(_) => self.pass_battle(data, input, lower),
         });
 
         if is_over && let Some(departure) = self.leaving.take() {
@@ -510,7 +518,7 @@ impl Game {
     }
 
     fn pass_dialogue(&mut self, data: &GameData, input: Input, lower: bool) -> Vec<Event> {
-        let Stage::Dialogue(dialogue) = &mut self.stage else {
+        let SceneState::Dialogue(dialogue) = &mut self.state else {
             return Vec::new();
         };
 
@@ -601,7 +609,7 @@ impl Game {
             self.curtain.open();
         }
 
-        let Stage::Map(map) = &mut self.stage else {
+        let SceneState::Map(map) = &mut self.state else {
             return Vec::new();
         };
         let world = &mut self.world;
@@ -650,7 +658,7 @@ impl Game {
         }
 
         let events = self.travel(data);
-        let Stage::Voyage(voyage) = &mut self.stage else {
+        let SceneState::Voyage(voyage) = &mut self.state else {
             return events;
         };
 
@@ -673,7 +681,7 @@ impl Game {
     fn travel(&mut self, data: &GameData) -> Vec<Event> {
         let interval = Voyage::interval(&self.script);
         let is_over = self.leaving.is_some();
-        let Stage::Voyage(voyage) = &mut self.stage else {
+        let SceneState::Voyage(voyage) = &mut self.state else {
             return Vec::new();
         };
         if voyage.is_held || is_over {
@@ -690,7 +698,7 @@ impl Game {
         events.extend(self.run_through(data));
 
         let is_over = self.leaving.is_some();
-        if let Stage::Voyage(voyage) = &mut self.stage {
+        if let SceneState::Voyage(voyage) = &mut self.state {
             voyage.heed(&self.script, interval);
             if voyage.is_hurrying && !is_over {
                 voyage.travel(interval);
@@ -707,7 +715,7 @@ impl Game {
             self.curtain.open();
         }
 
-        let Stage::Port(port) = &mut self.stage else {
+        let SceneState::Port(port) = &mut self.state else {
             return Vec::new();
         };
 
@@ -715,7 +723,7 @@ impl Game {
         if port.part(self.world.card_delay) {
             events = self.run_through(data);
         }
-        let Stage::Port(port) = &mut self.stage else {
+        let SceneState::Port(port) = &mut self.state else {
             return events;
         };
 
@@ -760,7 +768,7 @@ impl Game {
             self.curtain.open();
         }
 
-        let Stage::Saves(saves) = &mut self.stage else {
+        let SceneState::Saves(saves) = &mut self.state else {
             return Vec::new();
         };
         let errand = saves.errand;
@@ -788,7 +796,7 @@ impl Game {
             }
             SaveWish::Load(slot) => {
                 let is_readable = self.load(data, slot);
-                if let Stage::Saves(saves) = &mut self.stage {
+                if let SceneState::Saves(saves) = &mut self.state {
                     saves.report(is_readable);
                 }
                 if !is_readable {
@@ -814,7 +822,7 @@ impl Game {
             self.curtain.open();
         }
 
-        let Stage::Title(title) = &mut self.stage else {
+        let SceneState::Title(title) = &mut self.state else {
             return Vec::new();
         };
         match title.pass(input, is_open, &mut self.world.dice, &self.script) {
@@ -836,7 +844,7 @@ impl Game {
             self.curtain.open();
         }
 
-        let Stage::TitleMenu(menu) = &mut self.stage else {
+        let SceneState::TitleMenu(menu) = &mut self.state else {
             return Vec::new();
         };
         let Some(choice) = menu.pass(data, input, is_open, lower, &mut self.world.sounds) else {
@@ -861,7 +869,7 @@ impl Game {
             self.curtain.open();
         }
 
-        let Stage::Config(config) = &mut self.stage else {
+        let SceneState::Config(config) = &mut self.state else {
             return Vec::new();
         };
         let Some(choice) = config.pass(data, input, is_open) else {
@@ -890,7 +898,7 @@ impl Game {
             self.curtain.open();
         }
 
-        let Stage::Library(library) = &mut self.stage else {
+        let SceneState::Library(library) = &mut self.state else {
             return Vec::new();
         };
         let Some(wish) = library.pass(data, input, is_open, lower, &mut self.world.sounds) else {
@@ -918,7 +926,7 @@ impl Game {
             self.curtain.open();
         }
 
-        let Stage::Encounter(encounter) = &mut self.stage else {
+        let SceneState::Encounter(encounter) = &mut self.state else {
             return Vec::new();
         };
         let Some(choice) = encounter.pass(data, input, is_open, lower, &mut self.world.dice) else {
@@ -942,7 +950,7 @@ impl Game {
     fn pass_battle(&mut self, data: &GameData, input: Input, lower: bool) -> Vec<Event> {
         let is_leaving = self.leaving.is_some();
         let is_open = self.curtain.is_open() && !is_leaving;
-        let Stage::Battle(battle) = &mut self.stage else {
+        let SceneState::Battle(battle) = &mut self.state else {
             return Vec::new();
         };
 
@@ -956,7 +964,7 @@ impl Game {
         self.fight(data, orders);
 
         let curtain = self.curtain;
-        let Stage::Battle(battle) = &mut self.stage else {
+        let SceneState::Battle(battle) = &mut self.state else {
             return events;
         };
         battle.listen(data, &mut self.world, &self.script, input, is_open);
@@ -972,7 +980,7 @@ impl Game {
 
     /// Lets a battle go through a pass, in which orders are carried out if there are any.
     fn fight(&mut self, data: &GameData, orders: Option<Orders>) {
-        let Stage::Battle(battle) = &mut self.stage else {
+        let SceneState::Battle(battle) = &mut self.state else {
             return;
         };
 
@@ -1005,7 +1013,7 @@ impl Game {
             return Scene::TitleMenu;
         }
 
-        if let Stage::Library(library) = &self.stage {
+        if let SceneState::Library(library) = &self.state {
             *bookmark = library.bookmark();
             let record = library.records.get(library.selected);
             self.world.next_segment = record
@@ -1018,7 +1026,7 @@ impl Game {
 
     /// Carries out a choice in the settings, except for leaving them.
     fn configure(&mut self, choice: Choice) {
-        let Stage::Config(config) = &mut self.stage else {
+        let SceneState::Config(config) = &mut self.state else {
             return;
         };
 
@@ -1050,7 +1058,7 @@ impl Game {
     fn finish_run(&mut self, data: &GameData) -> Vec<Event> {
         let is_departing = self.port().is_some_and(Port::is_departing)
             || self.saves().is_some_and(SaveScreen::is_busy);
-        let runs_scripts = matches!(self.stage, Stage::Dialogue(_));
+        let runs_scripts = matches!(self.state, SceneState::Dialogue(_));
         if runs_scripts || is_departing || self.leaving.is_some() || !self.curtain.is_open() {
             return Vec::new();
         }
@@ -1159,8 +1167,8 @@ impl Game {
             host: &mut host,
         };
 
-        let result = match &mut self.stage {
-            Stage::Dialogue(dialogue) => {
+        let result = match &mut self.state {
+            SceneState::Dialogue(dialogue) => {
                 let reply = reply.map(i32::from);
                 let step = dialogue.finish_segment(&mut engine, &data.font, &ship_name, reply);
                 dialogue.load(data, &self.world.setting());
@@ -1201,7 +1209,7 @@ impl Game {
                     self.save(AUTOMATIC_SLOT);
                 }
                 self.world.has_departed = true;
-                if let Stage::Port(port) = &mut self.stage {
+                if let SceneState::Port(port) = &mut self.state {
                     port.cast_off(saves);
                 }
                 self.start_own(data, DEPARTURE_SCRIPT)
@@ -1209,7 +1217,7 @@ impl Game {
             (_, Exit::Descend | Exit::Ascend) => {
                 self.activity = Activity::Waiting;
                 self.world.sounds.reply(Reply::Press);
-                if let Stage::Port(port) = &mut self.stage {
+                if let SceneState::Port(port) = &mut self.state {
                     if exit == Exit::Descend {
                         port.descend();
                     } else {
@@ -1313,8 +1321,8 @@ impl Game {
 
         for record in first..SHIP_COUNT {
             if let Some(row) = self.world.muster_ship(data, record, Muster::Inspection) {
-                set(&mut self.script, FROM, row);
-                set(&mut self.script, TO, row);
+                self.script.set(FROM, row);
+                self.script.set(TO, row);
                 self.start(data, INSPECTION_SCRIPT, Exit::Inspect(record + 1));
                 return;
             }
@@ -1323,7 +1331,7 @@ impl Game {
         self.curtain.open();
         let is_finished = self.script.variables[IS_FINISHED].value == 1;
         let saves = SaveScreen::open(&self.world, is_finished);
-        self.stage = Stage::Saves(Box::new(saves));
+        self.state = SceneState::Saves(Box::new(saves));
         self.activity = Activity::Waiting;
     }
 
@@ -1346,9 +1354,9 @@ impl Game {
         }
 
         let is_changed = self.script.variables[IS_CHANGED].value == 1;
-        let musters = match self.stage {
-            Stage::Dialogue(_) => is_changed,
-            Stage::Port(_) => {
+        let musters = match self.state {
+            SceneState::Dialogue(_) => is_changed,
+            SceneState::Port(_) => {
                 let here = self.script.variables[HERE].value.into();
                 let services = self.world.cell(data, Table::MapS, here, SERVICES);
                 is_changed || services >> 14 == ORDINARY
@@ -1359,7 +1367,7 @@ impl Game {
         if musters {
             self.script.variables[IS_CHANGED].value = 0;
             self.world.muster(data);
-            self.stage = Stage::None;
+            self.state = SceneState::None;
             self.start(data, MUSTER_SCRIPT, Exit::Enter(scene));
             return false;
         }
@@ -1378,7 +1386,7 @@ impl Game {
             self.world.sounds.stop_effect(HUM, HUM_FADE);
             self.world.sounds.stop_effect(FLYBY, 0);
         }
-        if let Stage::Battle(battle) = &self.stage {
+        if let SceneState::Battle(battle) = &self.state {
             battle.quieten(&mut self.world, &mut self.script);
         }
         if !matches!(self.scene, Scene::Title | Scene::Movie) {
@@ -1388,32 +1396,32 @@ impl Game {
         self.scene = scene;
         self.leaving = None;
         self.curtain = Curtain::default();
-        self.stage = match scene {
-            Scene::Text => Stage::Dialogue(Box::default()),
+        self.state = match scene {
+            Scene::Text => SceneState::Dialogue(Box::default()),
             Scene::Map3 => {
                 self.curtain.open();
                 let map = StarMap::open(data, &mut self.world, &mut self.script);
-                Stage::Map(Box::new(map))
+                SceneState::Map(Box::new(map))
             }
             Scene::Navi => {
                 self.curtain.open();
                 let voyage = Voyage::open(data, &self.world, &self.script);
-                Stage::Voyage(Box::new(voyage))
+                SceneState::Voyage(Box::new(voyage))
             }
             Scene::Title => {
                 self.curtain.open();
                 let title = Title::open(data, &mut self.world, &self.script);
                 self.play_title_music();
-                Stage::Title(Box::new(title))
+                SceneState::Title(Box::new(title))
             }
             Scene::TitleMenu => {
                 self.curtain.open();
                 let menu = TitleMenu::open(data, &mut self.world, &self.script);
-                Stage::TitleMenu(Box::new(menu))
+                SceneState::TitleMenu(Box::new(menu))
             }
             Scene::Config => {
                 self.curtain.open();
-                Stage::Config(Box::new(ConfigScreen::open(&self.script)))
+                SceneState::Config(Box::new(ConfigScreen::open(&self.script)))
             }
             Scene::Library => {
                 const FADE_SPEED: i16 = 4;
@@ -1423,14 +1431,14 @@ impl Game {
                 self.world
                     .sounds
                     .play_music(&mut self.script, LIBRARY_MUSIC);
-                Stage::Library(Box::new(Library::open(data, &self.world)))
+                SceneState::Library(Box::new(Library::open(data, &self.world)))
             }
             Scene::Game => {
                 self.curtain.open();
                 let battle = Battle::open(data, &mut self.world, &mut self.script);
-                Stage::Battle(Box::new(battle))
+                SceneState::Battle(Box::new(battle))
             }
-            _ => Stage::None,
+            _ => SceneState::None,
         };
 
         if scene == Scene::Movie {
@@ -1469,7 +1477,7 @@ impl Game {
     fn finish_script(&mut self, data: &GameData) -> bool {
         self.activity = Activity::Waiting;
 
-        if self.scene == Scene::Encounter && matches!(self.stage, Stage::None) {
+        if self.scene == Scene::Encounter && matches!(self.state, SceneState::None) {
             if self.script.variables[SKIP_ENCOUNTER].value == 1 {
                 self.enter(data, Scene::Game);
                 return true;
@@ -1478,13 +1486,13 @@ impl Game {
             self.curtain.open();
             self.world.sounds.play_effect(HUM);
             let encounter = Encounter::open(data, &mut self.world, &self.script);
-            self.stage = Stage::Encounter(Box::new(encounter));
+            self.state = SceneState::Encounter(Box::new(encounter));
         }
 
-        if self.scene == Scene::Spaceport && matches!(self.stage, Stage::None) {
+        if self.scene == Scene::Spaceport && matches!(self.state, SceneState::None) {
             self.curtain.open();
             let port = Port::open(data, &mut self.world, &self.script);
-            self.stage = Stage::Port(Box::new(port));
+            self.state = SceneState::Port(Box::new(port));
         }
 
         false
@@ -1499,15 +1507,15 @@ impl Game {
             }
             Scene::Encounter => vec![Choice::Battle],
             Scene::Result => vec![Choice::Accept],
-            _ => match &self.stage {
-                Stage::Map(map) => map.choices(data, &self.world),
-                Stage::Voyage(_) => vec![Choice::Travel, Choice::OpenMap],
-                Stage::Port(port) => {
+            _ => match &self.state {
+                SceneState::Map(map) => map.choices(data, &self.world),
+                SceneState::Voyage(_) => vec![Choice::Travel, Choice::OpenMap],
+                SceneState::Port(port) => {
                     let items = port.items().into_iter().map(Choice::Select);
                     let depart = self.world.has_flagship().then_some(Choice::Depart);
                     items.chain(depart).collect()
                 }
-                Stage::Saves(saves) => {
+                SceneState::Saves(saves) => {
                     let choice = match saves.errand {
                         Errand::Save => Choice::Save,
                         Errand::Load | Errand::LoadAtTitle => Choice::Load,
@@ -1519,17 +1527,17 @@ impl Game {
                     let back = saves.can_leave().then_some(Choice::Back);
                     slots.map(choice).chain(back).collect()
                 }
-                Stage::TitleMenu(menu) => menu.choices(),
-                Stage::Config(config) => config.choices(),
-                Stage::Battle(battle) if battle.is_over(self.curtain) => {
+                SceneState::TitleMenu(menu) => menu.choices(),
+                SceneState::Config(config) => config.choices(),
+                SceneState::Battle(battle) if battle.is_over(self.curtain) => {
                     vec![Choice::LeaveBattle]
                 }
-                Stage::Battle(battle) => {
+                SceneState::Battle(battle) => {
                     let orders = battle.choices(&self.script).into_iter().map(Choice::Fight);
                     let outcomes = [Outcome::Victory, Outcome::Defeat, Outcome::Draw];
                     orders.chain(outcomes.map(Choice::EndBattle)).collect()
                 }
-                Stage::Library(library) => library.choices(),
+                SceneState::Library(library) => library.choices(),
                 _ if view_after(self.scene).is_some() => vec![Choice::Back],
                 _ => Vec::new(),
             },
@@ -1570,26 +1578,26 @@ impl Game {
             }
             Choice::LeaveBattle => return self.start_own(data, AFTERMATH_SCRIPT),
             Choice::EndBattle(outcome) => {
-                if let Stage::Battle(battle) = &mut self.stage {
+                if let SceneState::Battle(battle) = &mut self.state {
                     battle.finish(&mut self.script, outcome);
                 }
                 return self.start_own(data, AFTERMATH_SCRIPT);
             }
             Choice::Pick(row) => {
-                if let Stage::Map(map) = &mut self.stage {
+                if let SceneState::Map(map) = &mut self.state {
                     map.pick(&mut self.world.route, row.into());
                     map.measure(data, &mut self.world);
                 }
                 return false;
             }
             Choice::Launch => {
-                if let Stage::Map(map) = &mut self.stage {
+                if let SceneState::Map(map) = &mut self.state {
                     map.launch(&self.world.route, &mut self.script);
                 }
                 return self.start_own(data, LAUNCH_SCRIPT);
             }
             Choice::Travel => {
-                if let Stage::Voyage(voyage) = &mut self.stage {
+                if let SceneState::Voyage(voyage) = &mut self.state {
                     voyage.measure(&self.world, &self.script);
                 }
                 self.start(data, TRAVEL_SCRIPT, Exit::Travel);
@@ -1616,7 +1624,7 @@ impl Game {
             }
             Choice::Back if self.title_menu().is_some() => self.enter(data, Scene::Title),
             Choice::Read(row) => {
-                if let Stage::Library(library) = &mut self.stage {
+                if let SceneState::Library(library) = &mut self.state {
                     library.select(row.into());
                 }
                 let scene = self.leave_library(data, LibraryWish::Read);
@@ -1664,7 +1672,7 @@ impl Game {
             port::Outcome::Descent(group) => (group, Exit::Descend),
             port::Outcome::Prepared(group, scene) => (group, Exit::Enter(scene)),
             port::Outcome::Panel | port::Outcome::Return => {
-                let Stage::Port(port) = &mut self.stage else {
+                let SceneState::Port(port) = &mut self.state else {
                     return false;
                 };
                 if item != Offer::Back {

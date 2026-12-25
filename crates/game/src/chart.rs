@@ -171,6 +171,11 @@ impl Route {
         &self.nodes[..self.length.min(ROUTE_LIMIT)]
     }
 
+    /// Returns the distances between the places on the way.
+    pub fn distances(&self) -> &[i32] {
+        &self.legs[..self.places().len().saturating_sub(1)]
+    }
+
     /// Returns the last place on the way.
     pub fn end(&self) -> i32 {
         self.places().last().copied().unwrap_or(NOWHERE)
@@ -186,6 +191,20 @@ impl Route {
         self.places()
             .windows(2)
             .any(|leg| leg == [one, other] || leg == [other, one])
+    }
+
+    /// Leaves the first place behind, and returns whether the way goes on after the next one.
+    pub(crate) fn pass_place(&mut self) -> bool {
+        const LAST_LEG: usize = 3;
+
+        if self.length < LAST_LEG {
+            return false;
+        }
+
+        self.nodes.copy_within(1..self.length, 0);
+        self.legs.copy_within(1..self.length, 0);
+        self.length -= 1;
+        true
     }
 
     /// Adds a place at the end, if there is room.

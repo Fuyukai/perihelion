@@ -1,7 +1,7 @@
 use crate::{
     Button, Face, GameData, Input, Slot, World,
+    button::hit,
     card::{SEALED_PLACE, SLOT_COUNT},
-    map::hit,
     scroller::{Scroller, TOP, Track},
     sounds::{Reply, Sounds},
 };

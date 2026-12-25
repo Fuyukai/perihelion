@@ -1,8 +1,8 @@
 use perihelion_script::{Scene, ScriptState, Table};
 
 use crate::{
-    Area, Buttons, Choice, Effects, GameData, Input, Place, Route, Situation, World,
-    chart::distance, effects::Burst, sounds::Reply,
+    Area, Button, Buttons, Choice, Effects, Face, GameData, Input, Place, Route, Situation, World,
+    button::hit, chart::distance, effects::Burst, sounds::Reply,
 };
 
 // Script variables.
@@ -27,58 +27,6 @@ const UNIT: i32 = 0x100;
 /// Length of a connection for each of the lights along it.
 const LIGHT_SPACING: i32 = 128_000;
 const EFFECT_LIMIT: usize = 250;
-
-/// A button that is drawn on the lower screen.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Button {
-    /// How it looks.
-    pub face: Face,
-    /// Steps since it started to look like that.
-    pub age: u32,
-}
-
-/// How a button looks.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Face {
-    /// It can be pressed.
-    Ready,
-    /// It has been pressed.
-    Pressed,
-    /// It does nothing.
-    Off,
-}
-
-impl Face {
-    /// Returns for how many steps a button keeps this look at least.
-    pub(crate) const fn duration(self) -> u32 {
-        match self {
-            Self::Pressed => 12,
-            Self::Ready | Self::Off => 2,
-        }
-    }
-}
-
-impl Button {
-    /// Moves on by one step, and changes the look if the current one is over.
-    ///
-    /// Unless it is that of a pressed button, a look stays for `steady` steps.
-    pub(crate) fn show(&mut self, face: Face, steady: u32) {
-        self.wait();
-
-        let duration = match self.face {
-            Face::Pressed => self.face.duration(),
-            Face::Ready | Face::Off => steady,
-        };
-        if face == Face::Pressed || self.age >= duration {
-            *self = Self { face, age: 0 };
-        }
-    }
-
-    /// Moves on by one step.
-    pub(crate) const fn wait(&mut self) {
-        self.age = self.age.saturating_add(1);
-    }
-}
 
 /// What a sign on the map stands for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -331,7 +279,7 @@ impl StarMap {
         let first = usize::from(self.is_underway);
         self.distance = self.remaining;
 
-        for leg in first..world.route.places().len().saturating_sub(1) {
+        for leg in first..world.route.distances().len() {
             let [from, to] = [leg, leg + 1].map(|at| world.place(data, world.route.nodes[at]));
             world.route.legs[leg] = distance(from.point(), to.point());
             self.distance = self.distance.wrapping_add(world.route.legs[leg]);
@@ -349,16 +297,15 @@ impl StarMap {
             route.legs[0]
         };
 
-        let mut set = |id: usize, value: i32| set(script, id, value);
-        set(LEFT_BEHIND, route.nodes[0]);
-        set(HERE, route.nodes[1]);
-        set(FINAL_PLACE, route.end());
-        set(REMAINING, remaining);
-        set(FIRST_LEG, route.legs[0]);
+        script.set(LEFT_BEHIND, route.nodes[0]);
+        script.set(HERE, route.nodes[1]);
+        script.set(FINAL_PLACE, route.end());
+        script.set(REMAINING, remaining);
+        script.set(FIRST_LEG, route.legs[0]);
         for (id, position) in SAVED_SHIP.into_iter().zip(self.fleet) {
-            set(id, position + SAVED_ORIGIN);
+            script.set(id, position + SAVED_ORIGIN);
         }
-        set(HOW_IT_STARTS, 0);
+        script.set(HOW_IT_STARTS, 0);
     }
 
     /// Gives up the changes to the route, and returns the scene that the player came from.
@@ -368,7 +315,7 @@ impl StarMap {
         world: &mut World,
         script: &mut ScriptState,
     ) -> Scene {
-        set(script, HOW_IT_STARTS, 0);
+        script.set(HOW_IT_STARTS, 0);
         if self.is_underway {
             world.route = self.old_route.clone();
             return Scene::Navi;
@@ -379,8 +326,8 @@ impl StarMap {
             return Scene::Spaceport;
         }
 
-        set(script, STAR_SYSTEM, here.star_system);
-        set(script, LAST_STAR_SYSTEM, 0);
+        script.set(STAR_SYSTEM, here.star_system);
+        script.set(LAST_STAR_SYSTEM, 0);
         Scene::Map4
     }
 
@@ -773,28 +720,4 @@ fn group(layer: usize, first: usize) -> u8 {
 fn between(from: [i32; 3], to: [i32; 3], distance: i32, whole: i32) -> [i32; 3] {
     let share = distance as f32 / whole as f32;
     [0, 1, 2].map(|axis| (from[axis] as f32 + share * (to[axis] - from[axis]) as f32) as i32)
-}
-
-/// Returns the number of the part of the lower screen that a point is in, by a file of these.
-///
-/// Some of the files have several layers, for different things on the same screen.
-pub(crate) fn hit(data: &GameData, name: &str, layer: usize, [x, y]: [i32; 2]) -> u8 {
-    const CELL: i32 = 4;
-    const ROW: i32 = 64;
-    const LAYER_SIZE: usize = 0xc00;
-
-    let cell = usize::try_from(y / CELL * ROW + x / CELL).ok();
-    let cells = data.file(&format!("/data/Cg/hit/{name}.hit"));
-
-    cell.zip(cells.ok())
-        .and_then(|(cell, cells)| cells.get(layer * LAYER_SIZE + cell))
-        .copied()
-        .unwrap_or_default()
-}
-
-/// Sets a variable as the script engine does.
-pub(crate) fn set(script: &mut ScriptState, id: usize, value: i32) {
-    if let Some(variable) = script.variables.get_mut(id) {
-        variable.value = i16::try_from(value.max(0)).unwrap_or(i16::MAX);
-    }
 }

@@ -3,10 +3,9 @@ use perihelion_graphics::{Command, Finish, Fog, Lens, Model, Skin, Texture, Text
 
 use crate::{
     Moment, ViewError,
-    battlefield::around,
     effects::EffectView,
     glimmer::Glimmer,
-    props::{Prop, aim, look_through, parse, stand},
+    props::{Prop, aim, around, look_through, parse, stand},
     sky::LENS,
 };
 

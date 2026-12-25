@@ -1,8 +1,10 @@
+use std::fmt::{self, Display, Formatter};
+
 use perihelion_script::Table;
 
 use crate::{
-    Button, Buttons, Category, Choice, Face, GameData, Input, World,
-    map::hit,
+    Button, Buttons, Choice, Face, GameData, Input, World,
+    button::hit,
     scroller::{Scroller, TOP, Track},
     sounds::{Reply, Sounds},
 };
@@ -12,6 +14,59 @@ const ROW_HEIGHT: i32 = 24;
 const FEWEST_ROWS: usize = 5;
 /// How fast a model turns when it appears, besides its usual speed.
 const PUSH: i32 = 0x2_ffff;
+
+/// A part of the database of what the player has seen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Category {
+    /// Ships.
+    Ships,
+    /// Fighters.
+    Fighters,
+    /// People.
+    People,
+    /// Celestial objects.
+    Places,
+}
+
+impl Display for Category {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Ships => "ships",
+            Self::Fighters => "fighters",
+            Self::People => "people",
+            Self::Places => "celestial objects",
+        })
+    }
+}
+
+impl Category {
+    /// Every category, in the order of the list.
+    pub(crate) const ALL: [Self; 4] = [Self::Ships, Self::Fighters, Self::People, Self::Places];
+
+    /// Returns the category with a number.
+    pub fn from_number(number: u8) -> Option<Self> {
+        Self::ALL.get(usize::from(number)).copied()
+    }
+
+    /// Returns the table of everything that belongs to it, and the variable with the number of
+    /// the column that says what the player has seen.
+    pub(crate) const fn source(self) -> (Table, usize) {
+        match self {
+            Self::Ships => (Table::Ship, 585),
+            Self::Fighters => (Table::Cv, 584),
+            Self::People => (Table::Character, 589),
+            Self::Places => (Table::Ss, 183),
+        }
+    }
+
+    /// Tells whether the player has seen anything that belongs to it.
+    pub(crate) fn has_entries(self, data: &GameData, world: &World) -> bool {
+        let (table, column) = self.source();
+        let rows = i32::try_from(world.table(table).rows()).unwrap_or(i32::MAX);
+
+        (1..rows).any(|row| world.cell(data, table, row, column) != 0)
+    }
+}
 
 /// What is known of a record in the database.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

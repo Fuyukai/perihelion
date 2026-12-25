@@ -1,10 +1,8 @@
-use std::fmt::{self, Display, Formatter};
-
-use perihelion_script::{ScriptState, Table};
+use perihelion_script::ScriptState;
 
 use crate::{
-    Button, Choice, Face, GameData, Input, World,
-    map::hit,
+    Button, Category, Choice, Face, GameData, Input, World,
+    button::hit,
     sounds::{Reply, Sounds},
 };
 
@@ -21,14 +19,6 @@ const ENTRIES: [Entry; 4] = [
     Entry::Database,
 ];
 
-/// The categories of the database, in the order of the list.
-const CATEGORIES: [Category; 4] = [
-    Category::Ships,
-    Category::Fighters,
-    Category::People,
-    Category::Places,
-];
-
 /// An entry of the main menu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Entry {
@@ -36,56 +26,6 @@ enum Entry {
     ExtraMode,
     LoadGame,
     Database,
-}
-
-/// A part of the database of what the player has seen.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Category {
-    /// Ships.
-    Ships,
-    /// Fighters.
-    Fighters,
-    /// People.
-    People,
-    /// Celestial objects.
-    Places,
-}
-
-impl Display for Category {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::Ships => "ships",
-            Self::Fighters => "fighters",
-            Self::People => "people",
-            Self::Places => "celestial objects",
-        })
-    }
-}
-
-impl Category {
-    /// Returns the category with a number.
-    pub fn from_number(number: u8) -> Option<Self> {
-        CATEGORIES.get(usize::from(number)).copied()
-    }
-
-    /// Returns the table of everything that belongs to it, and the variable with the number of
-    /// the column that says what the player has seen.
-    pub(crate) const fn source(self) -> (Table, usize) {
-        match self {
-            Self::Ships => (Table::Ship, 585),
-            Self::Fighters => (Table::Cv, 584),
-            Self::People => (Table::Character, 589),
-            Self::Places => (Table::Ss, 183),
-        }
-    }
-
-    /// Tells whether the player has seen anything that belongs to it.
-    fn has_entries(self, data: &GameData, world: &World) -> bool {
-        let (table, column) = self.source();
-        let rows = i32::try_from(world.table(table).rows()).unwrap_or(i32::MAX);
-
-        (1..rows).any(|row| world.cell(data, table, row, column) != 0)
-    }
 }
 
 /// Which list the menu shows.
@@ -135,7 +75,7 @@ impl TitleMenu {
         const HAS_FINISHED: usize = 1744;
         const HAS_SAVED: usize = 1745;
 
-        let categories = CATEGORIES.map(|category| category.has_entries(data, world));
+        let categories = Category::ALL.map(|category| category.has_entries(data, world));
         let [ships, fighters, people, places] = categories;
         let entries = [
             true,
@@ -171,7 +111,7 @@ impl TitleMenu {
     /// Lists what the player can do, on any page.
     pub(crate) fn choices(&self) -> Vec<Choice> {
         let entries = ENTRIES.into_iter().zip(&self.entries);
-        let categories = CATEGORIES.into_iter().zip(&self.categories);
+        let categories = Category::ALL.into_iter().zip(&self.categories);
 
         entries
             .filter(|(_, label)| label.row.is_some())
@@ -250,7 +190,7 @@ impl TitleMenu {
         wait(&mut self.entries);
         let pressed = press(&mut self.categories, touched, STEADY)?;
         sounds.reply(Reply::Choose);
-        let Some(category) = CATEGORIES.get(pressed) else {
+        let Some(category) = Category::ALL.get(pressed) else {
             self.page = Page::Closing;
             return None;
         };

@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use perihelion_fixed::sine_cosine;
-use perihelion_game::{GameData, Light};
+use perihelion_game::{GameData, Light, Viewpoint};
 use perihelion_graphics::{
     Camera, Command, Lens, Matrix, MatrixMode, Model, MotionSet, Pose, Skin, Texture, TextureMemory,
 };
@@ -183,6 +183,11 @@ pub const fn reset() -> [Command; 16] {
         Command::Load(Matrix::IDENTITY),
         Command::Mode(MatrixMode::PositionAndDirection),
     ]
+}
+
+/// Returns the camera for a view.
+pub fn around(view: Viewpoint) -> Camera {
+    Camera::around(view.target, view.angles, view.distance)
 }
 
 /// Returns the commands that point a camera, which the original sends twice.

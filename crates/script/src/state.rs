@@ -93,6 +93,13 @@ impl ScriptState {
         }
     }
 
+    /// Sets a number, within the limits that scripts have for it. Unknown variables are left alone.
+    pub fn set(&mut self, id: usize, value: i32) {
+        if let Some(variable) = self.variables.get_mut(id) {
+            variable.value = i16::try_from(value.max(0)).unwrap_or(i16::MAX);
+        }
+    }
+
     /// Returns the current value of an operand, leaving random variables unchanged.
     pub fn value(&self, operand: Operand) -> Result<i32, ScriptFault> {
         match operand {

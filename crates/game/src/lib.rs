@@ -5,6 +5,7 @@
 
 mod battle;
 mod battlefield;
+mod button;
 mod card;
 mod chart;
 mod config;
@@ -36,6 +37,7 @@ pub use battle::{
     Movement, Orders, Outcome, Retreat, Vessel, Weapon,
 };
 pub use battlefield::{Battlefield, HULL_COUNT, Hull, Look};
+pub use button::{Button, Face};
 pub use card::{Card, PlayTime, SLOT_COUNT, Slot, Summary};
 pub use chart::{Landmark, Place, Route, Situation};
 pub use config::{ConfigScreen, Setting, SettingOption};
@@ -49,17 +51,17 @@ pub use dialogue::{
 pub use effects::{Dice, EffectTable, Effects, Particle};
 pub use encounter::{Display, Encounter, Enemy};
 pub use flight::{Flight, Shot, Viewpoint};
-pub use game::{Choice, Event, Game, Pending};
+pub use game::{Choice, Event, Game, Pending, SceneState};
 pub use glints::Glints;
 pub use input::{Buttons, Input};
-pub use library::{Bookmark, Details, Library, Record};
-pub use map::{Button, Face, Sheet, Sign, StarMap, Symbol};
+pub use library::{Bookmark, Category, Details, Library, Record};
+pub use map::{Sheet, Sign, StarMap, Symbol};
 pub use port::{Entry, Header, Mode, Motion, Offer, Outlook, Panel, Port, Site, Vista};
 pub use save_screen::{Errand, Message, Notice, Phase, SaveScreen};
 pub use scroller::Scroller;
 pub use sounds::Sounds;
 pub use table::DataTable;
 pub use title::Title;
-pub use title_menu::{Category, Label, Page, TitleMenu};
+pub use title_menu::{Label, Page, TitleMenu};
 pub use voyage::{Gauges, Scenery, Unit, Voyage};
 pub use world::{Reel, World, WorldHost};
