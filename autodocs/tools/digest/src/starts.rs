@@ -93,6 +93,7 @@ pub fn starts(data: &GameData, card: &Arc<Card>) -> Vec<Game> {
 
     let others = [
         Scene::Config,
+        Scene::Status,
         Scene::Library,
         Scene::ShipMenu,
         Scene::Formation,

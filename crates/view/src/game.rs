@@ -9,7 +9,7 @@ use crate::{
     fighter_editor::FighterEditorView, formation::FormationView, gate_map::GateMapView,
     library::LibraryView, map::MapView, module_editor::ModuleEditorView, port::PortView,
     results::ResultsView, saves::SavesView, ship_menu::ShipMenuView, shot::Reel, stage::StageView,
-    title::TitleView, title_menu::TitleMenuView, voyage::VoyageView,
+    status::StatusView, title::TitleView, title_menu::TitleMenuView, voyage::VoyageView,
     weapon_editor::WeaponEditorView,
 };
 
@@ -36,6 +36,7 @@ pub struct GameView {
     module_editor: ModuleEditorView,
     weapon_editor: WeaponEditorView,
     fighter_editor: FighterEditorView,
+    status: StatusView,
     encounter: EncounterView,
     battle: BattleView,
     results: ResultsView,
@@ -65,6 +66,7 @@ impl GameView {
             module_editor: ModuleEditorView::new(data)?,
             weapon_editor: WeaponEditorView::new(data)?,
             fighter_editor: FighterEditorView::new(data)?,
+            status: StatusView::new(data)?,
             encounter: EncounterView::new(data)?,
             battle: BattleView::new(data)?,
             results: ResultsView::new(data)?,
@@ -149,6 +151,7 @@ impl GameView {
             SceneState::Title(title) => self.title.arrange(data, game, title, layer),
             SceneState::TitleMenu(menu) => self.title_menu.arrange(data, game, menu, layer),
             SceneState::Config(config) => self.config.arrange(data, game, config, layer),
+            SceneState::Status(status) => self.status.arrange(data, game, status, layer),
             SceneState::Library(library) => self.library.arrange(data, game, library, layer),
             SceneState::ShipMenu(menu) => self.ship_menu.arrange(data, game, menu, layer),
             SceneState::Formation(formation) => {
@@ -218,6 +221,7 @@ impl GameView {
             SceneState::Title(title) => self.title.commands(data, game, title, layer),
             SceneState::TitleMenu(menu) => self.title_menu.commands(data, game, menu, layer),
             SceneState::Config(config) => self.config.commands(data, game, config, layer),
+            SceneState::Status(status) => self.status.commands(data, game, status, layer),
             SceneState::Library(library) => self.library.commands(data, game, library, layer),
             SceneState::ShipMenu(menu) => self.ship_menu.commands(data, game, menu, layer),
             SceneState::Formation(formation) => {

@@ -34,6 +34,7 @@ mod showroom;
 mod sky;
 mod stage;
 mod station;
+mod status;
 mod title;
 mod title_menu;
 mod voyage;

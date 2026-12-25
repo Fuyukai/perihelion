@@ -18,6 +18,7 @@ passes through `Game::follow`, so no scene knows which one comes next.
 | SPACEPORT | `0x129` | the buttons on screen; Depart: `0x1cb`, then `0x1a4`. See [space-port.md](space-port.md) |
 | SAVE | `0x48` for each ship | the saves; Back or done: `0x61` or `0x21d`. See [saving.md](saving.md) |
 | CONFIG | none | the options; Default; Done or Back: SPACEPORT. See [settings.md](settings.md) |
+| STATUS | none | Back: SPACEPORT. See [progress.md](progress.md) |
 | ENCOUNTER | `0x155`, exit ignored; goes straight to GAME if `PS_SKIP_ENCOUNT` is 1 | Battle: GAME. Escape: `0x189`, offered if `IPT_CANT_LEAVE` of party row 5 is 0. See [encounter.md](encounter.md) |
 | GAME | `0x137` in every pass of the upper screen | The script ends it with 1, 2, or 3, which `PC_RESULT_FG` keeps, then `0x1d0`. See [battle.md](battle.md) |
 | RESULT | `0xf8`, exit ignored | Accept: `0x1b0`; after a defeat, the program resets to TITLE. See [results.md](results.md) |
@@ -81,7 +82,7 @@ The crew is kept apart from the ships, as 35 posts on the flagship.
 | Reset ship | `/data/defship/SHIP%03d.sdp` (0x174 bytes), then both values set to 0 |
 | Update unlocks | Categories 1 and 2 give the same tables as `020340bc` run in the CPU emulator on save state 3. Category 0 tells whether a place is ahead on the route |
 | Queue battle effect | Done. See [battle.md](battle.md) |
-| Load area | Not carried out |
+| Load area | Done. The file of the region says what is in the sky |
 | Music and sound | Done. See [sound.md](sound.md) |
 
 ## Limits

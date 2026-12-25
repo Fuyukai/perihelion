@@ -2,7 +2,7 @@
 
 Last updated 2026-12-25. The script debugger works and has been tried by the
 owner. TITLE, TITMENU, TEXT, MAP3, NAVI,
-MAP4, SPACEPORT, SAVE, CONFIG, LIBRARY, ENCOUNTER, GAME, RESULT, SHIPMENU, FORMATION, CHREDIT, SHIPEDIT, WEPEDIT, CVEDIT, and PLAN play in a window, and the page follows them.
+MAP4, SPACEPORT, SAVE, CONFIG, LIBRARY, ENCOUNTER, GAME, RESULT, SHIPMENU, FORMATION, CHREDIT, SHIPEDIT, WEPEDIT, CVEDIT, STATUS, and PLAN play in a window, and the page follows them.
 
 ## TEXT scene
 
@@ -115,6 +115,10 @@ original draws an old model with a new texture.
 
 It matches the original in ten recordings. See [fighters.md](fighters.md). Single pictures differ for the same reason as on
 the screen for weapons.
+
+## STATUS scene
+
+It matches the original in two recordings. See [progress.md](progress.md).
 
 ## PLAN scene
 

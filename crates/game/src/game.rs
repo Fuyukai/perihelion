@@ -13,8 +13,8 @@ use crate::{
     Battle, BlueprintKind, BlueprintShop, Bookmark, Card, Category, ConfigScreen, CrewEditor,
     Curtain, Dialogue, Dice, DockPage, Encounter, Errand, FighterEditor, Formation, GameData,
     GateMap, Input, Library, ModuleEditor, Offer, Orders, Outcome, Part, Port, Reel, Results,
-    SLOT_COUNT, SaveScreen, SettingOption, ShipMenu, StarMap, Title, TitleMenu, Voyage,
-    WeaponEditor, World, WorldHost,
+    SLOT_COUNT, SaveScreen, SettingOption, ShipMenu, StarMap, StatusScreen, Title, TitleMenu,
+    Voyage, WeaponEditor, World, WorldHost,
     card::{AUTOMATIC_SLOT, Loaded},
     encounter::can_escape,
     gate_map::GateWish,
@@ -335,6 +335,7 @@ pub enum SceneState {
     ModuleEditor(Box<ModuleEditor>),
     WeaponEditor(Box<WeaponEditor>),
     FighterEditor(Box<FighterEditor>),
+    Status(Box<StatusScreen>),
     Encounter(Box<Encounter>),
     Battle(Box<Battle>),
     Results(Box<Results>),
@@ -494,6 +495,14 @@ impl Game {
         }
     }
 
+    /// Returns the state of the overview of the player's progress, while in it.
+    pub fn status(&self) -> Option<&StatusScreen> {
+        match &self.state {
+            SceneState::Status(status) => Some(status),
+            _ => None,
+        }
+    }
+
     /// Returns the state of the database, while in it.
     pub fn library(&self) -> Option<&Library> {
         match &self.state {
@@ -603,6 +612,7 @@ impl Game {
             SceneState::Title(_)
             | SceneState::Config(_)
             | SceneState::Library(_)
+            | SceneState::Status(_)
             | SceneState::Encounter(_) => self.curtain.is_open(),
             SceneState::Results(results) => results.is_still() && self.curtain.is_open(),
         }
@@ -686,6 +696,7 @@ impl Game {
             SceneState::TitleMenu(_) => self.pass_title_menu(data, input, lower),
             SceneState::Config(_) => self.pass_config(data, input),
             SceneState::Library(_) => self.pass_library(data, input, lower),
+            SceneState::Status(_) => self.pass_status(data, input),
             SceneState::ShipMenu(_) => self.pass_ship_menu(data, input, lower),
             SceneState::Formation(_) => self.pass_formation(data, input, lower),
             SceneState::Blueprints(_) => self.pass_blueprints(data, input, lower),
@@ -1112,6 +1123,29 @@ impl Game {
         }
         self.world.port_view = SYSTEM_PANEL;
         self.leave(Event::from(choice), Some(Scene::Spaceport));
+        Vec::new()
+    }
+
+    fn pass_status(&mut self, data: &GameData, input: Input) -> Vec<Event> {
+        let is_open = self.curtain.is_open() && self.leaving.is_none();
+        if self.leaving.is_some() {
+            self.curtain.close();
+        } else {
+            self.curtain.open();
+        }
+
+        let SceneState::Status(status) = &mut self.state else {
+            return Vec::new();
+        };
+        let Some(choice) = status.pass(data, input, is_open) else {
+            return Vec::new();
+        };
+
+        self.world.sounds.reply(Reply::Decide);
+        if let Some((scene, view)) = scene_after(self.scene) {
+            self.prepare(scene, view);
+            self.leave(Event::from(choice), Some(scene));
+        }
         Vec::new()
     }
 
@@ -1894,6 +1928,11 @@ impl Game {
                     .sounds
                     .play_music(&mut self.script, LIBRARY_MUSIC);
                 SceneState::Library(Box::new(Library::open(data, &self.world)))
+            }
+            Scene::Status => {
+                self.curtain.open();
+                let status = StatusScreen::open(data, &self.world, &self.script);
+                SceneState::Status(Box::new(status))
             }
             Scene::Plan => {
                 self.curtain.open();
