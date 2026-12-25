@@ -1,6 +1,7 @@
 use std::{ops::Range, sync::Arc};
 
 use super::geometry::{Geometry, Polygon, Vertex};
+use super::surface::triangles;
 use super::{Backing, TextureMemory};
 use crate::flat::{HEIGHT, WIDTH};
 
@@ -81,9 +82,21 @@ impl Mesh {
         }
 
         let start = self.corner_count();
-        let corners = corners(polygon, has_pixels && belongs_on_pixels(polygon));
-        for pair in corners[1..].windows(2) {
-            self.corners.extend([corners[0], pair[0], pair[1]]);
+        if faces_screen(polygon) {
+            let corners = corners(polygon, has_pixels && belongs_on_pixels(polygon));
+            for pair in corners[1..].windows(2) {
+                self.corners.extend([corners[0], pair[0], pair[1]]);
+            }
+        } else {
+            let points = triangles(polygon).into_iter().flatten();
+            self.corners.extend(points.map(|point| Corner {
+                place: whole_screen(polygon, point.place),
+                shade: point.shade.map(|part| part as f32),
+                texture: point.texture.map(|part| part as f32 / 16.0),
+                attributes: polygon.attributes.0,
+                picture: polygon.texture,
+                palette: polygon.first_colour(),
+            }));
         }
 
         let end = self.corner_count();
@@ -116,17 +129,16 @@ impl Veil {
     }
 }
 
-/// Returns the corners of a polygon in their order, on whole pixels of the original if it asks for
-/// that.
+/// Returns the corners of a polygon that faces the screen, on whole pixels of the original if it asks
+/// for that.
 fn corners(polygon: &Polygon, is_on_pixels: bool) -> Vec<Corner> {
-    let format = polygon.texture >> 26 & 7;
-    let unit = if format == 2 { 4 } else { 8 };
     let sheet = Sheet::new(polygon);
     let places = match line(polygon) {
         Some(line) => line.to_vec(),
         None if is_on_pixels => polygon.vertices.iter().map(on_pixels).collect(),
         None => {
             let places = polygon.vertices.iter().map(|vertex| vertex.place);
+            let places = places.map(|place| place.map(f64::from));
             places.map(|place| whole_screen(polygon, place)).collect()
         }
     };
@@ -140,7 +152,7 @@ fn corners(polygon: &Polygon, is_on_pixels: bool) -> Vec<Corner> {
         },
         attributes: polygon.attributes.0,
         picture: polygon.texture,
-        palette: u32::from(polygon.palette) * unit,
+        palette: polygon.first_colour(),
     };
     polygon.vertices.iter().zip(places).map(corner).collect()
 }
@@ -270,7 +282,7 @@ fn line(polygon: &Polygon) -> Option<[[f32; 4]; 4]> {
     let corners: [[i32; 4]; 4] = places.try_into().ok()?;
     let half = [WIDTH, HEIGHT].map(|side| side as f32 / 2.0);
     let corners = corners.map(|place| {
-        let [x, y, _, distance] = whole_screen(polygon, place);
+        let [x, y, _, distance] = whole_screen(polygon, place.map(f64::from));
         [x / distance * half[0], y / distance * half[1]]
     });
     let length = |[x, y]: [f32; 2]| x.hypot(y);
@@ -337,8 +349,7 @@ fn on_pixels(vertex: &Vertex) -> [f32; 4] {
 }
 
 /// Converts a position in the visible space of a polygon to that of the whole screen.
-fn whole_screen(polygon: &Polygon, place: [i32; 4]) -> [f32; 4] {
-    let [x, y, _, distance] = place.map(f64::from);
+fn whole_screen(polygon: &Polygon, [x, y, _, distance]: [f64; 4]) -> [f32; 4] {
     let [left, top] = polygon.viewport.starts.map(f64::from);
     let [width, height] = polygon.viewport.extents.map(f64::from);
 

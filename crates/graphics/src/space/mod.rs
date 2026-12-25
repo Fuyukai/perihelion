@@ -8,6 +8,7 @@ mod mesh;
 mod motion;
 mod raster;
 mod scene;
+mod surface;
 mod texture;
 
 pub use command::{Command, Matrix, MatrixMode, Primitive};

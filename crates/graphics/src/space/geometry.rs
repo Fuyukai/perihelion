@@ -22,6 +22,16 @@ pub(super) struct Vertex {
     pub screen: [i32; 2],
 }
 
+impl Vertex {
+    /// Returns the colour as it is drawn, with four bits after the point.
+    pub fn drawn_colour(&self) -> [i32; 3] {
+        self.colour.map(|part| match part >> 12 {
+            0 => 0,
+            part => (part << 4) + 15,
+        })
+    }
+}
+
 /// Attributes of a polygon, as the hardware packs them.
 #[derive(Debug, Clone, Copy, Default)]
 pub(super) struct Attributes(pub u32);
@@ -93,12 +103,20 @@ pub(super) struct Polygon {
     pub is_front: bool,
     /// The highest and the lowest vertex.
     pub ends: [usize; 2],
+    /// The vertices before clipping.
+    pub whole: Vec<Vertex>,
 }
 
 impl Polygon {
     /// Returns the first line, and the one after the last.
     pub fn lines(&self) -> [i32; 2] {
         self.ends.map(|end| self.vertices[end].screen[1])
+    }
+
+    /// Returns where the colours of the texture start, counted in colours.
+    pub fn first_colour(&self) -> u32 {
+        let unit = if self.texture >> 26 & 7 == 2 { 4 } else { 8 };
+        u32::from(self.palette) * unit
     }
 
     /// Whether each point of the texture has an alpha of its own.
@@ -445,7 +463,7 @@ impl Geometry {
         }
 
         let whole = corners.len();
-        let mut vertices = clip(corners, kept, self.attributes.crosses_far_end());
+        let mut vertices = clip(corners.clone(), kept, self.attributes.crosses_far_end());
         if vertices.is_empty()
             || self.building.len() >= POLYGON_LIMIT
             || self.vertex_count + vertices.len() > VERTEX_LIMIT
@@ -456,10 +474,7 @@ impl Geometry {
         for vertex in &mut vertices[kept..] {
             vertex.place[3] &= 0xff_ffff;
             vertex.screen = self.project(vertex.place);
-            vertex.shade = vertex.colour.map(|part| match part >> 12 {
-                0 => 0,
-                part => (part << 4) + 15,
-            });
+            vertex.shade = vertex.drawn_colour();
         }
 
         self.vertex_count += vertices.len() - if vertices.len() == whole { kept } else { 0 };
@@ -474,6 +489,7 @@ impl Geometry {
             is_front: facing <= 0,
             ends: ends(&vertices),
             vertices,
+            whole: corners,
         });
 
         Some(self.building.len() - 1)

@@ -16,6 +16,18 @@ pixels. Only the pictures change, as with "Smooth", and both work together.
   group from covering each other.
 - Lines around polygons are half a pixel of the original wide.
 
+## How polygons become triangles
+
+The original fills polygons line by line, after it has cut them at the edges of the screen. If the texture of a
+quadrilateral is uneven, what it shows depends on where it was cut. In a larger picture this is visible: some panels of
+the sky at Popash slid by up to 2.7 pixels of the original while they crossed the edge. The dome turns once in about
+16,400 passes, and only a few of its panels are uneven, so this came and went.
+
+`space/surface.rs` starts from the corners before the cut. Uneven quadrilaterals become a grid of small triangles, and
+others are divided along the same diagonal every time. The triangles are cut afterwards, without rounding. The texture
+then stays in place on the model, but near the edges it can differ slightly from the original. Polygons that face the
+screen keep the corners of the original, which flat art needs.
+
 The window shows whole multiples of the original's size, so that the pixels of flat art stay even. A window for
 3 times the size needs 768 by 1152 pixels and the bar below it.
 
@@ -54,6 +66,6 @@ differ. With a directory, it keeps the pictures:
 cd autodocs/tools/sharp && cargo run --release -- ROM SAVE [DIRECTORY [SCALE]]
 ```
 
-It asks for the limits of WebGL2. On 2026-12-25 the scenes differed by 0 to 7.7 of 255 on average, because of finer
+It asks for the limits of WebGL2. On 2026-12-25 the scenes differed by 0 to 8.3 of 255 on average, because of finer
 detail. In the window, TITLE, SPACEPORT, MAP3, and NAVI were looked at, with touches, the option on and off, and
 several sizes. The software renderer had not changed (`tools/digest/compare.sh`).
