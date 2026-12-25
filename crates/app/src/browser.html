@@ -80,13 +80,50 @@ header #position { min-width: 110px }
     });
   });
 
+  /* The page only gives orders. The rest happens on other threads, which keep the sound going while the page is busy. */
+  const openSound = async (program, rom) => {
+    const context = new AudioContext();
+    if (!context.audioWorklet) throw new Error('the browser only allows it at 127.0.0.1, localhost, or with https');
+    await context.audioWorklet.addModule('/speaker.js');
+    const speaker = new AudioWorkletNode(context, 'speaker', { numberOfInputs: 0, outputChannelCount: [2] });
+    speaker.connect(context.destination);
+
+    const mixer = new Worker('/mixer.js', { type: 'module' }), { port1, port2 } = new MessageChannel();
+    const opened = new Promise((resolve, reject) => {
+      mixer.onmessage = ({ data: problem }) => problem ? reject(new Error(problem)) : resolve();
+      mixer.onerror = event => reject(new Error(event.message ?? 'its thread does not start'));
+    });
+    mixer.postMessage({ program, rom, rate: context.sampleRate, speaker: port1 }, [rom, port1]);
+    await opened;
+    speaker.port.postMessage(port2, [port2]);
+
+    return { context, send: order => mixer.postMessage(order) };
+  };
+
+  /* Browsers only allow sound after a click, and the game stands still while its page is hidden. */
+  const startSound = async sound => {
+    try {
+      const { context, send } = await sound;
+      const follow = () => { document.hidden ? context.suspend() : context.resume() };
+      document.addEventListener('visibilitychange', follow);
+      follow();
+      return send;
+    } catch (problem) {
+      return 'There is no sound: ' + (problem.message ?? problem);
+    }
+  };
+
+  let sound;
   window.game = (async () => {
     if (!await isOnly()) throw new Error('The game is already open in another tab');
-    const [{ default: load, Player }, rom, card, settings] = await Promise.all([
-      import('/player.js'), bytes('/rom'), bytes('/save'), get('/start').then(reply => reply.text()),
+    const [{ default: load, Player }, program, rom, card, settings] = await Promise.all([
+      import('/player.js'), WebAssembly.compileStreaming(get('/player.wasm')), bytes('/rom'), bytes('/save'), get('/start').then(reply => reply.text()),
     ]);
-    await load({ module_or_path: '/player.wasm' });
-    return new Player(rom, card, settings, keep);
+    await load({ module_or_path: program });
+    const player = new Player(rom, card, settings, keep);
+    sound = openSound(program, rom.buffer);
+    sound.catch(() => {});
+    return player;
   })();
 
   window.game.then(game => {
@@ -96,7 +133,7 @@ header #position { min-width: 110px }
       say('');
       cover.hidden = true;
       canvas.focus();
-      try { await game.open(canvas) } catch (problem) { say('The game cannot be shown: ' + (problem.message ?? problem)) }
+      try { await game.open(canvas, await startSound(sound)) } catch (problem) { say('The game cannot be shown: ' + (problem.message ?? problem)) }
     };
     setInterval(() => {
       const failure = game.failure();

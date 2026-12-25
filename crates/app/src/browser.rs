@@ -17,6 +17,9 @@ use crate::{
 const PLAYER: &str = include_str!("browser.html");
 /// The game, as `build.rs` prepared it.
 const SCRIPT: &str = include_str!(concat!(env!("OUT_DIR"), "/player.js"));
+/// What plays the sound of the game: a worker, and a worklet that gives it to the device.
+const MIXER: &str = include_str!("mixer.js");
+const SPEAKER: &str = include_str!("speaker.js");
 const PROGRAM: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/player_bg.wasm"));
 
 const JAVASCRIPT: &str = "text/javascript; charset=utf-8";
@@ -31,6 +34,8 @@ pub fn serve(address: SocketAddr, rom: &Rom, mut files: Files, mut start: Start)
         match (request.method(), request.url()) {
             (Method::Get, "/") => reply(HTML, page.as_str()),
             (Method::Get, "/player.js") => reply(JAVASCRIPT, SCRIPT),
+            (Method::Get, "/mixer.js") => reply(JAVASCRIPT, MIXER),
+            (Method::Get, "/speaker.js") => reply(JAVASCRIPT, SPEAKER),
             (Method::Get, "/player.wasm") => reply(WEBASSEMBLY, PROGRAM),
             (Method::Get, "/rom") => reply(BYTES, rom.image()),
             (Method::Get, "/save") => reply(BYTES, files.storage.card().bytes()),

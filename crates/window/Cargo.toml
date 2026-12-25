@@ -14,13 +14,11 @@ perihelion-rom.workspace = true
 perihelion-script.workspace = true
 perihelion-sound.workspace = true
 perihelion-view.workspace = true
-cpal.workspace = true
 eframe.workspace = true
 serde.workspace = true
 
-[target.'cfg(target_family = "wasm")'.dependencies]
-cpal = { workspace = true, features = ["wasm-bindgen"] }
-web-sys = { workspace = true, features = ["Document", "Window"] }
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+cpal.workspace = true
 
 [lints]
 workspace = true

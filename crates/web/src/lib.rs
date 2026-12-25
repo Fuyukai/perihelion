@@ -2,6 +2,7 @@
 #![cfg(target_family = "wasm")]
 
 mod keeper;
+mod sound;
 
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -14,7 +15,7 @@ use js_sys::{Function, Math};
 use perihelion_debugger::{Answer, Outcome, Session};
 use perihelion_game::{Card, Dice, GameData};
 use perihelion_rom::Rom;
-use perihelion_window::{Audio, Settings, Setup, Start, Window};
+use perihelion_window::{Audio, Order, Settings, Setup, Start, Window};
 use wasm_bindgen::prelude::*;
 use web_sys::HtmlCanvasElement;
 
@@ -23,7 +24,6 @@ use crate::keeper::PageKeeper;
 /// The game in a page.
 #[wasm_bindgen]
 pub struct Player {
-    rom: Arc<Rom>,
     data: Arc<GameData>,
     settings: Settings,
     session: Arc<Mutex<Session>>,
@@ -44,7 +44,7 @@ impl Player {
 
         let start: Start = serde_json::from_str(start)?;
         let rom = Arc::new(Rom::from_image(rom)?);
-        let data = Arc::new(GameData::load(Arc::clone(&rom))?);
+        let data = Arc::new(GameData::load(rom)?);
         let card = Arc::new(Card::from_bytes(card));
         let dice = Dice {
             state: Math::random().to_bits(),
@@ -54,7 +54,6 @@ impl Player {
             .map_err(|problem| JsError::new(&problem.to_string()))?;
 
         Ok(Self {
-            rom,
             data,
             keeper: PageKeeper::new(keep, card, start.settings.clone()),
             settings: start.settings,
@@ -63,15 +62,21 @@ impl Player {
         })
     }
 
-    /// Shows the game on a canvas, and lets it run. Browsers only allow sound after a click.
-    pub async fn open(&self, canvas: HtmlCanvasElement) -> Result<(), JsValue> {
-        let audio = Audio::open(Arc::clone(&self.rom));
+    /// Shows the game on a canvas, and lets it run.
+    ///
+    /// `sound` is a function that is called with every order for a [`Sound`](sound::Sound), or a text that says
+    /// why there is no sound.
+    pub async fn open(&self, canvas: HtmlCanvasElement, sound: JsValue) -> Result<(), JsValue> {
+        let audio = sound
+            .dyn_into::<Function>()
+            .map(|send| Audio::new(move |order| send_order(&send, &order)))
+            .map_err(|problem| problem.as_string().unwrap_or_default());
         let setup = Setup {
             session: Arc::clone(&self.session),
             data: Arc::clone(&self.data),
             settings: self.settings.clone(),
             keeper: Box::new(self.keeper.clone()),
-            audio: audio.map_err(|problem| format!("There is no sound: {problem}")),
+            audio,
         };
 
         let mut graphics = WgpuSetupCreateNew::without_display_handle();
@@ -107,4 +112,12 @@ impl Player {
     pub fn failure(&self) -> Option<String> {
         self.runner.panic_summary().map(|summary| summary.message())
     }
+}
+
+fn send_order(send: &Function, order: &Order) {
+    let Ok(order) = serde_json::to_string(order) else {
+        return;
+    };
+    // Without the other end there is no sound, but the game goes on.
+    let _ = send.call1(&JsValue::NULL, &order.into());
 }

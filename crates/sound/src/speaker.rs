@@ -3,6 +3,7 @@
 use std::{collections::HashMap, sync::Arc};
 
 use perihelion_rom::Rom;
+use serde::{Deserialize, Serialize};
 
 use crate::{
     adx::{Recording, Stretched},
@@ -33,7 +34,7 @@ const CYCLES_PER_STEP: u32 = 2728 * 64;
 const CYCLES_PER_FRAME: u32 = 560_190;
 
 /// Something for the speaker to do.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Request {
     /// Plays music in place of what played before.
     Music(u16),

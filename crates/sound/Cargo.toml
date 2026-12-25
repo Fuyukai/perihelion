@@ -8,6 +8,7 @@ license.workspace = true
 [dependencies]
 perihelion-film.workspace = true
 perihelion-rom.workspace = true
+serde.workspace = true
 thiserror.workspace = true
 
 [lints]
