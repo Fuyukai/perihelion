@@ -1,6 +1,9 @@
 # Rendering
 
-One software renderer in `crates/graphics` draws with the accuracy of the DS.
+A software renderer in `crates/graphics` draws with the accuracy of the DS. It is the reference, and all
+comparisons with the original use it. The window can also draw larger pictures with the graphics card. See
+[sharpness.md](sharpness.md).
+
 Scenes are turned into planes, sprites, and geometry commands in `crates/view`.
 
 ## Three dimensions

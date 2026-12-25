@@ -1,0 +1,316 @@
+use perihelion_graphics::{Backing, Fog, Mesh};
+use wgpu::{
+    BindGroup, BindGroupDescriptor, BindGroupLayout, BindGroupLayoutDescriptor, BlendComponent,
+    BlendState, Color, ColorTargetState, ColorWrites, CommandEncoder, CompareFunction,
+    DepthBiasState, DepthStencilState, Device, FragmentState, LoadOp, MultisampleState, Operations,
+    PipelineCompilationOptions, PipelineLayout, PrimitiveState, RenderPassColorAttachment,
+    RenderPassDepthStencilAttachment, RenderPassDescriptor, RenderPipeline,
+    RenderPipelineDescriptor, ShaderModule, StencilFaceState, StencilOperation, StencilState,
+    StoreOp, TextureFormat, TextureSampleType, TextureView, VertexAttribute, VertexBufferLayout,
+    VertexState, VertexStepMode, include_wgsl, vertex_attr_array,
+};
+
+use crate::{
+    bytes::Bytes,
+    painter::{entry, layout_entry, pipeline_layout, texture_type, uniform_type},
+};
+
+pub const COLOURS: TextureFormat = TextureFormat::Rgba8Unorm;
+pub const MARKS: TextureFormat = TextureFormat::R32Uint;
+pub const DEPTHS: TextureFormat = TextureFormat::Depth24PlusStencil8;
+
+/// Group and depth of what lies behind all polygons.
+const NOTHING: u32 = 0x3fff_ffff;
+
+/// Size of a corner in a buffer.
+const CORNER_SIZE: u64 = 48;
+const CORNER: [VertexAttribute; 4] =
+    vertex_attr_array![0 => Float32x4, 1 => Float32x3, 2 => Float32x2, 3 => Uint32x3];
+
+/// The pictures that a scene is drawn on.
+pub struct Canvas {
+    pub colours: TextureView,
+    /// Group and depth of the opaque polygons.
+    pub marks: TextureView,
+    pub depths: TextureView,
+}
+
+/// Draws scenes in three dimensions.
+pub struct SpacePainter {
+    layout: BindGroupLayout,
+    opaque: RenderPipeline,
+    opaque_points: RenderPipeline,
+    /// Draws veils that do not change the depth, and those that do.
+    veils: [RenderPipeline; 2],
+}
+
+impl SpacePainter {
+    pub fn new(device: &Device) -> Self {
+        let whole = texture_type(TextureSampleType::Uint);
+        let layout = device.create_bind_group_layout(&BindGroupLayoutDescriptor {
+            label: Some("scene"),
+            entries: &[
+                layout_entry(0, uniform_type()),
+                layout_entry(1, whole),
+                layout_entry(2, whole),
+            ],
+        });
+
+        let shader = device.create_shader_module(include_wgsl!("space.wgsl"));
+        let recipe = Recipe {
+            device,
+            layout: pipeline_layout(device, &layout),
+            shader,
+        };
+        let colours = |blend| {
+            Some(ColorTargetState {
+                format: COLOURS,
+                blend,
+                write_mask: ColorWrites::ALL,
+            })
+        };
+        let marks = Some(ColorTargetState {
+            format: MARKS,
+            blend: None,
+            write_mask: ColorWrites::ALL,
+        });
+        let over = Some(BlendState {
+            color: BlendComponent::OVER,
+            alpha: BlendComponent::OVER,
+        });
+
+        // Something opaque makes room for another veil of any group.
+        let clears = [CompareFunction::Always, CompareFunction::Always];
+        let is_new = [CompareFunction::NotEqual, CompareFunction::NotEqual];
+        Self {
+            opaque: recipe.pipeline("draw_opaque", &[colours(None), marks], clears, true),
+            opaque_points: recipe.pipeline("draw_opaque_points", &[colours(None)], clears, true),
+            veils: [false, true]
+                .map(|depth| recipe.pipeline("draw_veil", &[colours(over)], is_new, depth)),
+            layout,
+        }
+    }
+
+    /// Collects what the shaders read, of which the first is a buffer for settings.
+    pub fn bind(
+        &self,
+        device: &Device,
+        settings: &wgpu::Buffer,
+        [texels, palettes]: [&TextureView; 2],
+    ) -> BindGroup {
+        device.create_bind_group(&BindGroupDescriptor {
+            label: Some("scene"),
+            layout: &self.layout,
+            entries: &[
+                entry(0, settings.as_entire_binding()),
+                entry(1, wgpu::BindingResource::TextureView(texels)),
+                entry(2, wgpu::BindingResource::TextureView(palettes)),
+            ],
+        })
+    }
+
+    /// Draws a mesh, whose corners are in a buffer.
+    pub fn draw(
+        &self,
+        encoder: &mut CommandEncoder,
+        canvas: &Canvas,
+        mesh: &Mesh,
+        corners: &wgpu::Buffer,
+        bindings: &BindGroup,
+    ) {
+        let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
+            label: Some("opaque polygons"),
+            color_attachments: &[
+                Some(attachment(
+                    &canvas.colours,
+                    LoadOp::Clear(backdrop(&mesh.backing)),
+                )),
+                Some(attachment(
+                    &canvas.marks,
+                    LoadOp::Clear(Color {
+                        r: f64::from(NOTHING),
+                        ..Color::TRANSPARENT
+                    }),
+                )),
+            ],
+            depth_stencil_attachment: Some(depths(canvas, LoadOp::Clear(1.0), LoadOp::Clear(0))),
+            ..Default::default()
+        });
+        pass.set_bind_group(0, bindings, &[]);
+        pass.set_vertex_buffer(0, corners.slice(..));
+        pass.set_pipeline(&self.opaque);
+        pass.draw(0..mesh.opaque, 0..1);
+        drop(pass);
+
+        if mesh.veils.is_empty() {
+            return;
+        }
+
+        let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
+            label: Some("translucent polygons"),
+            color_attachments: &[Some(attachment(&canvas.colours, LoadOp::Load))],
+            depth_stencil_attachment: Some(depths(canvas, LoadOp::Load, LoadOp::Load)),
+            ..Default::default()
+        });
+        pass.set_bind_group(0, bindings, &[]);
+        pass.set_vertex_buffer(0, corners.slice(..));
+        for veil in &mesh.veils {
+            if veil.has_opaque_points {
+                pass.set_stencil_reference(0);
+                pass.set_pipeline(&self.opaque_points);
+                pass.draw(veil.corners.clone(), 0..1);
+            }
+
+            // Zero stands for no veil at all.
+            pass.set_stencil_reference(u32::from(veil.group) + 1);
+            pass.set_pipeline(&self.veils[usize::from(veil.sets_depth)]);
+            pass.draw(veil.corners.clone(), 0..1);
+        }
+    }
+}
+
+/// What all pipelines for scenes have in common.
+struct Recipe<'device> {
+    device: &'device Device,
+    layout: PipelineLayout,
+    shader: ShaderModule,
+}
+
+impl Recipe<'_> {
+    /// Creates a pipeline that draws in front of what is there, where the stencil agrees.
+    fn pipeline(
+        &self,
+        fragment: &str,
+        targets: &[Option<ColorTargetState>],
+        [front, back]: [CompareFunction; 2],
+        sets_depth: bool,
+    ) -> RenderPipeline {
+        let face = |compare| StencilFaceState {
+            compare,
+            fail_op: StencilOperation::Keep,
+            depth_fail_op: StencilOperation::Keep,
+            pass_op: StencilOperation::Replace,
+        };
+
+        self.device
+            .create_render_pipeline(&RenderPipelineDescriptor {
+                label: Some(fragment),
+                layout: Some(&self.layout),
+                vertex: VertexState {
+                    module: &self.shader,
+                    entry_point: Some("place_corner"),
+                    compilation_options: PipelineCompilationOptions::default(),
+                    buffers: &[Some(VertexBufferLayout {
+                        array_stride: CORNER_SIZE,
+                        step_mode: VertexStepMode::Vertex,
+                        attributes: &CORNER,
+                    })],
+                },
+                primitive: PrimitiveState::default(),
+                depth_stencil: Some(DepthStencilState {
+                    format: DEPTHS,
+                    depth_write_enabled: Some(sets_depth),
+                    depth_compare: Some(CompareFunction::Less),
+                    stencil: StencilState {
+                        front: face(front),
+                        back: face(back),
+                        read_mask: 0xff,
+                        write_mask: 0xff,
+                    },
+                    bias: DepthBiasState::default(),
+                }),
+                multisample: MultisampleState::default(),
+                fragment: Some(FragmentState {
+                    module: &self.shader,
+                    entry_point: Some(fragment),
+                    compilation_options: PipelineCompilationOptions::default(),
+                    targets,
+                }),
+                multiview_mask: None,
+                cache: None,
+            })
+    }
+}
+
+/// Returns the corners of a mesh as the shaders read them.
+pub fn corner_bytes(mesh: &Mesh) -> Vec<u8> {
+    let mut bytes = Bytes::default();
+    for corner in &mesh.corners {
+        bytes.floats(&corner.place);
+        bytes.floats(&corner.shade);
+        bytes.floats(&corner.texture);
+        bytes.whole(&[corner.attributes, corner.picture, corner.palette]);
+    }
+
+    bytes.0
+}
+
+/// Returns the settings of a scene as the shaders read them.
+pub fn settings_bytes(backing: &Backing) -> Vec<u8> {
+    let mut bytes = Bytes::default();
+    for colour in backing.highlights {
+        bytes.colour(colour, 0.0);
+    }
+
+    let none = Fog {
+        colour: 0,
+        alpha: 0,
+        start: 0,
+        halvings: 0,
+        densities: [0; 32],
+    };
+    let fog = backing.fog.unwrap_or(none);
+    bytes.colour(fog.colour, f32::from(fog.alpha) / 31.0);
+    bytes.whole(&[
+        fog.start.max(0).cast_unsigned(),
+        fog.halvings,
+        backing.fog.is_some().into(),
+        0,
+    ]);
+    bytes.whole(&fog.densities.map(u32::from));
+
+    bytes.0
+}
+
+/// Returns the colour that a scene starts with.
+fn backdrop(backing: &Backing) -> Color {
+    if backing.alpha == 0 {
+        return Color::TRANSPARENT;
+    }
+
+    let [r, g, b] = [0, 5, 10].map(|shift| match backing.colour >> shift & 31 {
+        0 => 0.0,
+        part => f64::from(part * 2 + 1) / 63.0,
+    });
+    Color { r, g, b, a: 1.0 }
+}
+
+fn attachment(view: &TextureView, load: LoadOp<Color>) -> RenderPassColorAttachment<'_> {
+    RenderPassColorAttachment {
+        view,
+        depth_slice: None,
+        resolve_target: None,
+        ops: Operations {
+            load,
+            store: StoreOp::Store,
+        },
+    }
+}
+
+fn depths(
+    canvas: &Canvas,
+    depth: LoadOp<f32>,
+    stencil: LoadOp<u32>,
+) -> RenderPassDepthStencilAttachment<'_> {
+    RenderPassDepthStencilAttachment {
+        view: &canvas.depths,
+        depth_ops: Some(Operations {
+            load: depth,
+            store: StoreOp::Store,
+        }),
+        stencil_ops: Some(Operations {
+            load: stencil,
+            store: StoreOp::Store,
+        }),
+    }
+}

@@ -25,6 +25,7 @@ translated names for scripts and cutscenes, and names for ships, weapons, and pl
 | Option | What it does |
 |---|---|
 | Smooth | Everything moves as smoothly as the display can show it, instead of in the original's 30 steps a second |
+| Sharp | Ships, planets, and everything else in three dimensions is drawn in the size of the window, instead of in 256 by 192 pixels |
 | Lit buttons | Buttons light up whenever they are pressed, which the original often leaves out |
 | Large touch areas | The whole row of a post on the crew's chart can be touched, and not only the lower part of its name |
 | Skip logos | The game starts at the title screen, without the logos and the opening |

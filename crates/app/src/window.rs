@@ -1,5 +1,4 @@
 use std::{
-    borrow::Cow,
     collections::VecDeque,
     error::Error,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
@@ -7,19 +6,19 @@ use std::{
 };
 
 use eframe::egui::{
-    self, Align2, CentralPanel, Color32, ColorImage, InputState, Key, MouseWheelUnit, Panel,
-    PointerButton, Popup, PopupCloseBehavior, Pos2, Rect, Slider, TextureHandle, TextureOptions,
-    Ui, Vec2, ViewportBuilder,
+    self, Align2, CentralPanel, Color32, InputState, Key, MouseWheelUnit, Panel, PointerButton,
+    Popup, PopupCloseBehavior, Pos2, Rect, Slider, Ui, Vec2, ViewportBuilder,
     containers::menu::{MenuButton, MenuConfig},
     vec2,
 };
 use perihelion_debugger::{Playback, Request, Session, view::Options};
 use perihelion_game::{Buttons, GameData, Input, TextSpeed, Typed};
-use perihelion_graphics::{Frame, HEIGHT, Share, WIDTH};
+use perihelion_graphics::{HEIGHT, Share, WIDTH};
 use perihelion_view::GameView;
 
 use crate::{
     audio::Audio,
+    display::Display,
     settings::{Settings, SettingsFile},
     storage::Storage,
 };
@@ -59,8 +58,7 @@ struct Window {
     session: Arc<Mutex<Session>>,
     data: Arc<GameData>,
     view: GameView,
-    /// Pictures of the lower and the upper screen.
-    screens: [TextureHandle; 2],
+    display: Display,
     /// Times at which the last steps of the screens were due.
     stepped: [f64; 2],
     /// Whether the screens already show the end of their last steps.
@@ -118,19 +116,13 @@ pub fn open(
         "Perihelion",
         native,
         Box::new(move |creation| {
-            let black = ColorImage::filled([WIDTH, HEIGHT], Color32::BLACK);
-            let screens = ["lower", "upper"].map(|name| {
-                let picture = black.clone();
-                creation
-                    .egui_ctx
-                    .load_texture(name, picture, TextureOptions::NEAREST)
-            });
+            let display = Display::new(creation, settings.is_sharp)?;
 
             Ok(Box::new(Window {
                 session,
                 data,
                 view,
-                screens,
+                display,
                 stepped: [0.0; 2],
                 is_settled: true,
                 options,
@@ -229,7 +221,13 @@ impl eframe::App for Window {
 
         let background = egui::Frame::new().fill(Color32::BLACK);
         CentralPanel::default().frame(background).show(ui, |ui| {
-            let [upper, lower] = arrange(ui.max_rect(), ui.pixels_per_point());
+            let density = ui.pixels_per_point();
+            let [upper, lower] = arrange(ui.max_rect(), density);
+            let scale = (upper.height() * density / SCREEN.y).round() as u32;
+            if self.display.adapt(self.settings.is_sharp, scale) {
+                self.is_settled = false;
+                ui.ctx().request_repaint();
+            }
 
             if draws {
                 self.show_screens(ui, upper, lower);
@@ -288,16 +286,7 @@ impl Window {
                 WHOLE
             }
         });
-        let frames = self.view.between(shares);
-        let moves = frames
-            .iter()
-            .any(|frame| matches!(frame, Some(Cow::Owned(_))));
-
-        for (screen, frame) in self.screens.iter_mut().zip(frames) {
-            if let Some(frame) = frame {
-                screen.set(image(&frame), TextureOptions::NEAREST);
-            }
-        }
+        let moves = self.display.draw(&self.view, shares);
         self.is_settled = shares == [WHOLE; 2];
 
         moves
@@ -348,6 +337,8 @@ impl Window {
         let settings = &mut self.settings;
         ui.checkbox(&mut settings.is_smooth, "Smooth")
             .on_hover_text("Everything moves as smoothly as the display can show it");
+        ui.checkbox(&mut settings.is_sharp, "Sharp")
+            .on_hover_text("Ships and everything else in three dimensions are drawn as large as the window, and not in the size of the original");
         ui.checkbox(&mut settings.lights_buttons, "Lit buttons")
             .on_hover_text("Buttons light up whenever they are pressed");
         ui.checkbox(&mut settings.widens_touch, "Large touch areas")
@@ -370,7 +361,7 @@ impl Window {
     fn show_screens(&mut self, ui: &mut Ui, upper: Rect, lower: Rect) {
         let whole = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
         for (layer, place) in [(LOWER, lower), (UPPER, upper)] {
-            let texture = self.screens[layer].id();
+            let texture = self.display.picture(layer);
             ui.painter().image(texture, place, whole, Color32::WHITE);
         }
 
@@ -514,17 +505,6 @@ fn typed(input: &InputState) -> Vec<Typed> {
         }
     }
     keys
-}
-
-fn image(frame: &Frame) -> ColorImage {
-    let widen = |component: u8| component << 2 | component >> 4;
-    // The original alternates between both. The copy is steady, and also what it shows last.
-    let pixels = frame
-        .copied()
-        .map(|[red, green, blue]| Color32::from_rgb(widen(red), widen(green), widen(blue)))
-        .collect();
-
-    ColorImage::new([WIDTH, HEIGHT], pixels)
 }
 
 fn lock(session: &Mutex<Session>) -> MutexGuard<'_, Session> {

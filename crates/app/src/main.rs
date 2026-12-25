@@ -1,6 +1,7 @@
 //! Runs the game, with its debugger on a local web page.
 
 mod audio;
+mod display;
 mod names;
 mod settings;
 mod storage;

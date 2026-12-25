@@ -14,6 +14,9 @@ pub struct Settings {
     /// Whether everything moves as smoothly as the display can show it, and not in the original's
     /// steps.
     pub is_smooth: bool,
+    /// Whether scenes in three dimensions are drawn in the size of the window, and not in that of
+    /// the original.
+    pub is_sharp: bool,
     /// How fast text appears.
     pub text_speed: TextSpeed,
     /// Whether buttons light up in any case when they are pressed.
@@ -30,6 +33,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             is_smooth: true,
+            is_sharp: true,
             text_speed: TextSpeed::Fast,
             lights_buttons: true,
             widens_touch: true,

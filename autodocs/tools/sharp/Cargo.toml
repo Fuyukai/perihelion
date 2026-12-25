@@ -1,0 +1,18 @@
+[package]
+name = "sharp"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Not part of the project, which has no use for a graphics card without a window.
+[workspace]
+
+[dependencies]
+perihelion-game = { path = "../../../crates/game" }
+perihelion-gpu = { path = "../../../crates/gpu" }
+perihelion-graphics = { path = "../../../crates/graphics" }
+perihelion-rom = { path = "../../../crates/rom" }
+perihelion-script = { path = "../../../crates/script" }
+perihelion-view = { path = "../../../crates/view" }
+pollster = "1"
+wgpu = { version = "30", default-features = false, features = ["gles", "std", "vulkan", "wgsl"] }

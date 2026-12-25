@@ -10,6 +10,7 @@ perihelion-debugger.workspace = true
 perihelion-game.workspace = true
 perihelion-rom.workspace = true
 perihelion-script.workspace = true
+perihelion-gpu.workspace = true
 perihelion-graphics.workspace = true
 perihelion-sound.workspace = true
 perihelion-view.workspace = true

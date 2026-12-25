@@ -143,30 +143,28 @@ See [sound.md](sound.md). Still open:
 
 ## Rendering
 
-There is one software renderer with the accuracy of the DS, compared pixel for pixel at
-its own size. An option to draw larger is still to come. Every scene moves as
+There is a software renderer with the accuracy of the DS, compared pixel for pixel at
+its own size. The option "Sharp" draws larger with the graphics card. See [sharpness.md](sharpness.md). Every scene moves as
 smoothly as the display can show it. See [smoothness.md](smoothness.md).
 
 ## After that
 
-Every scene of the game for one player runs. Next are rendering controls in egui.
+Every scene of the game for one player runs. The options that change pictures are in the window.
 
 ## Polish, and later ideas
 
 Asked for by the owner on 2026-12-24. The estimates come from reading the code, not from trials.
 
-1. **A wgpu renderer for higher resolutions.** Feasible, and the largest of these. The commands and
-   the geometry can stay, and only `raster.rs` needs a counterpart. The rules of the DS for edges,
-   fog, translucent polygons, and depth need care in shaders. The software renderer stays as the reference for
-   comparisons. The flat layers stay at their own size, or are scaled. The window uses
-   `glow` now, and `eframe` can use `wgpu` instead.
-2. **The game in the browser, next to the debugger.** Feasible. The crates below `app` and
+1. **The game in the browser, next to the debugger.** Feasible. The crates below `app` and
    `debugger` are plain Rust with little that depends on the system, and `eframe`, `wgpu`, and `cpal` all have
    web versions. To be replaced: files (the player picks a ROM, which stays in the browser, and
-   saves go to its storage), the server (the page calls the session directly), and threads. Open
-   questions are the speed of the software renderer in WebAssembly, and the memory that the history
-   takes. A first trial is to build `game` and `view` for `wasm32-unknown-unknown` and to time a
-   pass. It does not need the wgpu renderer.
+   saves go to its storage), the server (the page calls the session directly), and threads. An open
+   question is the memory that the history takes. On 2026-12-25 the software renderer took 10 to 24 ms for both
+   screens in WebAssembly with one thread, and a step of the game 1 to 14 ms. That is enough for the original's
+   30 steps a second, but tight for "Smooth" at 60. The `gpu` crate keeps to the limits of WebGL2, but has not
+   run in a browser.
+2. **Sharp pictures on monitors.** The monitor in NAVI and GAME, and the glints, are copies of a screen in the
+   original's size. They could be copied from the sharp picture instead.
 
 ## Also open
 
