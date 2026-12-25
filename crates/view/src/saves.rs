@@ -1,11 +1,9 @@
 use perihelion_game::{
     Button, Errand, Face, Game, GameData, Message, Notice, Phase, SaveScreen, Slot, Summary,
 };
-use perihelion_graphics::{
-    Backdrop, Command, Fade, Object, Picture, Plane, SpaceFrame, SpriteSheet,
-};
+use perihelion_graphics::{Backdrop, Command, Fade, Object, Picture, Plane, SpriteSheet};
 
-use crate::{ViewError, panel::paint, sky::UPPER, stage::load, station::Station};
+use crate::{Shot, ViewError, panel::paint, sky::UPPER, stage::load, station::Station};
 
 const FRAME_PRIORITY: u8 = 0;
 const LIST_PRIORITY: u8 = 2;
@@ -35,23 +33,18 @@ impl SavesView {
         })
     }
 
-    /// Prepares a screen for drawing, and returns what is not in three dimensions.
+    /// Returns what a screen shows.
     pub fn arrange(
         &mut self,
         data: &GameData,
         game: &Game,
         saves: &SaveScreen,
         layer: usize,
-    ) -> Result<Picture, ViewError> {
+    ) -> Result<Shot, ViewError> {
         let commands = self.commands(data, game, saves, layer)?;
-        self.station.prepare(&game.world, &commands, layer);
+        let scene = self.station.record(&game.world, commands, layer);
 
-        Ok(self.picture(saves, layer))
-    }
-
-    /// Draws a screen as it was prepared last.
-    pub fn draw(&self, layer: usize) -> SpaceFrame {
-        self.station.draw(layer)
+        Ok(Shot::new(scene, self.picture(saves, layer)))
     }
 
     /// Returns the commands that draw a screen.

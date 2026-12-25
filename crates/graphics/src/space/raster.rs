@@ -1,6 +1,9 @@
+use std::ops::Range;
+
 use super::edge::{Blend, Coverage, Edge};
 use super::geometry::{Geometry, Polygon};
 use super::texture::{Texture, TextureMemory};
+use crate::bands::{draw_rows, split};
 use crate::flat::{Colour, HEIGHT, WIDTH};
 
 const OPAQUE: u8 = 31;
@@ -120,14 +123,20 @@ pub fn draw(geometry: &Geometry, textures: &TextureMemory, backing: &Backing) ->
     let mut canvas = Canvas {
         layers: [vec![empty; WIDTH * HEIGHT], vec![empty; WIDTH * HEIGHT]],
     };
-    for polygon in &geometry.shown {
-        let brush = Brush {
-            polygon,
-            texture: Texture::new(textures, polygon.texture, polygon.palette),
-            highlights: &backing.highlights,
+    let [front, behind] = &mut canvas.layers;
+    draw_rows(split(front).zip(split(behind)), |rows, (front, behind)| {
+        let mut band = Band {
+            rows,
+            layers: [front, behind],
         };
-        canvas.fill(&brush);
-    }
+        for polygon in &geometry.shown {
+            band.fill(&Brush {
+                polygon,
+                texture: Texture::new(textures, polygon.texture, polygon.palette),
+                highlights: &backing.highlights,
+            });
+        }
+    });
 
     if let Some(colours) = &backing.outlines {
         canvas.outline(colours);
@@ -348,7 +357,13 @@ struct Canvas {
     layers: [Vec<Cell>; 2],
 }
 
-impl Canvas {
+/// Some rows of the pixels, into which polygons are drawn.
+struct Band<'canvas> {
+    rows: Range<usize>,
+    layers: [&'canvas mut [Cell]; 2],
+}
+
+impl Band<'_> {
     fn fill(&mut self, brush: &Brush) {
         let polygon = brush.polygon;
         let [top, bottom] = polygon.lines();
@@ -357,12 +372,21 @@ impl Canvas {
             return;
         }
 
+        let lines = top..bottom.max(top + 1).min(self.rows.end as i32);
+        let first = self.rows.start as i32;
+        if lines.end <= first || lines.is_empty() {
+            return;
+        }
+
         let mut left = Side::new(polygon, false);
         let mut right = Side::new(polygon, true);
-        for line in top..bottom.max(top + 1).min(HEIGHT as i32) {
+        for line in lines {
             if line > top {
                 left.advance(line);
                 right.advance(line);
+            }
+            if line < first {
+                continue;
             }
 
             self.fill_line(
@@ -417,7 +441,7 @@ impl Canvas {
 
             blend.go_to(x);
             let depth = blend.depth(start.depth, end.depth);
-            let at = line as usize * WIDTH + x as usize;
+            let at = (line as usize - self.rows.start) * WIDTH + x as usize;
             self.put(brush, at, depth, cover, || {
                 let shade = std::array::from_fn(|at| blend.value(start.shade[at], end.shade[at]));
                 let point = std::array::from_fn(|at| {
@@ -474,7 +498,9 @@ impl Canvas {
             edge: cover.map(Slope::next),
         };
     }
+}
 
+impl Canvas {
     /// Draws lines where a polygon is in front of one from another group.
     fn outline(&mut self, colours: &[u16; 8]) {
         const HALF: u8 = 16;

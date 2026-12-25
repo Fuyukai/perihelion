@@ -1,12 +1,10 @@
 use perihelion_game::{
     Battle, BattleEvent, Board, Crew, Foe, Game, GameData, Key, Retreat, Vessel, Weapon,
 };
-use perihelion_graphics::{
-    Backdrop, Command, Fade, Frame, Object, Picture, Plane, SpaceFrame, SpriteSheet,
-};
+use perihelion_graphics::{Backdrop, Command, Fade, Frame, Object, Picture, Plane, SpriteSheet};
 
 use crate::{
-    ViewError,
+    Shot, ViewError,
     battlefield::BattleCast,
     glints::GlintView,
     monitor::Monitor,
@@ -52,27 +50,27 @@ impl BattleView {
         })
     }
 
-    /// Prepares a screen for drawing, and returns what is not in three dimensions.
+    /// Returns what a screen shows.
     pub fn arrange(
         &mut self,
         data: &GameData,
         game: &Game,
         battle: &Battle,
         layer: usize,
-    ) -> Result<Picture, ViewError> {
+    ) -> Result<Shot, ViewError> {
         /// How many pictures the monitor in the cockpit is behind.
         const DELAY: usize = 1;
 
         let commands = self.commands(data, game, battle, layer)?;
         self.meet(data, battle)?;
-        if let Some(cast) = &mut self.cast {
-            cast.prepare(&commands, game.world.clock, battle, layer);
+        let scene = self.cast.as_mut().map(|cast| {
             if layer != UPPER {
                 cast.show_monitor(self.monitor.outside(DELAY));
             }
-        }
+            cast.record(commands, game.world.clock, battle, layer)
+        });
 
-        Ok(self.picture(battle, layer))
+        Ok(Shot::new(scene, self.picture(battle, layer)))
     }
 
     /// Returns the commands that draw a screen.
@@ -97,15 +95,13 @@ impl BattleView {
         Ok(commands)
     }
 
-    /// Keeps a screen, on which later ones depend.
-    pub fn watch(&mut self, frame: &Frame, clock: u32, layer: usize) {
+    /// Keeps the upper screen, on which later ones depend.
+    pub fn watch(&mut self, frame: &Frame, clock: u32) {
         /// Passes of the main loop for each picture of the upper screen.
         const PASSES: u32 = 2;
 
-        if layer == UPPER {
-            self.glints.watch(frame, layer);
-            self.monitor.watch(frame, clock * PASSES);
-        }
+        self.glints.watch(frame, UPPER);
+        self.monitor.watch(frame, clock * PASSES);
     }
 
     /// Returns what a screen shows apart from the scene in three dimensions.
@@ -134,14 +130,6 @@ impl BattleView {
             }
         }
         Ok(())
-    }
-
-    /// Draws a screen as it was prepared last.
-    pub fn draw(&self, layer: usize) -> SpaceFrame {
-        self.cast
-            .as_ref()
-            .map(|cast| cast.draw(layer))
-            .unwrap_or_default()
     }
 
     fn upper(&self, battle: &Battle) -> Picture {

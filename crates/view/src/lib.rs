@@ -19,6 +19,7 @@ mod port;
 mod props;
 mod results;
 mod saves;
+mod shot;
 mod sky;
 mod stage;
 mod station;
@@ -29,16 +30,9 @@ mod voyage;
 use perihelion_rom::RomError;
 use thiserror::Error;
 
-pub use game::GameView;
+use shot::Shot;
 
-/// The moment that a picture shows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Moment {
-    /// The last step of a layer, as in the original.
-    Now,
-    /// Halfway to the next step of a layer, right after a step of the other.
-    Ahead,
-}
+pub use game::GameView;
 
 /// An error raised while loading pictures.
 #[derive(Debug, Error)]

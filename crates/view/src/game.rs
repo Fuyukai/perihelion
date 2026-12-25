@@ -1,12 +1,12 @@
-use std::{panic::resume_unwind, thread};
+use std::{borrow::Cow, panic::resume_unwind, thread};
 
 use perihelion_game::{Dialogue, Game, GameData, SceneState};
-use perihelion_graphics::{Command, Fade, Frame, Picture};
+use perihelion_graphics::{Command, Fade, Frame, Picture, Share};
 
 use crate::{
-    Moment, ViewError, battle::BattleView, config::ConfigView, cutscene::CutsceneView,
+    Shot, ViewError, battle::BattleView, config::ConfigView, cutscene::CutsceneView,
     encounter::EncounterView, library::LibraryView, map::MapView, port::PortView,
-    results::ResultsView, saves::SavesView, stage::StageView, title::TitleView,
+    results::ResultsView, saves::SavesView, shot::Reel, stage::StageView, title::TitleView,
     title_menu::TitleMenuView, voyage::VoyageView,
 };
 
@@ -28,6 +28,8 @@ pub struct GameView {
     encounter: EncounterView,
     battle: BattleView,
     results: ResultsView,
+    /// What each screen showed last.
+    reels: [Reel; 2],
 }
 
 impl GameView {
@@ -47,122 +49,79 @@ impl GameView {
             encounter: EncounterView::new(data)?,
             battle: BattleView::new(data)?,
             results: ResultsView::new(data)?,
+            reels: Default::default(),
         })
     }
 
-    /// Draws the lower screen for layer 0, and the upper one for layer 1.
+    /// Takes in what a screen shows after a step of the game: the lower one for layer 0, and the
+    /// upper one for layer 1.
     ///
-    /// `moments` says what to show of each layer, if anything. A layer without a picture
-    /// in the result keeps its last one. Scenes that do not work yet have none.
-    pub fn draw(
-        &mut self,
-        data: &GameData,
-        game: &Game,
-        moments: [Option<Moment>; 2],
-    ) -> Result<[Option<Frame>; 2], ViewError> {
-        if self.needs_upper(game) && moments.iter().all(Option::is_some) {
-            let [lower, upper] = moments;
-            let [_, upper] = self.draw(data, game, [None, upper])?;
-            let [lower, _] = self.draw(data, game, [lower, None])?;
-            return Ok([lower, upper]);
-        }
-
-        let mut pictures = [None, None];
-        let whiteness = game.curtain.whiteness();
-
-        for (layer, moment) in moments.into_iter().enumerate() {
-            let Some(moment) = moment else {
-                continue;
-            };
-
-            pictures[layer] = self
-                .arrange(data, game, layer, moment)?
-                .map(|picture| Picture {
-                    whiteness,
-                    scene_priority: SCENE_PRIORITY,
-                    ..picture
-                });
-        }
-
-        let view = &*self;
-        let finish = |layer: usize, picture: Option<Picture>| {
-            let picture = picture?;
-            let scene = match game.scene_state() {
-                SceneState::Map(_) => view.map.draw(layer),
-                SceneState::Voyage(_) => view.voyage.draw(layer),
-                SceneState::Port(_) => view.port.draw(layer),
-                SceneState::Saves(_) => view.saves.draw(layer),
-                SceneState::Title(_) => view.title.draw(layer),
-                SceneState::TitleMenu(_) => view.title_menu.draw(layer),
-                SceneState::Config(_) => view.config.draw(layer),
-                SceneState::Library(_) => view.library.draw(layer),
-                SceneState::Encounter(_) => view.encounter.draw(layer),
-                SceneState::Battle(_) => view.battle.draw(layer),
-                SceneState::Results(_) => view.results.draw(layer),
-                SceneState::Dialogue(_) | SceneState::None => {
-                    view.cutscenes.draw(&game.world, layer)
-                }
-            };
-            Some(picture.draw(&scene))
+    /// The lower one can have a copy of the upper one, which has to come first then. Returns whether
+    /// there is anything new, which scenes that do not work yet never have.
+    pub fn step(&mut self, data: &GameData, game: &Game, layer: usize) -> Result<bool, ViewError> {
+        let Some(shot) = self.arrange(data, game, layer)? else {
+            return Ok(false);
         };
-        let [lower, upper] = pictures;
-        if lower.is_none() || upper.is_none() {
-            let frames = [finish(0, lower), finish(1, upper)];
-            self.watch(game, &frames);
-            return Ok(frames);
-        }
 
-        let frames = thread::scope(|scope| {
-            let upper = scope.spawn(|| finish(1, upper));
-            let lower = finish(0, lower);
+        let whiteness = game.curtain.whiteness();
+        let shot = shot.with(|picture| Picture {
+            whiteness,
+            scene_priority: SCENE_PRIORITY,
+            ..picture
+        });
+        self.watch(game, &shot, layer);
+        self.reels[layer].push(shot);
+        Ok(true)
+    }
+
+    /// Returns a screen as the original draws it, once there is something to see.
+    pub fn frame(&self, layer: usize) -> Option<&Frame> {
+        self.reels[layer].frame()
+    }
+
+    /// Forgets how the last steps came about, because the game went on somewhere else.
+    pub fn cut(&mut self) {
+        self.reels.iter_mut().for_each(Reel::cut);
+    }
+
+    /// Draws both screens at a moment between their last two steps.
+    pub fn between(&self, shares: [Share; 2]) -> [Option<Cow<'_, Frame>>; 2] {
+        let [lower, upper] = &self.reels;
+
+        thread::scope(|scope| {
+            let upper = scope.spawn(|| upper.between(shares[1]));
+            let lower = lower.between(shares[0]);
             [
                 lower,
                 upper.join().unwrap_or_else(|panic| resume_unwind(panic)),
             ]
-        });
-        self.watch(game, &frames);
-        Ok(frames)
+        })
     }
 
     /// Keeps pictures that later ones depend on.
-    fn watch(&mut self, game: &Game, frames: &[Option<Frame>; 2]) {
-        for (layer, frame) in frames.iter().enumerate() {
-            let Some(frame) = frame else {
-                continue;
-            };
-
-            match game.scene_state() {
-                SceneState::Voyage(voyage) if layer == 1 => {
-                    self.voyage.watch(frame, voyage.passes);
-                }
-                SceneState::Title(_) => self.title.watch(frame, layer),
-                SceneState::Encounter(_) => self.encounter.watch(frame, layer),
-                SceneState::Results(_) => self.results.watch(frame, layer),
-                SceneState::Battle(_) => self.battle.watch(frame, game.world.clock, layer),
-                _ => {}
+    fn watch(&mut self, game: &Game, shot: &Shot, layer: usize) {
+        match game.scene_state() {
+            SceneState::Voyage(voyage) if layer == 1 => {
+                self.voyage.watch(shot.frame(), voyage.passes);
             }
+            SceneState::Title(_) => self.title.watch(shot.frame(), layer),
+            SceneState::Encounter(_) => self.encounter.watch(shot.frame(), layer),
+            SceneState::Results(_) => self.results.watch(shot.frame(), layer),
+            SceneState::Battle(_) if layer == 1 => {
+                self.battle.watch(shot.frame(), game.world.clock);
+            }
+            _ => {}
         }
     }
 
-    /// Tells whether the lower screen has a copy of the upper one.
-    fn needs_upper(&self, game: &Game) -> bool {
-        game.battle().is_some() || game.voyage().is_some() && game.world.shows_outside
-    }
-
-    /// Prepares a layer for drawing, and collects what is not in three dimensions.
+    /// Returns what a screen shows, if its scene works.
     fn arrange(
         &mut self,
         data: &GameData,
         game: &Game,
         layer: usize,
-        moment: Moment,
-    ) -> Result<Option<Picture>, ViewError> {
-        // Only cutscenes can show a moment between two steps.
-        if moment == Moment::Ahead && !matches!(game.scene_state(), SceneState::Dialogue(_)) {
-            return Ok(None);
-        }
-
-        let picture = match game.scene_state() {
+    ) -> Result<Option<Shot>, ViewError> {
+        let shot = match game.scene_state() {
             SceneState::Map(map) => self.map.arrange(data, game, map, layer),
             SceneState::Voyage(voyage) => self.voyage.arrange(data, game, voyage, layer),
             SceneState::Port(port) => self.port.arrange(data, game, port, layer),
@@ -177,20 +136,14 @@ impl GameView {
             SceneState::Battle(battle) => self.battle.arrange(data, game, battle, layer),
             SceneState::Results(results) => self.results.arrange(data, game, results, layer),
             SceneState::Dialogue(dialogue) => {
-                let world = &game.world;
-                if !self
-                    .cutscenes
-                    .arrange(data, world, dialogue, layer, moment)?
-                {
-                    return Ok(None);
-                }
-
-                self.picture(data, dialogue, layer)
+                let scene = self.cutscenes.record(data, &game.world, dialogue, layer)?;
+                let picture = self.picture(data, dialogue, layer)?;
+                Ok(Shot::new(Some(scene), picture))
             }
             SceneState::None => return Ok(None),
         };
 
-        picture.map(Some)
+        shot.map(Some)
     }
 
     /// Collects the parts of a dialogue screen that are not in three dimensions.
@@ -236,8 +189,7 @@ impl GameView {
             SceneState::Battle(battle) => self.battle.commands(data, game, battle, layer),
             SceneState::Results(results) => self.results.commands(data, game, results, layer),
             SceneState::Dialogue(dialogue) => {
-                self.cutscenes
-                    .commands(data, &game.world, dialogue, layer, Moment::Now)
+                self.cutscenes.commands(data, &game.world, dialogue, layer)
             }
             SceneState::None => Ok(Vec::new()),
         }

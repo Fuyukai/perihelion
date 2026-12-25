@@ -1,6 +1,9 @@
 use std::ops::Range;
 
-use crate::SpaceFrame;
+use crate::{
+    SpaceFrame,
+    bands::{draw_rows, split},
+};
 
 /// Width of a screen in pixels.
 pub const WIDTH: usize = 256;
@@ -369,28 +372,39 @@ impl Picture {
         let mut planes: Vec<_> = self.planes.iter().enumerate().collect();
         planes.sort_by_key(|(_, (plane, _))| plane.priority);
 
-        let mut pixels = Vec::with_capacity(WIDTH * HEIGHT);
-        for y in 0..HEIGHT {
-            for (x, sprite) in self.sprites(y).into_iter().enumerate() {
-                let behind = || self.scene_colour(scene, x, y);
-                let front = self.pixel(&planes, sprite, [x, y], None);
-                let colour = front
-                    .filter(|front| front.priority < self.scene_priority)
-                    .and_then(|front| {
-                        let glow = front.glow?;
-                        let next = self.pixel(&planes, sprite, [x, y], Some(front.source));
-                        let next = self.foremost(next, behind)?;
-                        Some(mix([front.colour, next], glow))
-                    })
-                    .or_else(|| self.foremost(front, behind));
-                let colour = colour.unwrap_or_else(|| self.plane_palette.colour(0, 0));
-                pixels.push(colour);
+        let mut pixels = vec![Colour::default(); WIDTH * HEIGHT];
+        draw_rows(split(&mut pixels), |rows, pixels| {
+            for (y, row) in rows.zip(pixels.chunks_mut(WIDTH)) {
+                self.draw_row(&planes, scene, y, row);
             }
-        }
+        });
 
         Frame {
             pixels,
             whiteness: self.whiteness,
+        }
+    }
+
+    fn draw_row(
+        &self,
+        planes: &[(usize, &(Plane, Fade))],
+        scene: &SpaceFrame,
+        y: usize,
+        pixels: &mut [Colour],
+    ) {
+        for ((x, sprite), pixel) in self.sprites(y).into_iter().enumerate().zip(pixels) {
+            let behind = || self.scene_colour(scene, x, y);
+            let front = self.pixel(planes, sprite, [x, y], None);
+            let colour = front
+                .filter(|front| front.priority < self.scene_priority)
+                .and_then(|front| {
+                    let glow = front.glow?;
+                    let next = self.pixel(planes, sprite, [x, y], Some(front.source));
+                    let next = self.foremost(next, behind)?;
+                    Some(mix([front.colour, next], glow))
+                })
+                .or_else(|| self.foremost(front, behind));
+            *pixel = colour.unwrap_or_else(|| self.plane_palette.colour(0, 0));
         }
     }
 

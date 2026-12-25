@@ -1,15 +1,15 @@
-use std::{collections::BTreeMap, ops::Range};
+use std::{collections::BTreeMap, ops::Range, sync::Arc};
 
 use perihelion_film::Film;
 use perihelion_fixed::sine_cosine;
 use perihelion_game::{Area, Face, Game, GameData, Light, Scenery, Unit, Voyage, World};
 use perihelion_graphics::{
     Backdrop, Backing, Camera, Command, Fade, Frame, Geometry, Lens, Object, ObjectWindow, Picture,
-    Plane, Pose, Skin, SpaceFrame, SpriteSheet, TextureMemory, draw,
+    Plane, Pose, Skin, SpriteSheet, TextureMemory,
 };
 
 use crate::{
-    Moment, ViewError,
+    Shot, ViewError,
     effects::EffectView,
     glimmer::Glimmer,
     monitor::Monitor,
@@ -88,7 +88,7 @@ struct Cast {
     cockpit: Prop,
     monitor: Prop,
     effects: EffectView,
-    memory: TextureMemory,
+    memory: Arc<TextureMemory>,
     glimmers: [Vec<Glimmer>; 2],
     engine: Geometry,
 }
@@ -163,7 +163,7 @@ impl Cast {
             cockpit,
             monitor,
             effects,
-            memory,
+            memory: Arc::new(memory),
             glimmers,
             engine: Geometry::default(),
         })
@@ -179,7 +179,7 @@ impl Cast {
         };
 
         for glimmer in &self.glimmers[layer] {
-            glimmer.show(&mut self.memory, clock);
+            glimmer.show(Arc::make_mut(&mut self.memory), clock);
         }
     }
 
@@ -289,8 +289,7 @@ impl Cast {
         } else {
             self.flagship(&camera, clock, &mut commands);
         }
-        self.effects
-            .draw(&voyage.effects, &camera, Moment::Now, &mut commands);
+        self.effects.draw(&voyage.effects, &camera, &mut commands);
 
         commands
     }
@@ -336,8 +335,6 @@ pub struct VoyageView {
     film: Film,
     outside: Monitor,
     cast: Option<Cast>,
-    /// The geometry engine with the polygons of each screen.
-    prepared: [Geometry; 2],
 }
 
 impl VoyageView {
@@ -355,35 +352,39 @@ impl VoyageView {
                 .ok_or_else(|| ViewError::Format(FILM.to_owned()))?,
             outside: Monitor::default(),
             cast: None,
-            prepared: <[Geometry; 2]>::default(),
         })
     }
 
-    /// Prepares a screen for drawing, and returns what is not in three dimensions.
+    /// Returns what a screen shows.
     pub fn arrange(
         &mut self,
         data: &GameData,
         game: &Game,
         voyage: &Voyage,
         layer: usize,
-    ) -> Result<Picture, ViewError> {
+    ) -> Result<Shot, ViewError> {
         let commands = self.commands(data, game, voyage, layer)?;
-        if let Some(cast) = &mut self.cast {
-            for command in &commands {
-                cast.engine.run(command);
-            }
-            cast.glimmer(&game.world, voyage, layer);
-            self.prepared[layer].clone_from(&cast.engine);
-        }
         if layer != UPPER {
             self.show_monitor(&game.world, voyage);
         }
+        let scene = self.cast.as_mut().map(|cast| {
+            let backing = Backing {
+                colour: COLOUR,
+                alpha: 31,
+                highlights: cast.area.highlights,
+                outlines: None,
+                fog: None,
+            };
+            cast.glimmer(&game.world, voyage, layer);
+            cast.engine.record(commands, &cast.memory, backing)
+        });
 
-        Ok(if layer == UPPER {
+        let picture = if layer == UPPER {
             self.upper(voyage)
         } else {
             self.lower(voyage)
-        })
+        };
+        Ok(Shot::new(scene, picture))
     }
 
     /// Keeps the upper screen for the monitor.
@@ -408,23 +409,7 @@ impl VoyageView {
                 .unwrap_or_default()
         };
 
-        Monitor::show(picture, cast.monitor.skin, &mut cast.memory);
-    }
-
-    /// Draws a screen as it was prepared last.
-    pub fn draw(&self, layer: usize) -> SpaceFrame {
-        let Some(cast) = &self.cast else {
-            return SpaceFrame::default();
-        };
-        let backing = Backing {
-            colour: COLOUR,
-            alpha: 31,
-            highlights: cast.area.highlights,
-            outlines: None,
-            fog: None,
-        };
-
-        draw(&self.prepared[layer], &cast.memory, &backing)
+        Monitor::show(picture, cast.monitor.skin, Arc::make_mut(&mut cast.memory));
     }
 
     /// Returns the commands that draw a screen.

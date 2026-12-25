@@ -1,13 +1,12 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
-use perihelion_fixed::halfway_angle;
 use perihelion_game::{Actor, CameraPose, Cutscene, Dialogue, GameData, Light, World};
 use perihelion_graphics::{
-    Backing, Camera, Command, Geometry, Lens, MotionSet, Pose, SpaceFrame, TextureMemory, draw,
+    Backing, Camera, Command, Geometry, Lens, MotionSet, Pose, SpaceScene, TextureMemory,
 };
 
 use crate::{
-    Moment, ViewError,
+    ViewError,
     effects::EffectView,
     props::{BACKDROP_SIZE, Prop, Shelf, aim, drift, lights, load_prop, look_through, reset},
 };
@@ -65,11 +64,9 @@ impl Cast {
 /// Draws the cutscenes of the dialogue scene.
 #[derive(Debug)]
 pub struct CutsceneView {
-    memory: TextureMemory,
+    memory: Arc<TextureMemory>,
     /// The geometry engine, which keeps some of its state from one layer to the other.
     engine: Geometry,
-    /// The engine with the polygons of each layer.
-    prepared: [Geometry; 2],
     shelves: [Shelf; 2],
     casts: [Cast; 2],
     effects: EffectView,
@@ -106,43 +103,23 @@ impl CutsceneView {
         }
 
         Ok(Self {
-            memory,
+            memory: Arc::new(memory),
             engine,
-            prepared: <[Geometry; 2]>::default(),
             shelves: [lower, upper],
             casts: <[Cast; 2]>::default(),
             effects,
         })
     }
 
-    /// Prepares a layer of the scene for drawing, and returns whether there is anything new.
-    pub fn arrange(
+    /// Returns the picture of a layer of the scene.
+    pub fn record(
         &mut self,
         data: &GameData,
         world: &World,
         dialogue: &Dialogue,
         layer: usize,
-        moment: Moment,
-    ) -> Result<bool, ViewError> {
-        let commands = self.commands(data, world, dialogue, layer, moment)?;
-        if commands.is_empty() {
-            return Ok(false);
-        }
-
-        let mut engine = self.engine.clone();
-        for command in &commands {
-            engine.run(command);
-        }
-        if moment == Moment::Now {
-            self.engine.clone_from(&engine);
-        }
-        self.prepared[layer] = engine;
-
-        Ok(true)
-    }
-
-    /// Draws a layer as it was prepared last.
-    pub fn draw(&self, world: &World, layer: usize) -> SpaceFrame {
+    ) -> Result<SpaceScene, ViewError> {
+        let commands = self.commands(data, world, dialogue, layer)?;
         let backing = Backing {
             colour: 0,
             alpha: 31,
@@ -151,29 +128,20 @@ impl CutsceneView {
             fog: None,
         };
 
-        draw(&self.prepared[layer], &self.memory, &backing)
+        Ok(self.engine.record(commands, &self.memory, backing))
     }
 
     /// Returns the commands that draw a layer of the scene.
-    ///
-    /// There are none if nothing can be shown between two steps.
     pub fn commands(
         &mut self,
         data: &GameData,
         world: &World,
         dialogue: &Dialogue,
         layer: usize,
-        moment: Moment,
     ) -> Result<Vec<Command>, ViewError> {
         let empty = Cutscene::default();
         let scene = dialogue.layers[layer].scene.as_ref().unwrap_or(&empty);
-        let pose = match moment {
-            Moment::Now => Some(dialogue.camera),
-            Moment::Ahead => scene.camera_ahead(),
-        };
-        let Some(CameraPose { position, angles }) = pose else {
-            return Ok(Vec::new());
-        };
+        let CameraPose { position, angles } = dialogue.camera;
         let camera = Camera::around(position, angles, DISTANCE);
         let mut commands = Vec::new();
         for _ in 0..2 {
@@ -191,20 +159,9 @@ impl CutsceneView {
             let mut poses = prop.model.rest.clone();
             if let Some(root) = poses.first_mut() {
                 let speed = world.area.speeds[index];
-                let drift = |time, clock| drift(index, speed, time, clock);
-                let angles = match moment {
-                    Moment::Now => drift(scene.time - 1, world.clock),
-                    Moment::Ahead => {
-                        // The clock moves on with the upper screen.
-                        let before = world.clock.wrapping_sub(u32::from(layer == 0));
-                        let now = drift(scene.time - 1, before);
-                        let next = drift(scene.time, before.wrapping_add(1));
-                        [0, 1, 2].map(|axis| halfway_angle(now[axis], next[axis]))
-                    }
-                };
                 *root = Pose {
                     scale: [BACKDROP_SIZE; 3],
-                    angles,
+                    angles: drift(index, speed, scene.time - 1, world.clock),
                     position: camera.eye,
                 };
             }
@@ -213,24 +170,16 @@ impl CutsceneView {
         }
 
         commands.extend(look_through(&LENS));
-        // The original also moves the models of the lower layer when it draws the upper one,
-        // so these are halfway already. It takes the numbers from the upper layer.
-        let upper = dialogue.layers[1].scene.as_ref();
-        let has_moved = |index: usize| {
-            upper.is_some_and(|scene| scene.actors.get(index).is_some_and(|actor| actor.moves))
-        };
-        for (index, (prop, actor)) in actors.iter().zip(&scene.actors).enumerate() {
+        for (prop, actor) in actors.iter().zip(&scene.actors) {
             let mut poses = prop.model.rest.clone();
             if let Some(motions) = prop.motions.as_ref().filter(|_| layer == 0) {
-                let is_ahead = moment == Moment::Ahead && !has_moved(index);
-                perform(motions, actor, is_ahead, &mut poses);
+                perform(motions, actor, &mut poses);
             }
             prop.model
                 .draw(&poses, &camera, prop.skin, None, &mut commands);
         }
         if layer == 0 {
-            self.effects
-                .draw(&dialogue.effects, &camera, moment, &mut commands);
+            self.effects.draw(&dialogue.effects, &camera, &mut commands);
         }
         commands.push(Command::Swap);
 
@@ -248,7 +197,7 @@ impl CutsceneView {
         let mut props = Vec::new();
 
         for actor in &scene.actors {
-            let memory = &mut self.memory;
+            let memory = Arc::make_mut(&mut self.memory);
             props.push(load_prop(
                 data,
                 &actor.name,
@@ -266,7 +215,7 @@ impl CutsceneView {
                 data,
                 &name,
                 false,
-                &mut self.memory,
+                Arc::make_mut(&mut self.memory),
                 &mut shelf,
                 skins,
             )?);
@@ -287,13 +236,9 @@ impl CutsceneView {
 }
 
 /// Moves the parts of a model as an actor moves.
-fn perform(motions: &MotionSet, actor: &Actor, is_ahead: bool, poses: &mut [Pose]) {
+fn perform(motions: &MotionSet, actor: &Actor, poses: &mut [Pose]) {
     if let Some(motion) = actor.motion {
-        if is_ahead {
-            motions.apply_ahead(motion, actor.age, poses);
-        } else {
-            motions.apply(motion, actor.age, poses);
-        }
+        motions.apply(motion, actor.age, poses);
     } else if let Some(root) = poses.first_mut() {
         root.position = [0; 3];
         root.angles = [0; 3];

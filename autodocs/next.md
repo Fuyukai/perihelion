@@ -22,15 +22,12 @@ Still open in it:
 
 ## MAP3 scene
 
-It matches the original in five recordings. See [star-map.md](star-map.md). Still open:
-
-- The smooth mode adds no pictures between those of the original here.
+It matches the original in five recordings. See [star-map.md](star-map.md).
 
 ## NAVI scene
 
 It matches the original in six recordings. See [voyage.md](voyage.md). Still open:
 
-- The smooth mode adds no pictures between those of the original here.
 - Regions other than the first, and arrival at the end of a route, have not been compared.
 - The history of the debugger grows by about 25 MB per minute while travelling, because the travel
   script runs so often.
@@ -39,7 +36,6 @@ It matches the original in six recordings. See [voyage.md](voyage.md). Still ope
 
 It matches the original in seven recordings. See [space-port.md](space-port.md). Still open:
 
-- The smooth mode adds no pictures between those of the original here.
 - The views after some scenes that do not run yet are assumed.
 
 ## SAVE scene
@@ -53,13 +49,10 @@ It matches the original in five recordings. See [saving.md](saving.md). Still op
 It matches the original in three recordings. See [title.md](title.md). Still open:
 
 - The films of MOVIE do not play.
-- The smooth mode adds no pictures between those of the original here.
 
 ## TITMENU scene
 
-It matches the original in seven recordings. See [title-menu.md](title-menu.md). Still open:
-
-- The smooth mode adds no pictures between those of the original here.
+It matches the original in seven recordings. See [title-menu.md](title-menu.md).
 
 ## CONFIG scene
 
@@ -69,7 +62,6 @@ It matches the original in two recordings. See [settings.md](settings.md).
 
 It matches the original in seven recordings. See [database.md](database.md). Still open:
 
-- The smooth mode adds no pictures between those of the original here.
 - The choices in the debugger show records by number. Their names are known now, except for some places.
 
 ## ENCOUNTER scene
@@ -77,13 +69,11 @@ It matches the original in seven recordings. See [database.md](database.md). Sti
 It matches the original in six recordings. See [encounter.md](encounter.md). Still open:
 
 - After NAVI the glints differ, because of a picture that NAVI leaves in memory.
-- The smooth mode adds no pictures between those of the original here.
 
 ## GAME scene
 
 It matches the original in its rules, pictures, and sounds. See [battle.md](battle.md). Still open:
 
-- The smooth mode adds no pictures between those of the original here.
 - One button that goes out early, and the few other points listed there.
 - The history of the debugger grows by 30 steps per second.
 
@@ -92,7 +82,6 @@ It matches the original in its rules, pictures, and sounds. See [battle.md](batt
 It matches the original in nine recordings. See [results.md](results.md). Still open:
 
 - Five ships of our own, and a list of several enemies, have not been compared.
-- The smooth mode adds no pictures between those of the original here.
 
 ## Sound
 
@@ -105,37 +94,26 @@ See [sound.md](sound.md). Still open:
 ## Rendering
 
 There is one software renderer with the accuracy of the DS, compared pixel for pixel at
-its own size. An option to draw larger is still to come. A pass of segment 4160 takes
-about 6 ms in a release build, and 9 ms in a debug build.
+its own size. An option to draw larger is still to come. Every scene moves as
+smoothly as the display can show it. See [smoothness.md](smoothness.md).
 
 ## After that
 
 For SHIPMENU, FORMATION, and the module shop, start from the later states in [save-states.md](save-states.md).
 
-The polish below comes next. Then SHIPMENU, FORMATION, and the other scenes that a space port opens, which are easier to try with
+SHIPMENU and FORMATION come next. Then the other scenes that a space port opens, which are easier to try with
 battles; MAP4; rendering controls in egui.
 
 ## Polish, and later ideas
 
 Asked for by the owner on 2026-12-24. The estimates come from reading the code, not from trials.
 
-Polish, next:
-
-1. **60 pictures per second outside cutscenes** (SPACEPORT, NAVI, MAP3, GAME, and the rest).
-   Feasible, a scene at a time. Cutscenes can be asked for a pose between two steps; the other
-   scenes only know their last pass. They need the positions of cameras and models of two passes,
-   and a picture between them. The rules keep their timing. Cuts, jumps, and models that appear
-   must not be blended. NAVI and SPACEPORT are good first ones, and GAME is the hardest, because of
-   its particles and cameras. The picture is late by up to one pass.
-
-Later:
-
-2. **A wgpu renderer for higher resolutions.** Feasible, and the largest of these. The commands and
+1. **A wgpu renderer for higher resolutions.** Feasible, and the largest of these. The commands and
    the geometry can stay, and only `raster.rs` needs a counterpart. The rules of the DS for edges,
    fog, translucent polygons, and depth need care in shaders. The software renderer stays as the reference for
    comparisons. The flat layers stay at their own size, or are scaled. The window uses
    `glow` now, and `eframe` can use `wgpu` instead.
-3. **The game in the browser, next to the debugger.** Feasible. The crates below `app` and
+2. **The game in the browser, next to the debugger.** Feasible. The crates below `app` and
    `debugger` are plain Rust with little that depends on the system, and `eframe`, `wgpu`, and `cpal` all have
    web versions. To be replaced: files (the player picks a ROM, which stays in the browser, and
    saves go to its storage), the server (the page calls the session directly), and threads. Open
@@ -158,7 +136,8 @@ Later:
 - After a change that should not alter anything, run
   `autodocs/tools/digest/compare.sh REVISION ROM SAVE`, with `save-1` from `perihelion-docs`. It opens every
   scene that runs, and compares pictures, sounds, and state with those of the other commit. Add new scenes to
-  `starts` in it. It shows that nothing changed, and not that we match the original.
+  `starts` in `src/starts.rs`. It shows that nothing changed, and not that we match the original. The other
+  commit has to have `GameView::step`, which came on 2026-12-25.
 - Two reviews were worked through on 2026-12-24. Left alone on purpose: the thread for each pair of screens, the
   summaries of the history, and the other findings of `deslop-please` (cycles between modules of a crate, and
   public fields). Flat layers took about a third of a pass, and scripts less than 0.5 ms.

@@ -1,5 +1,7 @@
+use std::sync::Arc;
+
 use perihelion_game::{Area, GameData, World};
-use perihelion_graphics::{Command, SpaceFrame};
+use perihelion_graphics::{Command, SpaceScene};
 
 use crate::{
     ViewError,
@@ -71,24 +73,20 @@ impl Station {
         Ok(commands)
     }
 
-    /// Keeps what the commands of a screen draw.
-    pub fn prepare(&mut self, world: &World, commands: &[Command], layer: usize) {
-        let Some(cast) = &mut self.cast else {
-            return;
-        };
+    /// Returns the picture that the commands of a screen make.
+    pub fn record(
+        &mut self,
+        world: &World,
+        commands: Vec<Command>,
+        layer: usize,
+    ) -> Option<SpaceScene> {
+        let cast = self.cast.as_mut()?;
 
         // The colours only change along with the lower screen.
         let clock = clock(world, layer);
-        cast.glimmer.show(&mut cast.sky.memory, Some(clock));
-        cast.sky.prepare(commands, layer);
-    }
-
-    /// Draws a screen as it was prepared last.
-    pub fn draw(&self, layer: usize) -> SpaceFrame {
-        self.cast
-            .as_ref()
-            .map(|cast| cast.sky.draw(layer))
-            .unwrap_or_default()
+        cast.glimmer
+            .show(Arc::make_mut(&mut cast.sky.memory), Some(clock));
+        Some(cast.sky.record(commands))
     }
 }
 

@@ -4,7 +4,7 @@ use perihelion_game::{Buttons, Dice, Game, GameData, Input, StarMap, Voyage, Wor
 use perihelion_graphics::Command;
 use perihelion_savestate::Memory;
 use perihelion_script::Scene;
-use perihelion_view::{GameView, Moment};
+use perihelion_view::GameView;
 
 use crate::{
     emulated::EmulatedHost,
@@ -142,12 +142,11 @@ impl Replay<'_> {
                 compare(index, original, &view.commands(data, game, layer)?);
             }
 
-            if let Some(directory) = self.pictures {
-                let moments = [0, 1].map(|at| (at == layer).then_some(Moment::Now));
-                let frames = view.draw(data, game, moments)?;
-                for frame in frames.iter().flatten() {
-                    fs::write(directory.join(format!("{index:05}.rgb")), pixels(frame))?;
-                }
+            if let Some(directory) = self.pictures
+                && view.step(data, game, layer)?
+                && let Some(frame) = view.frame(layer)
+            {
+                fs::write(directory.join(format!("{index:05}.rgb")), pixels(frame))?;
             }
         }
 

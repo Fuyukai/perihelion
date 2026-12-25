@@ -1,6 +1,5 @@
 //! Cutscenes: a camera that moves among models, with events at set moments.
 
-use perihelion_fixed::{halfway, halfway_angle, is_leap, largest_turn, stride};
 use perihelion_script::CutsceneFiles;
 
 use crate::{GameData, effects::Burst};
@@ -36,24 +35,6 @@ impl Default for CameraPose {
             position: [-0x30ca, 0x56b8, -0x4b42],
             angles: [0x2580, 0x8d28],
         }
-    }
-}
-
-impl CameraPose {
-    /// Returns the pose in the middle of the second of three steps, unless that is a cut.
-    fn between(path: [Self; 4]) -> Option<Self> {
-        let steps = [0, 1, 2].map(|at| [path[at], path[at + 1]]);
-        let moves = steps.map(|[from, to]| stride(from.position, to.position));
-        let turns = steps.map(|[from, to]| largest_turn(from.angles, to.angles));
-        if is_leap(moves) || is_leap(turns) {
-            return None;
-        }
-
-        let [from, to] = steps[1];
-        Some(Self {
-            position: [0, 1, 2].map(|axis| halfway(from.position[axis], to.position[axis])),
-            angles: [0, 1].map(|axis| halfway_angle(from.angles[axis], to.angles[axis])),
-        })
     }
 }
 
@@ -236,8 +217,8 @@ pub struct Cutscene {
     places: Vec<([i32; 3], [i32; 2])>,
     keys: Vec<Key>,
     key: usize,
-    /// Where the camera was at the last step, and where it is.
-    path: [Option<CameraPose>; 2],
+    /// Where the camera is.
+    pose: Option<CameraPose>,
     events: Vec<Event>,
 }
 
@@ -333,7 +314,7 @@ impl Cutscene {
     /// Moves the camera on by one step along a path that repeats, and returns where it is.
     pub(crate) fn film(&mut self) -> Option<CameraPose> {
         self.play(&mut CameraPose::default(), true);
-        self.path[1]
+        self.pose
     }
 
     /// Finds the models that take part.
@@ -370,18 +351,6 @@ impl Cutscene {
                 age: 0,
             });
         }
-    }
-
-    /// Returns where the camera is halfway to the next step.
-    ///
-    /// There is nothing between two shots, and nothing before the first step.
-    pub fn camera_ahead(&self) -> Option<CameraPose> {
-        let now = self.path[1]?;
-        let before = self.path[0].unwrap_or(now);
-        let (key, next) = self.pose(self.key, self.time + 1)?;
-        let (_, after) = self.pose(key, self.time + 2)?;
-
-        CameraPose::between([before, now, next, after])
     }
 
     /// Finds the camera at a time, and the number of the key that it has passed last.
@@ -429,7 +398,7 @@ impl Cutscene {
             self.key = 0;
             self.time = self.start;
         } else {
-            self.path = [self.path[1], Some(pose)];
+            self.pose = Some(pose);
             *camera = pose;
         }
 

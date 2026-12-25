@@ -1,7 +1,7 @@
 use perihelion_game::{Button, ConfigScreen, Face, Game, GameData};
-use perihelion_graphics::{Backdrop, Command, Fade, Picture, Plane, SpaceFrame};
+use perihelion_graphics::{Backdrop, Command, Fade, Picture, Plane};
 
-use crate::{ViewError, panel::paint, sky::UPPER, stage::load, station::Station};
+use crate::{Shot, ViewError, panel::paint, sky::UPPER, stage::load, station::Station};
 
 const PRIORITY: u8 = 0;
 const BANK: u8 = 0;
@@ -23,16 +23,16 @@ impl ConfigView {
         })
     }
 
-    /// Prepares a screen for drawing, and returns what is not in three dimensions.
+    /// Returns what a screen shows.
     pub fn arrange(
         &mut self,
         data: &GameData,
         game: &Game,
         config: &ConfigScreen,
         layer: usize,
-    ) -> Result<Picture, ViewError> {
+    ) -> Result<Shot, ViewError> {
         let commands = self.commands(data, game, config, layer)?;
-        self.station.prepare(&game.world, &commands, layer);
+        let scene = self.station.record(&game.world, commands, layer);
 
         let mut picture = Picture::default();
         let mut plane = self.panel.plane(PRIORITY, BANK);
@@ -42,12 +42,7 @@ impl ConfigView {
         }
         picture.planes.push((plane, Fade::default()));
         picture.plane_palette.load(BANK, &self.panel.palette);
-        Ok(picture)
-    }
-
-    /// Draws a screen as it was prepared last.
-    pub fn draw(&self, layer: usize) -> SpaceFrame {
-        self.station.draw(layer)
+        Ok(Shot::new(scene, picture))
     }
 
     /// Returns the commands that draw a screen.

@@ -1,8 +1,8 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 use perihelion_game::{Area, GameData, Light};
 use perihelion_graphics::{
-    Backing, Camera, Command, Geometry, Lens, Pose, SpaceFrame, TextureMemory, draw,
+    Backing, Camera, Command, Geometry, Lens, Pose, SpaceScene, TextureMemory,
 };
 
 use crate::{
@@ -44,11 +44,9 @@ pub struct Sky {
     /// Colours of highlights, which are those of the region at first.
     pub highlights: [u16; 32],
     /// The textures of everything.
-    pub memory: TextureMemory,
+    pub memory: Arc<TextureMemory>,
     backdrops: Vec<Prop>,
     engine: Geometry,
-    /// The geometry engine with the polygons of each screen.
-    prepared: [Geometry; 2],
 }
 
 impl Sky {
@@ -99,10 +97,9 @@ impl Sky {
             area,
             props,
             highlights: area.highlights,
-            memory,
+            memory: Arc::new(memory),
             backdrops,
             engine,
-            prepared: <[Geometry; 2]>::default(),
         })
     }
 
@@ -144,16 +141,8 @@ impl Sky {
         }
     }
 
-    /// Keeps what the commands of a screen draw.
-    pub fn prepare(&mut self, commands: &[Command], layer: usize) {
-        for command in commands {
-            self.engine.run(command);
-        }
-        self.prepared[layer].clone_from(&self.engine);
-    }
-
-    /// Draws a screen as it was prepared last.
-    pub fn draw(&self, layer: usize) -> SpaceFrame {
+    /// Returns the picture that commands make.
+    pub fn record(&mut self, commands: Vec<Command>) -> SpaceScene {
         const BLACK: u16 = 0;
 
         let backing = Backing {
@@ -163,6 +152,6 @@ impl Sky {
             outlines: None,
             fog: None,
         };
-        draw(&self.prepared[layer], &self.memory, &backing)
+        self.engine.record(commands, &self.memory, backing)
     }
 }

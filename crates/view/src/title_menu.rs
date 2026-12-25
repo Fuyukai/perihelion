@@ -1,8 +1,8 @@
 use perihelion_game::{Face, Game, GameData, Label, Page, TitleMenu};
-use perihelion_graphics::{Backdrop, Command, Fade, Lens, Picture, Plane, SpaceFrame};
+use perihelion_graphics::{Backdrop, Command, Fade, Lens, Picture, Plane};
 
 use crate::{
-    ViewError,
+    Shot, ViewError,
     panel::paint,
     props::{look_through, stand},
     sky::{Sky, UPPER},
@@ -46,28 +46,18 @@ impl TitleMenuView {
         })
     }
 
-    /// Prepares a screen for drawing, and returns what is not in three dimensions.
+    /// Returns what a screen shows.
     pub fn arrange(
         &mut self,
         data: &GameData,
         game: &Game,
         menu: &TitleMenu,
         layer: usize,
-    ) -> Result<Picture, ViewError> {
+    ) -> Result<Shot, ViewError> {
         let commands = self.commands(data, game, menu, layer)?;
-        if let Some(sky) = &mut self.sky {
-            sky.prepare(&commands, layer);
-        }
+        let scene = self.sky.as_mut().map(|sky| sky.record(commands));
 
-        Ok(self.picture(menu, layer))
-    }
-
-    /// Draws a screen as it was prepared last.
-    pub fn draw(&self, layer: usize) -> SpaceFrame {
-        self.sky
-            .as_ref()
-            .map(|sky| sky.draw(layer))
-            .unwrap_or_default()
+        Ok(Shot::new(scene, self.picture(menu, layer)))
     }
 
     /// Returns the commands that draw a screen.

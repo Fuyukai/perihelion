@@ -2,7 +2,7 @@ use std::{error::Error, fs, path::Path, sync::Arc};
 
 use perihelion_game::{Buttons, Choice, Dice, Game, GameData, Input, Pending};
 use perihelion_script::Scene;
-use perihelion_view::{GameView, Moment};
+use perihelion_view::GameView;
 
 use crate::{
     recording::{compare, pixels, recorded_scenes},
@@ -106,12 +106,11 @@ impl Replay<'_> {
                 compare(index, original, &ours);
             }
 
-            if let Some(directory) = pictures {
-                let moments = [0, 1].map(|at| (at == layer).then_some(Moment::Now));
-                let frames = view.draw(data, &game, moments)?;
-                for frame in frames.iter().flatten() {
-                    fs::write(directory.join(format!("{index:05}.rgb")), pixels(frame))?;
-                }
+            if let Some(directory) = pictures
+                && view.step(data, &game, layer)?
+                && let Some(frame) = view.frame(layer)
+            {
+                fs::write(directory.join(format!("{index:05}.rgb")), pixels(frame))?;
             }
         }
 

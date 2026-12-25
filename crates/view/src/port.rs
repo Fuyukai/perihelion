@@ -1,13 +1,13 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 use perihelion_game::{Area, Button, Face, Game, GameData, Offer, Panel, Port, Site, World};
 use perihelion_graphics::{
     Backdrop, Backing, Camera, Command, Fade, Geometry, Lens, Object, Picture, Plane, Pose,
-    SpaceFrame, SpriteSheet, TextureMemory, draw,
+    SpriteSheet, TextureMemory,
 };
 
 use crate::{
-    ViewError,
+    Shot, ViewError,
     glimmer::Glimmer,
     panel::{number, paint},
     props::{BACKDROP_SIZE, Prop, Shelf, aim, drift, load_prop, look_through, reset, shine, stand},
@@ -73,7 +73,7 @@ struct Cast {
     base: Prop,
     glimmer: Glimmer,
     /// Textures of the view from orbit, and of the one from the ground.
-    memories: [TextureMemory; 2],
+    memories: [Arc<TextureMemory>; 2],
     engine: Geometry,
 }
 
@@ -136,7 +136,7 @@ impl Cast {
             orbit,
             ground,
             base,
-            memories: [memory, ground_memory],
+            memories: [memory, ground_memory].map(Arc::new),
             engine: Geometry::default(),
         })
     }
@@ -220,10 +220,6 @@ pub struct PortView {
     gauges: Backdrop,
     signs: SpriteSheet,
     cast: Option<Cast>,
-    /// The geometry engine with the polygons of each screen.
-    prepared: [Geometry; 2],
-    /// Whether each screen shows the ground.
-    is_ground: [bool; 2],
 }
 
 impl PortView {
@@ -237,50 +233,37 @@ impl PortView {
             signs: SpriteSheet::parse(data.file(SIGNS)?)
                 .ok_or_else(|| ViewError::Format(SIGNS.to_owned()))?,
             cast: None,
-            prepared: <[Geometry; 2]>::default(),
-            is_ground: [false; 2],
         })
     }
 
-    /// Prepares a screen for drawing, and returns what is not in three dimensions.
+    /// Returns what a screen shows.
     pub fn arrange(
         &mut self,
         data: &GameData,
         game: &Game,
         port: &Port,
         layer: usize,
-    ) -> Result<Picture, ViewError> {
-        let commands = self.commands(data, game, port, layer)?;
-        if let Some(cast) = &mut self.cast {
-            for command in &commands {
-                cast.engine.run(command);
-            }
-            let clock = game.world.clock.wrapping_sub(1);
-            cast.glimmer.show(&mut cast.memories[0], Some(clock));
-            self.is_ground[layer] = port.is_ground;
-            self.prepared[layer].clone_from(&cast.engine);
-        }
-
-        Ok(self.picture(port, layer))
-    }
-
-    /// Draws a screen as it was prepared last.
-    pub fn draw(&self, layer: usize) -> SpaceFrame {
+    ) -> Result<Shot, ViewError> {
         const BLACK: u16 = 0;
 
-        let Some(cast) = &self.cast else {
-            return SpaceFrame::default();
-        };
-        let backing = Backing {
-            colour: BLACK,
-            alpha: 31,
-            highlights: cast.area.highlights,
-            outlines: None,
-            fog: None,
-        };
+        let commands = self.commands(data, game, port, layer)?;
+        let scene = self.cast.as_mut().map(|cast| {
+            let backing = Backing {
+                colour: BLACK,
+                alpha: 31,
+                highlights: cast.area.highlights,
+                outlines: None,
+                fog: None,
+            };
+            let clock = game.world.clock.wrapping_sub(1);
+            cast.glimmer
+                .show(Arc::make_mut(&mut cast.memories[0]), Some(clock));
 
-        let memory = &cast.memories[usize::from(self.is_ground[layer])];
-        draw(&self.prepared[layer], memory, &backing)
+            let memory = &cast.memories[usize::from(port.is_ground)];
+            cast.engine.record(commands, memory, backing)
+        });
+
+        Ok(Shot::new(scene, self.picture(port, layer)))
     }
 
     /// Returns the commands that draw a screen.

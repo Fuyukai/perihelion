@@ -1,4 +1,5 @@
 use std::{
+    borrow::Cow,
     error::Error,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::Duration,
@@ -10,8 +11,8 @@ use eframe::egui::{
 };
 use perihelion_debugger::{Playback, Request, Session, view::Options};
 use perihelion_game::{Buttons, GameData, Input, TextSpeed};
-use perihelion_graphics::{Frame, HEIGHT, WIDTH};
-use perihelion_view::{GameView, Moment};
+use perihelion_graphics::{Frame, HEIGHT, Share, WIDTH};
+use perihelion_view::GameView;
 
 use crate::{audio::Audio, storage::Storage};
 
@@ -19,6 +20,10 @@ use crate::{audio::Audio, storage::Storage};
 const FRAME_RATE: f64 = 59.8261;
 /// Frames to catch up on at once. When more are due, the game slows down instead.
 const MOST_FRAMES: usize = 4;
+/// Seconds from one step of a screen to the next, since the two take turns.
+const STEP: f64 = 2.0 / FRAME_RATE;
+/// The share of a step that is over when the next one begins.
+const WHOLE: Share = 4096;
 
 /// Keys, and the buttons they stand for.
 const KEYS: [(Key, Buttons); 9] = [
@@ -46,6 +51,10 @@ struct Window {
     view: GameView,
     /// Pictures of the lower and the upper screen.
     screens: [TextureHandle; 2],
+    /// Times at which the last steps of the screens were due.
+    stepped: [f64; 2],
+    /// Whether the screens already show the end of their last steps.
+    is_settled: bool,
     options: Options,
     /// Revision of the session that the options belong to.
     revision: Option<u64>,
@@ -102,6 +111,8 @@ pub fn open(
                 data,
                 view,
                 screens,
+                stepped: [0.0; 2],
+                is_settled: true,
                 options,
                 revision: None,
                 due: 0.0,
@@ -138,17 +149,17 @@ impl eframe::App for Window {
             if self.due > now {
                 break;
             }
-            self.due += 1.0 / FRAME_RATE;
-
             if self.touch_frames == 0 && !is_touching {
                 self.input.touch = None;
             }
-            self.go_on(self.due <= now);
+            self.go_on();
+            self.due += 1.0 / FRAME_RATE;
         }
 
         if self.due <= now {
             self.due = now;
         }
+        let moves = self.show_moment(now);
 
         let card = Arc::clone(lock(&self.session).card());
         self.storage_problem = self
@@ -157,7 +168,9 @@ impl eframe::App for Window {
             .err()
             .map(|problem| format!("The game could not be saved to its file: {problem}"));
 
-        context.request_repaint_after(Duration::from_secs_f64(self.due - now));
+        // Whatever moves is drawn as often as the display can show it.
+        let wait = if moves { 0.0 } else { self.due - now };
+        context.request_repaint_after(Duration::from_secs_f64(wait));
     }
 
     fn ui(&mut self, ui: &mut Ui, _: &mut eframe::Frame) {
@@ -186,10 +199,8 @@ impl eframe::App for Window {
 }
 
 impl Window {
-    /// Runs the game for one frame, and draws what has changed.
-    ///
-    /// When it is late, no pictures are added to those of the original.
-    fn go_on(&mut self, is_late: bool) {
+    /// Runs the game for one frame, and takes in what has changed.
+    fn go_on(&mut self) {
         let mut session = lock(&self.session);
         let layers = session.frame(self.input);
         let sounds = session.take_sounds();
@@ -200,29 +211,52 @@ impl Window {
         self.input.tap = None;
         self.touch_frames = self.touch_frames.saturating_sub(1);
 
-        let game = session.shown();
+        // The lower screen can have a copy of the upper one.
+        for &layer in layers.iter().rev() {
+            match self.view.step(&self.data, session.shown(), layer) {
+                Ok(_) => self.problem = None,
+                Err(problem) => self.problem = Some(problem.to_string()),
+            }
+            self.stepped[layer] = self.due;
+            self.is_settled = false;
+        }
 
-        // The original draws one screen at a time, which leaves room for the other.
-        let fills = session.is_smooth && !is_late && layers.len() == 1;
-        let moments = [LOWER, UPPER].map(|layer| {
-            if layers.contains(&layer) {
-                Some(Moment::Now)
+        // While the game runs the screens take turns, so both at once are another moment.
+        if layers.len() > 1 {
+            self.view.cut();
+        }
+    }
+
+    /// Shows the screens as they are at a time, and tells whether anything on them moves.
+    ///
+    /// What moves follows one step behind the game, on its way from one step to the next.
+    fn show_moment(&mut self, now: f64) -> bool {
+        if self.is_settled {
+            return false;
+        }
+
+        let is_smooth = lock(&self.session).is_smooth;
+        let shares = self.stepped.map(|stepped| {
+            let share = ((now - stepped) / STEP).clamp(0.0, 1.0);
+            if is_smooth {
+                (share * f64::from(WHOLE)) as Share
             } else {
-                fills.then_some(Moment::Ahead)
+                WHOLE
             }
         });
+        let frames = self.view.between(shares);
+        let moves = frames
+            .iter()
+            .any(|frame| matches!(frame, Some(Cow::Owned(_))));
 
-        match self.view.draw(&self.data, game, moments) {
-            Ok(frames) => {
-                for (screen, frame) in self.screens.iter_mut().zip(&frames) {
-                    if let Some(frame) = frame {
-                        screen.set(image(frame), TextureOptions::NEAREST);
-                    }
-                }
-                self.problem = None;
+        for (screen, frame) in self.screens.iter_mut().zip(frames) {
+            if let Some(frame) = frame {
+                screen.set(image(&frame), TextureOptions::NEAREST);
             }
-            Err(problem) => self.problem = Some(problem.to_string()),
         }
+        self.is_settled = shares == [WHOLE; 2];
+
+        moves
     }
 
     fn controls(&mut self, ui: &mut Ui, playback: Playback) {
@@ -236,7 +270,8 @@ impl Window {
             }
 
             let session = &mut *lock(&self.session);
-            ui.checkbox(&mut session.is_smooth, "Smooth");
+            ui.checkbox(&mut session.is_smooth, "Smooth")
+                .on_hover_text("Everything moves as smoothly as the display can show it");
             ui.checkbox(&mut session.lights_buttons, "Lit buttons")
                 .on_hover_text("Buttons light up whenever they are pressed");
             let speed = &mut session.text_speed;

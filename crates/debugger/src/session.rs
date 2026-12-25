@@ -103,7 +103,7 @@ pub struct Session {
     pub(crate) history: History,
     pub(crate) position: usize,
     pub(crate) gave_up: bool,
-    /// Whether pictures are added between those of the original while the game runs.
+    /// Whether everything moves as smoothly as the display can show it, and not in the original's steps.
     pub is_smooth: bool,
     /// How fast text appears while the game runs.
     pub text_speed: TextSpeed,

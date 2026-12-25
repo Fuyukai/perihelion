@@ -3,12 +3,14 @@ name = "digest"
 version = "0.1.0"
 edition = "2024"
 publish = false
+default-run = "digest"
 
 # Not part of the project, so that it can be built against another checkout.
 [workspace]
 
 [dependencies]
 perihelion-game = { path = "../../../crates/game" }
+perihelion-graphics = { path = "../../../crates/graphics" }
 perihelion-rom = { path = "../../../crates/rom" }
 perihelion-script = { path = "../../../crates/script" }
 perihelion-view = { path = "../../../crates/view" }

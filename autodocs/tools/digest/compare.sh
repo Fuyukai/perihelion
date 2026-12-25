@@ -18,7 +18,7 @@ mkdir "$place/other/autodocs/tools/digest"
 cp -r "$here"/{Cargo.toml,Cargo.lock,src} "$place/other/autodocs/tools/digest"
 
 run() {
-    (cd "$1/autodocs/tools/digest" && CARGO_TARGET_DIR="$here/target/$2" cargo build --quiet --release)
+    (cd "$1/autodocs/tools/digest" && CARGO_TARGET_DIR="$here/target/$2" cargo build --quiet --release --bin digest)
     "$here/target/$2/release/digest" "$rom" "$save" > "$place/$2"
 }
 run "$place/other" old

@@ -1,8 +1,8 @@
 use perihelion_game::{Game, GameData, Title};
-use perihelion_graphics::{Backdrop, Camera, Command, Fade, Frame, Picture, SpaceFrame};
+use perihelion_graphics::{Backdrop, Camera, Command, Fade, Frame, Picture};
 
 use crate::{
-    ViewError,
+    Shot, ViewError,
     flyby::{Flyby, camera, ship_name},
     glints::GlintView,
     panel::paint,
@@ -70,35 +70,27 @@ impl TitleView {
         })
     }
 
-    /// Prepares a screen for drawing, and returns what is not in three dimensions.
+    /// Returns what a screen shows.
     pub fn arrange(
         &mut self,
         data: &GameData,
         game: &Game,
         title: &Title,
         layer: usize,
-    ) -> Result<Picture, ViewError> {
+    ) -> Result<Shot, ViewError> {
         let commands = self.commands(data, game, title, layer)?;
-        if let Some(cast) = &mut self.cast {
+        let scene = self.cast.as_mut().map(|cast| {
             cast.flyby.sky.highlights = title.highlights;
             cast.flyby
-                .prepare(&commands, title.passes, game.world.clock, layer);
-        }
+                .record(commands, title.passes, game.world.clock, layer)
+        });
 
-        Ok(self.picture(title, layer))
+        Ok(Shot::new(scene, self.picture(title, layer)))
     }
 
     /// Keeps a screen, whose bright spots glint in the second picture after it.
     pub fn watch(&mut self, frame: &Frame, layer: usize) {
         self.glints.watch(frame, layer);
-    }
-
-    /// Draws a screen as it was prepared last.
-    pub fn draw(&self, layer: usize) -> SpaceFrame {
-        self.cast
-            .as_ref()
-            .map(|cast| cast.flyby.draw(layer))
-            .unwrap_or_default()
     }
 
     /// Returns the commands that draw a screen.

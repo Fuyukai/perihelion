@@ -1,5 +1,7 @@
+use std::sync::Arc;
+
 use perihelion_game::{Area, GameData, Viewpoint};
-use perihelion_graphics::{Camera, Command, Lens, SpaceFrame};
+use perihelion_graphics::{Camera, Command, Lens, SpaceScene};
 
 use crate::{
     ViewError,
@@ -88,21 +90,22 @@ impl Flyby {
         }
     }
 
-    /// Prepares a screen for drawing with some commands.
-    pub fn prepare(&mut self, commands: &[Command], passes: u32, clock: u32, layer: usize) {
+    /// Returns the picture that the commands of a screen make.
+    pub fn record(
+        &mut self,
+        commands: Vec<Command>,
+        passes: u32,
+        clock: u32,
+        layer: usize,
+    ) -> SpaceScene {
         // The colours were already in place when the picture before was drawn.
         let late = 1 + u32::from(layer == UPPER);
         let clock = (passes > 1).then(|| clock.wrapping_sub(late));
         for glimmer in &self.glimmers {
-            glimmer.show(&mut self.sky.memory, clock);
+            glimmer.show(Arc::make_mut(&mut self.sky.memory), clock);
         }
 
-        self.sky.prepare(commands, layer);
-    }
-
-    /// Draws a screen as it was prepared last.
-    pub fn draw(&self, layer: usize) -> SpaceFrame {
-        self.sky.draw(layer)
+        self.sky.record(commands)
     }
 }
 

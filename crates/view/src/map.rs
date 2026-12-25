@@ -1,13 +1,13 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 use perihelion_game::{Area, Button, Face, Game, GameData, StarMap, Symbol, World};
 use perihelion_graphics::{
     Backdrop, Backing, Camera, Command, Fade, Finish, Geometry, Lens, Picture, Plane, Pose,
-    SpaceFrame, TextureMemory, draw,
+    TextureMemory,
 };
 
 use crate::{
-    Moment, ViewError,
+    Shot, ViewError,
     effects::EffectView,
     panel::{number, paint},
     props::{
@@ -87,7 +87,7 @@ struct Cast {
     /// The name of each place, the place itself, and what covers it.
     places: Vec<[Prop; 3]>,
     landmarks: Vec<Prop>,
-    memory: TextureMemory,
+    memory: Arc<TextureMemory>,
     engine: Geometry,
 }
 
@@ -164,7 +164,7 @@ impl Cast {
             lights,
             places,
             landmarks,
-            memory,
+            memory: Arc::new(memory),
             engine,
         })
     }
@@ -261,8 +261,7 @@ impl Cast {
                 prop.model
                     .draw(&poses, &camera, prop.skin, Some(finish), &mut commands);
             }
-            self.lights
-                .draw(&sheet.lights, &camera, Moment::Now, &mut commands);
+            self.lights.draw(&sheet.lights, &camera, &mut commands);
         }
 
         commands
@@ -275,8 +274,6 @@ pub struct MapView {
     frame: Backdrop,
     emblems: Backdrop,
     cast: Option<Cast>,
-    /// The geometry engine with the polygons of each screen.
-    prepared: [Geometry; 2],
 }
 
 impl MapView {
@@ -286,47 +283,35 @@ impl MapView {
             frame: load(data, "P000BG1")?,
             emblems: load(data, "P000BG2")?,
             cast: None,
-            prepared: <[Geometry; 2]>::default(),
         })
     }
 
-    /// Prepares a screen for drawing, and returns what is not in three dimensions.
+    /// Returns what a screen shows.
     pub fn arrange(
         &mut self,
         data: &GameData,
         game: &Game,
         map: &StarMap,
         layer: usize,
-    ) -> Result<Picture, ViewError> {
+    ) -> Result<Shot, ViewError> {
         let commands = self.commands(data, game, map, layer)?;
-        if let Some(cast) = &mut self.cast {
-            for command in &commands {
-                cast.engine.run(command);
-            }
-            self.prepared[layer].clone_from(&cast.engine);
-        }
+        let scene = self.cast.as_mut().map(|cast| {
+            let backing = Backing {
+                colour: if layer == UPPER {
+                    UPPER_COLOUR
+                } else {
+                    LOWER_COLOUR
+                },
+                alpha: 31,
+                highlights: cast.area.highlights,
+                outlines: None,
+                fog: None,
+            };
+            cast.engine.record(commands, &cast.memory, backing)
+        });
 
-        Ok(self.picture(data, &game.world, map, layer))
-    }
-
-    /// Draws a screen as it was prepared last.
-    pub fn draw(&self, layer: usize) -> SpaceFrame {
-        let Some(cast) = &self.cast else {
-            return SpaceFrame::default();
-        };
-        let backing = Backing {
-            colour: if layer == UPPER {
-                UPPER_COLOUR
-            } else {
-                LOWER_COLOUR
-            },
-            alpha: 31,
-            highlights: cast.area.highlights,
-            outlines: None,
-            fog: None,
-        };
-
-        draw(&self.prepared[layer], &cast.memory, &backing)
+        let picture = self.picture(data, &game.world, map, layer);
+        Ok(Shot::new(scene, picture))
     }
 
     /// Returns the commands that draw a screen.

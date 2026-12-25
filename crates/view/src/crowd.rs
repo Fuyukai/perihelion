@@ -2,7 +2,7 @@ use perihelion_game::{Battle, GameData};
 use perihelion_graphics::{Command, Finish, Fog, Lens, Model, Skin, Texture, TextureMemory};
 
 use crate::{
-    Moment, ViewError,
+    ViewError,
     effects::EffectView,
     glimmer::Glimmer,
     props::{Prop, aim, around, look_through, parse, stand},
@@ -130,9 +130,7 @@ impl CrowdCast {
             .model
             .draw(&poses, &camera, self.room.skin, Some(FINISH), &mut commands);
         if let Some(crews) = &self.crews {
-            crews
-                .effects
-                .draw(&field.effects, &camera, Moment::Now, &mut commands);
+            crews.effects.draw(&field.effects, &camera, &mut commands);
         }
         commands
     }

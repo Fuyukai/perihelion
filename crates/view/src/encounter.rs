@@ -1,8 +1,8 @@
 use perihelion_game::{Button, Display, Encounter, Face, Game, GameData};
-use perihelion_graphics::{Backdrop, Command, Fade, Frame, Picture, SpaceFrame};
+use perihelion_graphics::{Backdrop, Command, Fade, Frame, Picture};
 
 use crate::{
-    ViewError,
+    Shot, ViewError,
     flyby::{Flyby, camera, ship_name},
     glints::GlintView,
     panel::{paint, play},
@@ -46,38 +46,30 @@ impl EncounterView {
         })
     }
 
-    /// Prepares a screen for drawing, and returns what is not in three dimensions.
+    /// Returns what a screen shows.
     pub fn arrange(
         &mut self,
         data: &GameData,
         game: &Game,
         encounter: &Encounter,
         layer: usize,
-    ) -> Result<Picture, ViewError> {
+    ) -> Result<Shot, ViewError> {
         let commands = self.commands(data, game, encounter, layer)?;
-        if let Some(cast) = &mut self.cast {
+        let scene = self.cast.as_mut().map(|cast| {
             cast.flyby
-                .prepare(&commands, encounter.passes, game.world.clock, layer);
-        }
+                .record(commands, encounter.passes, game.world.clock, layer)
+        });
 
         let mut picture = self.glints.picture(&encounter.glints, layer);
         if layer != UPPER {
             self.write(&mut picture, encounter);
         }
-        Ok(picture)
+        Ok(Shot::new(scene, picture))
     }
 
     /// Keeps a screen, on which later ones depend.
     pub fn watch(&mut self, frame: &Frame, layer: usize) {
         self.glints.watch(frame, layer);
-    }
-
-    /// Draws a screen as it was prepared last.
-    pub fn draw(&self, layer: usize) -> SpaceFrame {
-        self.cast
-            .as_ref()
-            .map(|cast| cast.flyby.draw(layer))
-            .unwrap_or_default()
     }
 
     /// Returns the commands that draw a screen.

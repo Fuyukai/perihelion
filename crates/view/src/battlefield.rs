@@ -1,15 +1,14 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 use perihelion_game::{
     Area, Battle, Battlefield, GameData, HULL_COUNT, Hull, Light, Viewpoint, World,
 };
 use perihelion_graphics::{
-    Backing, Camera, Command, Finish, Geometry, Lens, MotionSet, Pose, SpaceFrame, TextureMemory,
-    draw,
+    Backing, Camera, Command, Finish, Geometry, Lens, MotionSet, Pose, SpaceScene, TextureMemory,
 };
 
 use crate::{
-    Moment, ViewError,
+    ViewError,
     crowd::{CrowdCast, fog, texture},
     effects::EffectView,
     glimmer::Glimmer,
@@ -71,15 +70,11 @@ pub struct BattleCast {
     /// Number of the texture that the effects have, unless there is a melee.
     effect_texture: i32,
     crowd: CrowdCast,
-    memory: TextureMemory,
+    memory: Arc<TextureMemory>,
     ship_glimmers: [Option<Glimmer>; HULL_COUNT],
     cockpit_glimmer: Glimmer,
     effect_glimmer: Glimmer,
     engine: Geometry,
-    /// Whether there is fog, which only melees have.
-    has_fog: bool,
-    /// The geometry engine with the polygons of each screen.
-    prepared: [Geometry; 2],
 }
 
 impl BattleCast {
@@ -140,10 +135,8 @@ impl BattleCast {
             effect_texture: sets_texture,
             crowd: CrowdCast::new(&memory, room),
             effects,
-            memory,
-            has_fog: false,
+            memory: Arc::new(memory),
             engine: Geometry::default(),
-            prepared: <[Geometry; 2]>::default(),
         })
     }
 
@@ -172,7 +165,7 @@ impl BattleCast {
                 palette: ship.skin.colours(),
                 is_reversed: false,
             };
-            *ship = load_ship(data, hull, &mut self.memory, &mut shelf)?;
+            *ship = load_ship(data, hull, Arc::make_mut(&mut self.memory), &mut shelf)?;
             self.ship_glimmers[row] = Some(Glimmer::ship(&self.memory, ship.skin));
             self.hulls[row] = Some(*hull);
         }
@@ -185,12 +178,13 @@ impl BattleCast {
         let skin = self.effects.skin;
         if battle.shows_melee() {
             let uniform = battle.board.crews[1].uniform;
-            return self.crowd.dress(data, uniform, skin, &mut self.memory);
+            let memory = Arc::make_mut(&mut self.memory);
+            return self.crowd.dress(data, uniform, skin, memory);
         }
 
         if self.crowd.dismiss() {
             texture(data, self.effect_texture)?.load(
-                &mut self.memory,
+                Arc::make_mut(&mut self.memory),
                 skin.texels(),
                 skin.colours(),
             );
@@ -211,46 +205,42 @@ impl BattleCast {
         }
     }
 
-    /// Keeps what the commands of a screen draw, and changes the colours that glimmer.
-    pub fn prepare(&mut self, commands: &[Command], clock: u32, battle: &Battle, layer: usize) {
+    /// Changes the colours that glimmer, and returns the picture that the commands of a screen make.
+    pub fn record(
+        &mut self,
+        commands: Vec<Command>,
+        clock: u32,
+        battle: &Battle,
+        layer: usize,
+    ) -> SpaceScene {
+        const BLACK: u16 = 0;
+
         let is_melee = battle.shows_melee();
-        for command in commands {
-            self.engine.run(command);
-        }
-        self.prepared[layer].clone_from(&self.engine);
-
-        self.has_fog = is_melee;
-
+        let memory = Arc::make_mut(&mut self.memory);
         let ago = |steps: u32| clock.checked_sub(steps);
         for glimmer in self.ship_glimmers.iter().flatten() {
-            glimmer.show(&mut self.memory, ago(1 + u32::from(layer == UPPER)));
+            glimmer.show(memory, ago(1 + u32::from(layer == UPPER)));
         }
-        self.cockpit_glimmer
-            .show(&mut self.memory, battle.battlefield.lit_at);
+        self.cockpit_glimmer.show(memory, battle.battlefield.lit_at);
         if is_melee {
-            self.crowd.glimmer(&mut self.memory, ago(1));
+            self.crowd.glimmer(memory, ago(1));
         } else {
-            self.effect_glimmer.show(&mut self.memory, ago(1));
+            self.effect_glimmer.show(memory, ago(1));
         }
-    }
-
-    /// Puts a picture on the monitor in the cockpit.
-    pub fn show_monitor(&mut self, picture: &[u16]) {
-        Monitor::show(picture, self.monitor.skin, &mut self.memory);
-    }
-
-    /// Draws a screen as it was prepared last.
-    pub fn draw(&self, layer: usize) -> SpaceFrame {
-        const BLACK: u16 = 0;
 
         let backing = Backing {
             colour: BLACK,
             alpha: 31,
             highlights: self.area.highlights,
             outlines: Some(OUTLINES),
-            fog: self.has_fog.then(fog),
+            fog: is_melee.then(fog),
         };
-        draw(&self.prepared[layer], &self.memory, &backing)
+        self.engine.record(commands, &self.memory, backing)
+    }
+
+    /// Puts a picture on the monitor in the cockpit.
+    pub fn show_monitor(&mut self, picture: &[u16]) {
+        Monitor::show(picture, self.monitor.skin, Arc::make_mut(&mut self.memory));
     }
 
     /// Lights what is outside.
@@ -288,8 +278,7 @@ impl BattleCast {
             let dust = near_dust(&world.dust, view.target);
             specks.strew(dust, &camera, self.effects.skin, commands);
         }
-        self.effects
-            .draw(&field.effects, &camera, Moment::Now, commands);
+        self.effects.draw(&field.effects, &camera, commands);
     }
 
     fn upper(&self, world: &World, battle: &Battle) -> Vec<Command> {

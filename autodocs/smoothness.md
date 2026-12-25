@@ -1,0 +1,52 @@
+# Smooth pictures
+
+The original draws each screen on every second frame, about 30 times a second. With "Smooth" on, the
+window draws both screens whenever the display is ready for another picture, at any refresh rate. Only
+the pictures change. The rules, the sounds, and the comparisons with the original do not know about it.
+
+## How it works
+
+- `GameView::step` turns a step of a screen into a `Shot`: the geometry commands with the state they
+  start from, the texture memory of that time, and the flat picture. A shot can be drawn at any time.
+- A `Reel` keeps the last two shots of a screen. `GameView::between` draws a moment between them.
+- What is shown runs from the shot before the last one to the last one, so the picture is one step
+  (33 ms) behind the original's. Nothing has to be guessed, and everything appears in the original order.
+- `Motion` pairs the things that two command lists draw. A thing is what follows a load of a matrix.
+  Two are the same if everything but their matrices, places, and alpha is the same. Matrices are
+  mixed, and their rows keep their length.
+- In flat pictures, scrolls, windows, fades, and places of sprites are mixed. Sprites are only paired
+  if both lists are as long, and most of their entries look the same.
+
+Scenes need no code of their own for this. A new scene only has to return shots.
+
+## What keeps the original's steps
+
+- Text, numbers, and anything else that changes its look and not its place.
+- A thing that moves much farther than in the step before (`is_leap`), or that has no partner.
+- A flat layer or sprite that moves by 48 pixels or more.
+- The whole picture, if more than half of its things leap or have no partner. That is a cut.
+- Titles that slide in RESULT, such as "Game Over". The original paints them again in other
+  tiles, 8 pixels or more apart, instead of scrolling them.
+- Moments of the history, which are looked at one by one.
+
+## Speed
+
+Four parts of a screen are drawn at the same time (`bands.rs`), and both screens too. On 12 threads a moment
+takes 3 to 6 ms in a release build. When nothing moves, nothing is drawn. When drawing takes
+too long, there are fewer pictures, and the game keeps its speed.
+
+On the test display, which has no refresh rate and draws in software, the window showed 74 to 126 different
+pictures a second on 2026-12-25, in TITLE, TITMENU, SAVE, SPACEPORT, MAP3, NAVI, and TEXT.
+
+## Checks
+
+The tools are in `tools/digest`. Both take the paths of the ROM and a save:
+
+- `cargo run --release --bin smooth -- ROM SAVE [DIRECTORY]` draws the middle between every two
+  steps of each scene. It fits if it is closer to both than they are to each other. "Held" is the
+  same as the step before. With a directory, it keeps the others between their neighbours, as raw pixels.
+- `cargo run --release --bin pace -- ROM SAVE` measures how long steps and moments take.
+
+On 2026-12-25, nearly all moments of SAVE, SPACEPORT, NAVI, ENCOUNTER, GAME, and CONFIG fitted. Of the others, a
+selection was looked at. The held ones were changes of text, highlights, and blinking marks. The rest were
+fades, a fast camera, or small changes where rounding decides. None had a misplaced model.

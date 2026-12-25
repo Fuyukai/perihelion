@@ -1,13 +1,13 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 use perihelion_game::{Category, Details, Face, Game, GameData, Library, Light, Record};
 use perihelion_graphics::{
-    Backdrop, Backing, Camera, Command, Fade, Geometry, Lens, Picture, Plane, Pose, SpaceFrame,
-    SpriteSheet, TextureMemory, draw,
+    Backdrop, Backing, Camera, Command, Fade, Geometry, Lens, Picture, Plane, Pose, SpriteSheet,
+    TextureMemory,
 };
 
 use crate::{
-    ViewError,
+    Shot, ViewError,
     glimmer::Glimmer,
     panel::{number, paint, play},
     props::{Prop, Shelf, aim, load_prop, look_through, reset, shine, stand},
@@ -96,14 +96,10 @@ pub struct LibraryView {
     exhibit: Option<(Record, Exhibit)>,
     /// What is far away.
     space: Prop,
-    memory: TextureMemory,
+    memory: Arc<TextureMemory>,
     /// Where the texture of the model goes.
     place: Shelf,
-    /// Colours of highlights.
-    highlights: [u16; 32],
     engine: Geometry,
-    /// The geometry engine with the polygons of each screen.
-    prepared: [Geometry; 2],
 }
 
 impl LibraryView {
@@ -133,33 +129,27 @@ impl LibraryView {
             list: None,
             exhibit: None,
             space,
-            memory,
+            memory: Arc::new(memory),
             place,
-            highlights: [0; 32],
             engine: Geometry::default(),
-            prepared: <[Geometry; 2]>::default(),
         })
     }
 
-    /// Prepares a screen for drawing, and returns what is not in three dimensions.
+    /// Returns what a screen shows.
     pub fn arrange(
         &mut self,
         data: &GameData,
         game: &Game,
         library: &Library,
         layer: usize,
-    ) -> Result<Picture, ViewError> {
+    ) -> Result<Shot, ViewError> {
         let category = library.category;
         if self.list.as_ref().is_none_or(|(old, _)| *old != category) {
             let name = format!("ZA00{}BG3", category as u8);
             self.list = Some((category, load(data, &name)?));
         }
 
-        for command in self.commands(data, game, library, layer)? {
-            self.engine.run(&command);
-        }
-        self.prepared[layer].clone_from(&self.engine);
-
+        let commands = self.commands(data, game, library, layer)?;
         if let Some((
             _,
             Exhibit::Model {
@@ -169,23 +159,18 @@ impl LibraryView {
         )) = &self.exhibit
         {
             let clock = game.world.clock.wrapping_sub(1);
-            lights.show(&mut self.memory, Some(clock));
+            lights.show(Arc::make_mut(&mut self.memory), Some(clock));
         }
 
-        self.highlights = game.world.area.highlights;
-        Ok(self.picture(library, layer))
-    }
-
-    /// Draws a screen as it was prepared last.
-    pub fn draw(&self, layer: usize) -> SpaceFrame {
         let backing = Backing {
             colour: 0,
             alpha: 31,
-            highlights: self.highlights,
+            highlights: game.world.area.highlights,
             outlines: Some(OUTLINES),
             fog: None,
         };
-        draw(&self.prepared[layer], &self.memory, &backing)
+        let scene = self.engine.record(commands, &self.memory, backing);
+        Ok(Shot::new(Some(scene), self.picture(library, layer)))
     }
 
     /// Returns the commands that draw a screen.
@@ -205,7 +190,8 @@ impl LibraryView {
 
         let shown = library.shown.and_then(|at| library.records.get(at));
         if let Some(record) = shown.filter(|record| self.is_missing(record)) {
-            let exhibit = Exhibit::load(data, *record, &mut self.memory, self.place)?;
+            let exhibit =
+                Exhibit::load(data, *record, Arc::make_mut(&mut self.memory), self.place)?;
             self.exhibit = Some((*record, exhibit));
         }
 
