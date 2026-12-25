@@ -1,6 +1,6 @@
 use std::{
     collections::{HashMap, VecDeque},
-    hash::{DefaultHasher, Hash, Hasher},
+    hash::{Hash, Hasher},
     ops::Range,
 };
 
@@ -11,7 +11,7 @@ use crate::{HEIGHT, WIDTH, flow::LEAP};
 pub type Share = i32;
 
 /// A model, a particle, or anything else that a list of commands draws after it was placed.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct Unit {
     range: Range<usize>,
     /// Stands for all that stays the same while it moves.
@@ -25,6 +25,52 @@ struct Spot {
     place: [f64; 2],
     /// Distance from the viewer.
     depth: i32,
+}
+
+/// What a list of commands draws, and where.
+#[derive(Debug, Clone)]
+pub(super) struct Things {
+    units: Vec<Unit>,
+    /// Where each command that places a part puts it.
+    spots: HashMap<usize, Spot>,
+}
+
+impl Things {
+    pub fn new(commands: &[Command]) -> Self {
+        Self {
+            units: units(commands),
+            spots: spots(commands),
+        }
+    }
+}
+
+/// Sums up what a thing looks like. Many of them are compared in every step.
+#[derive(Default)]
+struct Look(u64);
+
+impl Hasher for Look {
+    fn write(&mut self, bytes: &[u8]) {
+        for part in bytes.chunks(8) {
+            let mut word = [0; 8];
+            word[..part.len()].copy_from_slice(part);
+            self.write_u64(u64::from_le_bytes(word));
+        }
+    }
+
+    fn write_u32(&mut self, number: u32) {
+        self.write_u64(number.into());
+    }
+
+    fn write_u64(&mut self, number: u64) {
+        const FACTOR: u64 = 0x9e37_79b9_7f4a_7c15;
+
+        let mixed = (self.0 ^ number).wrapping_mul(FACTOR);
+        self.0 = mixed ^ mixed >> 32;
+    }
+
+    fn finish(&self) -> u64 {
+        self.0
+    }
 }
 
 /// What changes from one list of commands to a later one that draws the same things.
@@ -47,18 +93,22 @@ impl Motion {
         }
     }
 
-    /// Compares two lists. `last` is what led to the earlier one.
-    pub(super) fn new(last: &Self, before: &[Command], now: &[Command]) -> Self {
+    /// Compares two lists, which come with what they draw. `last` is what led to the earlier one.
+    pub(super) fn new(
+        last: &Self,
+        (before, old): (&[Command], &Things),
+        (now, new): (&[Command], &Things),
+    ) -> Self {
         let mut later: HashMap<u64, VecDeque<Range<usize>>> = HashMap::new();
-        for unit in units(now) {
-            later.entry(unit.look).or_default().push_back(unit.range);
+        for unit in &new.units {
+            let ranges = later.entry(unit.look).or_default();
+            ranges.push_back(unit.range.clone());
         }
 
-        let [old_spots, new_spots] = [before, now].map(spots);
         let mut motion = Self::default();
         let mut leaps = 0;
         let mut count = 0;
-        for unit in units(before) {
+        for unit in &old.units {
             count += 1;
             let Some(range) = later.get_mut(&unit.look).and_then(VecDeque::pop_front) else {
                 leaps += 1;
@@ -66,7 +116,7 @@ impl Motion {
             };
 
             let start = unit.range.start;
-            let [from, to] = [&before[unit.range], &now[range.clone()]];
+            let [from, to] = [&before[unit.range.clone()], &now[range.clone()]];
             let stride = stride(from, to);
             let usual = last.strides.get(&start).copied().unwrap_or_default();
             motion.strides.insert(range.start, stride);
@@ -76,8 +126,8 @@ impl Motion {
             }
 
             let spots = (0..from.len()).filter_map(|at| {
-                let old = old_spots.get(&(start + at))?;
-                Some((at, *old, *new_spots.get(&(range.start + at))?))
+                let old = old.spots.get(&(start + at))?;
+                Some((at, *old, *new.spots.get(&(range.start + at))?))
             });
             let strays = strays(&spots.collect::<Vec<_>>());
 
@@ -202,7 +252,7 @@ impl Unit {
         // Something with a name can get another group in each picture.
         let ignored = if is_named { ALPHA | GROUP } else { ALPHA };
 
-        let mut look = DefaultHasher::new();
+        let mut look = Look::default();
         for command in commands {
             hash(command, ignored, &mut look);
         }
@@ -334,7 +384,8 @@ mod tests {
         let before = [thing(1, 1, 0), thing(2, 2, 100)].concat();
         let now = [thing(3, 1, 200), thing(1, 2, 0), thing(2, 3, 100)].concat();
 
-        let motion = Motion::new(&Motion::default(), &before, &now);
+        let [old, new] = [&before, &now].map(|commands| Things::new(commands));
+        let motion = Motion::new(&Motion::default(), (&before, &old), (&now, &new));
         assert!(!motion.is_cut);
         assert!(motion.at(2048, &before).eq(before.iter().copied()));
     }

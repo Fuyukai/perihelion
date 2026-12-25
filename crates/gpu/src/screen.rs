@@ -35,6 +35,8 @@ pub struct Screen {
     palettes: Texture,
     /// The textures that are loaded.
     memory: Option<Arc<TextureMemory>>,
+    /// The flat parts that are loaded.
+    flat: Option<Picture>,
     fronts: Texture,
     backs: Texture,
 
@@ -97,6 +99,7 @@ impl Screen {
             texels,
             palettes,
             memory: None,
+            flat: None,
             fronts,
             backs,
             corners: buffer(device, 1 << 16, BufferUsages::VERTEX),
@@ -120,17 +123,9 @@ impl Screen {
     /// Hands everything that is drawn next to the graphics card.
     pub(crate) fn load(&mut self, painter: &Painter, mesh: Option<&Mesh>, picture: &Picture) {
         let queue = &painter.queue;
-        let panes = picture.panes();
-        let fronts: Vec<_> = panes
-            .iter()
-            .flat_map(|pane| pixel(pane.front, pane.glow[0]))
-            .collect();
-        let backs: Vec<_> = panes
-            .iter()
-            .flat_map(|pane| pixel(pane.back, pane.glow[1]))
-            .collect();
-        fill(queue, &self.fronts, &fronts);
-        fill(queue, &self.backs, &backs);
+        if self.flat.as_ref() != Some(picture) {
+            self.load_flat(queue, picture);
+        }
 
         let settings = compose::settings_bytes(picture, mesh, [self.scale, POINTS]);
         queue.write_buffer(&self.settings, 0, &settings);
@@ -154,6 +149,22 @@ impl Screen {
         queue.write_buffer(&self.corners, 0, &corners);
         let settings = space::settings_bytes(&mesh.backing);
         queue.write_buffer(&self.space_settings, 0, &settings);
+    }
+
+    fn load_flat(&mut self, queue: &Queue, picture: &Picture) {
+        let panes = picture.panes();
+        let fronts: Vec<_> = panes
+            .iter()
+            .flat_map(|pane| pixel(pane.front, pane.glow[0]))
+            .collect();
+        let backs: Vec<_> = panes
+            .iter()
+            .flat_map(|pane| pixel(pane.back, pane.glow[1]))
+            .collect();
+
+        fill(queue, &self.fronts, &fronts);
+        fill(queue, &self.backs, &backs);
+        self.flat = Some(picture.clone());
     }
 
     /// Draws what was loaded.

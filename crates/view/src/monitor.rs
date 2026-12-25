@@ -1,4 +1,6 @@
-use perihelion_graphics::{Frame, Skin, TextureMemory};
+use perihelion_graphics::{Rows, Skin, TextureMemory};
+
+use crate::Shot;
 
 /// The monitor in a cockpit, which shows what is outside.
 #[derive(Debug, Default)]
@@ -9,13 +11,17 @@ pub struct Monitor {
 
 impl Monitor {
     /// Keeps the upper screen of a pass.
-    pub fn watch(&mut self, frame: &Frame, passes: u32) {
+    pub fn watch(&mut self, shot: &Shot, passes: u32) {
         /// How much smaller the monitor is.
         const STEP: usize = 4;
 
         self.outside
             .retain(|(earlier, _)| (1..=2).any(|age| earlier + 2 * age == passes));
-        self.outside.push((passes, frame.reduced(STEP)));
+        let rows = Rows {
+            first: 0,
+            step: STEP,
+        };
+        self.outside.push((passes, shot.rows(rows).texture(STEP)));
     }
 
     /// Returns the picture from outside that is `age` pictures old, or the oldest one until then.

@@ -9,7 +9,7 @@ mod resource;
 mod rig;
 mod space;
 
-pub use bands::both;
+pub use bands::{Rows, both};
 pub use flat::{
     Colour, Fade, Frame, HEIGHT, List, Object, Palette, Pane, Picture, Plane, WIDTH, Window,
 };

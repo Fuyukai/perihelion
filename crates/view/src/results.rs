@@ -1,7 +1,7 @@
-use std::ops::Range;
+use std::{ops::Range, sync::Arc};
 
 use perihelion_game::{Game, GameData, Headline, Outcome, Results};
-use perihelion_graphics::{Backdrop, Camera, Command, Fade, Frame, Picture, Plane, Window};
+use perihelion_graphics::{Backdrop, Camera, Command, Fade, Picture, Plane, Window};
 
 use crate::{
     Shot, ViewError,
@@ -104,8 +104,8 @@ impl ResultsView {
     }
 
     /// Keeps a screen, on which later ones depend.
-    pub fn watch(&mut self, frame: &Frame, layer: usize) {
-        self.glints.watch(frame, layer);
+    pub fn watch(&mut self, shot: &Arc<Shot>, layer: usize) {
+        self.glints.watch(shot, layer);
     }
 
     /// Returns the commands that draw a screen.

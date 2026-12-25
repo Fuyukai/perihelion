@@ -5,6 +5,15 @@ use super::geometry::Vertex;
 /// The first `kept` vertices come from the last polygon of a strip, and stay as they are.
 /// If `far` is not set, polygons that reach behind the far end disappear as a whole.
 pub(super) fn clip(mut vertices: Vec<Vertex>, kept: usize, far: bool) -> Vec<Vertex> {
+    // Most polygons are visible as a whole.
+    let is_inside = |vertex: &Vertex| {
+        (0..3).all(|axis| [1, -1].iter().all(|side| is_inside(vertex, axis, *side)))
+    };
+    if vertices.iter().all(is_inside) {
+        vertices.iter_mut().for_each(fill_colour);
+        return vertices;
+    }
+
     for axis in [2, 1, 0] {
         if axis == 2 && !far && vertices[kept..].iter().any(|v| v.place[2] > v.place[3]) {
             return Vec::new();
@@ -13,17 +22,25 @@ pub(super) fn clip(mut vertices: Vec<Vertex>, kept: usize, far: bool) -> Vec<Ver
         vertices = cut(&vertices, kept, axis, 1);
         vertices = cut(&vertices, kept, axis, -1);
 
-        for vertex in &mut vertices {
-            vertex.colour = vertex.colour.map(|part| part | 0xfff);
-        }
+        vertices.iter_mut().for_each(fill_colour);
     }
 
     vertices
 }
 
+/// Tells whether a vertex is on the near side of a plane.
+fn is_inside(vertex: &Vertex, axis: usize, side: i32) -> bool {
+    side.wrapping_mul(vertex.place[axis]) <= vertex.place[3]
+}
+
+/// Sets the bits of a colour that are not drawn.
+fn fill_colour(vertex: &mut Vertex) {
+    vertex.colour = vertex.colour.map(|part| part | 0xfff);
+}
+
 /// Cuts off everything on the far side of one plane.
 fn cut(vertices: &[Vertex], kept: usize, axis: usize, side: i32) -> Vec<Vertex> {
-    let inside = |vertex: &Vertex| side.wrapping_mul(vertex.place[axis]) <= vertex.place[3];
+    let inside = |vertex: &Vertex| is_inside(vertex, axis, side);
     let count = vertices.len();
     let mut result = vertices[..kept.min(count)].to_vec();
 

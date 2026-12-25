@@ -1,5 +1,7 @@
+use std::sync::Arc;
+
 use perihelion_game::{Button, Display, Encounter, Face, Game, GameData};
-use perihelion_graphics::{Backdrop, Command, Fade, Frame, Picture};
+use perihelion_graphics::{Backdrop, Command, Fade, Picture};
 
 use crate::{
     Shot, ViewError,
@@ -68,8 +70,8 @@ impl EncounterView {
     }
 
     /// Keeps a screen, on which later ones depend.
-    pub fn watch(&mut self, frame: &Frame, layer: usize) {
-        self.glints.watch(frame, layer);
+    pub fn watch(&mut self, shot: &Arc<Shot>, layer: usize) {
+        self.glints.watch(shot, layer);
     }
 
     /// Returns the commands that draw a screen.

@@ -1,6 +1,10 @@
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
-use super::{Backing, Command, Geometry, Mesh, Motion, Share, SpaceFrame, TextureMemory, raster};
+use super::{
+    Backing, Command, Geometry, Mesh, Motion, Share, SpaceFrame, TextureMemory, geometry::Polygon,
+    motion::Things, raster::draw_polygons,
+};
+use crate::Rows;
 
 /// A picture in three dimensions that can be drawn at any time.
 #[derive(Debug, Clone)]
@@ -8,48 +12,58 @@ pub struct SpaceScene {
     /// The geometry engine as it was before the commands.
     start: Geometry,
     commands: Vec<Command>,
+    /// The polygons that the commands make.
+    polygons: Vec<Polygon>,
+    things: OnceLock<Things>,
     textures: Arc<TextureMemory>,
     backing: Backing,
 }
 
 impl SpaceScene {
-    /// Draws the picture.
-    pub fn draw(&self) -> SpaceFrame {
-        let engine = self.engine(self.commands.iter().copied());
-        raster::draw(&engine, &self.textures, &self.backing)
+    /// Tells whether the picture has lines around polygons, which need all rows to be drawn.
+    pub const fn has_outlines(&self) -> bool {
+        self.backing.outlines.is_some()
+    }
+
+    /// Draws some rows of the picture.
+    pub fn draw(&self, rows: Rows) -> SpaceFrame {
+        draw_polygons(&self.polygons, &self.textures, &self.backing, rows)
     }
 
     /// Returns the picture as triangles.
     pub fn mesh(&self) -> Mesh {
-        let engine = self.engine(self.commands.iter().copied());
-        Mesh::new(&engine, &self.textures, &self.backing)
+        Mesh::new(&self.polygons, &self.textures, &self.backing)
     }
 
     /// Compares it with the next picture. `last` is what led to this one.
     pub fn motion(&self, next: &Self, last: &Motion) -> Motion {
-        Motion::new(last, &self.commands, &next.commands)
+        let [before, now] = [self, next].map(|scene| (&scene.commands[..], scene.things()));
+        Motion::new(last, before, now)
     }
 
     /// Draws the picture with everything on its way to the next one.
     pub fn draw_moved(&self, motion: &Motion, share: Share) -> SpaceFrame {
-        let engine = self.engine(motion.at(share, &self.commands));
-        raster::draw(&engine, &self.textures, &self.backing)
+        let polygons = self.moved(motion, share);
+        draw_polygons(&polygons, &self.textures, &self.backing, Rows::ALL)
     }
 
     /// Returns the picture as triangles, with everything on its way to the next one.
     pub fn moved_mesh(&self, motion: &Motion, share: Share) -> Mesh {
-        let engine = self.engine(motion.at(share, &self.commands));
-        Mesh::new(&engine, &self.textures, &self.backing)
+        Mesh::new(&self.moved(motion, share), &self.textures, &self.backing)
     }
 
-    /// Returns the geometry engine as it is after commands.
-    fn engine(&self, commands: impl Iterator<Item = Command>) -> Geometry {
+    /// Returns the polygons with everything on its way to the next picture.
+    fn moved(&self, motion: &Motion, share: Share) -> Vec<Polygon> {
         let mut engine = self.start.clone();
-        for command in commands {
+        for command in motion.at(share, &self.commands) {
             engine.run(&command);
         }
 
-        engine
+        engine.shown
+    }
+
+    fn things(&self) -> &Things {
+        self.things.get_or_init(|| Things::new(&self.commands))
     }
 }
 
@@ -70,6 +84,8 @@ impl Geometry {
         SpaceScene {
             start,
             commands,
+            polygons: std::mem::take(&mut self.shown),
+            things: OnceLock::new(),
             textures: Arc::clone(textures),
             backing,
         }

@@ -9,6 +9,30 @@ const COUNT: usize = 4;
 /// Rows of each part.
 const ROWS: usize = HEIGHT / COUNT;
 
+/// Some of the rows of a screen, at regular distances.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Rows {
+    /// The first of them, which comes before `step`.
+    pub first: usize,
+    /// Distance from each to the next. The parts of a screen have to be divisible by it.
+    pub step: usize,
+}
+
+impl Rows {
+    /// Every row.
+    pub const ALL: Self = Self { first: 0, step: 1 };
+
+    /// Returns how many there are.
+    pub const fn count(self) -> usize {
+        HEIGHT / self.step
+    }
+
+    /// Tells whether a row is one of them.
+    pub const fn contains(self, row: usize) -> bool {
+        row % self.step == self.first
+    }
+}
+
 /// Draws the rows of a screen, several parts at a time, which each come with their row numbers.
 pub(crate) fn draw_rows<Pixels: Send>(
     parts: impl Iterator<Item = Pixels>,
@@ -31,9 +55,9 @@ pub(crate) fn draw_rows<Pixels: Send>(
     });
 }
 
-/// Splits the pixels of a screen into the parts that are drawn at the same time.
-pub(crate) fn split<Pixel>(pixels: &mut [Pixel]) -> impl Iterator<Item = &mut [Pixel]> {
-    pixels.chunks_mut(ROWS * WIDTH)
+/// Splits the pixels of some rows into the parts that are drawn at the same time.
+pub(crate) fn split<Pixel>(pixels: &mut [Pixel], rows: Rows) -> impl Iterator<Item = &mut [Pixel]> {
+    pixels.chunks_mut(ROWS / rows.step * WIDTH)
 }
 
 /// Does two things, at the same time where there are threads.

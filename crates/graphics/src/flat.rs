@@ -2,7 +2,7 @@ use std::{ops::Range, sync::Arc};
 
 use crate::{
     SpaceFrame,
-    bands::{draw_rows, split},
+    bands::{Rows, draw_rows, split},
 };
 
 /// Width of a screen in pixels.
@@ -22,7 +22,7 @@ const OBJECT_LIMIT: usize = 128;
 pub type Colour = [u8; 3];
 
 /// 256 colours in 16 banks, with five bits for each component.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Palette([u16; 256]);
 
 impl Default for Palette {
@@ -65,7 +65,7 @@ pub struct List {
 }
 
 /// A background.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Plane {
     /// Planes and sprites with a lower number cover those with a higher one.
     pub priority: u8,
@@ -297,7 +297,7 @@ impl Window {
 }
 
 /// The parts of a screen that are not in three dimensions.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Picture {
     /// Colours of the planes. The first one fills the screen where nothing else is.
     pub plane_palette: Palette,
@@ -426,15 +426,27 @@ impl Frame {
             .map(|colour| self.whiten(colour.map(|component| component & !1)))
     }
 
-    /// Returns a smaller copy, as textures have it. It has one of `step` rows and columns.
-    pub fn reduced(&self, step: usize) -> Vec<u16> {
+    /// Returns some rows of a frame that has all of them.
+    pub fn rows(&self, rows: Rows) -> Self {
+        let picked = self
+            .pixels
+            .chunks(WIDTH)
+            .skip(rows.first)
+            .step_by(rows.step);
+        Self {
+            pixels: picked.flatten().copied().collect(),
+            whiteness: self.whiteness,
+        }
+    }
+
+    /// Returns a copy as textures have it, with one of `step` columns.
+    pub fn texture(&self, step: usize) -> Vec<u16> {
         const VISIBLE: u16 = 1 << 15;
 
         self.pixels
             .as_chunks::<WIDTH>()
             .0
             .iter()
-            .step_by(step)
             .flat_map(|row| row.iter().step_by(step))
             .map(|colour| {
                 let [red, green, blue] = colour.map(|component| u16::from(component >> 1));
@@ -455,22 +467,24 @@ impl Frame {
 }
 
 impl Picture {
-    /// Draws the picture over a scene in three dimensions.
-    pub fn draw(&self, scene: &SpaceFrame) -> Frame {
+    /// Draws some rows of the picture, over the same rows of a scene in three dimensions.
+    pub fn draw(&self, scene: &SpaceFrame, rows: Rows) -> Frame {
+        let make = |pane: Pane, x, y| pane.over(self.scene_colour(scene, x, y / rows.step));
         Frame {
-            pixels: self.each_pixel(|pane, x, y| pane.over(self.scene_colour(scene, x, y))),
+            pixels: self.each_pixel(rows, make),
             whiteness: self.whiteness,
         }
     }
 
     /// Returns what the picture does to each pixel of a scene, row by row.
     pub fn panes(&self) -> Vec<Pane> {
-        self.each_pixel(|pane, _, _| pane)
+        self.each_pixel(Rows::ALL, |pane, _, _| pane)
     }
 
-    /// Makes something of each pixel, row by row.
+    /// Makes something of each pixel in some rows, row by row.
     fn each_pixel<Pixel: Clone + Default + Send>(
         &self,
+        rows: Rows,
         make: impl Fn(Pane, usize, usize) -> Pixel + Sync,
     ) -> Vec<Pixel> {
         let layers = self.planes.iter().enumerate();
@@ -485,10 +499,11 @@ impl Picture {
         let mut layers: Vec<_> = layers.collect();
         layers.sort_by_key(|layer| layer.plane.priority);
 
-        let mut pixels = vec![Pixel::default(); WIDTH * HEIGHT];
-        draw_rows(split(&mut pixels), |rows, pixels| {
+        let mut pixels = vec![Pixel::default(); WIDTH * rows.count()];
+        draw_rows(split(&mut pixels, rows), |part, pixels| {
             let mut planes = vec![[0; WIDTH]; layers.len()];
-            for (y, row) in rows.zip(pixels.chunks_mut(WIDTH)) {
+            let drawn = part.filter(|y| rows.contains(*y));
+            for (y, row) in drawn.zip(pixels.chunks_mut(WIDTH)) {
                 for (layer, row) in layers.iter().zip(&mut planes) {
                     layer.plane.row(y, row);
                 }
@@ -565,7 +580,8 @@ impl Picture {
         row
     }
 
-    /// Returns the colour of the scene in three dimensions, unless it is transparent.
+    /// Returns the colour of the scene in three dimensions, unless it is transparent. `y` counts
+    /// the rows that were drawn.
     fn scene_colour(&self, scene: &SpaceFrame, x: usize, y: usize) -> Option<Colour> {
         let x = x.checked_add_signed(self.scene_shift.try_into().ok()?)?;
         let pixel = scene.get(y * WIDTH + x).filter(|_| x < WIDTH)?;

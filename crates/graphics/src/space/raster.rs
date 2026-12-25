@@ -3,7 +3,7 @@ use std::ops::Range;
 use super::edge::{Blend, Coverage, Edge};
 use super::geometry::{Geometry, Polygon};
 use super::texture::{Texture, TextureMemory};
-use crate::bands::{draw_rows, split};
+use crate::bands::{Rows, draw_rows, split};
 use crate::flat::{Colour, HEIGHT, WIDTH};
 
 const OPAQUE: u8 = 31;
@@ -107,6 +107,16 @@ struct Cell {
 
 /// Draws the polygons that the geometry engine has completed.
 pub fn draw(geometry: &Geometry, textures: &TextureMemory, backing: &Backing) -> SpaceFrame {
+    draw_polygons(&geometry.shown, textures, backing, Rows::ALL)
+}
+
+/// Draws some rows of a picture with polygons. Lines around them need all rows.
+pub(super) fn draw_polygons(
+    polygons: &[Polygon],
+    textures: &TextureMemory,
+    backing: &Backing,
+    rows: Rows,
+) -> SpaceFrame {
     let empty = Cell {
         pixel: SpacePixel {
             colour: expand(backing.colour),
@@ -121,15 +131,17 @@ pub fn draw(geometry: &Geometry, textures: &TextureMemory, backing: &Backing) ->
     };
 
     let mut canvas = Canvas {
-        layers: [vec![empty; WIDTH * HEIGHT], vec![empty; WIDTH * HEIGHT]],
+        layers: [(); 2].map(|()| vec![empty; WIDTH * rows.count()]),
     };
     let [front, behind] = &mut canvas.layers;
-    draw_rows(split(front).zip(split(behind)), |rows, (front, behind)| {
+    let parts = split(front, rows).zip(split(behind, rows));
+    draw_rows(parts, |part, (front, behind)| {
         let mut band = Band {
-            rows,
+            rows: part,
+            drawn: rows,
             layers: [front, behind],
         };
-        for polygon in &geometry.shown {
+        for polygon in polygons {
             band.fill(&Brush {
                 polygon,
                 texture: Texture::new(textures, polygon.texture, polygon.palette),
@@ -360,6 +372,8 @@ struct Canvas {
 /// Some rows of the pixels, into which polygons are drawn.
 struct Band<'canvas> {
     rows: Range<usize>,
+    /// Which of them are drawn.
+    drawn: Rows,
     layers: [&'canvas mut [Cell]; 2],
 }
 
@@ -385,7 +399,7 @@ impl Band<'_> {
                 left.advance(line);
                 right.advance(line);
             }
-            if line < first {
+            if line < first || !self.drawn.contains(line as usize) {
                 continue;
             }
 
@@ -441,7 +455,7 @@ impl Band<'_> {
 
             blend.go_to(x);
             let depth = blend.depth(start.depth, end.depth);
-            let at = (line as usize - self.rows.start) * WIDTH + x as usize;
+            let at = (line as usize - self.rows.start) / self.drawn.step * WIDTH + x as usize;
             self.put(brush, at, depth, cover, || {
                 let shade = std::array::from_fn(|at| blend.value(start.shade[at], end.shade[at]));
                 let point = std::array::from_fn(|at| {

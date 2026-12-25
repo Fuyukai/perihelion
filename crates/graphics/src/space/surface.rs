@@ -43,23 +43,41 @@ impl Point {
     }
 }
 
-/// Returns the visible triangles of a polygon.
+/// Passes on the visible triangles of a polygon.
 ///
 /// The hardware fills polygons line by line, so the texture of an uneven quadrilateral has no crease.
 /// Two triangles would have one, and many small ones hide it.
-pub(super) fn triangles(polygon: &Polygon) -> Vec<[Point; 3]> {
-    let corners: Vec<_> = polygon.whole.iter().map(Point::new).collect();
-    let whole = match corners[..] {
-        [a, b, c, d] if is_uneven(&[a, b, c, d]) => grid(&[a, b, c, d]),
-        [a, b, c, d] => vec![[a, b, c], [a, c, d]],
-        [a, b, c] => vec![[a, b, c]],
-        _ => Vec::new(),
+pub(super) fn triangles(polygon: &Polygon, mut add: impl FnMut(&[Point; 3])) {
+    let is_cut = polygon.vertices.iter().any(|vertex| vertex.clipped);
+    let mut add = |triangle: [Point; 3]| {
+        if is_cut && !triangle.iter().all(is_visible) {
+            visible(&triangle).iter().for_each(&mut add);
+        } else {
+            add(&triangle);
+        }
     };
-    if !polygon.vertices.iter().any(|vertex| vertex.clipped) {
-        return whole;
-    }
 
-    whole.iter().flat_map(visible).collect()
+    match &polygon.whole[..] {
+        [a, b, c, d] => {
+            let corners = [a, b, c, d].map(Point::new);
+            let [a, b, c, d] = corners;
+            if is_uneven(&corners) {
+                grid(&corners, add);
+            } else {
+                add([a, b, c]);
+                add([a, c, d]);
+            }
+        }
+        [a, b, c] => add([a, b, c].map(Point::new)),
+        _ => {}
+    }
+}
+
+/// Tells whether a point is inside the visible space.
+fn is_visible(point: &Point) -> bool {
+    point.place[..3]
+        .iter()
+        .all(|part| part.abs() <= point.place[3])
 }
 
 /// Tells whether opposite sides of a quadrilateral are far from equal.
@@ -82,21 +100,21 @@ fn is_uneven([a, b, c, d]: &[Point; 4]) -> bool {
 }
 
 /// Divides a quadrilateral into small triangles.
-fn grid([a, b, c, d]: &[Point; 4]) -> Vec<[Point; 3]> {
+fn grid([a, b, c, d]: &[Point; 4], mut add: impl FnMut([Point; 3])) {
     let share = |step: usize| step as f64 / CELLS as f64;
-    let point = |row: usize, column: usize| {
+    let points: [[Point; CELLS + 1]; CELLS + 1] = std::array::from_fn(|row| {
         let [left, right] = [a.toward(d, share(row)), b.toward(c, share(row))];
-        left.toward(&right, share(column))
-    };
+        std::array::from_fn(|column| left.toward(&right, share(column)))
+    });
 
-    let cells = (0..CELLS).flat_map(|row| (0..CELLS).map(move |column| (row, column)));
-    cells
-        .flat_map(|(row, column)| {
-            let [a, b] = [point(row, column), point(row, column + 1)];
-            let [c, d] = [point(row + 1, column + 1), point(row + 1, column)];
-            [[a, b, c], [a, c, d]]
-        })
-        .collect()
+    for rows in points.windows(2) {
+        for column in 0..CELLS {
+            let [a, b] = [rows[0][column], rows[0][column + 1]];
+            let [c, d] = [rows[1][column + 1], rows[1][column]];
+            add([a, b, c]);
+            add([a, c, d]);
+        }
+    }
 }
 
 /// Returns the parts of a triangle inside the visible space.

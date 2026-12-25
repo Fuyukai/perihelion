@@ -1,9 +1,9 @@
-use std::collections::VecDeque;
+use std::{collections::VecDeque, sync::Arc};
 
 use perihelion_game::{GameData, Glints};
-use perihelion_graphics::{Frame, Object, Picture, SpriteSheet, WIDTH};
+use perihelion_graphics::{Object, Picture, Rows, SpriteSheet, WIDTH};
 
-use crate::{ViewError, props::parse};
+use crate::{Shot, ViewError, props::parse};
 
 /// How bright glints and what is behind them are.
 const GLOW: [i32; 2] = [5, 16];
@@ -13,7 +13,7 @@ const GLOW: [i32; 2] = [5, 16];
 pub struct GlintView {
     sheet: SpriteSheet,
     /// The last two pictures of each screen, as the hardware copies them.
-    shown: [VecDeque<Vec<u16>>; 2],
+    shown: [VecDeque<Arc<Shot>>; 2],
 }
 
 impl GlintView {
@@ -28,11 +28,11 @@ impl GlintView {
     }
 
     /// Keeps a screen, whose bright spots glint in the second picture after it.
-    pub fn watch(&mut self, frame: &Frame, layer: usize) {
+    pub fn watch(&mut self, shot: &Arc<Shot>, layer: usize) {
         const DELAY: usize = 2;
 
         let shown = &mut self.shown[layer];
-        shown.push_back(frame.reduced(1));
+        shown.push_back(Arc::clone(shot));
         if shown.len() > DELAY {
             shown.pop_front();
         }
@@ -80,9 +80,15 @@ impl GlintView {
         const WHITE: u16 = 0x7fff;
 
         let shown = self.shown[layer].front().filter(|_| glints.is_on_screen());
+        // The rows of a search are all equally far apart.
+        let shown = shown.zip(glints.starts.first()).map(|(shot, [_, y])| {
+            let first = *y as usize % STEP;
+            shot.rows(Rows { first, step: STEP }).texture(1)
+        });
         let is_white = |x: usize, y: i32| {
-            let at = y as usize * WIDTH + x;
+            let at = y as usize / STEP * WIDTH + x;
             shown
+                .as_ref()
                 .and_then(|shown| shown.get(at))
                 .is_some_and(|colour| colour & WHITE == WHITE)
                 || glints.is_dazzled()

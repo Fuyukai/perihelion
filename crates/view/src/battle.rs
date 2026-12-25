@@ -1,9 +1,9 @@
+use std::sync::Arc;
+
 use perihelion_game::{
     Battle, BattleEvent, Board, Crew, Foe, Game, GameData, Key, Retreat, Vessel, Weapon,
 };
-use perihelion_graphics::{
-    Backdrop, Command, Fade, Frame, Object, Picture, Plane, SpriteSheet, Window,
-};
+use perihelion_graphics::{Backdrop, Command, Fade, Object, Picture, Plane, SpriteSheet, Window};
 
 use crate::{
     Shot, ViewError,
@@ -98,12 +98,12 @@ impl BattleView {
     }
 
     /// Keeps the upper screen, on which later ones depend.
-    pub fn watch(&mut self, frame: &Frame, clock: u32) {
+    pub fn watch(&mut self, shot: &Arc<Shot>, clock: u32) {
         /// Passes of the main loop for each picture of the upper screen.
         const PASSES: u32 = 2;
 
-        self.glints.watch(frame, UPPER);
-        self.monitor.watch(frame, clock * PASSES);
+        self.glints.watch(shot, UPPER);
+        self.monitor.watch(shot, clock * PASSES);
     }
 
     /// Returns what a screen shows apart from the scene in three dimensions.

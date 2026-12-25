@@ -4,8 +4,8 @@ use perihelion_film::Film;
 use perihelion_fixed::sine_cosine;
 use perihelion_game::{Area, Face, Game, GameData, Light, Scenery, Unit, Voyage, World};
 use perihelion_graphics::{
-    Backdrop, Backing, Camera, Command, Fade, Frame, Geometry, Lens, Object, Picture, Plane, Pose,
-    Skin, SpriteSheet, TextureMemory, Window,
+    Backdrop, Backing, Camera, Command, Fade, Geometry, Lens, Object, Picture, Plane, Pose, Skin,
+    SpriteSheet, TextureMemory, Window,
 };
 
 use crate::{
@@ -389,8 +389,8 @@ impl VoyageView {
     }
 
     /// Keeps the upper screen for the monitor.
-    pub fn watch(&mut self, frame: &Frame, passes: u32) {
-        self.outside.watch(frame, passes);
+    pub fn watch(&mut self, shot: &Shot, passes: u32) {
+        self.outside.watch(shot, passes);
     }
 
     /// Puts a picture on the monitor in the cockpit.

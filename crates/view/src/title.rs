@@ -1,5 +1,7 @@
+use std::sync::Arc;
+
 use perihelion_game::{Game, GameData, Title};
-use perihelion_graphics::{Backdrop, Camera, Command, Fade, Frame, Picture};
+use perihelion_graphics::{Backdrop, Camera, Command, Fade, Picture};
 
 use crate::{
     Shot, ViewError,
@@ -89,8 +91,8 @@ impl TitleView {
     }
 
     /// Keeps a screen, whose bright spots glint in the second picture after it.
-    pub fn watch(&mut self, frame: &Frame, layer: usize) {
-        self.glints.watch(frame, layer);
+    pub fn watch(&mut self, shot: &Arc<Shot>, layer: usize) {
+        self.glints.watch(shot, layer);
     }
 
     /// Returns the commands that draw a screen.

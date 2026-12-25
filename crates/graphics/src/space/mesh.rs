@@ -1,6 +1,6 @@
 use std::{ops::Range, sync::Arc};
 
-use super::geometry::{Geometry, Polygon, Vertex};
+use super::geometry::{Polygon, Vertex};
 use super::surface::triangles;
 use super::{Backing, TextureMemory};
 use crate::flat::{HEIGHT, WIDTH};
@@ -51,9 +51,9 @@ pub struct Mesh {
 }
 
 impl Mesh {
-    /// Collects the polygons that the geometry engine has completed.
+    /// Collects polygons.
     pub(super) fn new(
-        geometry: &Geometry,
+        polygons: &[Polygon],
         textures: &Arc<TextureMemory>,
         backing: &Backing,
     ) -> Self {
@@ -64,11 +64,10 @@ impl Mesh {
             textures: Arc::clone(textures),
             backing: backing.clone(),
         };
-        let has_pixels = geometry
-            .shown
+        let has_pixels = polygons
             .iter()
             .any(|polygon| Sheet::new(polygon).is_some_and(|sheet| sheet.has_pixels()));
-        for polygon in &geometry.shown {
+        for polygon in polygons {
             mesh.add(polygon, has_pixels);
         }
 
@@ -88,15 +87,17 @@ impl Mesh {
                 self.corners.extend([corners[0], pair[0], pair[1]]);
             }
         } else {
-            let points = triangles(polygon).into_iter().flatten();
-            self.corners.extend(points.map(|point| Corner {
-                place: whole_screen(polygon, point.place),
-                shade: point.shade.map(|part| part as f32),
-                texture: point.texture.map(|part| part as f32 / 16.0),
-                attributes: polygon.attributes.0,
-                picture: polygon.texture,
-                palette: polygon.first_colour(),
-            }));
+            let palette = polygon.first_colour();
+            triangles(polygon, |triangle| {
+                self.corners.extend(triangle.iter().map(|point| Corner {
+                    place: whole_screen(polygon, point.place),
+                    shade: point.shade.map(|part| part as f32),
+                    texture: point.texture.map(|part| part as f32 / 16.0),
+                    attributes: polygon.attributes.0,
+                    picture: polygon.texture,
+                    palette,
+                }));
+            });
         }
 
         let end = self.corner_count();

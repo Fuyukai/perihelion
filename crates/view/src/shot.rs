@@ -1,6 +1,9 @@
-use std::{borrow::Cow, sync::OnceLock};
+use std::{
+    borrow::Cow,
+    sync::{Arc, OnceLock},
+};
 
-use perihelion_graphics::{Frame, Mesh, Motion, Picture, Share, SpaceScene};
+use perihelion_graphics::{Frame, Mesh, Motion, Picture, Rows, Share, SpaceScene};
 
 /// What a screen shows at a moment, ready to be drawn at any size.
 #[derive(Debug)]
@@ -38,24 +41,36 @@ impl Shot {
 
     /// Returns the screen as the original draws it.
     pub fn frame(&self) -> &Frame {
-        self.frame.get_or_init(|| {
-            let scene = self.scene.as_ref().map(SpaceScene::draw);
-            self.picture.draw(&scene.unwrap_or_default())
-        })
+        self.frame.get_or_init(|| self.draw(Rows::ALL))
+    }
+
+    /// Returns some rows of the screen as the original draws it.
+    pub fn rows(&self, rows: Rows) -> Frame {
+        let needs_all = self.scene.as_ref().is_some_and(SpaceScene::has_outlines);
+        if needs_all || self.frame.get().is_some() {
+            return self.frame().rows(rows);
+        }
+
+        self.draw(rows)
+    }
+
+    fn draw(&self, rows: Rows) -> Frame {
+        let scene = self.scene.as_ref().map(|scene| scene.draw(rows));
+        self.picture.draw(&scene.unwrap_or_default(), rows)
     }
 }
 
 /// The last two steps of a screen, and how the first turns into the second.
 #[derive(Debug, Default)]
 pub struct Reel {
-    before: Option<Shot>,
-    now: Option<Shot>,
+    before: Option<Arc<Shot>>,
+    now: Option<Arc<Shot>>,
     motion: Motion,
 }
 
 impl Reel {
     /// Adds the next step.
-    pub fn push(&mut self, shot: Shot) {
+    pub fn push(&mut self, shot: Arc<Shot>) {
         self.before = self.now.take();
         let before = self.before.as_ref().map(|before| before.scene.as_ref());
         self.motion = match (before, shot.scene.as_ref()) {
@@ -74,7 +89,7 @@ impl Reel {
 
     /// Returns the last step as the original draws it.
     pub fn frame(&self) -> Option<&Frame> {
-        self.now.as_ref().map(Shot::frame)
+        self.now.as_deref().map(Shot::frame)
     }
 
     /// Draws a moment between the last two steps.
@@ -87,7 +102,9 @@ impl Reel {
         let scene = shot.scene.as_ref();
         let scene = scene.map(|scene| scene.draw_moved(&self.motion, share));
         let picture = shot.picture.between(&next.picture, share);
-        Some(Cow::Owned(picture.draw(&scene.unwrap_or_default())))
+        Some(Cow::Owned(
+            picture.draw(&scene.unwrap_or_default(), Rows::ALL),
+        ))
     }
 
     /// Returns what there is to draw at a moment between the last two steps.
@@ -113,8 +130,8 @@ impl Reel {
     fn at(&self, share: Share) -> Option<(&Shot, Option<&Shot>)> {
         const WHOLE: Share = 4096;
 
-        let now = self.now.as_ref()?;
-        let Some(before) = self.before.as_ref().filter(|_| share < WHOLE) else {
+        let now = self.now.as_deref()?;
+        let Some(before) = self.before.as_deref().filter(|_| share < WHOLE) else {
             return Some((now, None));
         };
 

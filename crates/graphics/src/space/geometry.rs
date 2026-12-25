@@ -180,6 +180,8 @@ pub struct Geometry {
     saved_texture: Matrix,
     position: Matrix,
     direction: Matrix,
+    /// Turns corners into places in the visible space, until one of its parts changes.
+    whole: Option<Matrix>,
     slots: [[Matrix; 2]; 32],
     slot: u8,
 
@@ -217,6 +219,7 @@ impl Default for Geometry {
             saved_texture: Matrix::IDENTITY,
             position: Matrix::IDENTITY,
             direction: Matrix::IDENTITY,
+            whole: None,
             slots: [[Matrix::IDENTITY; 2]; 32],
             slot: 0,
             lights: [Light::default(); 4],
@@ -298,6 +301,7 @@ impl Geometry {
     }
 
     fn change(&mut self, change: impl Fn(&Matrix) -> Matrix) {
+        self.whole = None;
         match self.mode {
             MatrixMode::Projection => self.projection = change(&self.projection),
             MatrixMode::Texture => self.texture_matrix = change(&self.texture_matrix),
@@ -321,6 +325,7 @@ impl Geometry {
     }
 
     fn pop(&mut self, count: i8) {
+        self.whole = None;
         match self.mode {
             MatrixMode::Projection => self.projection = self.saved_projection,
             MatrixMode::Texture => self.texture_matrix = self.saved_texture,
@@ -342,6 +347,7 @@ impl Geometry {
     }
 
     fn restore(&mut self, slot: u8) {
+        self.whole = None;
         match self.mode {
             MatrixMode::Projection => self.projection = self.saved_projection,
             MatrixMode::Texture => self.texture_matrix = self.saved_texture,
@@ -407,7 +413,8 @@ impl Geometry {
 
     fn add_vertex(&mut self) {
         let corner = self.corner.map(i64::from);
-        let whole = self.position.then(&self.projection);
+        let [position, projection] = [&self.position, &self.projection];
+        let whole = self.whole.get_or_insert_with(|| position.then(projection));
 
         self.pending.push(Vertex {
             place: whole.apply([corner[0], corner[1], corner[2], ONE.into()]),

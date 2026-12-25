@@ -1,4 +1,4 @@
-use std::borrow::Cow;
+use std::{borrow::Cow, sync::Arc};
 
 use perihelion_game::{Dialogue, Game, GameData, SceneState};
 use perihelion_graphics::{Command, Fade, Frame, Picture, Share, both};
@@ -116,11 +116,11 @@ impl GameView {
         // Only the upper screen fades in when a film starts.
         let is_bare = layer == 0 && game.movie().is_some();
         let whiteness = if is_bare { 0 } else { game.curtain.whiteness() };
-        let shot = shot.with(|picture| Picture {
+        let shot = Arc::new(shot.with(|picture| Picture {
             whiteness,
             scene_priority: SCENE_PRIORITY,
             ..picture
-        });
+        }));
         self.watch(game, &shot, layer);
         self.reels[layer].push(shot);
         Ok(true)
@@ -149,16 +149,16 @@ impl GameView {
     }
 
     /// Keeps pictures that later ones depend on.
-    fn watch(&mut self, game: &Game, shot: &Shot, layer: usize) {
+    fn watch(&mut self, game: &Game, shot: &Arc<Shot>, layer: usize) {
         match game.scene_state() {
             SceneState::Voyage(voyage) if layer == 1 => {
-                self.voyage.watch(shot.frame(), voyage.passes);
+                self.voyage.watch(shot, voyage.passes);
             }
-            SceneState::Title(_) => self.title.watch(shot.frame(), layer),
-            SceneState::Encounter(_) => self.encounter.watch(shot.frame(), layer),
-            SceneState::Results(_) => self.results.watch(shot.frame(), layer),
+            SceneState::Title(_) => self.title.watch(shot, layer),
+            SceneState::Encounter(_) => self.encounter.watch(shot, layer),
+            SceneState::Results(_) => self.results.watch(shot, layer),
             SceneState::Battle(_) if layer == 1 => {
-                self.battle.watch(shot.frame(), game.world.clock);
+                self.battle.watch(shot, game.world.clock);
             }
             _ => {}
         }
