@@ -52,12 +52,12 @@ pub struct Sky {
 }
 
 impl Sky {
-    /// Loads the models. The named ones load before the others if they are `first`.
+    /// Loads the models. Some of the named ones load before what is far away, and the rest after it.
     pub fn load(
         data: &GameData,
         area: Area,
-        names: &[&str],
-        first: bool,
+        before: &[&str],
+        after: &[&str],
     ) -> Result<Self, ViewError> {
         let mut memory = TextureMemory::default();
         let mut shelf = Shelf {
@@ -76,23 +76,17 @@ impl Sky {
             load_prop(data, name, moves, &mut memory, &mut shelf, &mut skins)
         };
 
-        let mut props = Vec::new();
-        if first {
-            props = names
-                .iter()
-                .map(|name| get(name))
-                .collect::<Result<_, _>>()?;
-        }
+        let mut props = before
+            .iter()
+            .map(|name| get(name))
+            .collect::<Result<Vec<_>, _>>()?;
         let backdrops = area
             .backdrops
             .iter()
             .map(|id| get(&format!("P{id:03}")))
             .collect::<Result<_, _>>()?;
-        if !first {
-            props = names
-                .iter()
-                .map(|name| get(name))
-                .collect::<Result<_, _>>()?;
+        for name in after {
+            props.push(get(name)?);
         }
 
         // The scene is lit once, before the camera turns anything.

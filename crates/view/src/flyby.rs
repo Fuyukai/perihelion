@@ -28,24 +28,21 @@ pub struct Flyby {
 }
 
 impl Flyby {
-    /// Loads the props with some names, and the ships from some rows of their table.
+    /// Loads the props and the ships with some names. Some of the props load before what is far away.
     pub fn load(
         data: &GameData,
         area: Area,
-        props: &[&str],
-        ships: impl Iterator<Item = i32>,
+        [before, after]: [&[&str]; 2],
+        ships: &[String],
     ) -> Result<Self, ViewError> {
-        let ships: Vec<_> = ships.map(|ship| format!("S{ship:03}")).collect();
-        let names: Vec<_> = props
-            .iter()
-            .copied()
-            .chain(ships.iter().map(String::as_str))
-            .collect();
-        let sky = Sky::load(data, area, &names, false)?;
+        let ships = ships.iter().map(String::as_str);
+        let names: Vec<_> = after.iter().copied().chain(ships).collect();
+        let sky = Sky::load(data, area, before, &names)?;
+        let first = before.len() + after.len();
 
         Ok(Self {
-            first: props.len(),
-            glimmers: sky.props[props.len()..]
+            first,
+            glimmers: sky.props[first..]
                 .iter()
                 .map(|ship| Glimmer::ship(&sky.memory, ship.skin))
                 .collect(),
@@ -77,15 +74,16 @@ impl Flyby {
         commands.extend(look_through(&Lens { shift, ..NEAR_LENS }));
     }
 
-    /// Adds the commands that draw the ships at some places.
+    /// Adds the commands that draw the ships at some places, at a time in their motion.
     pub fn draw_ships(
         &self,
         camera: &Camera,
         places: impl Iterator<Item = [i32; 3]>,
+        time: u32,
         commands: &mut Vec<Command>,
     ) {
         for (ship, place) in self.sky.props[self.first..].iter().zip(places) {
-            let poses = stand(ship, Some((0, 0)), place, 0);
+            let poses = stand(ship, Some((0, time)), place, 0);
             ship.model.draw(&poses, camera, ship.skin, None, commands);
         }
     }
@@ -106,6 +104,11 @@ impl Flyby {
     pub fn draw(&self, layer: usize) -> SpaceFrame {
         self.sky.draw(layer)
     }
+}
+
+/// Returns the name of the model of a ship, from its row in the table of ships.
+pub fn ship_name(ship: i32) -> String {
+    format!("S{ship:03}")
 }
 
 /// Returns the camera at a place.

@@ -4,8 +4,8 @@ use perihelion_film::Film;
 use perihelion_fixed::sine_cosine;
 use perihelion_game::{Area, Face, Game, GameData, Light, Scenery, Unit, Voyage, World};
 use perihelion_graphics::{
-    Backdrop, Backing, Camera, Command, Fade, Frame, Geometry, Lens, Object, Picture, Plane, Pose,
-    Skin, SpaceFrame, SpriteSheet, TextureMemory, draw,
+    Backdrop, Backing, Camera, Command, Fade, Frame, Geometry, Lens, Object, ObjectWindow, Picture,
+    Plane, Pose, Skin, SpaceFrame, SpriteSheet, TextureMemory, draw,
 };
 
 use crate::{
@@ -470,7 +470,7 @@ impl VoyageView {
         let mut picture = Picture {
             object_tiles: self.signs.tiles.clone(),
             objects: self.signs(voyage),
-            object_window: Some(SIGN_WINDOW),
+            object_window: Some(ObjectWindow::Within(SIGN_WINDOW)),
             planes: vec![(self.gauges(voyage), Fade::default())],
             ..Picture::default()
         };

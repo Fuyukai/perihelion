@@ -229,6 +229,25 @@ impl Fade {
     }
 }
 
+/// Where sprites show, as columns and rows of the screen.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(missing_docs, reason = "the names say everything")]
+pub enum ObjectWindow {
+    Within([Range<usize>; 2]),
+    Outside([Range<usize>; 2]),
+}
+
+impl ObjectWindow {
+    fn shows(&self, x: usize, y: usize) -> bool {
+        let has = |[columns, rows]: &[Range<usize>; 2]| columns.contains(&x) && rows.contains(&y);
+
+        match self {
+            Self::Within(area) => has(area),
+            Self::Outside(area) => !has(area),
+        }
+    }
+}
+
 /// The parts of a screen that are not in three dimensions.
 #[derive(Debug, Clone, Default)]
 pub struct Picture {
@@ -242,8 +261,8 @@ pub struct Picture {
     pub planes: Vec<(Plane, Fade)>,
     /// Sprites. The first covers the others.
     pub objects: Vec<Object>,
-    /// The part of the screen in which sprites show, as columns and rows, if not everywhere.
-    pub object_window: Option<[Range<usize>; 2]>,
+    /// The part of the screen in which sprites show, if not everywhere.
+    pub object_window: Option<ObjectWindow>,
     /// How bright sprites show together with what is behind them, and how bright that shows, in
     /// sixteenths. They hide everything behind them without this.
     pub object_glow: Option<[i32; 2]>,
@@ -378,14 +397,10 @@ impl Picture {
     /// Returns the foremost sprite of each pixel in a row.
     fn sprites(&self, y: usize) -> [Option<Speck>; WIDTH] {
         let mut row = [None; WIDTH];
-        let [columns, rows] = self.object_window.clone().unwrap_or([0..WIDTH, 0..HEIGHT]);
-        if !rows.contains(&y) {
-            return row;
-        }
-
         for object in self.objects.iter().take(OBJECT_LIMIT) {
             for (x, index) in object.row(&self.object_tiles, y) {
-                if !columns.contains(&x) {
+                let window = self.object_window.as_ref();
+                if x >= WIDTH || window.is_some_and(|window| !window.shows(x, y)) {
                     continue;
                 }
 

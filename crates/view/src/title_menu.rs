@@ -81,7 +81,7 @@ impl TitleMenuView {
         let area = game.world.area;
         let sky = match self.sky.take() {
             Some(sky) if sky.area == area => sky,
-            _ => Box::new(Sky::load(data, area, &[CUBE], false)?),
+            _ => Box::new(Sky::load(data, area, &[], &[CUBE])?),
         };
 
         // The original counts a picture of the upper screen after it has drawn it.

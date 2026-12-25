@@ -22,7 +22,7 @@ struct Cast {
 
 impl Cast {
     fn load(data: &GameData, area: Area, number: u32) -> Result<Self, ViewError> {
-        let sky = Sky::load(data, area, &[&format!("U{number:03}")], true)?;
+        let sky = Sky::load(data, area, &[&format!("U{number:03}")], &[])?;
 
         Ok(Self {
             number,

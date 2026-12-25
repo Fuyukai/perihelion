@@ -3,7 +3,7 @@ use perihelion_graphics::{Backdrop, Command, Fade, Frame, Picture, SpaceFrame};
 
 use crate::{
     ViewError,
-    flyby::{Flyby, camera},
+    flyby::{Flyby, camera, ship_name},
     glints::GlintView,
     panel::{paint, play},
     props::aim,
@@ -12,7 +12,7 @@ use crate::{
 };
 
 /// Models of effects, which are loaded although this scene shows none.
-const EFFECTS: [&str; 5] = ["E000", "E001", "E002", "E003", "E004"];
+pub const EFFECTS: [&str; 5] = ["E000", "E001", "E002", "E003", "E004"];
 
 const PANEL_PRIORITY: u8 = 2;
 const PANEL_BANK: u8 = 0;
@@ -97,7 +97,12 @@ impl EncounterView {
             }
             _ => Box::new(Cast {
                 ships: ships().collect(),
-                flyby: Flyby::load(data, area, &EFFECTS, ships())?,
+                flyby: Flyby::load(
+                    data,
+                    area,
+                    [&[], &EFFECTS],
+                    &ships().map(ship_name).collect::<Vec<_>>(),
+                )?,
             }),
         };
         let flyby = &cast.flyby;
@@ -116,7 +121,12 @@ impl EncounterView {
         if flies {
             commands.extend(aim(&near));
         }
-        flyby.draw_ships(&near, enemies().map(|enemy| enemy.position), &mut commands);
+        flyby.draw_ships(
+            &near,
+            enemies().map(|enemy| enemy.position),
+            0,
+            &mut commands,
+        );
         commands.push(Command::Swap);
 
         self.cast = Some(cast);
@@ -181,7 +191,7 @@ impl EncounterView {
 }
 
 /// Returns the animation of a button, out of those for when it is ready, pressed, and off.
-const fn look([ready, pressed, off]: [i32; 3], button: Button) -> i32 {
+pub const fn look([ready, pressed, off]: [i32; 3], button: Button) -> i32 {
     match button.face {
         Face::Ready => ready,
         Face::Pressed => pressed,

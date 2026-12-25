@@ -3,7 +3,7 @@ use perihelion_graphics::{Backdrop, Camera, Command, Fade, Frame, Picture, Space
 
 use crate::{
     ViewError,
-    flyby::{Flyby, camera},
+    flyby::{Flyby, camera, ship_name},
     glints::GlintView,
     panel::paint,
     props::{aim, near_dust},
@@ -40,7 +40,7 @@ impl Cast {
         commands.extend(aim(&camera));
         let place = [0, 0, title.flight.place()];
         self.flyby
-            .draw_ships(&camera, [place].into_iter(), &mut commands);
+            .draw_ships(&camera, [place].into_iter(), 0, &mut commands);
 
         if let Some(prop) = self.flyby.sky.props.first() {
             let specks = near_dust(dust, view.target);
@@ -109,11 +109,12 @@ impl TitleView {
         title: &Title,
         layer: usize,
     ) -> Result<Vec<Command>, ViewError> {
+        let ships: Vec<_> = title.ship.into_iter().map(ship_name).collect();
         let cast = match self.cast.take() {
             Some(cast) if cast.flyby.sky.area == game.world.area && cast.ship == title.ship => cast,
             _ => Box::new(Cast {
                 ship: title.ship,
-                flyby: Flyby::load(data, game.world.area, &[DUST], title.ship.into_iter())?,
+                flyby: Flyby::load(data, game.world.area, [&[], &[DUST]], &ships)?,
             }),
         };
 
