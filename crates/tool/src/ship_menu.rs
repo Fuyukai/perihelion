@@ -1,6 +1,6 @@
 use std::{error::Error, fs};
 
-use perihelion_game::{DockPage, DockStage, Game, GameData, Menu, ShipMenu};
+use perihelion_game::{DockPage, DockStage, Flip, Game, GameData, Menu, ShipMenu};
 use perihelion_savestate::Memory;
 use perihelion_script::Scene;
 
@@ -56,8 +56,8 @@ pub fn run(replay: &Replay, data: &GameData) -> Result<(), Box<dyn Error>> {
 fn describe(game: &Game, menu: &ShipMenu) -> String {
     let stage = match menu.stage {
         DockStage::Idle => 0,
-        DockStage::FlipOut => 3,
-        DockStage::FlipIn => 4,
+        DockStage::Flip(Flip::Out) => 3,
+        DockStage::Flip(Flip::In) => 4,
         DockStage::Ask => 5,
         DockStage::Answer => 6,
         DockStage::Switch => 7,
@@ -71,30 +71,30 @@ fn describe(game: &Game, menu: &ShipMenu) -> String {
         },
     );
     let dock = &game.world.dock;
-    let [lower, upper] = menu.blends;
+    let [lower, upper] = menu.room.blends;
 
     format!(
         "page={} stage={stage} inquiry={inquiry} blends={lower},{upper} rows={} selected={} class={} key={} \
          menus={},{} drag={} position={} target={:.4} credits={} price={} spent={:?} returned={:?} \
          name={} drawing={} model={} distance={} leaving={} clock={}",
         dock_page(menu.page),
-        menu.row_count(),
-        menu.selected,
-        menu.order.class.unwrap_or(5),
-        menu.order.key as i32,
-        i32::from(menu.order.key_menu == Menu::Open),
-        i32::from(menu.order.class_menu == Menu::Open),
-        i32::from(menu.scroller.is_dragged()),
-        menu.scroller.position,
-        menu.scroller.target,
+        menu.room.row_count(),
+        menu.room.selected,
+        menu.room.order.class.unwrap_or(5),
+        menu.room.order.key as i32,
+        i32::from(menu.room.order.key_menu == Menu::Open),
+        i32::from(menu.room.order.class_menu == Menu::Open),
+        i32::from(menu.room.scroller.is_dragged()),
+        menu.room.scroller.position,
+        menu.room.scroller.target,
         menu.credits,
         dock.price,
         dock.bill.spent,
         dock.bill.returned,
         name(menu),
-        i32::from(menu.shows_drawing),
-        menu.next_model.unwrap_or(-1),
-        menu.distance,
+        i32::from(menu.room.shows_drawing),
+        menu.room.next_model.unwrap_or(-1),
+        menu.room.distance,
         i32::from(game.is_leaving()),
         game.world.clock,
     )

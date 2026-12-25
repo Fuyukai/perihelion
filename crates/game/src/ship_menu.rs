@@ -1,28 +1,21 @@
 use perihelion_script::ScriptState;
 
 use crate::{
-    Button, Buttons, Choice, DockPage, DockShip, Face, GameData, Input, Naming, Part, SHIP_COUNT,
-    SortKey, World,
+    Button, Choice, DockPage, DockShip, Face, Flip, GameData, Input, Inquiry, Naming, Order, Part,
+    SHIP_COUNT, Showroom, SortKey, World,
     button::hit,
     dock::Bill,
     naming::{NamingWish, STEADY},
-    scroller::{Scroller, TOP, Track},
+    showroom::{FADE, LOWER},
     sounds::{Reply, Sounds},
 };
 
-const ROW_HEIGHT: i32 = 24;
-/// Rows that the list has at least, and that fit on the screen.
-const FEWEST_ROWS: usize = 5;
 /// The file that says where the buttons are, and the numbers of two of them.
 const HIT_MAP: &str = "N000";
 const ACTION: u8 = 1;
 const BACK: u8 = 2;
-/// Positions of the screens among the blends, and how fast these change.
-const LOWER: usize = 0;
-const UPPER: usize = 1;
-const FADE: i32 = 2;
-/// A blend that shows everything on a screen.
-const SHOWN: i32 = 31;
+/// The part of that file with the answers to a question.
+const ANSWERS: (&str, usize) = (HIT_MAP, 2);
 const CREDITS_LIMIT: i32 = 99_999_999;
 /// Variables with the player's money, and the unit of the first.
 const CREDITS_HIGH: usize = 824;
@@ -50,47 +43,13 @@ pub enum Question {
     Sell,
 }
 
-/// A question that slides over the lower screen.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Inquiry {
-    /// What it asks.
-    pub question: Question,
-    /// What the player said.
-    pub answer: Option<bool>,
-    /// Passes since it is on its way out.
-    pub leaving: Option<u32>,
-    /// How far it is to the right of its place on the screen.
-    pub offset: i32,
-    /// Whether any of it shows.
-    pub is_visible: bool,
-    /// How far it is from its place.
-    pub slide: f32,
-}
-
-impl Inquiry {
-    const fn new(question: Question) -> Self {
-        const AWAY: f32 = 256.0;
-
-        Self {
-            question,
-            answer: None,
-            leaving: None,
-            offset: 0,
-            is_visible: false,
-            slide: AWAY,
-        }
-    }
-}
-
 /// What the screens do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DockStage {
     /// They let the player do something.
     Idle,
-    /// The page on the upper screen disappears.
-    FlipOut,
-    /// The other page appears.
-    FlipIn,
+    /// The page on the upper screen turns.
+    Flip(Flip),
     /// A question appears, and waits for an answer.
     Ask,
     /// The question disappears.
@@ -99,57 +58,6 @@ pub enum DockStage {
     Switch,
     /// The lower screen disappears for the page on which a ship is remodeled.
     Open,
-}
-
-/// A menu that opens over the lower screen.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Menu {
-    /// It has not been open since the page appeared.
-    Untouched,
-    /// It is open.
-    Open,
-    /// It has been closed.
-    Closed,
-}
-
-impl Menu {
-    /// Opens the menu or closes it, and tells whether it is open now.
-    const fn toggle(&mut self) -> bool {
-        let opens = !matches!(self, Self::Open);
-        *self = if opens { Self::Open } else { Self::Closed };
-        opens
-    }
-
-    /// Returns how it is after the page has appeared again.
-    const fn reopened(self) -> Self {
-        match self {
-            Self::Open => Self::Open,
-            Self::Untouched | Self::Closed => Self::Untouched,
-        }
-    }
-}
-
-/// What the player has chosen for the list, and the menus for that.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Order {
-    /// The class of the ships in the list, if it only has those of one class.
-    pub class: Option<i32>,
-    /// By what the list is sorted.
-    pub key: SortKey,
-    /// The menu with the classes.
-    pub class_menu: Menu,
-    /// The menu with what the list can be sorted by.
-    pub key_menu: Menu,
-}
-
-impl Order {
-    /// All ships, the most expensive ones first.
-    const ALL: Self = Self {
-        class: None,
-        key: SortKey::Price,
-        class_menu: Menu::Untouched,
-        key_menu: Menu::Untouched,
-    };
 }
 
 /// What the buttons, menus, and sums show, which is how everything was at the end of the pass before.
@@ -183,17 +91,6 @@ impl Default for Labels {
             ship: None,
         }
     }
-}
-
-/// A row of the list.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DockRow {
-    /// The ship in it, unless the row is empty.
-    pub ship: Option<DockShip>,
-    /// Whether the player has chosen it.
-    pub is_selected: bool,
-    /// Whether the player has enough money for it.
-    pub is_affordable: bool,
 }
 
 /// The buttons of all pages except for the one with the keyboard.
@@ -278,22 +175,8 @@ pub struct ShipMenu {
     pub page: DockPage,
     /// The player's money.
     pub credits: i32,
-    /// The ships in the list.
-    pub ships: Vec<DockShip>,
-    /// Position of the chosen ship in the list.
-    pub selected: usize,
-    /// The ship whose values the upper screen shows.
-    pub shown: Option<DockShip>,
-    /// Row of the ship whose model is loaded in the table of ships.
-    pub model: Option<i32>,
-    /// Whether another model is still being loaded.
-    pub is_loading: bool,
-    /// The rows that are in view.
-    pub rows: Vec<DockRow>,
-    /// How far the list has moved.
-    pub scroller: Scroller,
-    /// Which ships the list has, and in what order.
-    pub order: Order,
+    /// The list of ships, and the upper screen.
+    pub room: Showroom,
     /// What the screens show of all this.
     pub labels: Labels,
     /// The buttons.
@@ -301,23 +184,11 @@ pub struct ShipMenu {
     /// The keyboard.
     pub naming: Naming,
     /// A question to the player.
-    pub inquiry: Option<Inquiry>,
-    /// Whether the upper screen shows the second page about a ship.
-    pub shows_drawing: bool,
-    /// How much of the pages on the lower and the upper screen shows, up to 31.
-    pub blends: [i32; 2],
-    /// Where the model is, along the line of sight.
-    pub distance: i32,
-    /// Passes so far.
-    pub passes: u32,
+    pub inquiry: Option<Inquiry<Question>>,
     /// What the screens do.
     pub stage: DockStage,
     /// What the player gets for each of their ships.
     prices: [i32; SHIP_COUNT],
-    /// Position in the list of the last ship whose model was asked for.
-    last: Option<usize>,
-    /// The model to load after the next picture of the upper screen.
-    pub next_model: Option<i32>,
     /// The type of ship that the player wants to buy.
     wanted: i32,
     /// Whether the ship at the dock is to be chosen in the list.
@@ -331,7 +202,6 @@ pub struct ShipMenu {
 impl ShipMenu {
     /// Opens the page that the dock says, once the values of the player's ships are known.
     pub(crate) fn open(data: &GameData, world: &mut World, script: &ScriptState) -> Self {
-        const START: i32 = -0x1_0000;
         const PART: usize = 1079;
         const LAST_PART: i32 = 2;
         const KEPT: i32 = 0x8d;
@@ -344,37 +214,17 @@ impl ShipMenu {
         }
 
         let value = |id: usize| i32::from(script.variables[id].value);
-        let track = Track {
-            length: 0,
-            span: 96,
-            grip: 24,
-            bottom: 0x98,
-            step: 2,
-        };
 
         Self {
             page,
             credits: value(CREDITS_HIGH) * CREDITS_UNIT + value(CREDITS_LOW),
-            ships: Vec::new(),
-            selected: 0,
-            shown: None,
-            model: None,
-            is_loading: false,
-            rows: Vec::new(),
-            scroller: Scroller::new(track, 0),
-            order: Order::ALL,
+            room: Showroom::new(),
             labels: Labels::default(),
             buttons: DockButtons::NEW,
             naming: Naming::default(),
             inquiry: None,
-            shows_drawing: false,
-            blends: [SHOWN; 2],
-            distance: START,
-            passes: 0,
             stage: DockStage::Idle,
             prices: world.exchange_prices(data),
-            last: None,
-            next_model: None,
             wanted: 0,
             selects_docked: page == DockPage::Refit,
             is_paid: false,
@@ -394,16 +244,11 @@ impl ShipMenu {
         script.set(CREDITS_LOW, credits % CREDITS_UNIT);
     }
 
-    /// Returns the number of rows in the list, of which some can be empty.
-    pub fn row_count(&self) -> usize {
-        self.ships.len().max(FEWEST_ROWS)
-    }
-
     /// Tells whether nothing changes until the player does something.
     pub(crate) fn is_still(&self) -> bool {
-        self.stage == DockStage::Idle && self.blends == [SHOWN; 2]
+        self.stage == DockStage::Idle && self.room.is_still()
             || self.stage == DockStage::Ask
-                && self.inquiry.is_some_and(|inquiry| inquiry.slide < 1.0)
+                && self.inquiry.is_some_and(|inquiry| inquiry.is_still())
     }
 
     /// Lists what the player can do.
@@ -464,39 +309,37 @@ impl ShipMenu {
         is_open: bool,
     ) -> Option<DockWish> {
         self.labels = Labels {
-            order: self.order,
+            order: self.room.order,
             buttons: self.buttons,
             naming: self.naming.clone(),
             credits: self.credits,
             price: world.dock.price,
             bill: world.dock.bill,
-            ship: self.shown.clone(),
+            ship: self.room.shown.clone(),
         };
-        self.passes += 1;
+        self.room.passes += 1;
         self.buttons.wait();
         self.naming.wait();
 
         match self.stage {
             DockStage::Idle => {
-                self.fade(LOWER, FADE);
+                self.room.fade(LOWER, FADE);
                 None
             }
-            DockStage::FlipOut => {
-                if self.fade(UPPER, -FADE) == 0 {
-                    self.shows_drawing = !self.shows_drawing;
-                    self.stage = DockStage::FlipIn;
-                }
-                None
-            }
-            DockStage::FlipIn => {
-                if self.fade(UPPER, FADE) == SHOWN {
-                    self.stage = DockStage::Idle;
-                }
+            DockStage::Flip(flip) => {
+                let next = self.room.turn_page(flip);
+                self.stage = next.map_or(DockStage::Idle, DockStage::Flip);
                 None
             }
             DockStage::Ask => {
                 let point = input.touch.filter(|_| is_open);
-                let question = self.ask(data, point, &mut world.sounds)?;
+                let inquiry = self.inquiry.as_mut()?;
+                let says_yes = inquiry.ask(data, ANSWERS, point, &mut world.sounds)?;
+                let question = inquiry.question;
+                self.stage = DockStage::Answer;
+                if !says_yes {
+                    return None;
+                }
                 self.agree(data, world, script, question)
             }
             DockStage::Answer => {
@@ -504,62 +347,20 @@ impl ShipMenu {
                 None
             }
             DockStage::Switch => {
-                if self.fade(LOWER, -FADE) != 0 {
+                if self.room.fade(LOWER, -FADE) != 0 {
                     return None;
                 }
                 self.stage = DockStage::Idle;
                 self.switch(data, world)
             }
             DockStage::Open => {
-                if self.fade(LOWER, -FADE) == 0 {
+                if self.room.fade(LOWER, -FADE) == 0 {
                     self.stage = DockStage::Idle;
                     self.turn_to(DockPage::Refit);
                 }
                 None
             }
         }
-    }
-
-    /// Changes how much of the pages on a screen shows, and returns it.
-    fn fade(&mut self, screen: usize, step: i32) -> i32 {
-        self.blends[screen] = (self.blends[screen] + step).clamp(0, SHOWN);
-        self.blends[screen]
-    }
-
-    /// Lets a question appear, and returns it once the player says yes.
-    fn ask(
-        &mut self,
-        data: &GameData,
-        point: Option<[i32; 2]>,
-        sounds: &mut Sounds,
-    ) -> Option<Question> {
-        const SHARE: f32 = 0.1;
-        const LAYER: usize = 2;
-        const YES: u8 = 1;
-        const NO: u8 = 2;
-
-        let inquiry = self.inquiry.as_mut()?;
-        inquiry.slide -= SHARE * inquiry.slide;
-        inquiry.offset = inquiry.slide as i32;
-        inquiry.is_visible = true;
-        if inquiry.offset != 0 {
-            return None;
-        }
-
-        let says_yes = match point.map(|point| hit(data, HIT_MAP, LAYER, point)) {
-            Some(YES) => true,
-            Some(NO) => false,
-            _ => return None,
-        };
-        sounds.reply(if says_yes {
-            Reply::Choose
-        } else {
-            Reply::Press
-        });
-        inquiry.answer = Some(says_yes);
-        inquiry.slide = 1.0;
-        self.stage = DockStage::Answer;
-        says_yes.then_some(inquiry.question)
     }
 
     /// Does what the player has said yes to.
@@ -591,7 +392,7 @@ impl ShipMenu {
                 None
             }
             Question::Sell => {
-                let ship = self.ships.get(self.selected);
+                let ship = self.room.chosen();
                 if let Some(record) = ship.and_then(|ship| ship.record) {
                     self.sell(world, record);
                 }
@@ -614,37 +415,27 @@ impl ShipMenu {
 
         self.credits = (self.credits - world.dock.price).clamp(0, CREDITS_LIMIT);
         world.dock.price = 0;
-        self.order = Order::ALL;
-        self.selected = 0;
+        self.room.order = Order::ALL;
+        self.room.selected = 0;
         self.prices = world.exchange_prices(data);
         record
     }
 
     fn sell(&mut self, world: &mut World, record: usize) {
         self.credits = (self.credits + self.prices[record]).clamp(0, CREDITS_LIMIT);
-        self.selected = 0;
-        self.last = None;
+        self.room.start_over();
         world.remove_ship(record);
     }
 
     /// Lets a question disappear, and goes on with what comes after the answer.
     fn dismiss(&mut self, world: &mut World) {
-        const AWAY: f32 = 255.0;
-        const SHARE: f32 = 0.25;
-
         let Some(inquiry) = &mut self.inquiry else {
             return;
         };
-        let says_yes = inquiry.answer == Some(true);
-        if inquiry.slide < AWAY {
-            inquiry.slide = (inquiry.slide + SHARE * inquiry.slide).min(AWAY);
-            let offset = inquiry.slide as i32;
-            inquiry.offset = if says_yes { -offset } else { offset };
-            inquiry.leaving = Some(inquiry.leaving.map_or(0, |passes| passes + 1));
+        let Some(says_yes) = inquiry.dismiss() else {
             return;
-        }
+        };
 
-        inquiry.is_visible = false;
         let question = inquiry.question;
         self.stage = match question {
             _ if !says_yes => DockStage::Idle,
@@ -689,7 +480,7 @@ impl ShipMenu {
     /// Goes to another page.
     fn turn_to(&mut self, page: DockPage) {
         self.page = page;
-        self.rows.clear();
+        self.room.rows.clear();
         self.buttons = DockButtons::NEW;
         if page == DockPage::Fleet {
             // The original greys this one for a moment, unless the scene starts with this page.
@@ -698,8 +489,9 @@ impl ShipMenu {
                 age: 0,
             };
         }
-        self.order.class_menu = self.order.class_menu.reopened();
-        self.order.key_menu = self.order.key_menu.reopened();
+        let order = &mut self.room.order;
+        order.class_menu = order.class_menu.reopened();
+        order.key_menu = order.key_menu.reopened();
         self.naming.release();
     }
 
@@ -740,7 +532,7 @@ impl ShipMenu {
                 }
             }
             DockPage::Naming => {
-                self.scroller.position = 0;
+                self.room.scroller.position = 0;
                 if lower {
                     self.naming.blink();
                 }
@@ -756,107 +548,63 @@ impl ShipMenu {
         };
 
         if !lower {
-            self.zoom(input);
-            self.is_loading = self.next_model.is_some();
-            self.model = self.next_model.take().or(self.model);
+            self.room.finish(input);
         }
         wish
     }
 
     /// Lists the ships, and looks at the chosen one.
     fn list(&mut self, data: &GameData, world: &World) {
-        self.ships = if self.page == DockPage::Yard {
-            world.ships_for_sale(data, self.order.class, self.order.key)
+        let Order { class, key, .. } = self.room.order;
+        self.room.fill(if self.page == DockPage::Yard {
+            world.ships_for_sale(data, class, key)
         } else {
-            world.docked_ships(data, self.order.class, self.order.key, &self.prices)
-        };
+            world.docked_ships(data, class, key, &self.prices)
+        });
 
         let docked = Some(world.dock.record);
-        let position = self.ships.iter().position(|ship| ship.record == docked);
+        let mut ships = self.room.ships.iter();
+        let position = ships.position(|ship| ship.record == docked);
         if let Some(position) = position.filter(|_| self.selects_docked) {
-            self.selected = position;
+            self.room.selected = position;
             self.selects_docked = false;
         }
-
-        let rows = i32::try_from(self.row_count() - FEWEST_ROWS).unwrap_or_default();
-        self.scroller.stretch(rows * ROW_HEIGHT);
-        self.shown = self.ships.get(self.selected).cloned();
-        if self.last.replace(self.selected) != Some(self.selected)
-            && let Some(ship) = &self.shown
-        {
-            self.next_model = Some(ship.kind);
-        }
+        self.room.look();
     }
 
     /// Lets the player look through the list.
     fn browse(&mut self, world: &mut World, input: Input, lower: bool) {
-        self.scroller.scroll(input);
-        if lower {
-            self.rows = self.visible_rows();
-        }
+        let purse = (self.page == DockPage::Yard).then_some(self.credits);
+        self.room.browse(input, lower, purse, &mut world.sounds);
 
-        let row = input
-            .tap
-            .filter(|[x, y]| (0x71..0xf0).contains(x) && (TOP + 1..0x98).contains(y))
-            .and_then(|[_, y]| {
-                usize::try_from((self.scroller.position - TOP + y) / ROW_HEIGHT).ok()
-            });
-        if let Some(row) = row.filter(|row| *row < self.ships.len() && *row != self.selected) {
-            self.selected = row;
-            world.sounds.reply(Reply::Press);
-        }
-
-        if self.page == DockPage::Yard
-            && let Some(ship) = self.ships.get(self.selected)
+        if purse.is_some()
+            && let Some(ship) = self.room.chosen()
         {
             world.dock.price = ship.price;
         }
     }
 
-    fn visible_rows(&self) -> Vec<DockRow> {
-        let count = self.row_count();
-        let first = (self.scroller.position / ROW_HEIGHT) as usize;
-        let visible = if self.scroller.is_fixed() {
-            FEWEST_ROWS
-        } else {
-            FEWEST_ROWS + 1
-        };
-
-        (first..first + visible)
-            .map(|row| row % count)
-            .map(|row| DockRow {
-                ship: self.ships.get(row).cloned(),
-                is_selected: row == self.selected,
-                is_affordable: self.page != DockPage::Yard
-                    || self
-                        .ships
-                        .get(row)
-                        .is_some_and(|ship| ship.price <= self.credits),
-            })
-            .collect()
-    }
-
     /// Lets the player choose a ship to buy.
     fn shop(&mut self, world: &mut World, touched: u8, lower: bool) -> Option<DockWish> {
         let has_berth = world.has_free_berth();
-        let ship = self.ships.get(self.selected);
+        let ship = self.room.chosen();
         let wanted = ship.filter(|ship| has_berth && ship.price <= self.credits);
         let wanted = wanted.map(|ship| ship.kind);
 
         match (touched, wanted) {
-            (ACTION, Some(kind)) if self.is_ready() => {
+            (ACTION, Some(kind)) if self.room.is_ready() => {
                 self.wanted = kind;
                 self.buttons.buy.press();
                 self.open_inquiry(Question::Buy, &mut world.sounds);
             }
-            (BACK, _) if self.is_ready() => {
+            (BACK, _) if self.room.is_ready() => {
                 self.buttons.back.press();
                 self.open_inquiry(Question::Leave, &mut world.sounds);
             }
-            _ => self.open_menus(touched, &mut world.sounds),
+            _ => self.turn_aside(touched, &mut world.sounds),
         }
 
-        let ship = self.ships.get(self.selected);
+        let ship = self.room.chosen();
         let face = match ship.filter(|ship| has_berth && ship.price <= self.credits) {
             Some(_) => Face::Ready,
             None => Face::Off,
@@ -864,7 +612,7 @@ impl ShipMenu {
         if !lower {
             self.buttons.buy.turn(face, STEADY);
         }
-        self.choose_order(touched, &mut world.sounds);
+        self.room.choose_order(touched, &mut world.sounds);
         None
     }
 
@@ -872,7 +620,7 @@ impl ShipMenu {
     fn manage(&mut self, world: &mut World, touched: u8, lower: bool) -> Option<DockWish> {
         const SELL: u8 = 21;
 
-        let ship = self.ships.get(self.selected).cloned();
+        let ship = self.room.chosen().cloned();
         let changing = ship.clone().filter(|ship| !ship.is_fixed);
         let sold = ship.filter(|ship| self.can_sell(ship));
 
@@ -891,16 +639,16 @@ impl ShipMenu {
                 world.sounds.reply(Reply::Press);
                 wish = Some(DockWish::Back);
             }
-            SELL if self.is_ready() && sold.is_some() => {
+            SELL if self.room.is_ready() && sold.is_some() => {
                 self.buttons.sell.press();
                 self.open_inquiry(Question::Sell, &mut world.sounds);
             }
-            _ => self.open_menus(touched, &mut world.sounds),
+            _ => self.turn_aside(touched, &mut world.sounds),
         }
 
-        self.choose_order(touched, &mut world.sounds);
+        self.room.choose_order(touched, &mut world.sounds);
         // Both of them look at the ship that is chosen after that.
-        let ship = self.ships.get(self.selected);
+        let ship = self.room.chosen();
         let [remodels, sells] = [
             ship.is_some_and(|ship| !ship.is_fixed),
             ship.is_some_and(|ship| self.can_sell(ship)),
@@ -914,60 +662,20 @@ impl ShipMenu {
     }
 
     /// Opens or closes the menus of the list, or turns the page on the upper screen.
-    fn open_menus(&mut self, touched: u8, sounds: &mut Sounds) {
-        const SORT_MENU: u8 = 3;
-        const CLASS_MENU: u8 = 4;
+    fn turn_aside(&mut self, touched: u8, sounds: &mut Sounds) {
         const FLIP: u8 = 5;
 
-        let menu = match touched {
-            SORT_MENU => &mut self.order.key_menu,
-            CLASS_MENU => &mut self.order.class_menu,
-            FLIP => {
-                self.buttons.flip.press();
-                self.flip(sounds);
-                return;
-            }
-            _ => return,
-        };
-
-        if menu.toggle() {
-            self.scroller.reset();
-        }
-        self.selected = 0;
-        sounds.reply(Reply::Press);
-    }
-
-    /// Lets the player choose in the menus of the list that are open.
-    fn choose_order(&mut self, touched: u8, sounds: &mut Sounds) {
-        const FIRST_KEY: u8 = 6;
-        const FIRST_CLASS: u8 = 15;
-        const CLASS_COUNT: u8 = 5;
-
-        let class = touched.checked_sub(FIRST_CLASS);
-        let class =
-            class.filter(|class| self.order.class_menu == Menu::Open && *class <= CLASS_COUNT);
-        let class = class.map(|class| (class < CLASS_COUNT).then_some(i32::from(class)));
-        let key = touched.checked_sub(FIRST_KEY);
-        let key = key.and_then(|key| SortKey::ALL.get(usize::from(key)));
-        let key = key.filter(|_| self.order.key_menu == Menu::Open).copied();
-
-        let class = class.filter(|class| *class != self.order.class);
-        let key = key.filter(|key| *key != self.order.key);
-        if class.is_none() && key.is_none() {
+        if touched == FLIP {
+            self.buttons.flip.press();
+            self.flip(sounds);
             return;
         }
-
-        self.order.class = class.unwrap_or(self.order.class);
-        self.order.key = key.unwrap_or(self.order.key);
-        self.selected = 0;
-        self.last = None;
-        self.scroller.reset();
-        sounds.reply(Reply::Press);
+        self.room.open_menus(touched, sounds);
     }
 
     /// Lets the player enter a name.
     fn spell(&mut self, data: &GameData, world: &mut World, input: Input, is_open: bool) {
-        let is_ready = self.is_ready();
+        let is_ready = self.room.is_ready();
         let mut sounds = std::mem::take(&mut world.sounds);
         let wish = self
             .naming
@@ -979,12 +687,12 @@ impl ShipMenu {
             Some(NamingWish::Back) => Question::CancelNaming,
             Some(NamingWish::Clear) => Question::Clear,
             Some(NamingWish::Flip) => {
-                self.stage = DockStage::FlipOut;
+                self.stage = DockStage::Flip(Flip::Out);
                 return;
             }
             None => return,
         };
-        self.inquiry = Some(Inquiry::new(question));
+        self.inquiry = Some(Inquiry::new(question, true));
         self.stage = DockStage::Ask;
     }
 
@@ -999,7 +707,7 @@ impl ShipMenu {
         const FIGHTERS: u8 = 7;
 
         let sounds = &mut world.sounds;
-        let ship = self.ships.get(self.selected);
+        let ship = self.room.chosen();
         let has_catapult = ship.is_some_and(|ship| ship.has_catapult);
         let touched = if self.stage == DockStage::Idle {
             touched
@@ -1009,15 +717,15 @@ impl ShipMenu {
 
         let mut wish = None;
         match touched {
-            FINISH if self.is_ready() => {
+            FINISH if self.room.is_ready() => {
                 self.buttons.finish.press();
                 self.open_inquiry(Question::FinishRefit, sounds);
             }
-            CANCEL if self.is_ready() => {
+            CANCEL if self.room.is_ready() => {
                 self.buttons.cancel.press();
                 self.open_inquiry(Question::CancelRefit, sounds);
             }
-            CLEAR if self.is_ready() => {
+            CLEAR if self.room.is_ready() => {
                 self.buttons.clear.press();
                 self.open_inquiry(Question::Clear, sounds);
             }
@@ -1044,34 +752,16 @@ impl ShipMenu {
         wish.map(DockWish::Edit)
     }
 
-    /// Tells whether the whole of the lower screen shows.
-    const fn is_ready(&self) -> bool {
-        self.blends[LOWER] == SHOWN
-    }
-
     fn open_inquiry(&mut self, question: Question, sounds: &mut Sounds) {
-        self.inquiry = Some(Inquiry::new(question));
+        self.inquiry = Some(Inquiry::new(question, true));
         self.stage = DockStage::Ask;
         sounds.reply(Reply::Press);
     }
 
     /// Turns the page on the upper screen.
     fn flip(&mut self, sounds: &mut Sounds) {
-        self.stage = DockStage::FlipOut;
+        self.stage = DockStage::Flip(Flip::Out);
         sounds.reply(Reply::Return);
-    }
-
-    fn zoom(&mut self, input: Input) {
-        const STEP: i32 = 0x1000;
-        const LIMITS: [i32; 2] = [-0x3_0000, -0x8000];
-
-        if input.held.any(Buttons::R) {
-            self.distance += STEP;
-        }
-        if input.held.any(Buttons::L) {
-            self.distance -= STEP;
-        }
-        self.distance = self.distance.clamp(LIMITS[0], LIMITS[1]);
     }
 
     /// Buys a ship at once, with a number for a name, and returns its record.

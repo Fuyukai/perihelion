@@ -21,6 +21,7 @@ mod results;
 mod saves;
 mod ship_menu;
 mod shot;
+mod showroom;
 mod sky;
 mod stage;
 mod station;

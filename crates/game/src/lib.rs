@@ -21,6 +21,7 @@ mod flight;
 mod game;
 mod glints;
 mod input;
+mod inquiry;
 mod library;
 mod map;
 mod naming;
@@ -29,6 +30,7 @@ mod results;
 mod save_screen;
 mod scroller;
 mod ship_menu;
+mod showroom;
 mod sorting;
 mod sounds;
 mod table;
@@ -60,6 +62,7 @@ pub use flight::{Flight, Shot, Viewpoint};
 pub use game::{Choice, Event, Game, Pending, SceneState};
 pub use glints::Glints;
 pub use input::{Buttons, Input};
+pub use inquiry::Inquiry;
 pub use library::{Bookmark, Category, Details, Library, Record};
 pub use map::{Sheet, Sign, StarMap, Symbol};
 pub use naming::{Cursor, Naming};
@@ -67,9 +70,8 @@ pub use port::{Entry, Header, Mode, Motion, Offer, Outlook, Panel, Port, Site, V
 pub use results::{Headline, Promotion, Results, Tally};
 pub use save_screen::{Errand, Message, Notice, Phase, SaveScreen};
 pub use scroller::Scroller;
-pub use ship_menu::{
-    DockButtons, DockRow, DockStage, Inquiry, Labels, Menu, Order, Question, ShipMenu,
-};
+pub use ship_menu::{DockButtons, DockStage, Labels, Question, ShipMenu};
+pub use showroom::{DockRow, Flip, Menu, Order, Showroom};
 pub use sounds::Sounds;
 pub use table::DataTable;
 pub use title::Title;
