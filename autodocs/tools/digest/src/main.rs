@@ -1,6 +1,7 @@
-//! Plays every scene that runs, and prints a digest of its pictures, sounds, and state.
+//! Plays every scene that runs, and prints a digest of its pictures and sounds, and one of its state.
 //!
-//! Two versions of the program that behave alike print the same digests.
+//! Two versions of the program that behave alike print the same digests. That of the state also
+//! changes when something is added to the state.
 
 mod starts;
 
@@ -42,6 +43,7 @@ fn play(data: &GameData, mut game: Game) -> String {
     let scene = game.scene();
     let mut view = GameView::new(data).expect("the pictures are in the ROM");
     let mut digest = DefaultHasher::new();
+    let mut state = DefaultHasher::new();
     let mut drawing = Duration::ZERO;
     let mut passes = 0;
 
@@ -62,11 +64,12 @@ fn play(data: &GameData, mut game: Game) -> String {
             Err(problem) => problem.to_string().hash(&mut digest),
         }
         if passes % STATE_INTERVAL == 0 {
-            format!("{:?}{:?}", game.script, game.world).hash(&mut digest);
+            format!("{:?}{:?}", game.script, game.world).hash(&mut state);
         }
         passes += 1;
     }
 
     let time = drawing.as_secs_f64() * 1000.0 / passes.max(1) as f64;
-    format!("{scene} {passes} {:016x} | {time:.2} ms", digest.finish())
+    let [digest, state] = [digest, state].map(|hasher| hasher.finish());
+    format!("{scene} {passes} {digest:016x} | {state:016x}, {time:.2} ms")
 }
