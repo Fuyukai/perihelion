@@ -22,6 +22,7 @@
 | [scenes.md](scenes.md) | Which scenes run, how they start their scripts, and what is missing |
 | [debugger.md](debugger.md) | How the game is played in the window, and how the debugger keeps history |
 | [save-states.md](save-states.md) | Reading melonDS save states as reference data |
+| [tools/digest](tools/digest/compare.sh) | Tells whether a change alters any scene, by comparing with an earlier commit |
 | [tools/disassemble.py](tools/disassemble.py) | Disassembles functions from the memory of a save state |
 | [tools/drive_page.py](tools/drive_page.py) | Tries the debugger page in a browser |
 | [tools/melon](tools/melon/README.md) | Runs the original in melonDS from a script: screenshots, memory, traces |

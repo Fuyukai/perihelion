@@ -157,6 +157,14 @@ Later:
 
 ## Working notes
 
+- After a change that should not alter anything, run
+  `autodocs/tools/digest/compare.sh REVISION ROM SAVE`, with `save-1` from `perihelion-docs`. It opens every
+  scene that runs, and compares pictures, sounds, and state with those of the other commit. Add new scenes to
+  `starts` in it. It shows that nothing changed, and not that we match the original.
+- Two reviews were worked through on 2026-12-24. Left alone on purpose: the thread for each pair of screens, the
+  summaries of the history, and the other findings of `deslop-please` (cycles between modules of a crate, and
+  public fields). Flat layers took about a third of a pass, and scripts less than 0.5 ms.
+
 - GDB crashes the stub in melonDS. `tsukikage`, in `perihelion-docs`, talks to it on
   port 3333 instead.
 - [tools/drive_page.py](tools/drive_page.py) tries the debugger page in Chromium.
