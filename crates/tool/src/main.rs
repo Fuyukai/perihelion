@@ -15,6 +15,7 @@ mod geometry;
 mod library;
 mod modules;
 mod port;
+mod ranking;
 mod recording;
 mod results;
 mod saves;
@@ -104,6 +105,7 @@ impl Travel {
             Scene::TitleMenu => title_menu::run(&replay, &data),
             Scene::Config => config::run(&replay, &data),
             Scene::Status => status::run(&replay, &data),
+            Scene::Ranking => ranking::run(&replay, &data),
             Scene::Library => library::run(&replay, &data),
             Scene::ShipMenu => ship_menu::run(&replay, &data),
             Scene::Formation => formation::run(&replay, &data),
@@ -179,6 +181,8 @@ enum Action {
     Config(Travel),
     /// Replays a trace of the original's overview of the player's progress, for comparison.
     Status(Travel),
+    /// Replays a trace of the original's ranking of fleets, for comparison.
+    Ranking(Travel),
     /// Replays a trace of the original's database, for comparison.
     Library(Travel),
     /// Replays a trace of the original's shipyard, for comparison.
@@ -295,6 +299,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         Action::Menu(travel) => travel.replay(rom, Scene::TitleMenu)?,
         Action::Config(travel) => travel.replay(rom, Scene::Config)?,
         Action::Status(travel) => travel.replay(rom, Scene::Status)?,
+        Action::Ranking(travel) => travel.replay(rom, Scene::Ranking)?,
         Action::Library(travel) => travel.replay(rom, Scene::Library)?,
         Action::Yard(travel) => travel.replay(rom, Scene::ShipMenu)?,
         Action::Formation(travel) => travel.replay(rom, Scene::Formation)?,

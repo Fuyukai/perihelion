@@ -11,7 +11,7 @@ The game calls the scene STATUS. `StatusScreen` in `perihelion-game` holds its s
 | Name | the ship that is the flagship |
 | Level | the average of variable 339's column plus 1, for everybody in the crew; rounded down |
 | Money | variables 824 (times 10,000) and 825 |
-| Fame | variable 1772 |
+| Fame | `PC_FAP_DISP` (1772), the copy of the fame that scripts show |
 | Battles won, and fled from | variables 578 and 579 |
 | Battles against others: won, lost, neither | variables 669, 1078, and 1119 |
 | Planets | variable 582 |

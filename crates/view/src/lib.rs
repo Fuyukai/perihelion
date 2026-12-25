@@ -25,6 +25,7 @@ mod panel;
 mod port;
 mod preview;
 mod props;
+mod ranking;
 mod results;
 mod saves;
 mod sheets;

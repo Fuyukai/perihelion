@@ -12,9 +12,9 @@ use perihelion_script::{
 use crate::{
     Battle, BlueprintKind, BlueprintShop, Bookmark, Card, Category, ConfigScreen, CrewEditor,
     Curtain, Dialogue, Dice, DockPage, Encounter, Errand, FighterEditor, Formation, GameData,
-    GateMap, Input, Library, ModuleEditor, Offer, Orders, Outcome, Part, Port, Reel, Results,
-    SLOT_COUNT, SaveScreen, SettingOption, ShipMenu, StarMap, StatusScreen, Title, TitleMenu,
-    Voyage, WeaponEditor, World, WorldHost,
+    GateMap, Input, Library, ModuleEditor, Offer, Orders, Outcome, Part, Port, Ranking, Reel,
+    Results, SLOT_COUNT, SaveScreen, SettingOption, ShipMenu, StarMap, StatusScreen, Title,
+    TitleMenu, Voyage, WeaponEditor, World, WorldHost,
     card::{AUTOMATIC_SLOT, Loaded},
     encounter::can_escape,
     gate_map::GateWish,
@@ -44,6 +44,10 @@ const AFTERMATH_SCRIPT: u16 = 0x1d0;
 const REWARD_SCRIPT: u16 = 0xf8;
 const HOMEWARD_SCRIPT: u16 = 0x1b0;
 const MOORING_SCRIPT: u16 = 0x129;
+/// The script that runs before the ranking opens, which lets other fleets become more famous.
+const RIVALS_SCRIPT: u16 = 0x344;
+/// The script that runs when the player leaves the ranking, which counts their successes.
+const RANKED_SCRIPT: u16 = 0x391;
 const ASCENT_SCRIPT: u16 = 0x1d2;
 const SAVE_CHECK_SCRIPT: u16 = 0x1cb;
 const DEPARTURE_SCRIPT: u16 = 0x1a4;
@@ -336,6 +340,7 @@ pub enum SceneState {
     WeaponEditor(Box<WeaponEditor>),
     FighterEditor(Box<FighterEditor>),
     Status(Box<StatusScreen>),
+    Ranking(Box<Ranking>),
     Encounter(Box<Encounter>),
     Battle(Box<Battle>),
     Results(Box<Results>),
@@ -503,6 +508,14 @@ impl Game {
         }
     }
 
+    /// Returns the state of the ranking of fleets, while in it.
+    pub fn ranking(&self) -> Option<&Ranking> {
+        match &self.state {
+            SceneState::Ranking(ranking) => Some(ranking),
+            _ => None,
+        }
+    }
+
     /// Returns the state of the database, while in it.
     pub fn library(&self) -> Option<&Library> {
         match &self.state {
@@ -614,6 +627,7 @@ impl Game {
             | SceneState::Library(_)
             | SceneState::Status(_)
             | SceneState::Encounter(_) => self.curtain.is_open(),
+            SceneState::Ranking(ranking) => ranking.is_still() && self.curtain.is_open(),
             SceneState::Results(results) => results.is_still() && self.curtain.is_open(),
         }
     }
@@ -697,6 +711,7 @@ impl Game {
             SceneState::Config(_) => self.pass_config(data, input),
             SceneState::Library(_) => self.pass_library(data, input, lower),
             SceneState::Status(_) => self.pass_status(data, input),
+            SceneState::Ranking(_) => self.pass_ranking(data, input, lower),
             SceneState::ShipMenu(_) => self.pass_ship_menu(data, input, lower),
             SceneState::Formation(_) => self.pass_formation(data, input, lower),
             SceneState::Blueprints(_) => self.pass_blueprints(data, input, lower),
@@ -1147,6 +1162,31 @@ impl Game {
             self.leave(Event::from(choice), Some(scene));
         }
         Vec::new()
+    }
+
+    fn pass_ranking(&mut self, data: &GameData, input: Input, lower: bool) -> Vec<Event> {
+        let is_open = self.curtain.is_open() && self.leaving.is_none();
+        if self.leaving.is_some() {
+            self.curtain.close();
+        } else {
+            self.curtain.open();
+        }
+
+        let SceneState::Ranking(ranking) = &mut self.state else {
+            return Vec::new();
+        };
+        let (choice, reply) = ranking.pass(data, input, is_open, lower);
+        if let Some(reply) = reply {
+            self.world.sounds.reply(reply);
+        }
+        let Some(choice) = choice else {
+            return Vec::new();
+        };
+
+        let mut events = vec![Event::from(choice)];
+        self.start_own(data, RANKED_SCRIPT);
+        events.extend(self.run_through(data));
+        events
     }
 
     fn pass_library(&mut self, data: &GameData, input: Input, lower: bool) -> Vec<Event> {
@@ -1978,6 +2018,7 @@ impl Game {
             Scene::Encounter => self.start(data, ENEMY_SCRIPT, Exit::Ignore),
             Scene::Result => self.start(data, REWARD_SCRIPT, Exit::Ignore),
             Scene::Spaceport => self.start(data, MOORING_SCRIPT, Exit::Ignore),
+            Scene::Ranking => self.start(data, RIVALS_SCRIPT, Exit::Ignore),
             Scene::Save | Scene::ShipMenu | Scene::Formation => {
                 self.inspect_ships(data, 0..SHIP_COUNT);
             }
@@ -2021,6 +2062,12 @@ impl Game {
                 self.world.sounds.play_effect(TRIUMPH);
             }
             self.state = SceneState::Results(Box::new(results));
+        }
+
+        if self.scene == Scene::Ranking && matches!(self.state, SceneState::None) {
+            self.curtain.open();
+            let ranking = Ranking::open(data, &self.world, &mut self.script);
+            self.state = SceneState::Ranking(Box::new(ranking));
         }
 
         if self.scene == Scene::Spaceport && matches!(self.state, SceneState::None) {
@@ -2073,6 +2120,7 @@ impl Game {
                     orders.chain(outcomes.map(Choice::EndBattle)).collect()
                 }
                 SceneState::Library(library) => library.choices(),
+                SceneState::Ranking(_) => vec![Choice::Back],
                 SceneState::ShipMenu(menu) => menu.choices(data, &self.world),
                 SceneState::Formation(formation) => {
                     formation.choices(data, &self.world, &self.script)
@@ -2177,6 +2225,9 @@ impl Game {
             Choice::Set(_) | Choice::Defaults => {
                 self.settle(choice);
                 return false;
+            }
+            Choice::Back if self.ranking().is_some() => {
+                return self.start_own(data, RANKED_SCRIPT);
             }
             Choice::Back if self.title_menu().is_some() => self.enter(data, Scene::Title),
             Choice::Read(row) => {
@@ -2490,9 +2541,7 @@ const fn scene_after(scene: Scene) -> Option<(Scene, u8)> {
 
     match scene {
         Scene::NetPlay => Some((Scene::Spaceport, 0)),
-        Scene::CrewEdit | Scene::Help | Scene::Status | Scene::Ranking => {
-            Some((Scene::Spaceport, 1))
-        }
+        Scene::CrewEdit | Scene::Help | Scene::Status => Some((Scene::Spaceport, 1)),
         Scene::Config => Some((Scene::Spaceport, SYSTEM_PANEL)),
         Scene::ShipEdit | Scene::WeaponEdit | Scene::FighterEdit => Some((Scene::ShipMenu, REFIT)),
         _ => None,

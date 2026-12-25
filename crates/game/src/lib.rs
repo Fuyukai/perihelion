@@ -34,6 +34,7 @@ mod module_editor;
 mod naming;
 mod port;
 mod purse;
+mod ranking;
 mod results;
 mod save_screen;
 mod scroller;
@@ -99,6 +100,7 @@ pub use module_editor::{
 };
 pub use naming::{Cursor, Naming};
 pub use port::{Entry, Header, Mode, Motion, Offer, Outlook, Panel, Port, Site, Vista};
+pub use ranking::{RankedFleet, Ranking, RankingButtons};
 pub use results::{Headline, Promotion, Results, Tally};
 pub use save_screen::{Errand, Message, Notice, Phase, SaveScreen};
 pub use scroller::Scroller;
