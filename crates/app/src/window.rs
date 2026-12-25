@@ -5,8 +5,8 @@ use std::{
 };
 
 use eframe::egui::{
-    self, Align2, CentralPanel, Color32, ColorImage, Key, Panel, PointerButton, Pos2, Rect, Slider,
-    TextureHandle, TextureOptions, Ui, Vec2, ViewportBuilder, vec2,
+    self, Align2, CentralPanel, Color32, ColorImage, InputState, Key, Panel, PointerButton, Pos2,
+    Rect, Slider, TextureHandle, TextureOptions, Ui, Vec2, ViewportBuilder, vec2,
 };
 use perihelion_debugger::{Playback, Request, Session, view::Options};
 use perihelion_game::{Buttons, GameData, Input, TextSpeed};
@@ -121,20 +121,17 @@ pub fn open(
 
 impl eframe::App for Window {
     fn logic(&mut self, context: &egui::Context, _: &mut eframe::Frame) {
-        let now = context.input(|input| {
+        let (now, is_touching) = context.input(|input| {
             self.input.held = Buttons::default();
             for (key, button) in KEYS {
                 if input.key_down(key) {
                     self.input.held = self.input.held.with(button);
                 }
-                if input.key_pressed(key) {
+                if goes_down(input, key) {
                     self.input.pressed = self.input.pressed.with(button);
                 }
             }
-            if self.touch_frames == 0 && !input.pointer.primary_down() {
-                self.input.touch = None;
-            }
-            input.time
+            (input.time, input.pointer.primary_down())
         });
 
         for _ in 0..MOST_FRAMES {
@@ -142,6 +139,10 @@ impl eframe::App for Window {
                 break;
             }
             self.due += 1.0 / FRAME_RATE;
+
+            if self.touch_frames == 0 && !is_touching {
+                self.input.touch = None;
+            }
             self.go_on(self.due <= now);
         }
 
@@ -343,6 +344,13 @@ fn arrange(area: Rect, density: f32) -> [Rect; 2] {
     );
 
     [0.0, size.y].map(|down| Rect::from_min_size(corner + vec2(0.0, down), size))
+}
+
+/// Tells whether a key goes down. The system repeats keys that are held, which does not count.
+fn goes_down(input: &InputState, key: Key) -> bool {
+    input.events.iter().any(|event| {
+        matches!(event, egui::Event::Key { key: other, pressed: true, repeat: false, .. } if *other == key)
+    })
 }
 
 fn image(frame: &Frame) -> ColorImage {
