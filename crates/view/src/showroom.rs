@@ -337,6 +337,7 @@ fn write_title(backdrop: &Backdrop, plane: &mut Plane, title: Option<(&DockShip,
     const NOTHING: i32 = 0x27c;
     const KINDS: i32 = 0x27c;
     const CLASSES: i32 = 0x276;
+    const FIXED: i32 = 5;
 
     let mut show = |animation: i32, at: [i32; 2]| paint(backdrop, plane, animation, 0, at);
     let Some((ship, name)) = title else {
@@ -344,7 +345,8 @@ fn write_title(backdrop: &Backdrop, plane: &mut Plane, title: Option<(&DockShip,
         return;
     };
 
-    show(CLASSES + ship.class, [0xd, 1]);
+    let class = if ship.is_fixed { FIXED } else { ship.class };
+    show(CLASSES + class, [0xd, 1]);
     show(KINDS + ship.kind, [1, 1]);
     for (code, x) in name.into_iter().zip(0x13..) {
         show(code.into(), [x, 1]);

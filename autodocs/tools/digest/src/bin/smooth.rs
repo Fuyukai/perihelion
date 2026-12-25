@@ -98,5 +98,7 @@ fn colours(frame: &Frame) -> Vec<u8> {
 
 fn distance(one: &[u8], other: &[u8]) -> u32 {
     let pairs = one.iter().zip(other);
-    pairs.map(|(one, other)| u32::from(one.abs_diff(*other))).sum()
+    pairs
+        .map(|(one, other)| u32::from(one.abs_diff(*other)))
+        .sum()
 }

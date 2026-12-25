@@ -173,18 +173,15 @@ fn write_frame(backdrop: &Backdrop, plane: &mut Plane, formation: &Formation) {
         Face::Pressed => (pressed, button.age),
         Face::Off => (off, button.age),
     };
-    // The original draws the last two buttons in the same place of its list.
-    let leaving = match buttons.done.face {
-        Face::Pressed => (DONE, buttons.done.age),
-        Face::Ready | Face::Off => look([0x16, 0x17, 0x20], buttons.back),
-    };
+    let done = (buttons.done.face == Face::Pressed).then_some((DONE, buttons.done.age));
 
-    for (animation, age) in [
+    let shown = [
         (HEADING, 0),
         look([0x13, 0x14, 0x15], buttons.equip),
-        leaving,
+        look([0x16, 0x17, 0x20], buttons.back),
         look([0x1c, 0x1d, 0x1c], buttons.flip),
-    ] {
+    ];
+    for (animation, age) in shown.into_iter().chain(done) {
         show(animation, age, [0, 0]);
     }
     write_menus(
