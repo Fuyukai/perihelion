@@ -1,4 +1,4 @@
-use std::{collections::BTreeSet, sync::Arc};
+use std::{collections::BTreeSet, mem, sync::Arc};
 
 use perihelion_game::{Card, Choice, Dice, Event, Game, GameData, Pending, PlayTime};
 use perihelion_script::{Operand, Scene, Step, StepReason, TextPart};
@@ -167,7 +167,9 @@ impl History {
             return false;
         }
 
-        let before = std::mem::replace(&mut self.now, self.next.clone());
+        // The moment before stays in `next` until that is prepared again.
+        mem::swap(&mut self.now, &mut self.next);
+        let before = Arc::clone(&self.next.world.card);
         self.keep(&before);
         self.now.world.played = played.unwrap_or(self.now.world.played);
         self.prepare(data);
@@ -194,13 +196,13 @@ impl History {
             .truncate(position / CHECKPOINT_INTERVAL + 1);
         self.records.push(record);
         self.now = after;
-        self.keep(&before);
+        self.keep(&before.world.card);
         self.prepare(data);
     }
 
-    /// Keeps what was saved since an earlier moment.
-    fn keep(&mut self, before: &Game) {
-        let [before, after] = [before, &self.now].map(|game| &game.world.card);
+    /// Keeps what was saved since an earlier moment, which had this card.
+    fn keep(&mut self, before: &Arc<Card>) {
+        let after = &self.now.world.card;
         if !Arc::ptr_eq(before, after) {
             Arc::make_mut(&mut self.card).adopt(before, after);
         }
