@@ -15,9 +15,12 @@ pub(crate) struct Track {
     pub bottom: i32,
     /// How far the list moves in each pass while a button is held.
     pub step: i32,
+    /// Height of a row.
+    pub row: i32,
 }
 
-/// A list that the player moves with the knob beside it, or with buttons.
+/// A list that the player moves with the knob beside it, with buttons, or with the
+/// wheel.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Scroller {
     /// How far the list has moved.
@@ -73,7 +76,8 @@ impl Scroller {
         self.track.top + self.position * self.track.span / self.track.length
     }
 
-    /// Moves the list as the player drags its knob, touches the bar, or holds a button.
+    /// Moves the list as the player drags its knob, touches the bar, holds a button, or turns
+    /// the wheel.
     #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_precision_loss,
@@ -90,6 +94,7 @@ impl Scroller {
             top,
             bottom,
             step,
+            row,
         } = self.track;
         let scale = |distance: i32| (distance * length) as f32 / span as f32;
         let on_bar = |[x, y]: &[i32; 2]| (0xf1..0x100).contains(x) && (top + 1..bottom).contains(y);
@@ -120,6 +125,11 @@ impl Scroller {
         }
         if input.held.any(Buttons::DOWN) {
             self.target += step as f32;
+        }
+        if input.wheel.rows != 0 {
+            // From an end, the list moves by whole rows too.
+            self.target = self.target.clamp(0.0, length as f32);
+            self.target += (input.wheel.rows * row) as f32;
         }
         self.target = self.target.clamp(-SLACK as f32, (length + SLACK) as f32);
 

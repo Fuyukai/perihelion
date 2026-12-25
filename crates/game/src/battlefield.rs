@@ -4,7 +4,7 @@ use perihelion_fixed::sine_cosine;
 use perihelion_script::{CutsceneFiles, ScriptState, Table};
 
 use crate::{
-    Buttons, Cutscene, EffectTable, Effects, GameData, Viewpoint, World,
+    Buttons, Cutscene, EffectTable, Effects, GameData, Input, Viewpoint, World,
     crowd::{Crowd, CrowdCamera},
     cutscene::{CameraPose, Happening},
     effects::Burst,
@@ -380,7 +380,7 @@ impl Battlefield {
         data: &GameData,
         world: &mut World,
         script: &ScriptState,
-        held: Buttons,
+        input: Input,
         watches_enemy: bool,
         moment: Moment,
     ) {
@@ -403,9 +403,9 @@ impl Battlefield {
             }
         }
         if let Some(crowd) = self.crowd.as_ref().filter(|_| moment.phase == Phase::Melee) {
-            self.crowd_camera.step(crowd, held);
+            self.crowd_camera.step(crowd, input.held);
         } else if !self.shows_event() {
-            self.move_camera(data, world, held);
+            self.move_camera(data, world, input);
         }
 
         let shows_space = moment.is_lower || moment.shown != Phase::Melee;
@@ -986,15 +986,18 @@ impl Battlefield {
             [0, 1, 2].map(|axis| (SEAT[axis] as f32 + reach * (waves[axis] >> 8) as f32) as i32);
     }
 
-    /// Moves the camera after the ship that it follows. The player can turn it.
-    fn move_camera(&mut self, data: &GameData, world: &mut World, held: Buttons) {
+    /// Moves the camera after the ship that it follows. The player can turn it,
+    /// and change its distance.
+    fn move_camera(&mut self, data: &GameData, world: &mut World, input: Input) {
         const TURN: i32 = 100;
         const STEP: i32 = 6000;
+        const WHEEL_STEP: i32 = 24_000;
         const LONGEST: i32 = 0x6_8d80;
         /// Distance from which fighters are in view.
         const FAR: i32 = 0x3_2000;
         const UNIT: i32 = 16;
 
+        let held = input.held;
         self.aims[1] +=
             TURN * (i32::from(held.any(Buttons::LEFT)) - i32::from(held.any(Buttons::RIGHT)));
         for (angle, aim) in world.gaze.iter_mut().zip(self.aims) {
@@ -1018,6 +1021,7 @@ impl Battlefield {
         let shortest = world.cell(data, Table::Model, ship, SHORTEST_DISTANCE) * UNIT;
         let [shown, wanted] = &mut self.distances;
         *wanted += STEP * (i32::from(held.any(Buttons::DOWN)) - i32::from(held.any(Buttons::UP)));
+        *wanted += WHEEL_STEP * input.wheel.rows;
         *wanted = (*wanted).max(shortest).min(LONGEST);
         *shown = if self.keeps_away {
             *shown + ((FAR - *shown) >> 2)

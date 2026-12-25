@@ -351,11 +351,13 @@ impl StarMap {
         let [first, last] = self.layers;
         self.layer = (self.depth + LAYER_DEPTH / 2) / LAYER_DEPTH;
 
-        if (input.pressed.any(DEEPER) || touched == Spot::Deeper) && self.layer != last {
+        let goes_deeper = input.pressed.any(DEEPER) || input.wheel.rows < 0;
+        let goes_back = input.pressed.any(SHALLOWER) || input.wheel.rows > 0;
+        if (goes_deeper || touched == Spot::Deeper) && self.layer != last {
             self.target = (self.target / LAYER_DEPTH + 1) * LAYER_DEPTH;
             world.sounds.reply(Reply::Return);
         }
-        if (input.pressed.any(SHALLOWER) || touched == Spot::Shallower) && self.layer != first {
+        if (goes_back || touched == Spot::Shallower) && self.layer != first {
             self.target = (self.target / LAYER_DEPTH - 1) * LAYER_DEPTH;
             world.sounds.reply(Reply::Return);
         }

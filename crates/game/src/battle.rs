@@ -752,7 +752,7 @@ impl Battle {
         data: &GameData,
         world: &mut World,
         script: &ScriptState,
-        held: Buttons,
+        input: Input,
         is_lower: bool,
     ) {
         if self.is_held {
@@ -766,7 +766,7 @@ impl Battle {
             shown: self.melee.phase(),
         };
         self.battlefield
-            .follow(data, world, script, held, self.watches_enemy, moment);
+            .follow(data, world, script, input, self.watches_enemy, moment);
         if std::mem::take(&mut self.is_cleared) {
             self.battlefield.clear();
             if !self.is_boarding() {

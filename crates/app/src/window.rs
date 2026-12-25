@@ -7,9 +7,9 @@ use std::{
 };
 
 use eframe::egui::{
-    self, Align2, CentralPanel, Color32, ColorImage, InputState, Key, Panel, PointerButton, Popup,
-    PopupCloseBehavior, Pos2, Rect, Slider, TextureHandle, TextureOptions, Ui, Vec2,
-    ViewportBuilder,
+    self, Align2, CentralPanel, Color32, ColorImage, InputState, Key, MouseWheelUnit, Panel,
+    PointerButton, Popup, PopupCloseBehavior, Pos2, Rect, Slider, TextureHandle, TextureOptions,
+    Ui, Vec2, ViewportBuilder,
     containers::menu::{MenuButton, MenuConfig},
     vec2,
 };
@@ -34,7 +34,7 @@ const STEP: f64 = 2.0 / FRAME_RATE;
 const WHOLE: Share = 4096;
 
 /// Keys, and the buttons they stand for.
-const KEYS: [(Key, Buttons); 9] = [
+const KEYS: [(Key, Buttons); 11] = [
     (Key::Z, Buttons::A),
     (Key::A, Buttons::Y),
     (Key::B, Buttons::B),
@@ -44,6 +44,8 @@ const KEYS: [(Key, Buttons); 9] = [
     (Key::X, Buttons::R),
     (Key::ArrowUp, Buttons::UP),
     (Key::ArrowDown, Buttons::DOWN),
+    (Key::ArrowLeft, Buttons::LEFT),
+    (Key::ArrowRight, Buttons::RIGHT),
 ];
 /// Frames that a touch lasts at least, so that both screens have had their turn.
 const TOUCH_FRAMES: u32 = 2;
@@ -70,6 +72,8 @@ struct Window {
     due: f64,
     /// Input that no frame has seen yet.
     input: Input,
+    /// The part of a row that the wheel was turned by, and that has not moved anything yet.
+    turned: f32,
     /// Keys of a name that no frame has seen yet, since each one takes a single key.
     typed: VecDeque<Typed>,
     /// Frames for which a touch still lasts, even if it ends sooner.
@@ -133,6 +137,7 @@ pub fn open(
                 revision: None,
                 due: 0.0,
                 input: Input::default(),
+                turned: 0.0,
                 typed: VecDeque::new(),
                 touch_frames: 0,
                 problem: None,
@@ -247,6 +252,7 @@ impl Window {
         }
         self.input.pressed = Buttons::default();
         self.input.tap = None;
+        self.input.wheel.rows = 0;
         self.touch_frames = self.touch_frames.saturating_sub(1);
 
         // The lower screen can have a copy of the upper one.
@@ -327,7 +333,7 @@ impl Window {
             }
 
             ui.weak("Keys")
-                .on_hover_text("Z: A\nB: B\nEnter: Start\nQ: L\nW or X: R\nArrows: Up, Down\nA ship's name can be typed");
+                .on_hover_text("Z: A\nB: B\nEnter: Start\nQ: L\nW or X: R\nArrows: Up, Down, Left, Right\nWheel: scrolls, or moves the view\nA ship's name can be typed");
             for problem in [&self.storage_problem, &self.settings_problem]
                 .into_iter()
                 .flatten()
@@ -396,6 +402,15 @@ impl Window {
             let place = (pointer - lower.min) / lower.size() * SCREEN;
             [place.x as i32, place.y as i32]
         };
+        let area = ui.max_rect();
+        let pointer = ui.input(|input| input.pointer.latest_pos());
+        if let Some(pointer) = pointer.filter(|pointer| area.contains(*pointer)) {
+            self.turned += ui.input(|input| turned_rows(input, lower.height() / SCREEN.y));
+            self.input.wheel.rows += self.turned.trunc() as i32;
+            self.input.wheel.at = on_screen(pointer);
+            self.turned = self.turned.fract();
+        }
+
         if let Some(pointer) = pressed {
             self.input.tap = Some(on_screen(pointer));
             self.input.touch = self.input.tap;
@@ -458,6 +473,24 @@ fn goes_down(input: &InputState, key: Key) -> bool {
     input.events.iter().any(|event| {
         matches!(event, egui::Event::Key { key: other, pressed: true, repeat: false, .. } if *other == key)
     })
+}
+
+/// Returns by how many rows the wheel was turned, on a screen of a scale. Down is above zero.
+fn turned_rows(input: &InputState, scale: f32) -> f32 {
+    /// Height of a row in most lists.
+    const ROW_HEIGHT: f32 = 24.0;
+    /// Rows that most lists show at once.
+    const PAGE: f32 = 4.0;
+
+    let turns = input.events.iter().filter_map(|event| match event {
+        egui::Event::MouseWheel { unit, delta, .. } => Some(match unit {
+            MouseWheelUnit::Point => -delta.y / (ROW_HEIGHT * scale),
+            MouseWheelUnit::Line => -delta.y,
+            MouseWheelUnit::Page => -delta.y * PAGE,
+        }),
+        _ => None,
+    });
+    turns.sum()
 }
 
 /// Lists the keys that the player types for a name.

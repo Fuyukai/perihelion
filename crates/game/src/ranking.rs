@@ -202,6 +202,7 @@ impl Ranking {
         if input.held.any(Buttons::DOWN) {
             self.target += BUTTON_STEP;
         }
+        self.target += input.wheel.rows * ROW_HEIGHT;
         if !lower {
             self.scroll();
         }

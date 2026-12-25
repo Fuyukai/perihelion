@@ -14,6 +14,7 @@ const TRACK: Track = Track {
     grip: 72,
     bottom: 0xa8,
     step: 4,
+    row: ROW_HEIGHT,
 };
 /// Height of an entry in the list.
 pub(crate) const ROW_HEIGHT: i32 = 72;

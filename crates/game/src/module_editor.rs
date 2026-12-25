@@ -606,6 +606,7 @@ impl ModuleEditor {
         const RIGHT: u8 = 8;
         const LEFT: u8 = 9;
         const PUSH: f32 = 32.0;
+        const WHEEL_PUSH: f32 = 768.0;
         const DRAG: f32 = 0.25;
 
         let mut touched = input
@@ -630,6 +631,11 @@ impl ModuleEditor {
             self.speed += push;
             Face::Pressed
         });
+        // The wheel belongs to the list while there is one.
+        let is_closed = matches!(self.drawer.stage, DrawerStage::Closed);
+        if is_closed && can_push && self.held_at.is_none() {
+            self.speed -= WHEEL_PUSH * input.wheel.rows as f32;
+        }
         self.speed -= DRAG * self.speed;
     }
 

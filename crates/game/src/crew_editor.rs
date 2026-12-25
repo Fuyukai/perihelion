@@ -1,7 +1,7 @@
 use perihelion_script::Table;
 
 use crate::{
-    Button, Buttons, Choice, Face, GameData, Input, Inquiry, POST_COUNT, World,
+    Button, Buttons, Choice, Face, GameData, Input, Inquiry, POST_COUNT, Wheel, World,
     button::hit,
     inquiry::Answers,
     naming::STEADY,
@@ -248,7 +248,14 @@ impl PostChart {
         self.held_at.is_some()
     }
 
-    /// Moves the chart as the player drags its knob or touches the bar.
+    /// Tells whether the player turns the wheel over the chart, and not over the list.
+    fn is_under(wheel: Wheel) -> bool {
+        const RIGHT: i32 = 0x8e;
+
+        wheel.at[0] < RIGHT
+    }
+
+    /// Moves the chart as the player drags its knob, touches the bar, or turns the wheel.
     fn scroll(&mut self, input: Input) {
         const BAR_TOP: i32 = 0x28;
         const BAR_BOTTOM: i32 = 0xa8;
@@ -278,6 +285,9 @@ impl PostChart {
             }
         }
 
+        if Self::is_under(input.wheel) {
+            self.target += input.wheel.rows * ROW_HEIGHT;
+        }
         self.target = self.target.clamp(-SLACK, Self::LENGTH + SLACK);
         self.position += (self.target - self.position) >> 1;
         self.position = self.position.clamp(0, Self::LENGTH);
@@ -396,6 +406,7 @@ impl CrewEditor {
             top: TOP,
             bottom: BOTTOM,
             step: 2,
+            row: ROW_HEIGHT,
         };
 
         Self {
@@ -704,8 +715,14 @@ impl CrewEditor {
 
     /// Lets the player look through the list, and choose somebody in it.
     fn browse(&mut self, input: Input, is_assigned: impl Fn(i32) -> bool, sounds: &mut Sounds) {
+        let wheel = if PostChart::is_under(input.wheel) {
+            Wheel::default()
+        } else {
+            input.wheel
+        };
         self.scroller.scroll(Input {
             touch: input.touch.filter(|_| !self.chart.is_dragged()),
+            wheel,
             ..input
         });
         self.rows = self.visible_rows(is_assigned);

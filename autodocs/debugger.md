@@ -68,7 +68,11 @@ say. They agreed for all 1,749 commands but one, which is the `DUMMY_11` above.
   looks once it waits for the player. Playing from there starts the segment anew.
 - The page asks for the revision four times a second, and marks the lines on screen.
 - Scenes that are not drawn show their name and choices as buttons.
-- Keys: Z for A, B for B, Enter for Start, Q for L, W or X for R, A for Y, and the arrows for Up and Down.
+- Keys: Z for A, B for B, Enter for Start, Q for L, W or X for R, A for Y, and the arrows for the
+  direction keys.
+- The wheel is `Input::wheel`, in rows of a list. `Scroller` handles it for most lists; the chart of the crew, the help,
+  the ranking, the star map, the plan of a ship, and the camera in battle have their own code for it. A row of the wheel
+  is one notch. `xdotool click 5` counts as two, since winit reports a synthetic button when it goes down and up.
   A click on the lower screen is a touch. While the player [names a ship](shipyard.md#typing-a-name), keys type instead.
 
 On 2026-12-24, four runs with random input from New Game were compared with the replay

@@ -22,6 +22,7 @@ The game calls the scene HELPG. `HelpScreen` in `perihelion-game` holds its stat
   the arrows, 30 for the header, 40 for Exit, and 60 for Back.
 - The list moves by half of what is left in each pass. Its background repeats after a row, so it moves by the
   position modulo 24. It shows only in rows 32 to 152 of the screen.
+- In the original, no button moves the list. In ours Up, Down, and the wheel do.
 - Names of topics fade by 1 of 31 in each pass. The names of articles change in every second pass at most.
 - The pictures on the signs only go on in passes of the lower screen.
 - The upper screen shows a room, from the models `W069`, `W070`, and `W071`.

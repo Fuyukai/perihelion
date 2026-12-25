@@ -1566,7 +1566,7 @@ impl Game {
             return events;
         };
         battle.listen(data, &mut self.world, &self.script, input, is_open);
-        battle.follow(data, &mut self.world, &self.script, input.held, lower);
+        battle.follow(data, &mut self.world, &self.script, input, lower);
         if !is_leaving && !battle.is_held && battle.is_over(curtain) {
             events.push(Event::from(Choice::LeaveBattle));
             self.start_own(data, AFTERMATH_SCRIPT);

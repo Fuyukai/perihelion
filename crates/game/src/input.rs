@@ -43,6 +43,15 @@ pub enum Typed {
     Accept,
 }
 
+/// How the player turns the wheel of a mouse, which the original does not have.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Wheel {
+    /// Rows by which it moves a list. Below zero they are towards the start.
+    pub rows: i32,
+    /// Where the pointer is, from the corner of the lower screen.
+    pub at: [i32; 2],
+}
+
 /// What the player does during one pass of a scene.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Input {
@@ -54,6 +63,8 @@ pub struct Input {
     pub tap: Option<[i32; 2]>,
     /// Where the lower screen is touched.
     pub touch: Option<[i32; 2]>,
+    /// How the player turns the wheel just now.
+    pub wheel: Wheel,
     /// The key that the player types just now, while [`Game::is_typing`](crate::Game::is_typing).
     pub typed: Option<Typed>,
     /// How fast the player wants text to appear.

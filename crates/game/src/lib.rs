@@ -96,7 +96,7 @@ pub use glints::Glints;
 pub use help::{
     Article, HelpButtons, HelpLabel, HelpList, HelpLook, HelpPlace, HelpScreen, HelpSign, HelpStage,
 };
-pub use input::{Buttons, Input, Typed};
+pub use input::{Buttons, Input, Typed, Wheel};
 pub use inquiry::Inquiry;
 pub use library::{Bookmark, Category, Details, Library, Record};
 pub use logo::{Emblem, Logo};

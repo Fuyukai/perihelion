@@ -2,7 +2,7 @@ use std::fmt::{self, Display, Formatter};
 
 use perihelion_script::ScriptState;
 
-use crate::{Button, Choice, Face, GameData, Input, World, button::hit, sounds::Reply};
+use crate::{Button, Buttons, Choice, Face, GameData, Input, World, button::hit, sounds::Reply};
 
 /// What the help is about, in its own order, and how many articles there are about each.
 const TOPICS: [(&str, usize); 14] = [
@@ -237,6 +237,8 @@ pub struct HelpScreen {
     pub buttons: HelpButtons,
     /// Passes so far.
     pub passes: u32,
+    /// Passes for which the player holds a direction key.
+    key_age: u32,
 }
 
 impl HelpScreen {
@@ -270,6 +272,7 @@ impl HelpScreen {
                 back: button,
             },
             passes: 0,
+            key_age: 0,
         }
     }
 
@@ -338,6 +341,8 @@ impl HelpScreen {
         let row = Some(touched).filter(|number| ROWS.contains(number));
         let row = row.map(|number| i32::from(number - ROWS.start()));
 
+        let rows = input.wheel.rows + self.key_rows(input.held);
+        self.turn(rows);
         let (mut choice, mut reply) = self.press(touched);
         if self.stage == HelpStage::Opening {
             self.stage = HelpStage::Articles;
@@ -365,6 +370,38 @@ impl HelpScreen {
         self.write();
 
         (choice, reply)
+    }
+
+    /// Returns by how many rows the direction keys move the list just now. They do nothing in the
+    /// original.
+    fn key_rows(&mut self, held: Buttons) -> i32 {
+        const BEFORE_REPEAT: u32 = 24;
+        const REPEAT: u32 = 6;
+
+        let way = i32::from(held.any(Buttons::DOWN)) - i32::from(held.any(Buttons::UP));
+        if way == 0 {
+            self.key_age = 0;
+            return 0;
+        }
+
+        let age = self.key_age;
+        self.key_age += 1;
+        if age == 0 || age >= BEFORE_REPEAT && age.is_multiple_of(REPEAT) {
+            way
+        } else {
+            0
+        }
+    }
+
+    /// Moves the list that shows by some rows.
+    fn turn(&mut self, rows: i32) {
+        let (list, count) = match self.stage {
+            HelpStage::Topics => (&mut self.topic_list, self.topics.len()),
+            HelpStage::Articles => (&mut self.article_list, self.articles.len()),
+            HelpStage::Opening | HelpStage::Closing | HelpStage::Done => return,
+        };
+
+        list.first = (list.first + rows).clamp(0, last_first(count));
     }
 
     /// Presses the buttons.

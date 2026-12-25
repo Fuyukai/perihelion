@@ -142,6 +142,7 @@ impl Showroom {
             top: TOP,
             bottom: BOTTOM,
             step: 2,
+            row: ROW_HEIGHT,
         };
 
         Self {

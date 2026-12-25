@@ -260,6 +260,7 @@ impl Library {
             top: TOP,
             bottom: BOTTOM,
             step: 2,
+            row: ROW_HEIGHT,
         };
         let bookmark = world.bookmarks[category as usize];
         let button = Button {
