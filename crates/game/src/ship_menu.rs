@@ -8,6 +8,7 @@ use crate::{
     naming::{NamingWish, STEADY},
     showroom::{FADE, LOWER, TURN},
     sounds::{Reply, Sounds},
+    world::SHIP_NAME_LENGTH,
 };
 
 /// The file that says where the buttons are, and the numbers of two of them.
@@ -162,10 +163,12 @@ pub(crate) enum DockWish {
     Finish,
     /// To change a part of a ship.
     Edit(Part),
-    /// To work out the values of one of the player's ships.
-    Inspect(usize),
-    /// To work out the values of all of them.
-    InspectAll,
+    /// To work out the values of a ship that the player has just bought and named.
+    Welcome(usize),
+    /// To work out the values of all ships, after the player has given up the changes to one.
+    Restore,
+    /// To note something that the player has done.
+    Note(Choice),
 }
 
 /// The shipyard (SHIPMENU).
@@ -262,8 +265,10 @@ impl ShipMenu {
                 .filter_map(|ship| u16::try_from(ship.kind).ok())
                 .map(Choice::Buy)
                 .collect(),
-            DockPage::Naming if self.naming.is_valid(world) => vec![Choice::Done],
-            DockPage::Naming => Vec::new(),
+            DockPage::Naming => Naming::free_number(world)
+                .map(Choice::Name)
+                .into_iter()
+                .collect(),
             DockPage::Fleet => (0..SHIP_COUNT)
                 .filter_map(|record| world.docked_ship(data, record))
                 .filter(|ship| !ship.is_fixed)
@@ -282,7 +287,7 @@ impl ShipMenu {
                     .into_iter()
                     .filter(|part| *part != Part::Fighters || has_catapult)
                     .map(Choice::Edit)
-                    .chain([Choice::Done])
+                    .chain([Choice::Clear, Choice::Done])
                     .collect()
             }
         };
@@ -374,7 +379,7 @@ impl ShipMenu {
         match question {
             Question::Buy | Question::CancelRefit => None,
             Question::Leave => Some(DockWish::Back),
-            Question::AcceptName => self.buy(data, world, script).map(DockWish::Inspect),
+            Question::AcceptName => self.buy(data, world, script).map(DockWish::Welcome),
             Question::FinishRefit => {
                 self.is_paid = true;
                 Some(DockWish::Finish)
@@ -386,17 +391,15 @@ impl ShipMenu {
             Question::Clear => {
                 if self.page == DockPage::Naming {
                     self.naming.erase_all();
-                } else {
-                    world.undo_refit();
+                    return None;
                 }
-                None
+                world.undo_refit();
+                Some(DockWish::Note(Choice::Clear))
             }
             Question::Sell => {
-                let ship = self.room.chosen();
-                if let Some(record) = ship.and_then(|ship| ship.record) {
-                    self.sell(world, record);
-                }
-                None
+                let record = self.room.chosen()?.record?;
+                self.sell(world, record);
+                Some(DockWish::Note(Choice::Sell(record)))
             }
         }
     }
@@ -455,9 +458,9 @@ impl ShipMenu {
     fn switch(&mut self, data: &GameData, world: &World) -> Option<DockWish> {
         match self.inquiry?.question {
             Question::Buy => {
-                self.turn_to(DockPage::Naming);
-                self.naming.length = 0;
-                None
+                self.start_naming();
+                let kind = u16::try_from(self.wanted).ok()?;
+                Some(DockWish::Note(Choice::Buy(kind)))
             }
             Question::AcceptName => {
                 self.turn_to(DockPage::Fleet);
@@ -467,14 +470,20 @@ impl ShipMenu {
             Question::CancelRefit => {
                 self.turn_to(DockPage::Fleet);
                 self.prices = world.exchange_prices(data);
-                Some(DockWish::InspectAll)
+                Some(DockWish::Restore)
             }
             Question::CancelNaming => {
                 self.turn_to(DockPage::Yard);
-                None
+                Some(DockWish::Note(Choice::Back))
             }
             Question::Leave | Question::FinishRefit | Question::Clear | Question::Sell => None,
         }
+    }
+
+    /// Goes to the page on which the player names the ship that they buy.
+    fn start_naming(&mut self) {
+        self.turn_to(DockPage::Naming);
+        self.naming.length = 0;
     }
 
     /// Goes to another page.
@@ -629,6 +638,7 @@ impl ShipMenu {
                     self.stage = DockStage::Open;
                     world.dock_ship(record);
                     world.sounds.reply(Reply::Press);
+                    wish = Some(DockWish::Note(Choice::Remodel(record)));
                 }
             }
             BACK => {
@@ -759,40 +769,38 @@ impl ShipMenu {
         sounds.reply(Reply::Return);
     }
 
-    /// Buys a ship at once, with a number for a name, and returns its record.
-    pub(crate) fn purchase(
-        &mut self,
-        data: &GameData,
-        world: &mut World,
-        script: &mut ScriptState,
-        kind: i32,
-    ) -> Option<usize> {
-        let ships = world.ships_for_sale(data, None, SortKey::Price);
-        world.dock.price = ships.iter().find(|ship| ship.kind == kind)?.price;
-        self.wanted = kind;
-
-        self.naming.erase_all();
-        self.naming.number(world);
-        self.accept_name(data, world, script)
-    }
-
-    /// Buys the ship that the player has named at once, and returns its record.
+    /// Buys the ship that the player wants at once, with this name, and returns its record.
     pub(crate) fn accept_name(
         &mut self,
         data: &GameData,
         world: &mut World,
         script: &mut ScriptState,
+        name: [u8; SHIP_NAME_LENGTH],
     ) -> Option<usize> {
+        self.naming.name = name;
         let record = self.buy(data, world, script);
         self.turn_to(DockPage::Fleet);
         self.selects_docked = true;
         record
     }
 
-    /// Does something with one of the player's ships at once.
+    /// Chooses a ship to buy, or does something with one of the player's ships, at once.
     pub(crate) fn handle(&mut self, data: &GameData, world: &mut World, choice: Choice) {
         match choice {
+            Choice::Buy(kind) => {
+                let kind = i32::from(kind);
+                let ships = world.ships_for_sale(data, None, SortKey::Price);
+                let Some(ship) = ships.iter().find(|ship| ship.kind == kind) else {
+                    return;
+                };
+
+                world.dock.price = ship.price;
+                self.wanted = kind;
+                self.start_naming();
+                return;
+            }
             Choice::Sell(record) => self.sell(world, record),
+            Choice::Clear => world.undo_refit(),
             Choice::Remodel(record) => {
                 world.dock_ship(record);
                 self.selects_docked = true;

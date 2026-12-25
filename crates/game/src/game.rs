@@ -6,6 +6,7 @@ use std::{
 
 use perihelion_script::{
     Destination, Engine, Next, Operand, Scene, ScriptFault, ScriptState, Step, Table, TextPart,
+    read_name,
 };
 
 use crate::{
@@ -23,7 +24,7 @@ use crate::{
     sounds::{Reply, recording},
     title::is_finished_twice,
     voyage::Incident,
-    world::{Muster, SHIP_COUNT},
+    world::{Muster, SHIP_COUNT, SHIP_NAME_LENGTH},
 };
 
 pub(crate) const BATTLE_RESULT: usize = 1866;
@@ -123,8 +124,10 @@ pub enum Choice {
     Defaults,
     /// Accepts what the player has done, such as the options in the settings.
     Done,
-    /// Buys a ship, by its row in the table of ships.
+    /// Picks a ship to buy, by its row in the table of ships.
     Buy(u16),
+    /// Buys that ship with a name, in the game's own character numbers.
+    Name([u8; SHIP_NAME_LENGTH]),
     /// Sells one of the player's ships, by its record.
     Sell(usize),
     /// Opens the page on which one of the player's ships is remodeled.
@@ -133,7 +136,9 @@ pub enum Choice {
     Edit(Part),
     /// Gives one of the player's ships a number in the formation, by its record.
     Place(usize, i32),
-    /// Takes all ships out of the formation.
+    /// Moves a number to a place in the formation, and the number there to where it was.
+    Move(i32, usize),
+    /// Takes all ships out of the formation, or takes back the changes to a ship.
     Clear,
     /// Goes back to where the player came from.
     Back,
@@ -178,10 +183,16 @@ impl Display for Choice {
             Self::Defaults => write!(f, "Default"),
             Self::Done => write!(f, "Done"),
             Self::Buy(kind) => write!(f, "Buy ship type {kind}"),
+            Self::Name(name) => write!(f, "Buy it with the name {}", read_name(name)),
             Self::Sell(record) => write!(f, "Sell ship {record}"),
             Self::Remodel(record) => write!(f, "Remodel ship {record}"),
             Self::Edit(part) => write!(f, "Change the {part}"),
             Self::Place(record, number) => write!(f, "Give ship {record} number {number}"),
+            Self::Move(number, place) => {
+                let depth = ["back", "centre", "front"][place % 3];
+                let line = place / 3 + 1;
+                write!(f, "Move number {number} to the {depth} of line {line}")
+            }
             Self::Clear => write!(f, "Clear"),
             Self::Back => write!(f, "Back"),
             Self::RunGroup(group) => write!(f, "Run group {group:#x}"),
@@ -1021,8 +1032,17 @@ impl Game {
                 self.world.dock.page = DockPage::Refit;
                 self.leave(Event::from(Choice::Edit(part)), Some(editor(part)));
             }
-            DockWish::Inspect(record) => self.inspect_ships(data, record..record + 1),
-            DockWish::InspectAll => self.inspect_ships(data, 0..SHIP_COUNT),
+            DockWish::Welcome(record) => {
+                if let Some(menu) = self.ship_menu() {
+                    events.push(Event::from(Choice::Name(menu.naming.name)));
+                }
+                self.inspect_ships(data, record..record + 1);
+            }
+            DockWish::Restore => {
+                events.push(Event::from(Choice::Back));
+                self.inspect_ships(data, 0..SHIP_COUNT);
+            }
+            DockWish::Note(choice) => events.push(Event::from(choice)),
         }
 
         events.extend(self.run_through(data));
@@ -1046,8 +1066,10 @@ impl Game {
             return Vec::new();
         };
 
-        self.start_own(data, REGROUPED_SCRIPT);
         let mut events = vec![Event::from(choice)];
+        if matches!(choice, Choice::Done | Choice::Back) {
+            self.start_own(data, REGROUPED_SCRIPT);
+        }
         events.extend(self.run_through(data));
         events
     }
@@ -1869,16 +1891,18 @@ impl Game {
                 return false;
             }
             Choice::Buy(_)
+            | Choice::Name(_)
             | Choice::Sell(_)
             | Choice::Remodel(_)
             | Choice::Edit(_)
+            | Choice::Clear
             | Choice::Done
             | Choice::Back
                 if self.ship_menu().is_some() =>
             {
                 return self.use_dock(data, choice);
             }
-            Choice::Place(..) | Choice::Clear | Choice::Done | Choice::Back
+            Choice::Place(..) | Choice::Move(..) | Choice::Clear | Choice::Done | Choice::Back
                 if self.formation().is_some() =>
             {
                 return self.regroup(data, choice);
@@ -1895,10 +1919,12 @@ impl Game {
                 self.enter(data, scene);
             }
             Choice::Buy(_)
+            | Choice::Name(_)
             | Choice::Sell(_)
             | Choice::Remodel(_)
             | Choice::Edit(_)
             | Choice::Place(..)
+            | Choice::Move(..)
             | Choice::Clear
             | Choice::Done
             | Choice::Reply(_)
@@ -1917,8 +1943,7 @@ impl Game {
         let script = &mut self.script;
 
         let bought = match choice {
-            Choice::Buy(kind) => menu.purchase(data, world, script, kind.into()),
-            Choice::Done if menu.page == DockPage::Naming => menu.accept_name(data, world, script),
+            Choice::Name(name) => menu.accept_name(data, world, script, name),
             Choice::Done => {
                 menu.pay();
                 world.dock.page = DockPage::Fleet;
@@ -1963,6 +1988,10 @@ impl Game {
                 if let Some(place) = cells.position(|cell| cell.number == number) {
                     formation.place(world, record, place);
                 }
+                false
+            }
+            Choice::Move(number, place) => {
+                formation.move_number(number, place);
                 false
             }
             Choice::Clear => {

@@ -195,7 +195,7 @@ impl Formation {
                 && self.inquiry.is_some_and(|inquiry| inquiry.is_still())
     }
 
-    /// Lists what the player can do.
+    /// Lists what the player can do, except for moving numbers to other places.
     pub(crate) fn choices(
         &self,
         data: &GameData,
@@ -224,7 +224,7 @@ impl Formation {
         choices
     }
 
-    /// Goes through one pass of the main loop, and returns how the player leaves once they do.
+    /// Goes through one pass of the main loop, and returns what the player does, if it lasts.
     ///
     /// Buttons on the screen only work while `is_open`.
     pub(crate) fn pass(
@@ -244,7 +244,7 @@ impl Formation {
         self.room.passes += 1;
         self.buttons.wait();
 
-        let decision = self.advance(data, &mut world.sounds, input.touch.filter(|_| is_open));
+        let mut choice = self.advance(data, &mut world.sounds, input.touch.filter(|_| is_open));
 
         let Order { class, key, .. } = self.room.order;
         let ships = world.docked_ships(data, class, key, &self.prices);
@@ -257,10 +257,10 @@ impl Formation {
         if self.stage == FormationStage::Idle {
             let tap = input.tap.filter(|_| is_open);
             let touched = tap.map_or(0, |tap| hit(data, HIT_MAP, 0, tap));
-            self.press(data, world, script, touched);
+            choice = choice.or(self.press(data, world, script, touched));
         }
         if self.stage == FormationStage::Idle {
-            self.shift(data, world, input, is_open);
+            choice = choice.or(self.shift(data, world, input, is_open));
         }
 
         if !lower {
@@ -271,7 +271,7 @@ impl Formation {
                 self.room.angle = self.room.angle.wrapping_sub(TURN);
             }
         }
-        decision
+        choice
     }
 
     /// Lets the screens change, and returns how the player leaves once they do.
@@ -314,19 +314,27 @@ impl Formation {
         None
     }
 
-    /// Lets the player use the buttons and menus.
-    fn press(&mut self, data: &GameData, world: &mut World, script: &ScriptState, touched: u8) {
+    /// Lets the player use the buttons and menus, and returns what they do to the formation.
+    fn press(
+        &mut self,
+        data: &GameData,
+        world: &mut World,
+        script: &ScriptState,
+        touched: u8,
+    ) -> Option<Choice> {
         const EQUIP: u8 = 1;
         const BACK: u8 = 2;
         const FLIP: u8 = 5;
         const DONE: u8 = 0x15;
 
         let must_stay = must_stay(script);
+        let mut choice = None;
         match touched {
             EQUIP => {
                 if let Some(record) = self.equipped() {
                     self.buttons.equip.press();
                     self.place(world, record, self.chosen);
+                    choice = Some(Choice::Place(record, self.cells[self.chosen].number));
                     world.sounds.reply(Reply::Press);
                 }
             }
@@ -356,6 +364,7 @@ impl Formation {
         if self.buttons.done.face == Face::Ready {
             self.buttons.back.turn(face(!must_stay), STEADY);
         }
+        choice
     }
 
     /// Returns the record of the chosen ship if it can go to the chosen place.
@@ -396,12 +405,19 @@ impl Formation {
     }
 
     /// Lets the player choose a place, move a number to another one, or take out all ships.
-    fn shift(&mut self, data: &GameData, world: &mut World, input: Input, is_open: bool) {
+    /// Returns what they do to the formation.
+    fn shift(
+        &mut self,
+        data: &GameData,
+        world: &mut World,
+        input: Input,
+        is_open: bool,
+    ) -> Option<Choice> {
         const FIRST_CELL: u8 = 3;
         const CLEAR: u8 = 12;
 
         self.can_clear = self.cells.iter().any(|cell| cell.is_taken);
-        self.drop_number(input.touch);
+        let mut choice = self.drop_number(input.touch);
 
         let number = |point: Option<[i32; 2]>| {
             point
@@ -422,24 +438,33 @@ impl Formation {
             }
         } else if number(input.tap) == CLEAR && !is_covered && self.can_clear {
             self.clear(world);
+            choice = Some(Choice::Clear);
             world.sounds.reply(Reply::Return);
         }
 
         self.pointer = input.touch.unwrap_or(self.pointer);
+        choice
     }
 
     /// Lets go of the number that the player moves, if they no longer hold it above the
     /// formation. It then changes places with the one at the chosen place.
-    fn drop_number(&mut self, touch: Option<[i32; 2]>) {
+    fn drop_number(&mut self, touch: Option<[i32; 2]>) -> Option<Choice> {
         let is_held =
             touch.is_some_and(|[x, y]| (8..=0x68).contains(&x) && (0x18..=0x78).contains(&y));
-        let Some(number) = self.carried.take_if(|_| !is_held) else {
-            return;
-        };
+        let number = self.carried.take_if(|_| !is_held)?;
+        let is_moved = number != 0 && self.cells[self.chosen].number != number;
 
+        is_moved.then(|| {
+            self.move_number(number, self.chosen);
+            Choice::Move(number, self.chosen)
+        })
+    }
+
+    /// Lets a number change places with the one at another place.
+    pub(crate) fn move_number(&mut self, number: i32, place: usize) {
         let from = self.cells.iter().position(|cell| cell.number == number);
-        if let Some(from) = from.filter(|_| number != 0) {
-            self.cells.swap(from, self.chosen);
+        if let Some(from) = from {
+            self.cells.swap(from, place);
         }
     }
 

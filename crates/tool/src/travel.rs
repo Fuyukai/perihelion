@@ -1,6 +1,8 @@
 use std::{error::Error, fs, path::Path, sync::Arc};
 
-use perihelion_game::{Buttons, Dice, Game, GameData, Input, StarMap, Voyage, World};
+use perihelion_game::{
+    Buttons, Dice, Game, GameData, Input, SHIP_COUNT, Ship, StarMap, Voyage, World,
+};
 use perihelion_graphics::Command;
 use perihelion_savestate::Memory;
 use perihelion_script::Scene;
@@ -98,7 +100,8 @@ impl Replay<'_> {
 
     /// Replays the passes of a trace in a scene that has just started, and prints our own.
     ///
-    /// This ends early once `describe` finds that the scene is over.
+    /// This ends early once `describe` finds that the scene is over. It complains if the choices
+    /// that the scene reports do not do the same to the player's ships as the touches did.
     pub fn follow<'line>(
         &self,
         data: &GameData,
@@ -113,6 +116,7 @@ impl Replay<'_> {
             sounds.note("start", game)?;
         }
 
+        let mut retold = game.clone();
         for (index, line) in lines.enumerate() {
             let shown = line.split(" | ").next().unwrap_or_default();
             let [phase, pressed, held, tap_x, tap_y, x, y] = numbers(shown)?[..] else {
@@ -127,7 +131,13 @@ impl Replay<'_> {
                 touch: point(x, y),
                 ..Input::default()
             };
-            game.pass(data, input, phase == 1);
+            let events = game.pass(data, input, phase == 1);
+            for event in &events {
+                retold.advance(data, event.choice);
+            }
+            if !events.is_empty() && fleet(data, &retold) != fleet(data, game) {
+                eprintln!("the choices up to pass {index} lead to other ships");
+            }
             if let Some(sounds) = &mut sounds {
                 sounds.note(index, game)?;
             }
@@ -189,6 +199,14 @@ fn describe_voyage(world: &World, voyage: &Voyage) -> String {
         world.clock,
         world.dice.state.cast_signed(),
     )
+}
+
+/// Returns what is known about each of the player's ships.
+fn fleet(data: &GameData, game: &Game) -> Vec<Option<Ship>> {
+    let records = 0..SHIP_COUNT;
+    records
+        .map(|record| game.world.ship(data, record))
+        .collect()
 }
 
 /// Reads the numbers in a line, whose first word is a name.

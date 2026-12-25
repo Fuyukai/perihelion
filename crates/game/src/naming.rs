@@ -96,19 +96,16 @@ impl Naming {
         self.length = 0;
     }
 
-    /// Enters the lowest number that is not the name of a ship.
-    pub(crate) fn number(&mut self, world: &World) {
-        const FIRST_DIGIT: u8 = 0;
-
-        for digits in (0..10).flat_map(|tens| (0..10).map(move |ones| [tens, ones])) {
-            for (place, digit) in self.name.iter_mut().zip(digits) {
-                *place = FIRST_DIGIT + digit;
-            }
-            self.length = digits.len();
-            if self.is_valid(world) {
-                return;
-            }
-        }
+    /// Returns the lowest number of two digits that is not the name of a ship, as a name.
+    pub(crate) fn free_number(world: &World) -> Option<[u8; SHIP_NAME_LENGTH]> {
+        let numbers = (0..10).flat_map(|tens| (0..10).map(move |ones| [tens, ones]));
+        let mut names = numbers.map(|[tens, ones]| {
+            let mut name = [BLANK; SHIP_NAME_LENGTH];
+            name[0] = tens;
+            name[1] = ones;
+            name
+        });
+        names.find(|name| !world.has_ship_named(name))
     }
 
     /// Tells whether a ship can have the name.
