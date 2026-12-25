@@ -5,8 +5,6 @@ is meant to be read by people, as material for an article. Add to it whenever so
 
 Each entry says how sure we are:
 
-- **Posts that are hard to touch.** On the screen for giving people posts, touches count from the middle of a post's
-  name to a little below it. The upper half of the name and the picture of the person do nothing.
 - **Recorded**: seen in the original running in melonDS, usually because our version only matched
   once it did the same.
 - **Read**: found in the program, a script, or a file, but not watched as it happens.
@@ -85,6 +83,14 @@ that the menu showed, and not in those of its own.
 Up and down are meant to tilt the camera, by up to 1,000 units (about five degrees) either way. The program limits the
 angle to between 1,000 and 1,000: the lower limit lacks its minus sign. So the camera always goes to the
 highest angle, and both buttons do nothing. Left and right have the same limits, with the sign, and work.
+
+### Posts are hard to touch
+
+*Edit Crew (CHREDIT). Recorded.*
+
+Touches on a post only count from the middle of its name to a little below it, 16 pixels of the 24 that a
+post takes. The upper half of the name and the picture of the person do nothing. The file with the areas
+(`ASCR000.hit`) seems to be a few pixels too low for the chart.
 
 ### Everybody wears the enemy's uniform
 
