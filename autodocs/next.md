@@ -2,7 +2,7 @@
 
 Last updated 2026-12-25. The script debugger works and has been tried by the
 owner. TITLE, TITMENU, TEXT, MAP3, NAVI,
-SPACEPORT, SAVE, CONFIG, LIBRARY, ENCOUNTER, GAME, RESULT, SHIPMENU, and FORMATION play in a window, and the page follows them.
+SPACEPORT, SAVE, CONFIG, LIBRARY, ENCOUNTER, GAME, RESULT, SHIPMENU, FORMATION, and PLAN play in a window, and the page follows them.
 
 ## TEXT scene
 
@@ -93,6 +93,10 @@ It matches the original in nine recordings. See [shipyard.md](shipyard.md). Stil
 
 It matches the original in seven recordings. See [formation.md](formation.md).
 
+## PLAN scene
+
+It matches the original in eight recordings. See [blueprints.md](blueprints.md).
+
 ## Sound
 
 Music, effects, and recordings match the original, and so does when the scenes ask for them.
@@ -109,10 +113,7 @@ smoothly as the display can show it. See [smoothness.md](smoothness.md).
 
 ## After that
 
-For the module shop, start from the later states in [save-states.md](save-states.md).
-
-The three editors of SHIPMENU come next. Then the other scenes that a space port opens, such as the shops for
-plans; MAP4; rendering controls in egui.
+The three editors of SHIPMENU come next. Then the other scenes that a space port opens; MAP4; rendering controls in egui.
 
 ## Polish, and later ideas
 

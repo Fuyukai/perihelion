@@ -18,7 +18,7 @@ The game calls this scene SPACEPORT. It covers the station in orbit and the grou
 - `0x027e00fc` says that the fleet has departed since. It is 1 in a new game. Views 0 and 1
   clear it.
 - For the scenes that do not run yet, `view_after` holds the view after Back. Those of HELPG,
-  STATUS, RANKING, NETPALY2, SHIPMENU, and PLAN are assumed.
+  STATUS, RANKING, and NETPALY2 are assumed.
 
 ## Choices
 

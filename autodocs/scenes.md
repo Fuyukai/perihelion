@@ -22,14 +22,14 @@ passes through `Game::follow`, so no scene knows which one comes next.
 | RESULT | `0xf8`, exit ignored | Accept: `0x1b0`; after a defeat, the program resets to TITLE. See [results.md](results.md) |
 | SHIPMENU | `0x48` for each ship | ships to buy, name, sell, and remodel; Back: `0x1cc`. See [shipyard.md](shipyard.md) |
 | FORMATION | `0x48` for each ship | numbers for ships; Clear; Done or Back: `0x2e6`. See [formation.md](formation.md) |
+| PLAN | none | blueprints to tick; Buy or Back: `0x1d4`. See [blueprints.md](blueprints.md) |
 | SHIPEDIT, WEPEDIT, CVEDIT | wait, and do not run yet | Back: SHIPMENU |
 | other scenes that a space port opens | wait, and do not run yet | Back: SPACEPORT |
 | LIBRARY | none | Info: TEXT, at the segment about the record; Back: TITMENU. See [database.md](database.md) |
 | others | wait, and do not run yet | none |
 
 For scenes that do not run yet, the debugger offers the groups they are known to
-use. Those groups come from the older documents and have not been checked:
-MAP4 `0x1b4`, PLAN `0x1d4`.
+use. That of MAP4, `0x1b4`, comes from the older documents and has not been checked.
 
 ## The fade between scenes
 

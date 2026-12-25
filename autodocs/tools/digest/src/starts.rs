@@ -16,6 +16,13 @@ const TOUCH_INTERVAL: usize = 25;
 const ENEMY: usize = 1174;
 const SKIP_ENCOUNTER: usize = 1335;
 
+/// Script variables: the place, and the first part of the money.
+const HERE: usize = 1165;
+const MONEY: usize = 824;
+/// A place that sells blueprints of ships, and the script on the way into its shop.
+const SHOP_PLACE: i16 = 33;
+const SHOP_SCRIPT: u16 = 0x1d3;
+
 /// Loads what the arguments of the program name: the ROM and a save.
 pub fn load() -> Result<(GameData, Arc<Card>), Box<dyn Error>> {
     let arguments: Vec<_> = env::args().skip(1).collect();
@@ -68,6 +75,13 @@ pub fn starts(data: &GameData, card: &Arc<Card>) -> Vec<Game> {
     let results = [Outcome::Victory, Outcome::Defeat]
         .map(|outcome| choose(data, &battle, Choice::EndBattle(outcome)));
 
+    // A new game has no blueprints yet, so there is something to sell.
+    let mut visit = text.clone();
+    visit.script.variables[HERE].value = SHOP_PLACE;
+    visit.script.variables[MONEY].value = 1;
+    let visit = open(data, &visit, Scene::Spaceport);
+    let shop = choose(data, &visit, Choice::RunGroup(SHOP_SCRIPT));
+
     let others = [
         Scene::Config,
         Scene::Library,
@@ -78,6 +92,7 @@ pub fn starts(data: &GameData, card: &Arc<Card>) -> Vec<Game> {
     let mut starts = vec![new, menu, text, saves, port, map, voyage, encounter, battle];
     starts.extend(results);
     starts.extend(others);
+    starts.push(shop);
     starts
 }
 

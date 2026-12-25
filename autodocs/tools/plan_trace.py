@@ -1,7 +1,7 @@
 """Condenses a trace of the original's shop for blueprints, for comparison.
 
 Usage: plan_trace.py TRACE > OUTPUT
-TRACE comes from tools/melon, with the probe that autodocs/plans.md gives.
+TRACE comes from tools/melon, with the probe that autodocs/blueprints.md gives.
 Output matches `perihelion-tool plan`: what the shop sells and the clock when the scene
 starts, and then the input and the resulting state of each pass of its main loop.
 """

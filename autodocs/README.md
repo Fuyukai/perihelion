@@ -17,6 +17,7 @@
 | [database.md](database.md) | How the database works, and how ours was checked |
 | [shipyard.md](shipyard.md) | How the shipyard works, and how ours was checked |
 | [formation.md](formation.md) | How the screen for arranging the fleet works, and how ours was checked |
+| [blueprints.md](blueprints.md) | How the shop for blueprints works, and how ours was checked |
 | [saving.md](saving.md) | How saving works, what a save contains, and how ours was checked |
 | [cutscenes.md](cutscenes.md) | How cutscenes and their effects work, and how ours were checked |
 | [original-bugs.md](original-bugs.md) | Bugs and oddities of the original, for readers |
@@ -41,6 +42,7 @@
 | [tools/map_trace.py](tools/map_trace.py) | Condenses a trace of the original's star map |
 | [tools/navi_trace.py](tools/navi_trace.py) | Condenses a trace of the original's voyage scene |
 | [tools/pictures.py](tools/pictures.py) | Compares pictures of a scene with screenshots |
+| [tools/plan_trace.py](tools/plan_trace.py) | Condenses a trace of the original's shop for blueprints |
 | [tools/port_trace.py](tools/port_trace.py) | Condenses a trace of the original's space port |
 | [tools/results_trace.py](tools/results_trace.py) | Condenses a trace of the original's screen after a battle |
 | [tools/save_trace.py](tools/save_trace.py) | Condenses a trace of the original's list of saves |
