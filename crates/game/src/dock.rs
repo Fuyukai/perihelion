@@ -186,7 +186,8 @@ const RADAR: usize = 7;
 const COST: usize = 419;
 const COST_UNIT: i32 = 100;
 const CLASS: usize = 416;
-const ENTRANCE: usize = 418;
+/// The variable with the column that says who has the blueprint of a ship.
+const BLUEPRINT: usize = 418;
 /// The variable with the column that says whether the player has had a ship.
 const IS_KNOWN: usize = 417;
 const ROOM: usize = 1089;
@@ -200,7 +201,7 @@ impl World {
         key: SortKey,
     ) -> Vec<DockShip> {
         const KEYS: [usize; 6] = [261, 262, 258, 265, 260, COST];
-        const FOR_SALE: i32 = 2;
+        const OWNED: i32 = 2;
 
         let rows = i32::try_from(self.table(Table::Ship).rows()).unwrap_or(i32::MAX);
         let cell = |row: i32, column: usize| self.cell(data, Table::Ship, row, column);
@@ -213,7 +214,7 @@ impl World {
             .into_iter()
             .map(|(_, row)| row)
             .filter(|row| class.is_none_or(|class| cell(*row, CLASS) == class))
-            .filter(|row| cell(*row, ENTRANCE) == FOR_SALE)
+            .filter(|row| cell(*row, BLUEPRINT) == OWNED)
             .map(|row| self.new_ship(data, row))
             .collect()
     }

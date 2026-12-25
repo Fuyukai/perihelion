@@ -112,7 +112,7 @@ fn signs(formation: &Formation) -> Vec<Sign> {
     let asked = formation.inquiry.iter();
     asked
         .flat_map(|inquiry| question(inquiry, text(inquiry.question)))
-        .chain([knob(&formation.room), (clear, 0, [0, 0])])
+        .chain([knob(&formation.room.scroller), (clear, 0, [0, 0])])
         .chain(numbers)
         .chain(cells)
         .chain([(GRID, 0, [0, 0])])

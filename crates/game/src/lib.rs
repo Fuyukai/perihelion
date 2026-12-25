@@ -5,6 +5,7 @@
 
 mod battle;
 mod battlefield;
+mod blueprints;
 mod button;
 mod card;
 mod chart;
@@ -27,6 +28,7 @@ mod library;
 mod map;
 mod naming;
 mod port;
+mod purse;
 mod results;
 mod save_screen;
 mod scroller;
@@ -45,6 +47,10 @@ pub use battle::{
     Movement, Orders, Outcome, Retreat, Vessel, Weapon,
 };
 pub use battlefield::{Battlefield, HULL_COUNT, Hull, Look};
+pub use blueprints::{
+    Blueprint, BlueprintKind, BlueprintShop, ShopButtons, ShopLabels, ShopQuestion, ShopRow,
+    ShopStage,
+};
 pub use button::{Button, Face};
 pub use card::{Card, PlayTime, SLOT_COUNT, Slot, Summary};
 pub use chart::{Landmark, Place, Route, Situation};

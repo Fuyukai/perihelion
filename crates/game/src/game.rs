@@ -10,10 +10,10 @@ use perihelion_script::{
 };
 
 use crate::{
-    Battle, Bookmark, Card, Category, ConfigScreen, Curtain, Dialogue, Dice, DockPage, Encounter,
-    Errand, Formation, GameData, Input, Library, Offer, Orders, Outcome, Part, Port, Reel, Results,
-    SLOT_COUNT, SaveScreen, SettingOption, ShipMenu, StarMap, Title, TitleMenu, Voyage, World,
-    WorldHost,
+    Battle, BlueprintKind, BlueprintShop, Bookmark, Card, Category, ConfigScreen, Curtain,
+    Dialogue, Dice, DockPage, Encounter, Errand, Formation, GameData, Input, Library, Offer,
+    Orders, Outcome, Part, Port, Reel, Results, SLOT_COUNT, SaveScreen, SettingOption, ShipMenu,
+    StarMap, Title, TitleMenu, Voyage, World, WorldHost,
     card::{AUTOMATIC_SLOT, Loaded},
     encounter::can_escape,
     library::{self, LibraryWish},
@@ -52,6 +52,7 @@ const SAVED_SCRIPT: u16 = 0x61;
 const LOADED_SCRIPT: u16 = 0x21d;
 const UNDOCKING_SCRIPT: u16 = 0x1cc;
 const REGROUPED_SCRIPT: u16 = 0x2e6;
+const SHOPPED_SCRIPT: u16 = 0x1d4;
 /// The view of a space port that shows the panel for saving and the settings.
 const SYSTEM_PANEL: u8 = 11;
 /// The variable that says that a finished game waits to be saved.
@@ -138,7 +139,12 @@ pub enum Choice {
     Place(usize, i32),
     /// Moves a number to a place in the formation, and the number there to where it was.
     Move(i32, usize),
-    /// Takes all ships out of the formation, or takes back the changes to a ship.
+    /// Ticks a blueprint in a shop or takes the tick away, by the row in the table of its kind.
+    Tick(BlueprintKind, u16),
+    /// Ticks blueprints in the order of the list, for as long as there is money.
+    TickAll,
+    /// Takes all ships out of the formation, takes back the changes to a ship, or takes all ticks
+    /// away.
     Clear,
     /// Goes back to where the player came from.
     Back,
@@ -193,6 +199,8 @@ impl Display for Choice {
                 let line = place / 3 + 1;
                 write!(f, "Move number {number} to the {depth} of line {line}")
             }
+            Self::Tick(kind, row) => write!(f, "Tick or untick {kind} {row}"),
+            Self::TickAll => write!(f, "Tick all"),
             Self::Clear => write!(f, "Clear"),
             Self::Back => write!(f, "Back"),
             Self::RunGroup(group) => write!(f, "Run group {group:#x}"),
@@ -288,6 +296,7 @@ pub enum SceneState {
     Library(Box<Library>),
     ShipMenu(Box<ShipMenu>),
     Formation(Box<Formation>),
+    Blueprints(Box<BlueprintShop>),
     Encounter(Box<Encounter>),
     Battle(Box<Battle>),
     Results(Box<Results>),
@@ -298,7 +307,8 @@ pub enum SceneState {
 struct Departure {
     /// What ends it.
     event: Event,
-    /// The scene that comes next, unless that is up to the script.
+    /// The scene that comes next, unless that is up to the script. If no script has run yet, the
+    /// player's choice starts it.
     scene: Option<Scene>,
 }
 
@@ -446,6 +456,14 @@ impl Game {
         }
     }
 
+    /// Returns the state of the shop for blueprints, while in it.
+    pub fn blueprint_shop(&self) -> Option<&BlueprintShop> {
+        match &self.state {
+            SceneState::Blueprints(shop) => Some(shop),
+            _ => None,
+        }
+    }
+
     /// Returns the state of the shipyard, while in it.
     pub fn ship_menu(&self) -> Option<&ShipMenu> {
         match &self.state {
@@ -491,6 +509,7 @@ impl Game {
             SceneState::TitleMenu(menu) => menu.is_still() && self.curtain.is_open(),
             SceneState::ShipMenu(menu) => menu.is_still() && self.curtain.is_open(),
             SceneState::Formation(formation) => formation.is_still() && self.curtain.is_open(),
+            SceneState::Blueprints(shop) => shop.is_still() && self.curtain.is_open(),
             SceneState::Battle(battle) => battle.is_still() && self.curtain.is_open(),
             SceneState::Title(_)
             | SceneState::Config(_)
@@ -579,13 +598,15 @@ impl Game {
             SceneState::Library(_) => self.pass_library(data, input, lower),
             SceneState::ShipMenu(_) => self.pass_ship_menu(data, input, lower),
             SceneState::Formation(_) => self.pass_formation(data, input, lower),
+            SceneState::Blueprints(_) => self.pass_blueprints(data, input, lower),
             SceneState::Encounter(_) => self.pass_encounter(data, input, lower),
             SceneState::Battle(_) => self.pass_battle(data, input, lower),
             SceneState::Results(_) => self.pass_results(data, input),
         });
 
-        if is_over && let Some(departure) = self.leaving.take() {
-            events.push(self.depart(data, departure));
+        // A choice that is only carried out now can lead to where the scene goes.
+        while is_over && let Some(departure) = self.leaving.take() {
+            events.extend(self.depart(data, departure));
         }
         events
     }
@@ -1074,6 +1095,28 @@ impl Game {
         events
     }
 
+    fn pass_blueprints(&mut self, data: &GameData, input: Input, lower: bool) -> Vec<Event> {
+        let is_open = self.curtain.is_open() && self.leaving.is_none();
+        if self.leaving.is_some() {
+            self.curtain.close();
+        } else {
+            self.curtain.open();
+        }
+
+        let SceneState::Blueprints(shop) = &mut self.state else {
+            return Vec::new();
+        };
+        let Some(choice) = shop.pass(data, input, is_open, lower, &mut self.world.sounds) else {
+            return Vec::new();
+        };
+
+        if matches!(choice, Choice::Done | Choice::Back) {
+            self.leave(Event::from(choice), None);
+            return Vec::new();
+        }
+        vec![Event::from(choice)]
+    }
+
     fn pass_encounter(&mut self, data: &GameData, input: Input, lower: bool) -> Vec<Event> {
         let is_open = self.curtain.is_open() && self.leaving.is_none();
         if self.leaving.is_some() {
@@ -1296,18 +1339,19 @@ impl Game {
     }
 
     /// Goes on to what comes after the scene, now that it has disappeared.
-    fn depart(&mut self, data: &GameData, Departure { event, scene }: Departure) -> Event {
-        if let Some(scene) = scene {
-            return Event {
-                entered: self.change(data, scene),
-                ..event
-            };
-        }
+    fn depart(&mut self, data: &GameData, Departure { event, scene }: Departure) -> Vec<Event> {
+        let entered = match (scene, event.step, event.choice) {
+            (Some(scene), ..) => self.change(data, scene),
+            (None, Some(step), _) => self.continue_after(data, step, Exit::Follow),
+            (None, None, Some(choice)) => self.choose(data, choice),
+            (None, None, None) => false,
+        };
 
-        let entered = event
-            .step
-            .is_some_and(|step| self.continue_after(data, step, Exit::Follow));
-        Event { entered, ..event }
+        let mut events = vec![Event { entered, ..event }];
+        if scene.is_none() && event.step.is_none() {
+            events.extend(self.run_through(data));
+        }
+        events
     }
 
     /// Goes back from the star map, and returns the scene that comes next.
@@ -1463,6 +1507,7 @@ impl Game {
                 self.world.category = category.unwrap_or(self.world.category);
             }
             Scene::ShipMenu => self.world.dock.page = DockPage::from_number(view),
+            Scene::Plan => self.world.blueprints = BlueprintKind::from_number(view),
             _ => {}
         }
     }
@@ -1662,6 +1707,11 @@ impl Game {
                     .play_music(&mut self.script, LIBRARY_MUSIC);
                 SceneState::Library(Box::new(Library::open(data, &self.world)))
             }
+            Scene::Plan => {
+                self.curtain.open();
+                let shop = BlueprintShop::open(data, &self.world, &self.script);
+                SceneState::Blueprints(Box::new(shop))
+            }
             Scene::Game => {
                 self.curtain.open();
                 let battle = Battle::open(data, &mut self.world, &mut self.script);
@@ -1782,6 +1832,7 @@ impl Game {
                 SceneState::Formation(formation) => {
                     formation.choices(data, &self.world, &self.script)
                 }
+                SceneState::Blueprints(shop) => shop.choices(),
                 _ if scene_after(self.scene).is_some() => vec![Choice::Back],
                 _ => Vec::new(),
             },
@@ -1907,6 +1958,11 @@ impl Game {
             {
                 return self.regroup(data, choice);
             }
+            Choice::Tick(..) | Choice::TickAll | Choice::Clear | Choice::Done | Choice::Back
+                if self.blueprint_shop().is_some() =>
+            {
+                return self.trade(data, choice);
+            }
             Choice::Done | Choice::Back if let Some((scene, view)) = scene_after(self.scene) => {
                 self.configure(choice);
                 self.prepare(scene, view);
@@ -1925,6 +1981,8 @@ impl Game {
             | Choice::Edit(_)
             | Choice::Place(..)
             | Choice::Move(..)
+            | Choice::Tick(..)
+            | Choice::TickAll
             | Choice::Clear
             | Choice::Done
             | Choice::Reply(_)
@@ -2006,6 +2064,23 @@ impl Game {
         }
     }
 
+    /// Carries out a choice in a shop for blueprints, and returns whether it entered another scene.
+    fn trade(&mut self, data: &GameData, choice: Choice) -> bool {
+        let SceneState::Blueprints(shop) = &mut self.state else {
+            return false;
+        };
+
+        match choice {
+            Choice::Done => shop.sell(data, &mut self.world, &mut self.script),
+            Choice::Back => {}
+            _ => {
+                shop.mark(choice);
+                return false;
+            }
+        }
+        self.start_own(data, SHOPPED_SCRIPT)
+    }
+
     /// Carries out a choice at a space port, and returns whether it entered another scene.
     fn select(&mut self, data: &GameData, item: Offer) -> bool {
         port::visit(&mut self.script, item);
@@ -2074,7 +2149,6 @@ const fn scene_after(scene: Scene) -> Option<(Scene, u8)> {
             Some((Scene::Spaceport, 1))
         }
         Scene::Config => Some((Scene::Spaceport, SYSTEM_PANEL)),
-        Scene::Plan => Some((Scene::Spaceport, 6)),
         Scene::ShipEdit | Scene::WeaponEdit | Scene::FighterEdit => Some((Scene::ShipMenu, REFIT)),
         _ => None,
     }

@@ -2,6 +2,7 @@
 
 mod battle;
 mod battlefield;
+mod blueprints;
 mod config;
 mod crowd;
 mod cutscene;
@@ -17,6 +18,7 @@ mod map;
 mod monitor;
 mod panel;
 mod port;
+mod preview;
 mod props;
 mod results;
 mod saves;

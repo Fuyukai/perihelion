@@ -400,6 +400,13 @@ impl<'session> Describer<'session> {
                 let name = self.session.phrasing.row(Table::MapS, row.into());
                 name.map_or_else(|| choice.to_string(), |name| format!("Pick {name}"))
             }
+            (Choice::Tick(kind, row), _) => {
+                let name = self.session.phrasing.row(kind.table(), row.into());
+                name.map_or_else(
+                    || choice.to_string(),
+                    |name| format!("Tick or untick {name}"),
+                )
+            }
             _ => choice.to_string(),
         }
     }

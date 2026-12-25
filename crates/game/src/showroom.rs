@@ -1,9 +1,12 @@
 use crate::{
     Buttons, DockShip, Input, SortKey,
-    scroller::{Scroller, TOP, Track},
+    scroller::{Scroller, Track},
     sounds::{Reply, Sounds},
 };
 
+/// Where the list is on the screen.
+const TOP: i32 = 32;
+const BOTTOM: i32 = 0x98;
 const ROW_HEIGHT: i32 = 24;
 /// Rows that the list has at least, and that fit on the screen.
 const FEWEST_ROWS: usize = 5;
@@ -136,7 +139,8 @@ impl Showroom {
             length: 0,
             span: 96,
             grip: 24,
-            bottom: 0x98,
+            top: TOP,
+            bottom: BOTTOM,
             step: 2,
         };
 
@@ -235,7 +239,7 @@ impl Showroom {
 
         let row = input
             .tap
-            .filter(|[x, y]| (0x71..0xf0).contains(x) && (TOP + 1..0x98).contains(y))
+            .filter(|[x, y]| (0x71..0xf0).contains(x) && (TOP + 1..BOTTOM).contains(y))
             .and_then(|[_, y]| {
                 usize::try_from((self.scroller.position - TOP + y) / ROW_HEIGHT).ok()
             });

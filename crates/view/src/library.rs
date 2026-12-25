@@ -1,36 +1,17 @@
-use std::{collections::BTreeMap, sync::Arc};
-
 use perihelion_game::{Category, Details, Face, Game, GameData, Library, Light, Record};
-use perihelion_graphics::{
-    Backdrop, Backing, Camera, Command, Fade, Geometry, Lens, List, Picture, Plane, Pose,
-    SpriteSheet, TextureMemory,
-};
+use perihelion_graphics::{Backdrop, Command, Fade, List, Picture, Plane, SpriteSheet};
 
 use crate::{
     Shot, ViewError,
-    glimmer::Glimmer,
     panel::{number, paint, play},
-    props::{Prop, Shelf, aim, load_prop, look_through, reset, shine, stand},
+    preview::{self, LENS, Preview, Stance, near},
+    props::{aim, look_through, shine},
     sky::UPPER,
     stage::load,
 };
 
-const LENS: Lens = Lens {
-    angle: [0x2c7, 0xfc2],
-    range: [0x800, 0x12_c000],
-    scale: 0xa000,
-    aspect: 0x1555,
-    shift: 0,
-};
 const LIGHT_DIRECTION: [i32; 3] = [0x999, -0xb33, -0x199];
 const LIGHT_COLOUR: [i32; 3] = [31; 3];
-const WHOLE_SCREEN: [u8; 4] = [0, 0, 255, 191];
-
-/// Distances of the camera from what is far away, and from the model.
-const FAR: i32 = 0xffff;
-const NEAR: i32 = 256;
-/// How far the model turns with the clock.
-const TURN: u32 = 0x32;
 
 const LIST_PRIORITY: u8 = 0;
 const FRAME_PRIORITY: u8 = 1;
@@ -38,52 +19,6 @@ const GRID_PRIORITY: u8 = 2;
 const FRAME_BANK: u8 = 0;
 const GRID_BANK: u8 = 3;
 const LIST_BANK: u8 = 4;
-
-/// Lines around ships, of which only the first eight groups have a colour of their own.
-const OUTLINES: [u16; 8] = {
-    let mut colours = [0x7720; 8];
-    colours[0] = 0;
-    colours
-};
-
-/// The model or the picture of a record.
-#[derive(Debug)]
-enum Exhibit {
-    Model {
-        prop: Box<Prop>,
-        lights: Option<Glimmer>,
-    },
-    Picture(Box<Backdrop>),
-}
-
-impl Exhibit {
-    fn load(
-        data: &GameData,
-        record: Record,
-        memory: &mut TextureMemory,
-        mut place: Shelf,
-    ) -> Result<Self, ViewError> {
-        let row = record.row;
-        let is_ship = matches!(record.details, Details::Ship { .. });
-        let mut model = |name: String| {
-            let skins = &mut BTreeMap::new();
-            let prop = load_prop(data, &name, false, memory, &mut place, skins)?;
-            Ok(Self::Model {
-                lights: is_ship.then(|| Glimmer::ship(memory, prop.skin)),
-                prop: Box::new(prop),
-            })
-        };
-        let picture =
-            |name: String| load(data, &name).map(|picture| Self::Picture(Box::new(picture)));
-
-        match record.details {
-            Details::Ship { .. } => model(format!("S{row:03}")),
-            Details::Fighter { .. } => model(format!("R{row:03}")),
-            Details::Person { portrait, .. } => picture(format!("FACE{portrait:03}BG")),
-            Details::Place => picture(format!("ZA{row:03}")),
-        }
-    }
-}
 
 /// Draws the database.
 #[derive(Debug)]
@@ -93,33 +28,15 @@ pub struct LibraryView {
     signs: SpriteSheet,
     /// The list of the category that was open last.
     list: Option<(Category, Backdrop)>,
-    exhibit: Option<(Record, Exhibit)>,
-    /// What is far away.
-    space: Prop,
-    memory: Arc<TextureMemory>,
-    /// Where the texture of the model goes.
-    place: Shelf,
-    engine: Geometry,
+    /// The picture of the last record that has one, if it is of the category that is open.
+    portrait: Option<(Record, Backdrop)>,
+    preview: Preview,
 }
 
 impl LibraryView {
     /// Loads the pictures.
     pub fn new(data: &GameData) -> Result<Self, ViewError> {
         const SIGNS: &str = "/data/Cg/obd/ZA000OBJ.obd";
-        /// Effects, which take up memory.
-        const EFFECTS: [&str; 5] = ["E000", "E001", "E002", "E003", "E004"];
-
-        let mut memory = TextureMemory::default();
-        let mut place = Shelf {
-            texels: 0,
-            palette: 0,
-            is_reversed: false,
-        };
-        let mut skins = BTreeMap::new();
-        let space = load_prop(data, "A010", true, &mut memory, &mut place, &mut skins)?;
-        for name in EFFECTS {
-            load_prop(data, name, false, &mut memory, &mut place, &mut skins)?;
-        }
 
         Ok(Self {
             frame: load(data, "ZA000BG1")?,
@@ -127,11 +44,8 @@ impl LibraryView {
             signs: SpriteSheet::parse(data.file(SIGNS)?)
                 .ok_or_else(|| ViewError::Format(SIGNS.to_owned()))?,
             list: None,
-            exhibit: None,
-            space,
-            memory: Arc::new(memory),
-            place,
-            engine: Geometry::default(),
+            portrait: None,
+            preview: Preview::new(data)?,
         })
     }
 
@@ -147,29 +61,11 @@ impl LibraryView {
         if self.list.as_ref().is_none_or(|(old, _)| *old != category) {
             let name = format!("ZA00{}BG3", category as u8);
             self.list = Some((category, load(data, &name)?));
+            self.portrait = None;
         }
 
         let commands = self.commands(data, game, library, layer)?;
-        if let Some((
-            _,
-            Exhibit::Model {
-                lights: Some(lights),
-                ..
-            },
-        )) = &self.exhibit
-        {
-            let clock = game.world.clock.wrapping_sub(1);
-            lights.show(Arc::make_mut(&mut self.memory), Some(clock));
-        }
-
-        let backing = Backing {
-            colour: 0,
-            alpha: 31,
-            highlights: game.world.area.highlights,
-            outlines: Some(OUTLINES),
-            fog: None,
-        };
-        let scene = self.engine.record(commands, &self.memory, backing);
+        let scene = self.preview.record(game, commands);
         Ok(Shot::new(Some(scene), self.picture(library, layer)))
     }
 
@@ -188,44 +84,54 @@ impl LibraryView {
             return Ok(commands);
         }
 
-        let shown = library.shown.and_then(|at| library.records.get(at));
-        if let Some(record) = shown.filter(|record| self.is_missing(record)) {
-            let exhibit =
-                Exhibit::load(data, *record, Arc::make_mut(&mut self.memory), self.place)?;
-            self.exhibit = Some((*record, exhibit));
+        let shown = library
+            .shown
+            .and_then(|at| library.records.get(at))
+            .copied();
+        if let Some(record) = shown {
+            self.load(data, record)?;
         }
 
-        commands.extend(reset());
-        commands.push(Command::Viewport(WHOLE_SCREEN));
+        let stance = shown.filter(|_| !library.is_loading).and_then(|record| {
+            let scale = match record.details {
+                Details::Ship { scale, .. } => Some(scale),
+                Details::Fighter { .. } => None,
+                Details::Person { .. } | Details::Place => return None,
+            };
+            Some(Stance {
+                distance: library.distance,
+                spin: library.spin,
+                scale,
+                finish: None,
+            })
+        });
+
+        commands.extend(preview::start());
         commands.extend(shine(0, light));
         commands.extend(look_through(&LENS));
-
-        let camera = Camera::around([0; 3], [0; 2], FAR);
-        commands.extend(aim(&camera));
-        let motion = Some((0, library.upper_passes));
-        let poses = stand(&self.space, motion, camera.eye, 0);
-        self.space
-            .model
-            .draw(&poses, &camera, self.space.skin, None, &mut commands);
-
-        // The original counts a picture of the upper screen after it has drawn it.
-        let clock = game.world.clock.wrapping_sub(1);
-        if let Some((record, Exhibit::Model { prop, .. })) = &self.exhibit
-            && !library.is_loading
-        {
-            let camera = Camera::around([0; 3], [0; 2], NEAR);
-            commands.extend(aim(&camera));
-            let poses = pose(prop, record, library, clock);
-            prop.model
-                .draw(&poses, &camera, prop.skin, None, &mut commands);
+        self.preview.show_space(library.upper_passes, &mut commands);
+        if let Some(stance) = stance {
+            commands.extend(aim(&near()));
+            self.preview.show_model(game, stance, &mut commands);
         }
         commands.push(Command::Swap);
         Ok(commands)
     }
 
-    /// Tells whether the model or the picture of a record has to be loaded.
-    fn is_missing(&self, record: &Record) -> bool {
-        self.exhibit.as_ref().is_none_or(|(old, _)| old != record)
+    /// Loads the model or the picture of a record.
+    fn load(&mut self, data: &GameData, record: Record) -> Result<(), ViewError> {
+        let row = record.row;
+        let name = match record.details {
+            Details::Ship { .. } => return self.preview.load(data, format!("S{row:03}"), true),
+            Details::Fighter { .. } => return self.preview.load(data, format!("R{row:03}"), false),
+            Details::Person { portrait, .. } => format!("FACE{portrait:03}BG"),
+            Details::Place => format!("ZA{row:03}"),
+        };
+
+        if self.portrait.as_ref().is_none_or(|(old, _)| *old != record) {
+            self.portrait = Some((record, load(data, &name)?));
+        }
+        Ok(())
     }
 
     fn picture(&self, library: &Library, layer: usize) -> Picture {
@@ -256,9 +162,9 @@ impl LibraryView {
         palette.load(FRAME_BANK, &self.frame.palette);
         palette.load(GRID_BANK, &self.grid.palette);
         palette.load(LIST_BANK, &backdrop.palette);
-        if let Some((_, Exhibit::Picture(exhibit))) = &self.exhibit {
-            exhibit.replace_tiles(&mut list, 0);
-            palette.load(LIST_BANK, &exhibit.palette);
+        if let Some((_, portrait)) = &self.portrait {
+            portrait.replace_tiles(&mut list, 0);
+            palette.load(LIST_BANK, &portrait.palette);
         }
 
         picture.planes.push((list, Fade::default()));
@@ -309,19 +215,6 @@ impl LibraryView {
         number(&mut show, library.share, 3, 1, [left, y]);
         plane
     }
-}
-
-/// Returns the pose of a model that turns with the clock.
-fn pose(prop: &Prop, record: &Record, library: &Library, clock: u32) -> Vec<Pose> {
-    let angle = clock.wrapping_mul(TURN).wrapping_add_signed(library.spin) as u16;
-    let mut poses = stand(prop, None, [0, 0, library.distance], angle);
-
-    if let Details::Ship { scale, .. } = record.details
-        && let Some(root) = poses.first_mut()
-    {
-        root.scale = [scale; 3];
-    }
-    poses
 }
 
 /// Writes the name of a record, and what is known of it.

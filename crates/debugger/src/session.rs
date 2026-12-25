@@ -521,7 +521,6 @@ impl Session {
 const fn scene_scripts(scene: Scene) -> &'static [u16] {
     match scene {
         Scene::Map4 => &[0x1b4],
-        Scene::Plan => &[0x1d4],
         _ => &[],
     }
 }

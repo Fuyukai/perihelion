@@ -1,8 +1,5 @@
 use crate::{Buttons, Input};
 
-/// Where a list and its knob start on the screen.
-pub(crate) const TOP: i32 = 32;
-
 /// How a list moves, in pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Track {
@@ -12,6 +9,8 @@ pub(crate) struct Track {
     pub span: i32,
     /// Height of the part of the knob that the player can hold.
     pub grip: i32,
+    /// Where the list and its bar start on the screen.
+    pub top: i32,
     /// Where the bar ends on the screen.
     pub bottom: i32,
     /// How far the list moves in each pass while a button is held.
@@ -69,9 +68,9 @@ impl Scroller {
     /// Returns where the knob is on the screen.
     pub const fn knob(&self) -> i32 {
         if self.is_fixed() {
-            return TOP;
+            return self.track.top;
         }
-        TOP + self.position * self.track.span / self.track.length
+        self.track.top + self.position * self.track.span / self.track.length
     }
 
     /// Moves the list as the player drags its knob, touches the bar, or holds a button.
@@ -88,11 +87,12 @@ impl Scroller {
             length,
             span,
             grip,
+            top,
             bottom,
             step,
         } = self.track;
         let scale = |distance: i32| (distance * length) as f32 / span as f32;
-        let on_bar = |[x, y]: &[i32; 2]| (0xf1..0x100).contains(x) && (TOP + 1..bottom).contains(y);
+        let on_bar = |[x, y]: &[i32; 2]| (0xf1..0x100).contains(x) && (top + 1..bottom).contains(y);
 
         match (self.held_at, input.touch) {
             (Some(last), Some([_, y])) => {

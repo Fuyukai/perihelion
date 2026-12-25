@@ -1,7 +1,7 @@
 use std::{error::Error, fs, path::Path, sync::Arc};
 
 use perihelion_game::{
-    Buttons, Dice, Game, GameData, Input, SHIP_COUNT, Ship, StarMap, Voyage, World,
+    Blueprint, Buttons, Dice, Game, GameData, Input, SHIP_COUNT, Ship, StarMap, Voyage, World,
 };
 use perihelion_graphics::Command;
 use perihelion_savestate::Memory;
@@ -101,7 +101,7 @@ impl Replay<'_> {
     /// Replays the passes of a trace in a scene that has just started, and prints our own.
     ///
     /// This ends early once `describe` finds that the scene is over. It complains if the choices
-    /// that the scene reports do not do the same to the player's ships as the touches did.
+    /// that the scene reports do not do the same to the player's ships and to the blueprints in a shop as the touches did.
     pub fn follow<'line>(
         &self,
         data: &GameData,
@@ -135,8 +135,8 @@ impl Replay<'_> {
             for event in &events {
                 retold.advance(data, event.choice);
             }
-            if !events.is_empty() && fleet(data, &retold) != fleet(data, game) {
-                eprintln!("the choices up to pass {index} lead to other ships");
+            if !events.is_empty() && belongings(data, &retold) != belongings(data, game) {
+                eprintln!("the choices up to pass {index} do something else");
             }
             if let Some(sounds) = &mut sounds {
                 sounds.note(index, game)?;
@@ -201,12 +201,12 @@ fn describe_voyage(world: &World, voyage: &Voyage) -> String {
     )
 }
 
-/// Returns what is known about each of the player's ships.
-fn fleet(data: &GameData, game: &Game) -> Vec<Option<Ship>> {
-    let records = 0..SHIP_COUNT;
-    records
-        .map(|record| game.world.ship(data, record))
-        .collect()
+/// Returns what is known about each of the player's ships, and about the blueprints in a shop.
+fn belongings(data: &GameData, game: &Game) -> (Vec<Option<Ship>>, Vec<Blueprint>) {
+    let ships = (0..SHIP_COUNT).map(|record| game.world.ship(data, record));
+    let stock = game.blueprint_shop().map(|shop| shop.stock.clone());
+
+    (ships.collect(), stock.unwrap_or_default())
 }
 
 /// Reads the numbers in a line, whose first word is a name.

@@ -1,6 +1,8 @@
 use std::{collections::BTreeMap, sync::Arc};
 
-use perihelion_game::{DockRow, DockShip, Game, GameData, Inquiry, Light, Menu, Order, Showroom};
+use perihelion_game::{
+    DockRow, DockShip, Game, GameData, Inquiry, Light, Menu, Order, Scroller, Showroom,
+};
 use perihelion_graphics::{
     Backdrop, Camera, Command, Fade, Lens, List, Object, Picture, Plane, SpriteSheet,
 };
@@ -325,11 +327,11 @@ pub fn question<Question>(inquiry: &Inquiry<Question>, text: usize) -> Vec<Sign>
 }
 
 /// Returns the knob beside a list.
-pub fn knob(room: &Showroom) -> Sign {
+pub fn knob(scroller: &Scroller) -> Sign {
     const LEFT: i32 = 0xf0;
 
-    let animation = usize::from(room.scroller.is_fixed());
-    (animation, 0, [LEFT, room.scroller.knob()])
+    let animation = usize::from(scroller.is_fixed());
+    (animation, 0, [LEFT, scroller.knob()])
 }
 
 /// Writes the name of a ship, and what it is.

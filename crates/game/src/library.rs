@@ -5,11 +5,14 @@ use perihelion_script::Table;
 use crate::{
     Button, Buttons, Choice, Face, GameData, Input, World,
     button::hit,
-    scroller::{Scroller, TOP, Track},
+    scroller::{Scroller, Track},
     sorting::sort,
     sounds::{Reply, Sounds},
 };
 
+/// Where the list is on the screen.
+const TOP: i32 = 32;
+const BOTTOM: i32 = 0x98;
 const ROW_HEIGHT: i32 = 24;
 /// Size of a record in the original.
 const RECORD_SIZE: usize = 44;
@@ -119,7 +122,7 @@ impl Record {
             Category::Ships => Details::Ship {
                 kind: cell(416),
                 size: [240, 395, 394].map(cell),
-                scale: ship_scale(world.cell(data, Table::Model, row, 619)),
+                scale: ship_scale(world.cell(data, Table::Model, row, 619), 0.01),
             },
             Category::Fighters => Details::Fighter {
                 size: [1054, 1053, 1052].map(cell),
@@ -254,7 +257,8 @@ impl Library {
             length,
             span: 96,
             grip: 24,
-            bottom: 0x98,
+            top: TOP,
+            bottom: BOTTOM,
             step: 2,
         };
         let bookmark = world.bookmarks[category as usize];
@@ -392,7 +396,7 @@ impl Library {
     fn touch_row(&mut self, input: Input, sounds: &mut Sounds) {
         let row = input
             .tap
-            .filter(|[x, y]| (0x71..0xf0).contains(x) && (TOP + 1..0x98).contains(y))
+            .filter(|[x, y]| (0x71..0xf0).contains(x) && (TOP + 1..BOTTOM).contains(y))
             .and_then(|[_, y]| {
                 usize::try_from((self.scroller.position - TOP + y) / ROW_HEIGHT).ok()
             });
@@ -434,13 +438,13 @@ pub(crate) fn text(category: Category, row: i32) -> Option<(u16, usize)> {
 
 /// Returns how large a ship is shown, from the length of its model.
 ///
-/// Small ones are not shown as small as they are.
+/// Small ones are not shown as small as they are. Large ones grow by a share of their length.
 #[expect(
     clippy::cast_possible_truncation,
     clippy::cast_precision_loss,
     reason = "the original calculates with small floating-point numbers"
 )]
-fn ship_scale(length: i32) -> i32 {
+pub(crate) fn ship_scale(length: i32, growth: f32) -> i32 {
     let length = length as f32;
-    (345.0 * (4608.0 / length) + length * 0.01) as i32
+    (345.0 * (4608.0 / length) + length * growth) as i32
 }

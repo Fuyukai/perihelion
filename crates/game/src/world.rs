@@ -3,7 +3,8 @@ use std::sync::Arc;
 use perihelion_script::{Effect, NativeField, Operand, ScriptHost, ScriptState, Table, read_name};
 
 use crate::{
-    Area, Bookmark, Card, Category, DataTable, Dice, Dock, Errand, GameData, PlayTime, Route, Site,
+    Area, BlueprintKind, Bookmark, Card, Category, DataTable, Dice, Dock, Errand, GameData,
+    PlayTime, Route, Site,
     cutscene::Setting,
     sounds::{Sounds, recording},
 };
@@ -134,6 +135,8 @@ pub struct World {
     pub site: Site,
     /// What the shipyard works on.
     pub dock: Dock,
+    /// What the next shop sells blueprints of.
+    pub blueprints: BlueprintKind,
     /// What the player wants from the list of saves.
     pub errand: Errand,
     /// Whether the title menu opens with the database.
@@ -185,6 +188,7 @@ impl World {
             port_view: 0,
             has_departed: true,
             site: Site::default(),
+            blueprints: BlueprintKind::Ships,
             errand: Errand::Save,
             opens_database: false,
             category: Category::Ships,

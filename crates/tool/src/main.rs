@@ -1,6 +1,7 @@
 //! Command-line access to the game's scripts.
 
 mod battle;
+mod blueprints;
 mod config;
 mod dialogue;
 mod emulated;
@@ -54,7 +55,7 @@ struct Travel {
     state: PathBuf,
     /// Trace written by `map_trace.py`, `navi_trace.py`, `port_trace.py`, `save_trace.py`,
     /// `title_trace.py`, `menu_trace.py`, `config_trace.py`, `library_trace.py`,
-    /// `shipmenu_trace.py`, or `formation_trace.py` in `autodocs/tools`.
+    /// `shipmenu_trace.py`, `formation_trace.py`, or `plan_trace.py` in `autodocs/tools`.
     trace: PathBuf,
     /// Directory that receives the screen that each pass draws.
     #[arg(long)]
@@ -98,6 +99,7 @@ impl Travel {
             Scene::Library => library::run(&replay, &data),
             Scene::ShipMenu => ship_menu::run(&replay, &data),
             Scene::Formation => formation::run(&replay, &data),
+            Scene::Plan => blueprints::run(&replay, &data),
             Scene::Encounter => encounter::run(&replay, &data),
             Scene::Game => fight::run(&replay, &data),
             Scene::Result => results::run(&replay, &data),
@@ -168,6 +170,8 @@ enum Action {
     Yard(Travel),
     /// Replays a trace of the original's screen for arranging the fleet, for comparison.
     Formation(Travel),
+    /// Replays a trace of the original's shop for blueprints, for comparison.
+    Plan(Travel),
     /// Runs the rules of a battle from a trace of the original, for comparison.
     Battle {
         /// melonDS save state from which the trace was recorded.
@@ -268,6 +272,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         Action::Library(travel) => travel.replay(rom, Scene::Library)?,
         Action::Yard(travel) => travel.replay(rom, Scene::ShipMenu)?,
         Action::Formation(travel) => travel.replay(rom, Scene::Formation)?,
+        Action::Plan(travel) => travel.replay(rom, Scene::Plan)?,
         Action::Battle { state, trace } => {
             battle::run(&Arc::new(GameData::load(Arc::new(rom))?), &state, &trace)?;
         }

@@ -6,6 +6,7 @@ use crate::{
     button::hit,
     dock::Bill,
     naming::{NamingWish, STEADY},
+    purse,
     showroom::{FADE, LOWER, TURN},
     sounds::{Reply, Sounds},
     world::SHIP_NAME_LENGTH,
@@ -17,11 +18,6 @@ const ACTION: u8 = 1;
 const BACK: u8 = 2;
 /// The part of that file with the answers to a question.
 const ANSWERS: (&str, usize) = (HIT_MAP, 2);
-const CREDITS_LIMIT: i32 = 99_999_999;
-/// Variables with the player's money, and the unit of the first.
-const CREDITS_HIGH: usize = 824;
-const CREDITS_LOW: usize = 825;
-const CREDITS_UNIT: i32 = 10_000;
 
 /// What a shipyard asks the player.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -220,7 +216,7 @@ impl ShipMenu {
 
         Self {
             page,
-            credits: value(CREDITS_HIGH) * CREDITS_UNIT + value(CREDITS_LOW),
+            credits: purse::credits(script),
             room: Showroom::new(),
             labels: Labels::default(),
             buttons: DockButtons::NEW,
@@ -239,12 +235,11 @@ impl ShipMenu {
     pub(crate) fn close(&self, data: &GameData, world: &mut World, script: &mut ScriptState) {
         let mut credits = self.credits;
         if self.is_paid {
-            credits = (credits - world.dock.bill.total()).clamp(0, CREDITS_LIMIT);
+            credits = purse::limit(credits - world.dock.bill.total());
             world.mark_equipment(data);
         }
 
-        script.set(CREDITS_HIGH, credits / CREDITS_UNIT);
-        script.set(CREDITS_LOW, credits % CREDITS_UNIT);
+        purse::set_credits(script, credits);
     }
 
     /// Tells whether nothing changes until the player does something.
@@ -416,7 +411,7 @@ impl ShipMenu {
             world.dock.record = record;
         }
 
-        self.credits = (self.credits - world.dock.price).clamp(0, CREDITS_LIMIT);
+        self.credits = purse::limit(self.credits - world.dock.price);
         world.dock.price = 0;
         self.room.order = Order::ALL;
         self.room.selected = 0;
@@ -425,7 +420,7 @@ impl ShipMenu {
     }
 
     fn sell(&mut self, world: &mut World, record: usize) {
-        self.credits = (self.credits + self.prices[record]).clamp(0, CREDITS_LIMIT);
+        self.credits = purse::limit(self.credits + self.prices[record]);
         self.room.start_over();
         world.remove_ship(record);
     }

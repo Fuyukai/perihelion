@@ -2,11 +2,13 @@ use crate::{
     Button, Face, GameData, Input, Slot, World,
     button::hit,
     card::{SEALED_PLACE, SLOT_COUNT},
-    scroller::{Scroller, TOP, Track},
+    scroller::{Scroller, Track},
     sounds::{Reply, Sounds},
 };
 
+const TOP: i32 = 32;
 const TRACK: Track = Track {
+    top: TOP,
     length: 288,
     span: 112,
     grip: 72,

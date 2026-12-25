@@ -98,7 +98,7 @@ fn signs(game: &Game, menu: &ShipMenu) -> Vec<Sign> {
     const LETTER: i32 = 8;
 
     let mark = match menu.page {
-        DockPage::Yard | DockPage::Fleet if !game.is_leaving() => Some(knob(&menu.room)),
+        DockPage::Yard | DockPage::Fleet if !game.is_leaving() => Some(knob(&menu.room.scroller)),
         DockPage::Naming => menu.naming.cursor.map(|Cursor { place, age }| {
             let left = NAME_LEFT + i32::try_from(place).unwrap_or_default() * LETTER;
             (CURSOR, age, [left, NAME_TOP])
