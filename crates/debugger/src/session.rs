@@ -274,6 +274,11 @@ impl Session {
                     fade: 0,
                 },
             ]);
+
+            // Music can be a recording too, which has just ended.
+            if matches!(self.music, SoundRequest::Recording { .. }) {
+                self.music = SoundRequest::StopMusic { fade: 0 };
+            }
         }
 
         let world = &mut self.shown.world;
