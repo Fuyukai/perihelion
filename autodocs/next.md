@@ -2,7 +2,7 @@
 
 Last updated 2026-12-25. The script debugger works and has been tried by the
 owner. TITLE, TITMENU, TEXT, MAP3, NAVI,
-SPACEPORT, SAVE, CONFIG, LIBRARY, ENCOUNTER, GAME, and RESULT play in a window, and the page follows them.
+SPACEPORT, SAVE, CONFIG, LIBRARY, ENCOUNTER, GAME, RESULT, and SHIPMENU play in a window, and the page follows them.
 
 ## TEXT scene
 
@@ -83,6 +83,12 @@ It matches the original in nine recordings. See [results.md](results.md). Still 
 
 - Five ships of our own, and a list of several enemies, have not been compared.
 
+## SHIPMENU scene
+
+It matches the original in nine recordings. See [shipyard.md](shipyard.md). Still open:
+
+- The three editors for remodeling do not run yet.
+
 ## Sound
 
 Music, effects, and recordings match the original, and so does when the scenes ask for them.
@@ -99,10 +105,10 @@ smoothly as the display can show it. See [smoothness.md](smoothness.md).
 
 ## After that
 
-For SHIPMENU, FORMATION, and the module shop, start from the later states in [save-states.md](save-states.md).
+For FORMATION and the module shop, start from the later states in [save-states.md](save-states.md).
 
-SHIPMENU and FORMATION come next. Then the other scenes that a space port opens, which are easier to try with
-battles; MAP4; rendering controls in egui.
+FORMATION comes next. Then the three editors of SHIPMENU; the other scenes that a space port opens, which
+are easier to try with battles; MAP4; rendering controls in egui.
 
 ## Polish, and later ideas
 

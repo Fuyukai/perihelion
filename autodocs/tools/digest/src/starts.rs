@@ -68,7 +68,8 @@ pub fn starts(data: &GameData, card: &Arc<Card>) -> Vec<Game> {
     let results = [Outcome::Victory, Outcome::Defeat]
         .map(|outcome| choose(data, &battle, Choice::EndBattle(outcome)));
 
-    let others = [Scene::Config, Scene::Library].map(|scene| open(data, &port, scene));
+    let others =
+        [Scene::Config, Scene::Library, Scene::ShipMenu].map(|scene| open(data, &port, scene));
     let mut starts = vec![new, menu, text, saves, port, map, voyage, encounter, battle];
     starts.extend(results);
     starts.extend(others);

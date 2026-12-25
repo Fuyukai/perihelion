@@ -15,6 +15,7 @@
 | [title-menu.md](title-menu.md) | How the title menu works, and how ours was checked |
 | [settings.md](settings.md) | How the settings work, and how ours were checked |
 | [database.md](database.md) | How the database works, and how ours was checked |
+| [shipyard.md](shipyard.md) | How the shipyard works, and how ours was checked |
 | [saving.md](saving.md) | How saving works, what a save contains, and how ours was checked |
 | [cutscenes.md](cutscenes.md) | How cutscenes and their effects work, and how ours were checked |
 | [original-bugs.md](original-bugs.md) | Bugs and oddities of the original, for readers |
@@ -41,6 +42,7 @@
 | [tools/port_trace.py](tools/port_trace.py) | Condenses a trace of the original's space port |
 | [tools/results_trace.py](tools/results_trace.py) | Condenses a trace of the original's screen after a battle |
 | [tools/save_trace.py](tools/save_trace.py) | Condenses a trace of the original's list of saves |
+| [tools/shipmenu_trace.py](tools/shipmenu_trace.py) | Condenses a trace of the original's shipyard |
 | [tools/sound_compare.py](tools/sound_compare.py) | Compares what the sound channels do |
 | [tools/sound_trace.py](tools/sound_trace.py) | Condenses a trace of the sounds that the original asks for |
 | [tools/text_trace.py](tools/text_trace.py) | Condenses a trace of the original's dialogue scene |

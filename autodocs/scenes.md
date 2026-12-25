@@ -20,6 +20,8 @@ passes through `Game::follow`, so no scene knows which one comes next.
 | ENCOUNTER | `0x155`, exit ignored; goes straight to GAME if `PS_SKIP_ENCOUNT` is 1 | Battle: GAME. Escape: `0x189`, offered if `IPT_CANT_LEAVE` of party row 5 is 0. See [encounter.md](encounter.md) |
 | GAME | `0x137` in every pass of the upper screen | The script ends it with 1, 2, or 3, which `PC_RESULT_FG` keeps, then `0x1d0`. See [battle.md](battle.md) |
 | RESULT | `0xf8`, exit ignored | Accept: `0x1b0`; after a defeat, the program resets to TITLE. See [results.md](results.md) |
+| SHIPMENU | `0x48` for each ship | ships to buy, name, sell, and remodel; Back: `0x1cc`. See [shipyard.md](shipyard.md) |
+| SHIPEDIT, WEPEDIT, CVEDIT | wait, and do not run yet | Back: SHIPMENU |
 | other scenes that a space port opens | wait, and do not run yet | Back: SPACEPORT |
 | LIBRARY | none | Info: TEXT, at the segment about the record; Back: TITMENU. See [database.md](database.md) |
 | others | wait, and do not run yet | none |
