@@ -57,7 +57,9 @@ say. They agreed for all 1,749 commands but one, which is the `DUMMY_11` above.
   that ends, the history moves on by one step.
 - Scripts of other scenes run through at once, until they need the player or leave.
 - When a scene is entered, the shown game is recreated from the history, so the history
-  decides if the two ever differ.
+  decides if the two ever differ. So every touch that lasts has to give a choice, such as `Choice::Move` for a
+  number in the formation. The commands of `perihelion-tool` that replay a trace complain if the choices do not lead to the same
+  ships.
 - Moving through the history pauses the game. The window then shows that moment as it
   looks once it waits for the player. Playing from there starts the segment anew.
 - The page asks for the revision four times a second, and marks the lines on screen.

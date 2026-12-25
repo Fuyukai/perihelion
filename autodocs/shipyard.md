@@ -1,7 +1,8 @@
 # The shipyard
 
 The game calls the scene SHIPMENU. `ShipMenu` in `perihelion-game` holds its state, with `Naming` for the
-keyboard, and `ShipMenuView` in `perihelion-view` draws it. What it does to ships is in `dock.rs`. In the
+keyboard, and `ShipMenuView` in `perihelion-view` draws it. `Showroom` has the list of ships and the upper screen,
+and `Inquiry` the questions. [FORMATION](formation.md) uses both as well. What it does to ships is in `dock.rs`. In the
 original it is in overlay 8: it starts at `0x020ecea0`, and its main loop is `0x020ed25c`. Ghidra does not see
 through a jump table there, so its pseudocode is broken. Use the disassembly.
 
@@ -42,8 +43,8 @@ the end of passes of the upper screen, and the second at the end of those of the
 sums show what was true at the end of the pass before, while the list and the name being typed are up to date. The
 name of the ship on the upper screen is also one pass late. `ShipMenu::labels` keeps what shows late.
 
-- A button that can be pressed or not is decided anew in passes of the upper screen. A pressed one stays for twelve
-  passes.
+- Whether a button can be pressed is decided anew in every pass, but it keeps its look for two passes at least. A
+  pressed one stays for twelve.
 - Remod is grey for two passes when page 2 opens, unless the scene starts there.
 - When the player leaves page 2, Back stays lit.
 - Closing or opening a menu selects the first ship again.
