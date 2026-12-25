@@ -30,6 +30,8 @@ The `smooth` tool does not notice such mistakes when the rest of the screen move
 
 - Text, numbers, and anything else that changes its look and not its place.
 - A thing that moves much farther than in the step before (`is_leap`), or that has no partner.
+- A part of a model that moves 48 pixels or more away from most of the others, at the same distance from the
+  viewer. The light around a post in CHREDIT waits 200 pixels to the left of the chart until it is needed.
 - A flat layer or sprite that moves by 48 pixels or more.
 - The whole picture, if more than half of its things leap or have no partner. That is a cut.
 - Titles that slide in RESULT, such as "Game Over". The original paints them again in other

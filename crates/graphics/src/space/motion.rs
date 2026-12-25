@@ -4,7 +4,8 @@ use std::{
     ops::Range,
 };
 
-use super::{Command, Matrix};
+use super::{Command, Matrix, MatrixMode};
+use crate::{HEIGHT, WIDTH, flow::LEAP};
 
 /// How far a change has come, where 4096 stands for the whole.
 pub type Share = i32;
@@ -15,6 +16,15 @@ struct Unit {
     range: Range<usize>,
     /// Stands for all that stays the same while it moves.
     look: u64,
+}
+
+/// Where a command puts the origin of a part.
+#[derive(Debug, Clone, Copy)]
+struct Spot {
+    /// Pixels from the middle of the screen.
+    place: [f64; 2],
+    /// Distance from the viewer.
+    depth: i32,
 }
 
 /// What changes from one list of commands to a later one that draws the same things.
@@ -44,6 +54,7 @@ impl Motion {
             later.entry(unit.look).or_default().push_back(unit.range);
         }
 
+        let [old_spots, new_spots] = [before, now].map(spots);
         let mut motion = Self::default();
         let mut leaps = 0;
         let mut count = 0;
@@ -64,8 +75,14 @@ impl Motion {
                 continue;
             }
 
+            let spots = (0..from.len()).filter_map(|at| {
+                let old = old_spots.get(&(start + at))?;
+                Some((at, *old, *new_spots.get(&(range.start + at))?))
+            });
+            let strays = strays(&spots.collect::<Vec<_>>());
+
             let changed = from.iter().zip(to).enumerate();
-            let changed = changed.filter(|(_, (from, to))| from != to);
+            let changed = changed.filter(|(at, (from, to))| from != to && !strays.contains(at));
             motion
                 .changes
                 .extend(changed.map(|(at, (_, to))| (start + at, *to)));
@@ -91,6 +108,60 @@ impl Motion {
             }
         })
     }
+}
+
+impl Spot {
+    /// Returns where a place is, unless it is behind the viewer.
+    fn new(lens: &Matrix, place: [i32; 4]) -> Option<Self> {
+        let [x, y, _, depth] = lens.apply(place.map(i64::from));
+        let scale =
+            |value: i32, size: usize| f64::from(value) / f64::from(depth) * size as f64 / 2.0;
+
+        (depth > 0).then(|| Self {
+            place: [scale(x, WIDTH), scale(y, HEIGHT)],
+            depth,
+        })
+    }
+}
+
+/// Finds where each command that places a part puts it.
+fn spots(commands: &[Command]) -> HashMap<usize, Spot> {
+    let mut spots = HashMap::new();
+    let mut mode = None;
+    let mut lens = Matrix::IDENTITY;
+
+    for (at, command) in commands.iter().enumerate() {
+        match (command, mode) {
+            (Command::Mode(new), _) => mode = Some(*new),
+            (Command::Load(matrix), Some(MatrixMode::Projection)) => lens = *matrix,
+            (Command::Load(matrix), Some(MatrixMode::Position)) => {
+                spots.extend(Spot::new(&lens, matrix.0[3]).map(|spot| (at, spot)));
+            }
+            _ => {}
+        }
+    }
+
+    spots
+}
+
+/// Returns the parts of a thing that leap across the screen while most of it does not.
+///
+/// Each comes with where it was and where it is. Through a narrow lens, a leap can be a small change
+/// of the matrix. What only flies past also changes its distance.
+fn strays(parts: &[(usize, Spot, Spot)]) -> Vec<usize> {
+    let shift = |old: &Spot, new: &Spot, axis: usize| new.place[axis] - old.place[axis];
+    let usual = [0, 1].map(|axis| {
+        let shifts = parts.iter().map(|(_, old, new)| shift(old, new, axis));
+        let mut shifts: Vec<_> = shifts.collect();
+        shifts.sort_by(f64::total_cmp);
+        shifts.get(shifts.len() / 2).copied().unwrap_or_default()
+    });
+
+    let leaps = |(_, old, new): &&(usize, Spot, Spot)| {
+        let [x, y] = [0, 1].map(|axis| shift(old, new, axis) - usual[axis]);
+        old.depth == new.depth && x.hypot(y) >= f64::from(LEAP)
+    };
+    parts.iter().filter(leaps).map(|(at, ..)| *at).collect()
 }
 
 /// Splits a list into the things that it draws.
@@ -227,4 +298,26 @@ fn length(row: [i32; 4]) -> f64 {
         .iter()
         .sum::<f64>()
         .sqrt()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn spot(x: f64, y: f64) -> Spot {
+        Spot {
+            place: [x, y],
+            depth: 1,
+        }
+    }
+
+    #[test]
+    fn only_parts_that_leave_the_rest_are_strays() {
+        let rest = (0..3).map(|at| (at, spot(0.0, 0.0), spot(0.0, 90.0)));
+        let mut parts: Vec<_> = rest.collect();
+        assert!(strays(&parts).is_empty());
+
+        parts.push((3, spot(-200.0, 0.0), spot(0.0, 90.0)));
+        assert_eq!(strays(&parts), [3]);
+    }
 }

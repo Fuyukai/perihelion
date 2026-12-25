@@ -3,7 +3,7 @@ use std::ops::Range;
 use crate::{Fade, List, Object, Picture, Plane, Share, Window, space::part};
 
 /// Distance in pixels from which a change is a leap to another place.
-const LEAP: u32 = 48;
+pub(crate) const LEAP: u32 = 48;
 
 /// Returns a number on the way to another one, unless that is far away.
 fn glide(from: i32, to: i32, share: Share) -> i32 {

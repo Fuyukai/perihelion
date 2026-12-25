@@ -5,6 +5,8 @@ is meant to be read by people, as material for an article. Add to it whenever so
 
 Each entry says how sure we are:
 
+- **Posts that are hard to touch.** On the screen for giving people posts, touches count from the middle of a post's
+  name to a little below it. The upper half of the name and the picture of the person do nothing.
 - **Recorded**: seen in the original running in melonDS, usually because our version only matched
   once it did the same.
 - **Read**: found in the program, a script, or a file, but not watched as it happens.
