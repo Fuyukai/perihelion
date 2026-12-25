@@ -1934,6 +1934,7 @@ dependencies = [
  "perihelion-script",
  "perihelion-sound",
  "perihelion-view",
+ "serde",
  "serde_json",
 ]
 
@@ -1966,6 +1967,7 @@ dependencies = [
  "perihelion-rom",
  "perihelion-script",
  "perihelion-sound",
+ "serde",
  "thiserror 2.0.23",
 ]
 

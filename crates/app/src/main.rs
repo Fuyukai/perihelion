@@ -2,6 +2,7 @@
 
 mod audio;
 mod names;
+mod settings;
 mod storage;
 mod window;
 
@@ -20,7 +21,7 @@ use perihelion_game::{Dice, Game, GameData};
 use perihelion_rom::Rom;
 use perihelion_script::Phrasing;
 
-use crate::{audio::Audio, storage::Storage};
+use crate::{audio::Audio, settings::SettingsFile, storage::Storage};
 
 #[derive(Debug, Parser)]
 #[command(about)]
@@ -65,7 +66,8 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let data = Arc::new(data);
     let card = Arc::clone(storage.card());
-    let start = if arguments.title {
+    let settings = SettingsFile::open();
+    let start = if arguments.title || settings.settings().skips_logos {
         Game::at_title
     } else {
         Game::new
@@ -89,7 +91,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     });
 
     let audio = Audio::open(rom).map_err(|problem| format!("There is no sound: {problem}"));
-    window::open(session, data, storage, audio)
+    window::open(session, data, storage, settings, audio)
 }
 
 /// Returns random numbers that are different every time the program starts.

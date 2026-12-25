@@ -9,6 +9,7 @@ use std::{mem, ops::Range};
 use perihelion_script::{
     Command, CutsceneFiles, Effect, Engine, Next, Operand, ScriptFault, ScriptHost, Step, TextPart,
 };
+use serde::{Deserialize, Serialize};
 
 pub use font::Font;
 use layout::Layout;
@@ -42,7 +43,7 @@ const FULL_LEVEL: i32 = 16;
 const FADE_BASE: i32 = 4;
 
 /// How fast text appears.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TextSpeed {
     /// As in the original.
     #[default]

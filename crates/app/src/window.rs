@@ -7,15 +7,22 @@ use std::{
 };
 
 use eframe::egui::{
-    self, Align2, CentralPanel, Color32, ColorImage, InputState, Key, Panel, PointerButton, Pos2,
-    Rect, Slider, TextureHandle, TextureOptions, Ui, Vec2, ViewportBuilder, vec2,
+    self, Align2, CentralPanel, Color32, ColorImage, InputState, Key, Panel, PointerButton, Popup,
+    PopupCloseBehavior, Pos2, Rect, Slider, TextureHandle, TextureOptions, Ui, Vec2,
+    ViewportBuilder,
+    containers::menu::{MenuButton, MenuConfig},
+    vec2,
 };
 use perihelion_debugger::{Playback, Request, Session, view::Options};
 use perihelion_game::{Buttons, GameData, Input, TextSpeed, Typed};
 use perihelion_graphics::{Frame, HEIGHT, Share, WIDTH};
 use perihelion_view::GameView;
 
-use crate::{audio::Audio, storage::Storage};
+use crate::{
+    audio::Audio,
+    settings::{Settings, SettingsFile},
+    storage::Storage,
+};
 
 /// Frames that the DS shows in a second.
 const FRAME_RATE: f64 = 59.8261;
@@ -71,10 +78,12 @@ struct Window {
     storage: Storage,
     /// Why the last save could not be written to the file.
     storage_problem: Option<String>,
+    settings: Settings,
+    settings_file: SettingsFile,
+    /// Why the settings could not be written to their file.
+    settings_problem: Option<String>,
     /// The sound output, or why there is none.
     audio: Result<Audio, String>,
-    /// How loud the sound is, where one is as loud as the original.
-    volume: f32,
 }
 
 /// Opens the window, and runs the session's game in it until it is closed.
@@ -82,14 +91,18 @@ pub fn open(
     session: Arc<Mutex<Session>>,
     data: Arc<GameData>,
     storage: Storage,
+    settings_file: SettingsFile,
     audio: Result<Audio, String>,
 ) -> Result<(), Box<dyn Error>> {
     let view = GameView::new(&data)?;
     let options = lock(&session).options();
     lock(&session).handle(Request::Play);
-    lock(&session).text_speed = TextSpeed::Fast;
-    lock(&session).is_smooth = true;
-    lock(&session).lights_buttons = true;
+
+    let settings = settings_file.settings().clone();
+    apply(&settings, &mut lock(&session));
+    if let Ok(audio) = &audio {
+        audio.set_volume(settings.volume);
+    }
 
     let size = vec2(SCREEN.x * 2.0, SCREEN.y * 4.0 + 36.0);
     let native = eframe::NativeOptions {
@@ -125,8 +138,10 @@ pub fn open(
                 problem: None,
                 storage,
                 storage_problem: None,
+                settings,
+                settings_file,
+                settings_problem: None,
                 audio,
-                volume: 1.0,
             }))
         }),
     )?;
@@ -180,6 +195,15 @@ impl eframe::App for Window {
             .store(&card)
             .err()
             .map(|problem| format!("The game could not be saved to its file: {problem}"));
+
+        // A slider has many values on its way.
+        if !is_touching {
+            self.settings_problem = self
+                .settings_file
+                .store(&self.settings)
+                .err()
+                .map(|problem| format!("The options could not be saved to their file: {problem}"));
+        }
 
         // Whatever moves is drawn as often as the display can show it.
         let wait = if moves { 0.0 } else { self.due - now };
@@ -249,7 +273,7 @@ impl Window {
             return false;
         }
 
-        let is_smooth = lock(&self.session).is_smooth;
+        let is_smooth = self.settings.is_smooth;
         let shares = self.stepped.map(|stepped| {
             let share = ((now - stepped) / STEP).clamp(0.0, 1.0);
             if is_smooth {
@@ -283,23 +307,18 @@ impl Window {
                 lock(&self.session).handle(request);
             }
 
-            let session = &mut *lock(&self.session);
-            ui.checkbox(&mut session.is_smooth, "Smooth")
-                .on_hover_text("Everything moves as smoothly as the display can show it");
-            ui.checkbox(&mut session.lights_buttons, "Lit buttons")
-                .on_hover_text("Buttons light up whenever they are pressed");
-            let speed = &mut session.text_speed;
-            ui.label("Text");
-            ui.selectable_value(speed, TextSpeed::Original, "Original");
-            ui.selectable_value(speed, TextSpeed::Fast, "Fast");
-            ui.selectable_value(speed, TextSpeed::Instant, "Instant");
+            let config = MenuConfig::new().close_behavior(PopupCloseBehavior::CloseOnClickOutside);
+            MenuButton::new("Options")
+                .config(config)
+                .ui(ui, |ui| self.settings_menu(ui));
+            apply(&self.settings, &mut lock(&self.session));
 
             match &self.audio {
                 Ok(audio) => {
                     ui.label("Sound");
-                    let slider = Slider::new(&mut self.volume, 0.0..=1.0).show_value(false);
+                    let slider = Slider::new(&mut self.settings.volume, 0.0..=1.0).show_value(false);
                     if ui.add(slider).changed() {
-                        audio.set_volume(self.volume);
+                        audio.set_volume(self.settings.volume);
                     }
                 }
                 Err(problem) => {
@@ -309,9 +328,36 @@ impl Window {
 
             ui.weak("Keys")
                 .on_hover_text("Z: A\nB: B\nEnter: Start\nQ: L\nW or X: R\nArrows: Up, Down\nA ship's name can be typed");
-            if let Some(problem) = &self.storage_problem {
+            for problem in [&self.storage_problem, &self.settings_problem]
+                .into_iter()
+                .flatten()
+            {
                 ui.colored_label(Color32::RED, problem);
             }
+        });
+    }
+
+    /// Lets the player change what is not part of the game.
+    fn settings_menu(&mut self, ui: &mut Ui) {
+        let settings = &mut self.settings;
+        ui.checkbox(&mut settings.is_smooth, "Smooth")
+            .on_hover_text("Everything moves as smoothly as the display can show it");
+        ui.checkbox(&mut settings.lights_buttons, "Lit buttons")
+            .on_hover_text("Buttons light up whenever they are pressed");
+        ui.checkbox(&mut settings.widens_touch, "Large touch areas")
+            .on_hover_text("The whole row of a post on the crew's chart can be touched");
+        ui.checkbox(&mut settings.skips_logos, "Skip logos")
+            .on_hover_text(
+                "The program starts at the title screen, without the logos and the opening",
+            );
+
+        ui.separator();
+        ui.horizontal(|ui| {
+            let speed = &mut settings.text_speed;
+            ui.label("Text");
+            ui.selectable_value(speed, TextSpeed::Original, "Original");
+            ui.selectable_value(speed, TextSpeed::Fast, "Fast");
+            ui.selectable_value(speed, TextSpeed::Instant, "Instant");
         });
     }
 
@@ -327,6 +373,11 @@ impl Window {
             let place = upper.center();
             ui.painter()
                 .text(place, Align2::CENTER_CENTER, problem, font, Color32::RED);
+        }
+
+        // The menu lies over the lower screen, and a touch beside it only closes it.
+        if Popup::is_any_open(ui.ctx()) {
+            return;
         }
 
         // A press can end within the frame it starts in, so look for the event itself.
@@ -377,6 +428,13 @@ impl Window {
             }
         });
     }
+}
+
+/// Makes the game follow the settings that concern it.
+fn apply(settings: &Settings, session: &mut Session) {
+    session.text_speed = settings.text_speed;
+    session.lights_buttons = settings.lights_buttons;
+    session.widens_touch = settings.widens_touch;
 }
 
 /// Places the upper and the lower screen in an area, as large as whole pixels allow.

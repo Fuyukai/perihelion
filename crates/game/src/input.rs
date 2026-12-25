@@ -61,4 +61,7 @@ pub struct Input {
     /// Whether buttons light up in any case when they are pressed. The original has pictures for
     /// that which it does not always show.
     pub lights_buttons: bool,
+    /// Whether things can be touched wherever they are seen. The original has areas for some that
+    /// are smaller, and lie a little lower.
+    pub widens_touch: bool,
 }

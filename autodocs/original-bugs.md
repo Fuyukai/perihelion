@@ -90,7 +90,8 @@ highest angle, and both buttons do nothing. Left and right have the same limits,
 
 Touches on a post only count from the middle of its name to a little below it, 16 pixels of the 24 that a
 post takes. The upper half of the name and the picture of the person do nothing. The file with the areas
-(`ASCR000.hit`) seems to be a few pixels too low for the chart.
+(`ASCR000.hit`) seems to be a few pixels too low for the chart. Ours has a switch, "Large touch areas", that makes
+the whole row count.
 
 ### Everybody wears the enemy's uniform
 

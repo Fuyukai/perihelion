@@ -493,7 +493,7 @@ impl CrewEditor {
 
         let crew = world.crew;
         let tap = input.tap.filter(|_| is_open);
-        self.choose_post(data, world, tap);
+        self.choose_post(data, world, tap, input.widens_touch);
         if lower {
             self.comparison = Some(self.compare(world));
         }
@@ -536,9 +536,14 @@ impl CrewEditor {
         choice
     }
 
-    /// Lets the player choose a post on the chart.
-    fn choose_post(&mut self, data: &GameData, world: &mut World, tap: Option<[i32; 2]>) {
-        const CHART: &str = "ASCR000";
+    /// Lets the player choose a post on the chart, by its whole row if `is_wide`.
+    fn choose_post(
+        &mut self,
+        data: &GameData,
+        world: &mut World,
+        tap: Option<[i32; 2]>,
+        is_wide: bool,
+    ) {
         const TOP: i32 = 0x25;
         const BOTTOM: i32 = 0xa4;
 
@@ -546,8 +551,9 @@ impl CrewEditor {
         let Some([x, y]) = tap.filter(|[_, y]| is_idle && (TOP..BOTTOM).contains(y)) else {
             return;
         };
-        let part = hit(data, CHART, 0, [x, y - 0x20 + self.chart.shown]);
-        let Some(post) = usize::from(part).checked_sub(1) else {
+        let point = [x, y - 0x20 + self.chart.shown];
+        let find = if is_wide { post_in_row } else { post_at };
+        let Some(post) = find(data, point) else {
             return;
         };
         if post == self.post && self.subject == Subject::Holder {
@@ -829,6 +835,32 @@ impl CrewEditor {
 
 /// The part of the screen that moves the chart.
 const JUMP: u8 = 2;
+
+/// Returns the post whose area on the chart has a point in it.
+fn post_at(data: &GameData, point: [i32; 2]) -> Option<usize> {
+    let part = hit(data, "ASCR000", 0, point);
+
+    usize::from(part).checked_sub(1)
+}
+
+/// Returns the post whose row on the chart has a point in it.
+///
+/// A row starts above the area of its post, and has the picture of a person at its left.
+fn post_in_row(data: &GameData, [x, y]: [i32; 2]) -> Option<usize> {
+    /// Where rows start, to the right of the bar that scrolls the chart.
+    const LEFT: i32 = 0x14;
+    /// Where the areas of all posts have started.
+    const AREA_LEFT: i32 = 0x38;
+    /// How far an area is below the start of its row, which is also the gap between two areas.
+    const LOWERED: i32 = 8;
+
+    if x < LEFT {
+        return None;
+    }
+    let x = x.max(AREA_LEFT);
+
+    post_at(data, [x, y]).or_else(|| post_at(data, [x, y + LOWERED]))
+}
 
 /// Lists everybody whom the player has, in an order.
 fn read_people(data: &GameData, world: &World, key: Option<usize>) -> Vec<Candidate> {

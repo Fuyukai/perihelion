@@ -103,12 +103,12 @@ pub struct Session {
     pub(crate) history: History,
     pub(crate) position: usize,
     pub(crate) gave_up: bool,
-    /// Whether everything moves as smoothly as the display can show it, and not in the original's steps.
-    pub is_smooth: bool,
     /// How fast text appears while the game runs.
     pub text_speed: TextSpeed,
     /// Whether buttons light up in any case when they are pressed.
     pub lights_buttons: bool,
+    /// Whether things can be touched wherever they are seen.
+    pub widens_touch: bool,
     pub(crate) playback: Playback,
     pub(crate) revision: u64,
     pub(crate) shown: Game,
@@ -134,9 +134,9 @@ impl Session {
             history,
             position: 0,
             gave_up: false,
-            is_smooth: false,
             text_speed: TextSpeed::Original,
             lights_buttons: false,
+            widens_touch: false,
             playback: Playback::Unavailable,
             revision: 0,
             shown,
@@ -222,6 +222,7 @@ impl Session {
         let input = Input {
             text_speed: self.text_speed,
             lights_buttons: self.lights_buttons,
+            widens_touch: self.widens_touch,
             ..input
         };
         let lower = self.lower;

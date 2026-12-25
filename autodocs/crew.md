@@ -23,7 +23,8 @@ its main loop is in `0x020f0250`, and `0x020f32ec` ends it. No scripts run. OK a
 - The chart is model `A030`, which has one motion for the light around each post. The motion of a post goes on from
   where it was when the post is chosen again.
 - A post can only be touched in an area 16 pixels high, of the 24 that it takes (`ASCR000.hit`). The area starts in the
-  middle of its name. The upper half of the name and the picture of the person do nothing.
+  middle of its name. The upper half of the name and the picture of the person do nothing. With "Large touch areas"
+  (`Input::widens_touch`) the whole row counts, 24 pixels high and with the picture.
 - The small pictures are the models `A100` to `A267`, by the number of the portrait.
 - The upper screen describes the person who was touched last, in the list or on the chart. After Assign it is
   the one in the list.

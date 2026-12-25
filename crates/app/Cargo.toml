@@ -16,6 +16,7 @@ perihelion-view.workspace = true
 clap.workspace = true
 cpal.workspace = true
 eframe.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 
 [lints]
