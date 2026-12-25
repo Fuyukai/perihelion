@@ -40,7 +40,7 @@ of a pass appears two frames after the frame that ends it.
 - When a route gets shorter, the original writes the new end over the old one. The entries
   after the end are left over, and are kept because scripts and scenes can read them.
 - Launch runs `0x1a5`, and its route passes through the shared router.
-- Return leads to NAVI if the fleet is underway, to SPACEPORT at a planet, and to MAP4 at a gate.
+- Return leads to NAVI if the fleet is underway, to SPACEPORT at a planet, and to [MAP4](void-gates.md) at a gate.
   It gives up the changes to the route only if the fleet is underway. Variable 1273 turns it off.
 
 ## Looks

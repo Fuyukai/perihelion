@@ -6,6 +6,7 @@
 | [script-engine.md](script-engine.md) | How scripts work, and how our interpreter was checked |
 | [dialogue.md](dialogue.md) | How the dialogue scene works, and how ours was checked |
 | [star-map.md](star-map.md) | How the star map works, and how ours was checked |
+| [void-gates.md](void-gates.md) | How the map of the galaxy works, which void gates open, and how ours was checked |
 | [voyage.md](voyage.md) | How voyages and films work, and how ours were checked |
 | [space-port.md](space-port.md) | How the space port works, and how ours was checked |
 | [title.md](title.md) | How the title screen works, and how ours was checked |
@@ -39,6 +40,7 @@
 | [tools/crew_trace.py](tools/crew_trace.py) | Condenses a trace of the original's screen for giving people posts |
 | [tools/encounter_trace.py](tools/encounter_trace.py) | Condenses a trace of the original's screen before a battle |
 | [tools/formation_trace.py](tools/formation_trace.py) | Condenses a trace of the original's screen for arranging the fleet |
+| [tools/gates_trace.py](tools/gates_trace.py) | Condenses a trace of the original's map of the galaxy |
 | [tools/library_trace.py](tools/library_trace.py) | Condenses a trace of the original's database |
 | [tools/menu_trace.py](tools/menu_trace.py) | Condenses a trace of the original's title menu |
 | [tools/map_trace.py](tools/map_trace.py) | Condenses a trace of the original's star map |

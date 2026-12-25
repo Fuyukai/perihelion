@@ -166,6 +166,13 @@ particle in vain, and the rest of the effect does not appear either.
 The sign for the player's fleet is drawn once for each place on the map, always at the same spot. Its
 animation also advances each time.
 
+### Choosing a gate is heard several times
+
+*Map of the galaxy. Recorded.*
+
+Choosing a star system asks for the same sound effect once for each line of the list, all in the same picture. Up to five are
+asked for at once.
+
 ### A fade that does nothing
 
 *Sound. Read.*

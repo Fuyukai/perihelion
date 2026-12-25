@@ -13,6 +13,7 @@ passes through `Game::follow`, so no scene knows which one comes next.
 | TITMENU | none | New Game: `0x1d6`; Extra Mode: `0x36`; Load Game: SAVE; the database: LIBRARY; Back: TITLE. See [title-menu.md](title-menu.md) |
 | TEXT | `0x1d7` | replies in dialogue |
 | MAP3 | none | places to pick; Launch: `0x1a5`; Back: NAVI, SPACEPORT, or MAP4. See [star-map.md](star-map.md) |
+| MAP4 | none | star systems to go to: `0x1b4`; Back: MAP3. See [void-gates.md](void-gates.md) |
 | NAVI | none; `0x171` as the fleet travels, `0x1a2` on arrival | Travel on; Open the map: MAP3. See [voyage.md](voyage.md) |
 | SPACEPORT | `0x129` | the buttons on screen; Depart: `0x1cb`, then `0x1a4`. See [space-port.md](space-port.md) |
 | SAVE | `0x48` for each ship | the saves; Back or done: `0x61` or `0x21d`. See [saving.md](saving.md) |
@@ -28,9 +29,6 @@ passes through `Game::follow`, so no scene knows which one comes next.
 | other scenes that a space port opens | wait, and do not run yet | Back: SPACEPORT |
 | LIBRARY | none | Info: TEXT, at the segment about the record; Back: TITMENU. See [database.md](database.md) |
 | others | wait, and do not run yet | none |
-
-For scenes that do not run yet, the debugger offers the groups they are known to
-use. That of MAP4, `0x1b4`, comes from the older documents and has not been checked.
 
 ## The fade between scenes
 
