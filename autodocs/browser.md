@@ -24,12 +24,20 @@ Arguments go after it, such as `cargo browser --save FILE`.
 |---|---|
 | `GET /` | The page, with `browser.html` in place of `<!-- player -->` |
 | `GET /player.js`, `GET /player.wasm` | The game |
+| `GET /mixer.js`, `GET /speaker.js` | The two threads for its sound |
 | `GET /rom`, `GET /save`, `GET /start` | The ROM, the save file, and the options with the names |
 | `PUT /save`, `PUT /settings` | Keep what has changed, in the same files as the window |
 
 - A `Keeper` keeps saves and options: `Files` on the desktop, `PageKeeper` in the page. If the program does not
   answer, the bar below the game says so, and the page tries again every two seconds.
 - Pictures are drawn with WebGL2, never with WebGPU (`Backends::GL` in `crates/web`).
+- The page asks WebGL only for the limits that it offers. Firefox has offered 8 vertex attributes in place of 16
+  after a reload, for a reason we do not know.
+- Sound has two threads of its own, so that a busy page does not interrupt it. The page sends orders as JSON. A
+  worker (`mixer.js`) has another instance of `player.wasm` with its own copy of the ROM, and mixes samples
+  (`Sound` in `crates/web`). An audio worklet (`speaker.js`) asks the worker for them, keeps 40 ms ready, and plays them.
+  On the desktop, `output.rs` does both with the same `Mixer`.
+- Browsers only allow audio worklets at `localhost`, `127.0.0.1`, or with https. Elsewhere there is no sound.
 - Browsers only allow sound after a click, so the page starts with a button.
 - A second tab refuses to start, since two games would replace each other's saves.
 - Keys belong to the game while it has the focus, and to the debugger otherwise. A click gives the focus.
@@ -45,14 +53,31 @@ This build uses SIMD, and `lto = "fat"` with one codegen unit, which took 10 to 
 
 ## Speed
 
-There are no threads in the page, so everything has to fit into one. On 2026-12-25 a frame with both Smooth and Sharp took 3 to
-12 ms of the processor in most scenes, 15 in GAME, 17 in NAVI, and 19 in ENCOUNTER. At 60 Hz there are 16.7. Where it takes longer,
-fewer pictures are shown, but the game keeps its speed. Smooth without Sharp uses the software renderer for every picture, and
-takes longer than with Sharp.
+The game, its pictures, and the debugger share one thread of the page. WebGL is quick here, and the time of the
+processor is what counts. On 2026-12-25 a step of the game with a picture, both Smooth and Sharp, took this many milliseconds
+in Node.js. At 60 Hz there are 16.7.
+
+| Scene | Mean before | Mean | Longest |
+|---|---|---|---|
+| TITLE | 11.0 | 5.2 | 7 |
+| SPACEPORT | 11.6 | 7.0 | 13 |
+| MAP3 | 5.6 | 2.9 | 7 |
+| NAVI | 16.7 | 9.1 | 20 |
+| ENCOUNTER | 19.6 | 8.6 | 11 |
+| GAME | 15.3 | 9.9 | 36 |
+
+Where it takes longer, fewer pictures are shown, but the game keeps its speed. Smooth without Sharp uses the software
+renderer for every picture, and takes longer than with Sharp.
+
+What keeps the time down:
+
+- A scene keeps its polygons, so its geometry runs once.
+- The cockpit's monitor and the glints only draw the rows that they use (`Rows`).
+- Flat layers are only drawn and loaded again when they have changed, which is at most every other frame.
+- The debugger's page replaces only what has changed, looks less often where that takes long, and rests while it is hidden.
 
 ## Limits
 
-- Sound is about 85 ms late, and can click while the page is busy.
 - A page has at most 4 GB of memory. The history grows by about 25 MB per minute on voyages.
 - The game stands still while its tab is hidden.
 - The page needs the program. It does not work from a plain web server.
@@ -63,7 +88,7 @@ takes longer than with Sharp.
 2026-12-25 all 29 runs were the same.
 
 On the same day the page was tried in Chromium 159 and Firefox 162, with graphics drawn in software: loading a save, touches, the debugger's
-buttons and history, Sharp, and sound. Saving, options, the wheel, resizing, and a second tab were only tried in Chromium. Typing the name
+buttons and history, Sharp, and sound. In Firefox the sound went on without a gap while the page was blocked for two seconds. Saving, options, the wheel, resizing, and a second tab were only tried in Chromium. Typing the name
 of a ship was not tried in the page. It has not run on a graphics card here.
 
 Firefox needs a GL driver for WebGL. In the sandbox it only finds one if Mesa's directories are named

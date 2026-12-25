@@ -134,7 +134,7 @@ const $ = id => document.getElementById(id);
 const escape = text => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const link = (at, text) => at === null ? escape(text) : '<a data-go="' + at + '">' + escape(text) + '</a>';
 
-let view, looked = null, busy = false, queued = null;
+let view, looked = null, busy = false, queued = null, rest = 0;
 let tab = 'script', lastTab = 'player', mark = null, asked = 0;
 const question = { find: '', table: 0, row: 0, column: null };
 
@@ -151,6 +151,7 @@ async function request(path, question) {
 async function send(action) {
   if (busy) { queued = action; return }
   busy = true;
+  const started = performance.now();
   try {
     view = JSON.parse(await request('/do', action));
     draw();
@@ -158,7 +159,29 @@ async function send(action) {
     $('position').textContent = 'No answer: ' + problem.message;
   }
   busy = false;
+  rest = performance.now() + 10 * (performance.now() - started);
   if (queued) { const next = queued; queued = null; send(next) }
+}
+
+/* The game goes on by itself, so only what has changed is replaced. */
+function put(element, html) {
+  if (element.shown === html) return;
+  element.innerHTML = element.shown = html;
+}
+
+/* The same for a list, in which every part is one element. */
+function putList(element, parts) {
+  const shown = element.parts ?? [];
+  const isNew = parts.map((part, number) => part !== shown[number]);
+  parts.forEach((part, number) => {
+    if (!isNew[number]) return;
+    const template = document.createElement('template');
+    template.innerHTML = part;
+    if (number < shown.length) element.children[number].replaceWith(template.content);
+    else element.append(template.content);
+  });
+  while (element.children.length > parts.length) element.lastElementChild.remove();
+  element.parts = parts;
 }
 
 const plural = (count, word) => count + ' ' + word + (count === 1 ? '' : 's');
@@ -238,7 +261,7 @@ const drawMore = (shown, total) => total > shown ? '<p class="dim">' + (total - 
 const drawNone = text => '<p class="dim">' + text + '</p>';
 
 function drawTable(state) {
-  $('table').innerHTML = state.tables.map((name, number) => '<option value="' + number + '"' + (number === state.table ? ' selected' : '') + '>' + name + '</option>').join('');
+  put($('table'), state.tables.map((name, number) => '<option value="' + number + '"' + (number === state.table ? ' selected' : '') + '>' + name + '</option>').join(''));
   const head = state.column === null ? 'Rows' : 'Rows, with ' + escape(state.column) + ' <a data-column="">hide</a>';
   const rows = state.rows.map(entry => '<button class="entry' + (entry.row === state.row ? ' on' : '') + (entry.changed ? ' changed' : '')
     + '" data-row="' + entry.row + '"><span><span class="dim">' + entry.row + '</span> ' + escape(entry.name) + '</span>' + (entry.value ? '<span>' + drawWorth(entry.value) + '</span>' : '') + '</button>').join('');
@@ -250,19 +273,19 @@ function drawState(state) {
   $('compared').innerHTML = state.since.at === view.position ? '' : link(state.since.at, state.since.text);
   const scroll = [...document.querySelectorAll('#found, .table > div')].map(part => part.scrollTop);
   const facts = list => list.map(fact => drawFact(fact)).join('');
-  $('found').innerHTML = {
+  put($('found'), {
     changes: () => state.groups.map(group => '<h2>' + escape(group.title) + '</h2>' + facts(group.facts) + drawMore(group.facts.length, group.total)).join('') || drawNone('Nothing changed.'),
     player: () => '<div class="cards">' + state.cards.map(card => '<div class="card"><h3>' + escape(card.title) + ' <span class="dim">' + escape(card.subtitle) + '</span></h3>' + facts(card.facts) + '</div>').join('') + '</div>',
     variables: () => state.variables.map(known => drawFact(known, '<code title="Variable ' + known.id + '">' + escape(known.name) + '</code>', '<span class="dim">' + known.kind + '</span><span>' + link(known.source.at, known.source.text) + '</span>', 'known')).join('')
       + drawMore(state.variables.length, state.total) || drawNone('No variable has such a name.'),
     tables: () => drawTable(state),
-  }[state.part]();
+  }[state.part]());
   document.querySelectorAll('#found, .table > div').forEach((part, number) => part.scrollTop = scroll[number] || 0);
 }
 
 function show(name) {
   if (name !== 'script') lastTab = name;
-  if (name !== tab) $('found').innerHTML = '';
+  if (name !== tab) put($('found'), '');
   tab = name;
   $('top').hidden = $('body').hidden = tab !== 'script';
   $('state').hidden = tab === 'script';
@@ -276,25 +299,27 @@ function draw() {
   let current = 0;
   view.visits.forEach((visit, number) => { if (visit.at <= view.position) current = number });
 
-  $('nav').innerHTML = '<h2>How it got here</h2>' + view.visits.map((visit, number) =>
+  putList($('nav'), ['<h2>How it got here</h2>', ...view.visits.flatMap((visit, number) => [
     '<button class="visit' + (number === current ? ' on' : '') + '" data-go="' + visit.at + '"><span class="dim">' + (number + 1) + '</span><span>' + escape(visit.scene)
-    + '<small title="' + escape(visit.about) + '">' + escape(visit.about) + '</small></span></button>'
-    + (number === current ? '<div class="outline">' + view.outline.map(drawRow).join('') + '</div>' : '')).join('');
+    + '<small title="' + escape(visit.about) + '">' + escape(visit.about) + '</small></span></button>',
+    ...(number === current ? ['<div class="outline"></div>'] : [])])]);
+  putList(document.querySelector('.outline'), view.outline.map(drawRow));
 
   const path = [escape(view.visits[current].scene), ...view.path.map(step => link(step.at, step.text))].join(' › ');
   const asks = view.ways.some(way => way.choice !== null);
   const replaces = asks && view.replaces ? '<p class="dim">Choosing differently here replaces the ' + plural(view.replaces, 'step') + ' that came after.</p>' : '';
-  $('top').innerHTML = '<div class="dim">' + path + '</div><h1>' + escape(view.title) + '<small>' + escape(view.subtitle)
+  put($('top'), '<div class="dim">' + path + '</div><h1>' + escape(view.title) + '<small>' + escape(view.subtitle)
     + (view.group === null ? '' : ' · <a data-read="' + view.group + '">whole script</a>') + '</small></h1>'
     + view.notices.map(text => '<div class="notice">' + escape(text) + '</div>').join('')
     + (view.ways.length ? '<h2>' + escape(view.heading) + '</h2>' : '')
-    + (view.lead ? '<p>' + escape(view.lead) + '</p>' : '') + view.ways.map(drawWay).join('') + replaces;
+    + (view.lead ? '<p>' + escape(view.lead) + '</p>' : '') + view.ways.map(drawWay).join('') + replaces);
 
-  $('body').innerHTML = view.title === view.visits[current].scene ? '' : '<h2>What happens here</h2>' + (drawLines() || '<p class="dim">Nothing. It only decides where to go.</p>');
-  $('side').innerHTML = '<h2>Values behind it</h2>' + (view.values.map(value =>
+  put($('body'), view.title === view.visits[current].scene ? '' : '<h2>What happens here</h2>' + (drawLines() || '<p class="dim">Nothing. It only decides where to go.</p>'));
+  put($('side'), '<h2>Values behind it</h2>' + (view.values.map(value =>
     '<div class="set"><div><code><a data-search="' + escape(value.name) + '" title="Find it among the variables">' + escape(value.name) + '</a></code><code class="value">' + value.value + '</code></div>' + link(value.source.at, value.source.text) + '</div>').join('')
-    || '<p class="dim">No condition here.</p>');
-  if (looked !== view.position) $('top').scrollTop = $('body').scrollTop = 0;
+    || '<p class="dim">No condition here.</p>'));
+  const isElsewhere = looked !== view.position;
+  if (isElsewhere) $('top').scrollTop = $('body').scrollTop = 0;
   looked = view.position;
   document.querySelector('.onscreen')?.scrollIntoView({ block: 'nearest' });
 
@@ -308,7 +333,7 @@ function draw() {
   for (const name of ['step', 'leave', 'next_decision', 'next_scene']) document.querySelector('[data-do=' + name + ']').disabled = waits;
   document.querySelector('[data-do=now]').disabled = !behind;
 
-  (document.querySelector('.row.on') || document.querySelector('.visit.on'))?.scrollIntoView({ block: 'center' });
+  if (isElsewhere) (document.querySelector('.row.on') || document.querySelector('.visit.on'))?.scrollIntoView({ block: 'center' });
   if (mark > view.now) { mark = null; $('since').value = 'step'; $('since').options[3].disabled = true }
   ask();
 }
@@ -380,9 +405,10 @@ request('/groups').then(JSON.parse).then(groups => {
 show(tab);
 send({ do: 'look' });
 
-/* The game goes on by itself, so look again whenever something is new. */
+/* Looks again whenever something is new, but not all the time where that takes long. */
 setInterval(async () => {
-  if (busy || !view || document.hidden) return;
+  const isUnseen = document.hidden || document.body.classList.contains('alone');
+  if (busy || !view || isUnseen || performance.now() < rest) return;
   try {
     const revision = JSON.parse(await request('/revision'));
     if (revision !== view.revision && !busy) send({ do: 'look' });
