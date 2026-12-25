@@ -111,6 +111,8 @@ about 6 ms in a release build, and 9 ms in a debug build.
 
 ## After that
 
+For SHIPMENU, FORMATION, and the module shop, start from the later states in [save-states.md](save-states.md).
+
 The polish below comes next. Then SHIPMENU, FORMATION, and the other scenes that a space port opens, which are easier to try with
 battles; MAP4; rendering controls in egui.
 

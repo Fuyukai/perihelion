@@ -19,3 +19,29 @@ states:
 | 5 | NAVI |
 | 6 | TEST, a different segment from 2 and 4 |
 | 7 | MAP3 |
+
+## Later states
+
+`save-1` in `perihelion-docs` has states of version 7.1, from a development build of early 2021. melonDS 1.1
+refuses them, and changing the number is not enough: many sections have another layout.
+[tools/upgrade_state.py](tools/upgrade_state.py) converts them, with any state of version 13.0 from the same game
+as a template:
+
+    upgrade_state.py TEMPLATE OLD NEW
+
+The results are in `save-1/version-13`. All seven run for 660 frames, and five of them have been used with touches.
+
+| State | Scene | Place, and what it offers |
+|---|---|---|
+| 1 | SPACEPORT | Popash: Tavern, Module Co. |
+| 2 | SPACEPORT | Jardeno: Edit Crew, Edit Fleet, Status, Ranking |
+| 3 | SPACEPORT | "??? Sector", with nothing but Depart |
+| 4 | SPACEPORT | Ketrzyn: Tavern |
+| 5 | MAP3 | Annon, area 5 |
+| 7 | SPACEPORT | Hydrus: CTA, Shipyard, Remodeling, Battle Sim |
+| 8 | TEXT | the start of the story |
+
+- The first three frames can show a broken 3D picture. Compare from the fourth on.
+- The clock has the time of the template, and the wireless hardware is not converted.
+- The ARM7 waited in the BIOS, whose code differs between the original and the free one. The converter finishes that
+  call, so the states should not depend on which BIOS runs.

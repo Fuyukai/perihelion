@@ -25,6 +25,7 @@
 | [save-states.md](save-states.md) | Reading melonDS save states as reference data |
 | [tools/digest](tools/digest/compare.sh) | Tells whether a change alters any scene, by comparing with an earlier commit |
 | [tools/disassemble.py](tools/disassemble.py) | Disassembles functions from the memory of a save state |
+| [tools/upgrade_state.py](tools/upgrade_state.py) | Converts old save states for melonDS 1.1 |
 | [tools/drive_page.py](tools/drive_page.py) | Tries the debugger page in a browser |
 | [tools/melon](tools/melon/README.md) | Runs the original in melonDS from a script: screenshots, memory, traces |
 | [tools/script_oracle.py](tools/script_oracle.py) | Runs the original interpreter for comparison |
