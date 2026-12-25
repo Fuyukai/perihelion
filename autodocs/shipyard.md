@@ -26,6 +26,13 @@ through a jump table there, so its pseudocode is broken. Use the disassembly.
 Only 125 types of ships have a file in `/data/DefShip`. A new ship of another type gets its type, and otherwise
 keeps what the record had.
 
+## Typing a name
+
+On the page for the name, the player can also type on a real keyboard. The original has nothing like that. Letters
+become capitals, and `-`, `.`, `=`, and Space work too. Backspace erases, and Enter is Done. Other characters do
+nothing. Each key does the same as a touch of that key on the screen. The window sends one key per pass, and keeps
+the others for the next passes. While `Game::is_typing`, letters are not buttons.
+
 ## Money
 
 The money is `variable 824 * 10000 + variable 825`, and at `0x027e00a8` while the scene runs.

@@ -17,7 +17,7 @@ cargo run --release -p perihelion
 On Linux, this needs the development files of ALSA (`alsa-lib` or `libasound2-dev`).
 
 This opens the window: Z is A, B is B, Enter is Start, Q is L, W or X is R, A is Y, the arrows are Up
-and Down, and the mouse touches the lower screen. Holding X skips dialogue. "Smooth" lets everything move as smoothly as the display can show it, instead of in the original's 30 steps a second. "Lit buttons" lets
+and Down, and the mouse touches the lower screen. The name of a new ship can be typed. Holding X skips dialogue. "Smooth" lets everything move as smoothly as the display can show it, instead of in the original's 30 steps a second. "Lit buttons" lets
 buttons light up whenever they are pressed, which the original often leaves out. The slider sets how loud
 the sound is. The debugger is at <http://127.0.0.1:7270/>. `PERIHELION_NAMES` can name a directory with
 translated names for scripts and cutscenes, and names for ships, weapons, and places.

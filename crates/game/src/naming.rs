@@ -2,6 +2,7 @@ use crate::{
     Button, Face, GameData, Input, World,
     button::hit_small,
     dock::BLANK,
+    input::Typed,
     sounds::{Reply, Sounds},
     world::SHIP_NAME_LENGTH,
 };
@@ -139,7 +140,7 @@ impl Naming {
         });
     }
 
-    /// Takes in what the player touches, and returns what they want.
+    /// Takes in what the player touches or types, and returns what they want.
     ///
     /// Some buttons only work once the screen `is_ready`, and none of them do unless it
     /// `is_open`.
@@ -152,7 +153,10 @@ impl Naming {
         sounds: &mut Sounds,
     ) -> Option<NamingWish> {
         let tap = input.tap.filter(|_| is_open);
-        let touched = tap.map_or(0, |tap| hit_small(data, "NL000", tap));
+        let typed = input.typed.filter(|_| is_open).and_then(key_for);
+        let touched = typed
+            .or_else(|| tap.map(|tap| hit_small(data, "NL000", tap)))
+            .unwrap_or_default();
         let is_valid = self.is_valid(world);
         let wish = match touched {
             ACCEPT if is_ready && is_valid => {
@@ -209,6 +213,21 @@ impl Naming {
     const fn press(&mut self, number: u8) {
         self.key = Some((number as usize, 0));
     }
+}
+
+/// Returns the part of the screen that does the same as a key of a real keyboard.
+fn key_for(typed: Typed) -> Option<u8> {
+    const KEYS: &str = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-.=";
+
+    let character = match typed {
+        Typed::Accept => return Some(ACCEPT),
+        Typed::Erase => return Some(ERASE),
+        Typed::Character(' ') => return Some(SPACE),
+        Typed::Character(character) => character.to_ascii_uppercase(),
+    };
+    (FIRST_KEY..)
+        .zip(KEYS.chars())
+        .find_map(|(number, key)| (key == character).then_some(number))
 }
 
 /// Returns the character on a key.

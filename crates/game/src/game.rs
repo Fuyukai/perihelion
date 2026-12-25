@@ -487,6 +487,12 @@ impl Game {
         }
     }
 
+    /// Tells whether the player enters a name, so that they can type it.
+    pub fn is_typing(&self) -> bool {
+        self.ship_menu()
+            .is_some_and(|menu| menu.page == DockPage::Naming)
+    }
+
     /// Returns the state of the screen for arranging the fleet, while in it.
     pub fn formation(&self) -> Option<&Formation> {
         match &self.state {

@@ -243,7 +243,10 @@ const fn name_character(code: u8) -> char {
         0..=9 => (b'0' + code) as char,
         10..=35 => (b'A' + code - 10) as char,
         36..=61 => (b'a' + code - 36) as char,
-        0x40 | 0x79 => ' ',
+        0x40 => '-',
+        0x41 => '.',
+        0x42 => '=',
+        0x79 => ' ',
         _ => char::REPLACEMENT_CHARACTER,
     }
 }

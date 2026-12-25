@@ -76,7 +76,7 @@ pub use formation::{
 };
 pub use game::{Choice, Event, Game, Pending, SceneState};
 pub use glints::Glints;
-pub use input::{Buttons, Input};
+pub use input::{Buttons, Input, Typed};
 pub use inquiry::Inquiry;
 pub use library::{Bookmark, Category, Details, Library, Record};
 pub use map::{Sheet, Sign, StarMap, Symbol};

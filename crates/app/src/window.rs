@@ -1,5 +1,6 @@
 use std::{
     borrow::Cow,
+    collections::VecDeque,
     error::Error,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::Duration,
@@ -10,7 +11,7 @@ use eframe::egui::{
     Rect, Slider, TextureHandle, TextureOptions, Ui, Vec2, ViewportBuilder, vec2,
 };
 use perihelion_debugger::{Playback, Request, Session, view::Options};
-use perihelion_game::{Buttons, GameData, Input, TextSpeed};
+use perihelion_game::{Buttons, GameData, Input, TextSpeed, Typed};
 use perihelion_graphics::{Frame, HEIGHT, Share, WIDTH};
 use perihelion_view::GameView;
 
@@ -62,6 +63,8 @@ struct Window {
     due: f64,
     /// Input that no frame has seen yet.
     input: Input,
+    /// Keys of a name that no frame has seen yet, since each one takes a single key.
+    typed: VecDeque<Typed>,
     /// Frames for which a touch still lasts, even if it ends sooner.
     touch_frames: u32,
     problem: Option<String>,
@@ -117,6 +120,7 @@ pub fn open(
                 revision: None,
                 due: 0.0,
                 input: Input::default(),
+                typed: VecDeque::new(),
                 touch_frames: 0,
                 problem: None,
                 storage,
@@ -132,9 +136,18 @@ pub fn open(
 
 impl eframe::App for Window {
     fn logic(&mut self, context: &egui::Context, _: &mut eframe::Frame) {
+        let is_typing = lock(&self.session).shown().is_typing();
+        if !is_typing {
+            self.typed.clear();
+        }
+
         let (now, is_touching) = context.input(|input| {
             self.input.held = Buttons::default();
-            for (key, button) in KEYS {
+            if is_typing {
+                self.typed.extend(typed(input));
+            }
+            // The letters of a name are not buttons.
+            for (key, button) in KEYS.into_iter().filter(|_| !is_typing) {
                 if input.key_down(key) {
                     self.input.held = self.input.held.with(button);
                 }
@@ -201,6 +214,7 @@ impl eframe::App for Window {
 impl Window {
     /// Runs the game for one frame, and takes in what has changed.
     fn go_on(&mut self) {
+        self.input.typed = self.typed.pop_front();
         let mut session = lock(&self.session);
         let layers = session.frame(self.input);
         let sounds = session.take_sounds();
@@ -294,7 +308,7 @@ impl Window {
             }
 
             ui.weak("Keys")
-                .on_hover_text("Z: A\nB: B\nEnter: Start\nQ: L\nW or X: R\nArrows: Up, Down");
+                .on_hover_text("Z: A\nB: B\nEnter: Start\nQ: L\nW or X: R\nArrows: Up, Down\nA ship's name can be typed");
             if let Some(problem) = &self.storage_problem {
                 ui.colored_label(Color32::RED, problem);
             }
@@ -386,6 +400,29 @@ fn goes_down(input: &InputState, key: Key) -> bool {
     input.events.iter().any(|event| {
         matches!(event, egui::Event::Key { key: other, pressed: true, repeat: false, .. } if *other == key)
     })
+}
+
+/// Lists the keys that the player types for a name.
+fn typed(input: &InputState) -> Vec<Typed> {
+    let mut keys = Vec::new();
+    for event in &input.events {
+        match event {
+            egui::Event::Text(text) => keys.extend(text.chars().map(Typed::Character)),
+            egui::Event::Key {
+                key: Key::Backspace,
+                pressed: true,
+                ..
+            } => keys.push(Typed::Erase),
+            egui::Event::Key {
+                key: Key::Enter,
+                pressed: true,
+                repeat: false,
+                ..
+            } => keys.push(Typed::Accept),
+            _ => {}
+        }
+    }
+    keys
 }
 
 fn image(frame: &Frame) -> ColorImage {

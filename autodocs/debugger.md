@@ -65,7 +65,7 @@ say. They agreed for all 1,749 commands but one, which is the `DUMMY_11` above.
 - The page asks for the revision four times a second, and marks the lines on screen.
 - Scenes that are not drawn show their name and choices as buttons.
 - Keys: Z for A, B for B, Enter for Start, Q for L, W or X for R, A for Y, and the arrows for Up and Down.
-  A click on the lower screen is a touch.
+  A click on the lower screen is a touch. While the player [names a ship](shipyard.md#typing-a-name), keys type instead.
 
 On 2026-12-24, four runs with random input from New Game were compared with the replay
 in the history. Every segment ended in the same way, and no variable differed when a

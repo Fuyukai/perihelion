@@ -32,6 +32,17 @@ impl Buttons {
     }
 }
 
+/// A key of a real keyboard, while the player enters a name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Typed {
+    /// A character.
+    Character(char),
+    /// The key that removes the last character.
+    Erase,
+    /// The key that accepts the name.
+    Accept,
+}
+
 /// What the player does during one pass of a scene.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Input {
@@ -43,6 +54,8 @@ pub struct Input {
     pub tap: Option<[i32; 2]>,
     /// Where the lower screen is touched.
     pub touch: Option<[i32; 2]>,
+    /// The key that the player types just now, while [`Game::is_typing`](crate::Game::is_typing).
+    pub typed: Option<Typed>,
     /// How fast the player wants text to appear.
     pub text_speed: TextSpeed,
     /// Whether buttons light up in any case when they are pressed. The original has pictures for
