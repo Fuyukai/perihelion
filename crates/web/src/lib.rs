@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use eframe::{
     WebOptions, WebRunner,
     egui_wgpu::{WgpuConfiguration, WgpuSetup, WgpuSetupCreateNew},
-    wgpu::Backends,
+    wgpu::{Backends, DeviceDescriptor},
 };
 use js_sys::{Function, Math};
 use perihelion_debugger::{Answer, Outcome, Session};
@@ -81,6 +81,11 @@ impl Player {
 
         let mut graphics = WgpuSetupCreateNew::without_display_handle();
         graphics.instance_descriptor.backends = Backends::GL;
+        // Browsers can offer less than what is usual for WebGL2, and it is enough.
+        graphics.device_descriptor = Arc::new(|adapter| DeviceDescriptor {
+            required_limits: adapter.limits(),
+            ..DeviceDescriptor::default()
+        });
         let options = WebOptions {
             wgpu_options: WgpuConfiguration {
                 wgpu_setup: WgpuSetup::CreateNew(graphics),
