@@ -1,5 +1,7 @@
 use perihelion_script::ScriptState;
 
+use crate::World;
+
 /// Variables with the player's money, and the unit of the first.
 const HIGH: usize = 824;
 const LOW: usize = 825;
@@ -10,6 +12,11 @@ const LIMIT: i32 = 99_999_999;
 pub(crate) fn credits(script: &ScriptState) -> i32 {
     let value = |id: usize| i32::from(script.variables[id].value);
     limit(value(HIGH) * UNIT + value(LOW))
+}
+
+/// Returns how much money the player would have after paying for all changes to a ship.
+pub(crate) fn left(world: &World, script: &ScriptState) -> i32 {
+    credits(script) - world.dock.bill.total()
 }
 
 /// Changes how much money the player has.

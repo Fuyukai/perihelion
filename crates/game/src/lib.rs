@@ -20,6 +20,7 @@ mod dock;
 mod drawer;
 mod effects;
 mod encounter;
+mod fighter_editor;
 mod flight;
 mod formation;
 mod game;
@@ -43,6 +44,7 @@ mod sounds;
 mod table;
 mod title;
 mod title_menu;
+mod turntable;
 mod voyage;
 mod weapon_editor;
 mod world;
@@ -75,6 +77,10 @@ pub use dock::{Bill, Dock, DockPage, DockShip, Part, SortKey};
 pub use drawer::{Drawer, DrawerStage};
 pub use effects::{Dice, EffectTable, Effects, Particle};
 pub use encounter::{Display, Encounter, Enemy};
+pub use fighter_editor::{
+    Fighter, FighterEditor, FighterFilter, FighterLabels, FighterMenu, FighterQuestion, FighterRow,
+    FighterTraits, HANGAR_LIMIT,
+};
 pub use flight::{Flight, Shot, Viewpoint};
 pub use formation::{
     Cell, Formation, FormationButtons, FormationLabels, FormationQuestion, FormationStage,
@@ -101,9 +107,10 @@ pub use sounds::Sounds;
 pub use table::DataTable;
 pub use title::Title;
 pub use title_menu::{Label, Page, TitleMenu};
+pub use turntable::Turntable;
 pub use voyage::{Gauges, Scenery, Unit, Voyage};
 pub use weapon_editor::{
-    Armament, WEAPON_CLASS_COUNT, WeaponEditor, WeaponLabels, WeaponModel, WeaponQuestion,
-    WeaponRow, WeaponSlot, WeaponTraits,
+    Armament, WEAPON_CLASS_COUNT, WeaponEditor, WeaponLabels, WeaponQuestion, WeaponRow,
+    WeaponSlot, WeaponTraits,
 };
 pub use world::{POST_COUNT, Reel, SHIP_COUNT, Ship, World, WorldHost};

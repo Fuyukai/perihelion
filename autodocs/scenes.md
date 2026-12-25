@@ -27,7 +27,7 @@ passes through `Game::follow`, so no scene knows which one comes next.
 | PLAN | none | blueprints to tick; Buy or Back: `0x1d4`. See [blueprints.md](blueprints.md) |
 | SHIPEDIT | none | modules to add, place, and take out; Clear; Done or Back: SHIPMENU. See [modules.md](modules.md) |
 | WEPEDIT | none | weapons to put into slots; Clear; Done or Back: SHIPMENU. See [weapons.md](weapons.md) |
-| CVEDIT | waits, and does not run yet | Back: SHIPMENU |
+| CVEDIT | none | fighters to take on board, and how many; Clear; Done or Back: SHIPMENU. See [fighters.md](fighters.md) |
 | other scenes that a space port opens | wait, and do not run yet | Back: SPACEPORT |
 | LIBRARY | none | Info: TEXT, at the segment about the record; Back: TITMENU. See [database.md](database.md) |
 | others | wait, and do not run yet | none |

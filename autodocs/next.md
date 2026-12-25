@@ -2,7 +2,7 @@
 
 Last updated 2026-12-25. The script debugger works and has been tried by the
 owner. TITLE, TITMENU, TEXT, MAP3, NAVI,
-MAP4, SPACEPORT, SAVE, CONFIG, LIBRARY, ENCOUNTER, GAME, RESULT, SHIPMENU, FORMATION, CHREDIT, SHIPEDIT, WEPEDIT, and PLAN play in a window, and the page follows them.
+MAP4, SPACEPORT, SAVE, CONFIG, LIBRARY, ENCOUNTER, GAME, RESULT, SHIPMENU, FORMATION, CHREDIT, SHIPEDIT, WEPEDIT, CVEDIT, and PLAN play in a window, and the page follows them.
 
 ## TEXT scene
 
@@ -92,9 +92,7 @@ It matches the original in nine recordings. See [results.md](results.md). Still 
 
 ## SHIPMENU scene
 
-It matches the original in nine recordings. See [shipyard.md](shipyard.md). Still open:
-
-- One of the editors for remodeling, CVEDIT, does not run yet.
+It matches the original in nine recordings. See [shipyard.md](shipyard.md).
 
 ## FORMATION scene
 
@@ -112,6 +110,11 @@ It matches the original in nine recordings, all with one ship. See [modules.md](
 
 It matches the original in eight recordings. See [weapons.md](weapons.md). Two single pictures differ on purpose, where the
 original draws an old model with a new texture.
+
+## CVEDIT scene
+
+It matches the original in ten recordings. See [fighters.md](fighters.md). Single pictures differ for the same reason as on
+the screen for weapons.
 
 ## PLAN scene
 
@@ -133,7 +136,7 @@ smoothly as the display can show it. See [smoothness.md](smoothness.md).
 
 ## After that
 
-CVEDIT comes next. Then the other scenes that a space port opens; rendering controls in egui.
+Next are the other scenes that a space port opens; rendering controls in egui.
 
 ## Polish, and later ideas
 

@@ -6,10 +6,11 @@ use perihelion_graphics::{Command, Fade, Frame, Picture, Share};
 use crate::{
     Shot, ViewError, battle::BattleView, blueprints::BlueprintsView, config::ConfigView,
     crew_editor::CrewEditorView, cutscene::CutsceneView, encounter::EncounterView,
-    formation::FormationView, gate_map::GateMapView, library::LibraryView, map::MapView,
-    module_editor::ModuleEditorView, port::PortView, results::ResultsView, saves::SavesView,
-    ship_menu::ShipMenuView, shot::Reel, stage::StageView, title::TitleView,
-    title_menu::TitleMenuView, voyage::VoyageView, weapon_editor::WeaponEditorView,
+    fighter_editor::FighterEditorView, formation::FormationView, gate_map::GateMapView,
+    library::LibraryView, map::MapView, module_editor::ModuleEditorView, port::PortView,
+    results::ResultsView, saves::SavesView, ship_menu::ShipMenuView, shot::Reel, stage::StageView,
+    title::TitleView, title_menu::TitleMenuView, voyage::VoyageView,
+    weapon_editor::WeaponEditorView,
 };
 
 const SCENE_PRIORITY: u8 = 3;
@@ -34,6 +35,7 @@ pub struct GameView {
     crew_editor: CrewEditorView,
     module_editor: ModuleEditorView,
     weapon_editor: WeaponEditorView,
+    fighter_editor: FighterEditorView,
     encounter: EncounterView,
     battle: BattleView,
     results: ResultsView,
@@ -62,6 +64,7 @@ impl GameView {
             crew_editor: CrewEditorView::new(data)?,
             module_editor: ModuleEditorView::new(data)?,
             weapon_editor: WeaponEditorView::new(data)?,
+            fighter_editor: FighterEditorView::new(data)?,
             encounter: EncounterView::new(data)?,
             battle: BattleView::new(data)?,
             results: ResultsView::new(data)?,
@@ -159,6 +162,9 @@ impl GameView {
             SceneState::WeaponEditor(editor) => {
                 self.weapon_editor.arrange(data, game, editor, layer)
             }
+            SceneState::FighterEditor(editor) => {
+                self.fighter_editor.arrange(data, game, editor, layer)
+            }
             SceneState::Encounter(encounter) => {
                 self.encounter.arrange(data, game, encounter, layer)
             }
@@ -224,6 +230,9 @@ impl GameView {
             }
             SceneState::WeaponEditor(editor) => {
                 self.weapon_editor.commands(data, game, editor, layer)
+            }
+            SceneState::FighterEditor(editor) => {
+                self.fighter_editor.commands(data, game, editor, layer)
             }
             SceneState::Encounter(encounter) => {
                 self.encounter.commands(data, game, encounter, layer)

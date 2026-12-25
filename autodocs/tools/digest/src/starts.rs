@@ -99,6 +99,7 @@ pub fn starts(data: &GameData, card: &Arc<Card>) -> Vec<Game> {
         Scene::CrewEdit,
         Scene::ShipEdit,
         Scene::WeaponEdit,
+        Scene::FighterEdit,
     ]
     .map(|scene| open(data, &port, scene));
     let mut starts = vec![new, menu, text, saves, port, map, voyage, encounter, battle];

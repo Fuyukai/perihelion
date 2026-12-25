@@ -7,8 +7,9 @@ use crate::{
     button::hit,
     drawer::{Drawer, DrawerStage},
     inquiry::Answers,
-    purse::{credits, limit},
+    purse::{credits, left, limit},
     sounds::{Reply, Sounds},
+    turntable::Turntable,
     world::{SHIP_TYPE, SHIP_WEAPONS, WEAPON_COUNT, set_ship_number, ship_number},
 };
 
@@ -26,6 +27,8 @@ const ANSWERS: Answers = Answers {
 /// How many classes of weapons there are.
 pub const WEAPON_CLASS_COUNT: usize = 5;
 
+/// Where the list starts on the screen.
+const LIST_LEFT: i32 = 0xa0;
 /// The size of a slot whose weapon cannot be taken out.
 const FIXED_SLOT: i32 = 1;
 /// Stands for a slot without a weapon.
@@ -227,15 +230,6 @@ pub struct WeaponLabels {
     pub sums: [i32; 4],
 }
 
-/// The model of a weapon that turns on the upper screen.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct WeaponModel {
-    /// The weapon.
-    pub number: i32,
-    /// How far it has turned.
-    pub angle: u16,
-}
-
 /// The screen on which the player changes the weapons of a ship (WEPEDIT).
 #[derive(Debug, Clone, PartialEq)]
 pub struct WeaponEditor {
@@ -262,11 +256,7 @@ pub struct WeaponEditor {
     clear: ClearButton,
     equip: Button,
     /// The model that the upper screen shows if there is a weapon to show.
-    pub model: WeaponModel,
-    /// The weapon whose model comes next.
-    next_model: Option<i32>,
-    /// The last weapon that the upper screen was about.
-    last_subject: Option<i32>,
+    pub model: Turntable,
     /// What the screens show, if they have anything to show yet.
     pub labels: Option<WeaponLabels>,
     /// The same as of this pass.
@@ -310,18 +300,13 @@ impl WeaponEditor {
             listed: (slots[slot].size, None),
             has_menu: None,
             rows: Vec::new(),
-            drawer: Drawer::new(false),
+            drawer: Drawer::new(LIST_LEFT, false),
             inquiry: None,
             topic: Topic::Slot,
             pressed: [None; 2],
             clear: ClearButton::new(),
             equip: UNUSED_BUTTON,
-            model: WeaponModel {
-                number: FIRST_MODEL,
-                angle: 0,
-            },
-            next_model: None,
-            last_subject: None,
+            model: Turntable::new(FIRST_MODEL),
             labels: None,
             fresh: None,
             passes: 0,
@@ -450,7 +435,8 @@ impl WeaponEditor {
             }
         };
 
-        self.turn_model(lower);
+        let subject = self.subject().map(|weapon| weapon.number);
+        self.model.turn(subject, lower);
         self.charge(world);
         self.fresh = Some(self.describe(world, script));
         choice
@@ -721,31 +707,6 @@ impl WeaponEditor {
         }
     }
 
-    /// Turns the model on the upper screen, and gets another one for another weapon.
-    ///
-    /// The original loads a model after it has drawn the old one once more.
-    fn turn_model(&mut self, lower: bool) {
-        const TURN: u16 = 50;
-
-        let subject = self.subject().map(|weapon| weapon.number);
-        if !lower {
-            if let Some(number) = self.next_model.take() {
-                self.model = WeaponModel { number, angle: 0 };
-            }
-            if subject.is_some() {
-                self.model.angle = self.model.angle.wrapping_sub(TURN);
-            }
-        }
-
-        if subject.is_some() {
-            self.last_subject = subject;
-        }
-        if !lower {
-            let number = self.last_subject;
-            self.next_model = number.filter(|number| *number != self.model.number);
-        }
-    }
-
     /// Writes down what the changes cost. The player gets back most of the price of what the ship
     /// had before.
     #[expect(
@@ -786,7 +747,7 @@ impl WeaponEditor {
             slots: self.slots,
             slot: self.slot,
             subject,
-            last: self.last_subject,
+            last: self.model.last,
             sums: [money, spent, returned, limit(money - spent + returned)],
         }
     }
@@ -813,11 +774,6 @@ impl WeaponSlot {
     const fn can_take(&self, price: i32, money: i32) -> bool {
         price <= money || self.size <= FIXED_SLOT
     }
-}
-
-/// Returns how much money the player would have after paying for all changes to the ship.
-fn left(world: &World, script: &ScriptState) -> i32 {
-    credits(script) - world.dock.bill.total()
 }
 
 /// Goes through the weapons that the player has blueprints of, and that fit a slot of a size.

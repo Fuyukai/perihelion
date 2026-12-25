@@ -120,6 +120,10 @@ top two lines still have the old one.
 - On the screen for modules (SHIPEDIT), the name of the chosen module is one pass behind the rest of its description.
 - On the screen for weapons (WEPEDIT), an old model is drawn once with the texture of the next one. Ours does not copy this.
 - On the same screen, the last letter of a long name stays after the slot is emptied.
+- On the screen for fighters (CVEDIT), plus still works when it looks off because the ship has no room. The player pays for
+  fighters that never take part in a battle.
+- On the same screen, a ship whose fighters the player has no blueprint of seems to have none, and Finish removes them.
+- On the same screen, an old model is drawn once with the texture of the next one, too. Ours does not copy this.
 - What is far away on the title screen (TITLE) turns one pass later than the ship.
 
 ### Turning forwards falls one step short

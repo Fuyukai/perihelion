@@ -434,6 +434,13 @@ impl<'session> Describer<'session> {
                     |name| format!("Put {name} into slot {}", slot + 1),
                 )
             }
+            (Choice::Board(kind), _) => {
+                let name = self.session.phrasing.row(Table::Cv, kind.into());
+                name.map_or_else(
+                    || choice.to_string(),
+                    |name| format!("Take one {name} on board, and nothing else"),
+                )
+            }
             _ => choice.to_string(),
         }
     }

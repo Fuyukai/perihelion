@@ -1,242 +1,44 @@
-use std::{collections::BTreeMap, sync::Arc};
-
-use perihelion_fixed::sine_cosine;
 use perihelion_game::{
-    Area, Button, DrawerStage, Face, Game, GameData, Light, WEAPON_CLASS_COUNT, WeaponEditor,
-    WeaponLabels, WeaponQuestion, WeaponRow, WeaponSlot, WeaponTraits,
+    DrawerStage, Game, GameData, WEAPON_CLASS_COUNT, WeaponEditor, WeaponLabels, WeaponQuestion,
+    WeaponRow, WeaponSlot, WeaponTraits,
 };
-use perihelion_graphics::{
-    Backdrop, Camera, Command, Lens, Matrix, MatrixMode, Picture, Plane, Primitive, Skin,
-};
+use perihelion_graphics::{Backdrop, Command, Picture, Plane};
 
 use crate::{
     Shot, ViewError,
-    panel::{Digits, PairDigits, number, paint, pairs},
-    props::{Prop, Shelf, aim, load_prop, look_through, reset, stand},
+    chart::{Chart, ChartPlan, Figure, LONGEST, OFFER_COLOUR, OWN_COLOUR, reach},
+    panel::{Digits, PairDigits, look, number, paint, pairs},
     sheets::{Sheets, handle},
-    showroom::{BACKING, SHIFTS, Sign, question},
-    sky::{Sky, UPPER, WHOLE_SCREEN},
-    station::clock,
+    showroom::{BACKING, Sign, question},
+    sky::UPPER,
 };
 
-const CHART_LENS: Lens = Lens {
-    angle: [0x165, 0xff0],
-    range: [0x200, 0x6_4000],
-    scale: 0x1000,
-    aspect: 0x1555,
-    shift: 0,
+const PLAN: ChartPlan = ChartPlan {
+    models: ["A:A01", "A002", "Q001"],
+    exhibit: 2,
+    grid: 1,
+    number: 1,
+    letter: 'Q',
+    target: [0x15ff, -0xf6c, 0xb160],
+    angles: &[0, 0xc000, 0x8000, 0x4000],
 };
-/// Where the camera in front of the chart looks, and how far away it is.
-const CHART_TARGET: [i32; 3] = [0x15ff, -0xf6c, 0xb160];
-const CHART_DISTANCE: i32 = 0x100;
-const CHART_AT: [i32; 3] = [0x1dd0, -0x10f0, 0];
-
-/// Where the upper screen shows the model of a weapon, and how.
-const MODEL_VIEW: [u8; 4] = [3, 111, 107, 179];
-const MODEL_LENS: Lens = Lens {
-    angle: [711, 0xfc2],
-    range: [0x800, 0x12_c000],
-    scale: 0xa000,
-    aspect: 0x1555,
-    shift: 0,
-};
-const MODEL_DISTANCE: i32 = 0x100;
-const MODEL_AT: [i32; 3] = [0, 0, -0x8000];
-
-/// Colours on the chart: of the weapon in the slot, and of the one from the list.
-const SLOT_COLOUR: [u16; 3] = [0xc, 0x1c, 0x1f];
-const OFFER_COLOUR: [u16; 3] = [0x17, 0x1f, 0xf];
-
-/// Everything in space.
-#[derive(Debug)]
-struct Cast {
-    sky: Box<Sky>,
-    light: Light,
-    /// The weapon whose model is there, and where the textures of such models go.
-    weapon: i32,
-    skin: Skin,
-}
-
-impl Cast {
-    const CHART: usize = 0;
-    const GRID: usize = 1;
-    const WEAPON: usize = 2;
-
-    fn load(data: &GameData, area: Area, light: Light) -> Result<Self, ViewError> {
-        const MODELS: [&str; 3] = ["A:A01", "A002", "Q001"];
-        const EFFECTS: [&str; 5] = ["E000", "E001", "E002", "E003", "E004"];
-
-        let mut sky = Sky::load(data, area, &MODELS, &EFFECTS)?;
-        sky.shifts = SHIFTS;
-        sky.light(light);
-
-        Ok(Self {
-            skin: sky.props[Self::WEAPON].skin,
-            sky: Box::new(sky),
-            light,
-            weapon: 1,
-        })
-    }
-
-    /// Loads the model of a weapon in place of the last one, unless it is there.
-    fn swap(&mut self, data: &GameData, weapon: i32) -> Result<(), ViewError> {
-        if self.weapon == weapon {
-            return Ok(());
-        }
-
-        let mut shelf = Shelf {
-            texels: self.skin.texels(),
-            palette: self.skin.colours(),
-            is_reversed: false,
-        };
-        let memory = Arc::make_mut(&mut self.sky.memory);
-        let skins = &mut BTreeMap::new();
-        let name = format!("Q{weapon:03}");
-        self.sky.props[Self::WEAPON] = load_prop(data, &name, false, memory, &mut shelf, skins)?;
-        self.weapon = weapon;
-        Ok(())
-    }
-
-    /// Adds the commands that draw the chart, which compares two weapons.
-    fn show_chart(&self, editor: &WeaponEditor, commands: &mut Vec<Command>) {
-        /// The original moves the chart to its place after it has drawn the first lines.
-        const FIRST_PASSES: u32 = 2;
-
-        let camera = Camera::around(CHART_TARGET, [0; 2], CHART_DISTANCE);
-        commands.extend(reset());
-        commands.push(Command::Viewport(WHOLE_SCREEN));
-        commands.extend(aim(&camera));
-        commands.extend(look_through(&CHART_LENS));
-
-        let place = if editor.passes <= FIRST_PASSES {
-            [0; 3]
-        } else {
-            CHART_AT
-        };
-        commands.extend(prepare_lines(&camera, place));
-        let equipped = editor.slots[editor.slot].weapon;
-        let equipped = equipped.map_or_else(WeaponTraits::default, |weapon| weapon.traits);
-        draw_traits(measure(equipped), SLOT_COLOUR, commands);
-        if editor.drawer.stage == DrawerStage::Open {
-            let offer = editor
-                .subject()
-                .map_or([0; 4], |weapon| measure(weapon.traits));
-            draw_traits(offer, OFFER_COLOUR, commands);
-        }
-
-        commands.extend(reset());
-        commands.extend(aim(&camera));
-        show(&self.sky.props[Self::CHART], CHART_AT, 0, &camera, commands);
-    }
-
-    /// Adds the commands that draw the model of a weapon.
-    fn show_model(&self, editor: &WeaponEditor, commands: &mut Vec<Command>) {
-        let camera = Camera::around([0; 3], [0; 2], MODEL_DISTANCE);
-        commands.extend(aim(&camera));
-        commands.push(Command::Viewport(MODEL_VIEW));
-        commands.extend(look_through(&MODEL_LENS));
-
-        if editor.subject().is_some() {
-            let angle = editor.model.angle;
-            show(
-                &self.sky.props[Self::WEAPON],
-                MODEL_AT,
-                angle,
-                &camera,
-                commands,
-            );
-        }
-        show(&self.sky.props[Self::GRID], [0; 3], 0, &camera, commands);
-    }
-}
-
-fn show(prop: &Prop, position: [i32; 3], angle: u16, camera: &Camera, commands: &mut Vec<Command>) {
-    let poses = stand(prop, None, position, angle);
-    prop.model.draw(&poses, camera, prop.skin, None, commands);
-}
-
-/// Returns the commands before lines around a place.
-fn prepare_lines(camera: &Camera, [x, y, z]: [i32; 3]) -> [Command; 11] {
-    let look = Matrix::from_rows(&camera.rows);
-    let mut shift = Matrix::IDENTITY;
-    shift.0[3][..3].copy_from_slice(&[x, y, z]);
-
-    [
-        Command::Mode(MatrixMode::PositionAndDirection),
-        Command::Mode(MatrixMode::Position),
-        Command::Load(look),
-        Command::Store(0),
-        Command::Texture(0),
-        Command::DiffuseAmbient(0xd294),
-        Command::Attributes(0x10_00c0),
-        Command::Mode(MatrixMode::PositionAndDirection),
-        Command::Mode(MatrixMode::Position),
-        Command::Load(look.then(&shift)),
-        Command::Store(0),
-    ]
-}
 
 /// Returns how far the corners for a weapon are from the middle of the chart.
-fn measure(traits: WeaponTraits) -> [i32; 4] {
-    const LONGEST: i32 = 2000;
-    const RANGES: [[i32; 2]; 4] = [[10, 1200], [0, 100], [-500, 2000], [100, 5000]];
-
-    let values = [
-        traits.power * traits.shots,
-        traits.accuracy,
-        traits.min_range,
-        traits.max_range,
-    ];
-    let mut lengths = std::array::from_fn(|at| {
-        let [least, most] = RANGES[at];
-        (values[at] - least) * LONGEST / (most - least)
-    });
-    // Weapons that also hit what is near are better.
-    lengths[2] = LONGEST - lengths[2];
-    lengths
-}
-
-/// Adds the commands that draw lines between the corners for a weapon.
-fn draw_traits(lengths: [i32; 4], [red, green, blue]: [u16; 3], commands: &mut Vec<Command>) {
-    const ANGLES: [u16; 4] = [0, 0xc000, 0x8000, 0x4000];
-    const OPAQUE: u32 = 0x8000;
-
-    let colour = u32::from(red | green << 5 | blue << 10);
-    commands.push(Command::DiffuseAmbient(colour | colour << 16 | OPAQUE));
-    commands.push(Command::SpecularEmission(colour | colour << 16));
-
-    let corners: [[i32; 2]; 4] = std::array::from_fn(|at| {
-        let [sine, cosine] = sine_cosine(ANGLES[at]);
-        [sine, cosine].map(|share| (lengths[at] * share) >> 12)
-    });
-    for (at, corner) in corners.into_iter().enumerate() {
-        draw_line(corner, corners[(at + 1) % corners.len()], commands);
-    }
-}
-
-/// Adds the commands that draw a line, which is as thick in each direction.
-#[expect(
-    clippy::cast_possible_truncation,
-    reason = "the original writes coordinates with 16 bits"
-)]
-fn draw_line(from: [i32; 2], to: [i32; 2], commands: &mut Vec<Command>) {
-    const WIDTH: i32 = 5;
-
-    commands.push(Command::Begin(Primitive::Quads));
-    for [across, up, deep] in [[0, WIDTH, 0], [WIDTH, 0, 0], [0, 0, WIDTH]] {
-        for ([x, y], side) in [(from, 1), (to, 1), (to, -1), (from, -1)] {
-            let point = [x + side * across, y + side * up, side * deep];
-            commands.push(Command::Vertex(point.map(|value| Some(value as i16))));
-        }
-    }
-    commands.push(Command::End);
+fn measure(traits: WeaponTraits) -> Vec<i32> {
+    vec![
+        reach(traits.power * traits.shots, [10, 1200]),
+        reach(traits.accuracy, [0, 100]),
+        // Weapons that also hit what is near are better.
+        LONGEST - reach(traits.min_range, [-500, 2000]),
+        reach(traits.max_range, [100, 5000]),
+    ]
 }
 
 /// Draws the screen on which the player changes the weapons of a ship.
 #[derive(Debug)]
 pub struct WeaponEditorView {
     sheets: Sheets,
-    cast: Option<Cast>,
+    chart: Chart,
 }
 
 impl WeaponEditorView {
@@ -246,7 +48,7 @@ impl WeaponEditorView {
 
         Ok(Self {
             sheets: Sheets::load(data, "L000", BANKS)?,
-            cast: None,
+            chart: Chart::new(&PLAN),
         })
     }
 
@@ -264,11 +66,8 @@ impl WeaponEditorView {
         } else {
             self.lower(editor)
         };
-        // The original draws a scene for the lower screen too, but does not show it.
-        let cast = self.cast.as_mut().filter(|_| layer == UPPER);
-        let scene = cast.map(|cast| cast.sky.record(commands));
 
-        Ok(Shot::new(scene, picture))
+        Ok(Shot::new(self.chart.record(commands, layer), picture))
     }
 
     /// Returns the commands that draw a screen.
@@ -279,23 +78,22 @@ impl WeaponEditorView {
         editor: &WeaponEditor,
         layer: usize,
     ) -> Result<Vec<Command>, ViewError> {
-        let area = game.world.area;
-        let light = game.world.site.orbit.light;
-        let mut cast = match self.cast.take() {
-            Some(cast) if cast.sky.area == area && cast.light == light => cast,
-            _ => Cast::load(data, area, light)?,
-        };
-
-        let clock = clock(&game.world, layer);
-        let mut commands = cast.sky.commands(editor.passes, clock, layer);
-        if layer == UPPER {
-            cast.swap(data, editor.model.number)?;
-            cast.show_chart(editor, &mut commands);
-            cast.show_model(editor, &mut commands);
+        let subject = editor.subject();
+        let own = editor.slots[editor.slot].weapon;
+        let mut figures = vec![Figure {
+            lengths: measure(own.map_or_else(WeaponTraits::default, |weapon| weapon.traits)),
+            colour: OWN_COLOUR,
+        }];
+        if editor.drawer.stage == DrawerStage::Open {
+            figures.push(Figure {
+                lengths: subject.map_or_else(|| vec![0; 4], |weapon| measure(weapon.traits)),
+                colour: OFFER_COLOUR,
+            });
         }
-        commands.push(Command::Swap);
-        self.cast = Some(cast);
-        Ok(commands)
+
+        let model = (editor.model, subject.is_some());
+        self.chart
+            .commands(data, game, editor.passes, model, &figures, layer)
     }
 
     /// Returns what the upper screen says about a weapon.
@@ -386,15 +184,6 @@ fn describe(backdrop: &Backdrop, plane: &mut Plane, labels: &WeaponLabels) {
 
 fn index(value: usize) -> i32 {
     i32::try_from(value).unwrap_or_default()
-}
-
-/// Returns the animation of a button, if those for ready, pressed, and off come in this order.
-const fn look(ready: i32, button: Button) -> i32 {
-    match button.face {
-        Face::Ready => ready,
-        Face::Pressed => ready + 1,
-        Face::Off => ready + 2,
-    }
 }
 
 /// Writes what is around the slots, and the slots.

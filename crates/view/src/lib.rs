@@ -3,12 +3,14 @@
 mod battle;
 mod battlefield;
 mod blueprints;
+mod chart;
 mod config;
 mod crew_editor;
 mod crowd;
 mod cutscene;
 mod effects;
 mod encounter;
+mod fighter_editor;
 mod flyby;
 mod formation;
 mod game;

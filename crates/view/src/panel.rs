@@ -1,5 +1,6 @@
 //! Pictures and numbers on planes.
 
+use perihelion_game::{Button, Face};
 use perihelion_graphics::{Backdrop, Plane};
 
 /// Puts a step of an animation on a plane.
@@ -11,6 +12,15 @@ pub fn paint(backdrop: &Backdrop, plane: &mut Plane, animation: i32, age: u32, a
 
     if let Some(picture) = picture {
         backdrop.paint(plane, picture, at);
+    }
+}
+
+/// Returns the animation of a button, if those for ready, pressed, and off come in this order.
+pub const fn look(ready: i32, button: Button) -> i32 {
+    match button.face {
+        Face::Ready => ready,
+        Face::Pressed => ready + 1,
+        Face::Off => ready + 2,
     }
 }
 

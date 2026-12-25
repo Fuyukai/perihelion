@@ -11,9 +11,8 @@ const LIST_PRIORITY: u8 = 0;
 const MENU_PRIORITY: u8 = 1;
 const FRAME_PRIORITY: u8 = 2;
 
-/// Where the lower screen starts on planes for both, and where the list is on it.
+/// Where the lower screen starts on planes for both.
 const LOWER_TOP: i32 = 256;
-const LIST_WINDOW: [std::ops::Range<usize>; 2] = [0xa0..0xf0, 0x20..0x80];
 const ROW_HEIGHT: i32 = 24;
 
 /// The pictures of a screen on which the player changes a ship.
@@ -55,6 +54,10 @@ impl Sheets {
 
     /// Returns the list, the menu, and the frame of the lower screen without anything on them.
     pub fn lower(&self, drawer: &Drawer) -> [Plane; 3] {
+        const RIGHT: usize = 0xf0;
+        const ROWS: std::ops::Range<usize> = 0x20..0x80;
+
+        let window = [drawer.left as usize..RIGHT, ROWS];
         let glow = Some(blend(drawer.fade));
         let [frame_bank, menu_bank, list_bank] = self.banks;
 
@@ -63,13 +66,13 @@ impl Sheets {
 
         let mut menu = self.menu.plane(MENU_PRIORITY, menu_bank);
         menu.glow = glow;
-        menu.window = Some(Window::Outside(LIST_WINDOW));
+        menu.window = Some(Window::Outside(window.clone()));
 
         let scroll = drawer.scroller.position % ROW_HEIGHT;
         let mut list = self.list.plane(LIST_PRIORITY, list_bank);
         list.glow = glow;
         list.scroll[1] = LOWER_TOP + scroll;
-        list.window = Some(Window::Within(LIST_WINDOW));
+        list.window = Some(Window::Within(window));
         list.list = Some(List {
             passed: drawer.scroller.position - scroll,
             start: LOWER_TOP,

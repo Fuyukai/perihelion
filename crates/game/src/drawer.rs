@@ -29,6 +29,8 @@ pub enum DrawerStage {
 /// The list at the right of the lower screen with what a ship can get.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Drawer {
+    /// Where it starts on the screen.
+    pub left: i32,
     /// Whether it is there.
     pub stage: DrawerStage,
     /// How bright it is, up to 31.
@@ -41,7 +43,7 @@ pub struct Drawer {
 
 impl Drawer {
     /// Creates an empty list, which starts to appear if it `opens`.
-    pub(crate) const fn new(opens: bool) -> Self {
+    pub(crate) const fn new(left: i32, opens: bool) -> Self {
         const TRACK: Track = Track {
             length: 0,
             span: 72,
@@ -52,6 +54,7 @@ impl Drawer {
         };
 
         Self {
+            left,
             stage: if opens {
                 DrawerStage::Opening
             } else {
@@ -119,11 +122,11 @@ impl Drawer {
 
     /// Lets the player choose one of a number of things, and returns whether they choose another.
     pub(crate) fn choose(&mut self, input: Input, count: usize) -> bool {
-        const COLUMNS: std::ops::Range<i32> = 0xa1..0xf0;
+        const RIGHT: i32 = 0xf0;
 
         let row = input
             .tap
-            .filter(|[x, y]| COLUMNS.contains(x) && (TOP + 1..BOTTOM).contains(y))
+            .filter(|[x, y]| (self.left + 1..RIGHT).contains(x) && (TOP + 1..BOTTOM).contains(y))
             .and_then(|[_, y]| {
                 usize::try_from((self.scroller.position - TOP + y) / ROW_HEIGHT).ok()
             })

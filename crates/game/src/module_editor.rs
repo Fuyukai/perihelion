@@ -7,7 +7,7 @@ use crate::{
     button::hit,
     drawer::{Drawer, DrawerStage},
     inquiry::Answers,
-    purse::{credits, limit},
+    purse::{credits, left, limit},
     sounds::{Reply, Sounds},
     world::{
         MODULE_COUNT, SHIP_MODULE_PLACES, SHIP_MODULES, SHIP_TYPE, set_ship_number, ship_number,
@@ -16,6 +16,8 @@ use crate::{
 
 /// The file that says where the buttons are, and its parts.
 const HIT_MAP: &str = "J000";
+/// Where the list starts on the screen.
+const LIST_LEFT: i32 = 0xa0;
 const FRAME: usize = 0;
 const LIST: usize = 1;
 const SHAPE_MENU: usize = 2;
@@ -375,7 +377,7 @@ impl ModuleEditor {
             listed: selection,
             menu: None,
             rows: Vec::new(),
-            drawer: Drawer::new(true),
+            drawer: Drawer::new(LIST_LEFT, true),
             inquiry: None,
             topic: Topic::Nothing,
             pressed: [None; 4],
@@ -1127,11 +1129,6 @@ impl ModuleQuestion {
     const fn is_open(self) -> bool {
         matches!(self, Self::Accept | Self::Clear | Self::Abandon)
     }
-}
-
-/// Returns how much money the player would have after paying for all changes to the ship.
-fn left(world: &World, script: &ScriptState) -> i32 {
-    credits(script) - world.dock.bill.total()
 }
 
 /// Goes through as many numbers in the record of a ship as it can have modules.

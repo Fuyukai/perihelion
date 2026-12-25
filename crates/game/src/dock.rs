@@ -316,7 +316,7 @@ impl World {
     }
 
     /// Returns how many fighters a ship has room for.
-    fn hangars(&self, data: &GameData, ship: &[u8; SHIP_SIZE]) -> i32 {
+    pub(crate) fn hangars(&self, data: &GameData, ship: &[u8; SHIP_SIZE]) -> i32 {
         const KIND: usize = 1071;
         const HANGAR: i32 = 9;
         const CAPACITY: usize = 225;
