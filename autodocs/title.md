@@ -11,9 +11,7 @@ main loop is `0x020ef508`.
   recording 119 plays then in place of music 15.
 - Nothing works, and no time passes, until the white curtain is open.
 
-MOVIE is a stub in ours. `0x020dbaf0` has the number of its film: 0 is the opening, which goes back to
-TITLE, and 1 is the ending, which a script asks for and which goes on to TEXT through LOGO4. Films 2
-and 3 are the logos at boot. The player can skip all but the ending after 30 pictures.
+The film is the opening, which goes back to TITLE. See [films.md](films.md).
 
 ## What is random
 

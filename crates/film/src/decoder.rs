@@ -38,8 +38,8 @@ impl Decoder {
         &self.pictures[(self.current + 5) % 6]
     }
 
-    /// Decodes the next picture. Returns nothing if the data is damaged.
-    pub fn decode(&mut self, data: &[u8]) -> Option<()> {
+    /// Decodes the next picture, and returns its size. Returns nothing if the data is damaged.
+    pub fn decode(&mut self, data: &[u8]) -> Option<usize> {
         let mut bits = Bits::new(data);
         let is_key = bits.flag();
         let mut table = 0;
@@ -68,11 +68,17 @@ impl Decoder {
             motions: vec![[0; 2]; self.latest().planes[0].size[0] / MACROBLOCK + 3],
         };
         let result = task.picture(is_key);
+        let size = task.bits.end();
 
         self.pictures[self.current] = target;
         self.current = (self.current + 1) % 6;
-        result
+        result.map(|()| size)
     }
+}
+
+/// Tells whether a picture does not depend on others.
+pub fn is_key(data: &[u8]) -> bool {
+    Bits::new(data).flag()
 }
 
 /// Returns the factors for blocks of four and of eight.

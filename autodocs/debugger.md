@@ -1,7 +1,8 @@
 # Debugger
 
-`perihelion --rom ROM [--names DIR] [--address HOST:PORT] [--save FILE] [--headless]` opens the
-window, and serves one page. With `--headless` there is only the page, and nothing plays or is saved.
+`perihelion --rom ROM [--names DIR] [--address HOST:PORT] [--save FILE] [--title] [--headless]`
+opens the window, and serves one page. With `--headless` there is only the page, and nothing plays or is saved.
+With `--title` the game starts at TITLE and not with the logos, as it also does after Restart.
 
 - `History` keeps a record per step, and a copy of the game every 64 steps. An
   earlier moment is recreated from the nearest copy, by repeating the recorded

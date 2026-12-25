@@ -1,5 +1,8 @@
 use crate::tables::Code;
 
+/// Bits in a unit.
+const UNIT: usize = 16;
+
 /// Reads bits from units of 16 bits, the highest ones first.
 #[derive(Debug, Clone)]
 pub struct Bits<'data> {
@@ -11,6 +14,11 @@ impl<'data> Bits<'data> {
     /// Starts at the first unit.
     pub const fn new(data: &'data [u8]) -> Self {
         Self { data, position: 0 }
+    }
+
+    /// Returns the position after the last unit that was read from, in bytes.
+    pub const fn end(&self) -> usize {
+        self.position.div_ceil(UNIT) * UNIT / 8
     }
 
     /// Reads a number with up to 32 bits. Zeros follow the end.
@@ -50,8 +58,6 @@ impl<'data> Bits<'data> {
     }
 
     fn peek(&self, count: u32) -> u32 {
-        const UNIT: usize = 16;
-
         let first = self.position / UNIT * 2;
         let units = (first..first + 6).step_by(2).fold(0, |sum, at| {
             let unit = self

@@ -46,6 +46,10 @@ impl FromStr for Cue {
                 name: value.to_owned(),
             },
             "stop-recording" => Request::StopRecording,
+            "film" => Request::Film {
+                name: value.to_owned(),
+            },
+            "stop-film" => Request::StopFilm,
             _ => return Err(format!("{kind} is not something to play")),
         };
 
@@ -86,6 +90,8 @@ impl SoundList {
                 }
                 Request::Recording { name } => format!("recording {name}"),
                 Request::StopRecording => "stop-recording".to_owned(),
+                Request::Film { name } => format!("film {name}"),
+                Request::StopFilm => "stop-film".to_owned(),
             };
             writeln!(self.file, "{time} {request}")?;
         }

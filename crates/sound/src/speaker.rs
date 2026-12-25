@@ -9,6 +9,7 @@ use crate::{
     archive::{Archive, ArchiveError, Piece},
     chip::{Change, Chip},
     driver::{Driver, PLAYERS},
+    film::FilmSound,
     scale::{SILENCE, piece_loudness},
 };
 
@@ -62,6 +63,13 @@ pub enum Request {
     },
     /// Ends the recording.
     StopRecording,
+    /// Plays the sound of a film.
+    Film {
+        /// The name of its file.
+        name: String,
+    },
+    /// Ends the sound of the film.
+    StopFilm,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -83,7 +91,7 @@ struct Playing {
     fade: Option<[u16; 2]>,
 }
 
-/// Plays music, sound effects, and recordings.
+/// Plays music, sound effects, recordings, and the sound of films.
 #[derive(Debug, Clone)]
 pub struct Speaker {
     rom: Arc<Rom>,
@@ -98,11 +106,21 @@ pub struct Speaker {
     /// Pieces that play, the least important of a group first.
     playing: Vec<Playing>,
     recording: Option<Stretched>,
+    film: Option<FilmSound>,
 
     until_step: u32,
     until_frame: u32,
     time: u64,
     log: Option<Vec<Event>>,
+}
+
+/// Adds the next sample of a voice in the middle, and drops the voice once it has ended.
+fn sing(voice: &mut Option<impl Iterator<Item = i16>>, sides: &mut [i32; 2]) {
+    let Some(playing) = voice else { return };
+    match playing.next() {
+        Some(value) => *sides = sides.map(|side| side + (i32::from(value) >> 1)),
+        None => *voice = None,
+    }
 }
 
 /// A change to a channel, and when it happened.
@@ -144,6 +162,7 @@ impl Speaker {
             driver: Driver::default(),
             playing: Vec::new(),
             recording: None,
+            film: None,
             until_step: CYCLES_PER_STEP,
             until_frame: CYCLES_PER_FRAME,
             time: 0,
@@ -203,6 +222,11 @@ impl Speaker {
                 self.recording = file.ok().and_then(Recording::open).map(Stretched::new);
             }
             Request::StopRecording => self.recording = None,
+            Request::Film { name } => {
+                let file = self.rom.file(&format!("/data/Movie/{name}.mo"));
+                self.film = file.ok().and_then(FilmSound::open);
+            }
+            Request::StopFilm => self.film = None,
         }
     }
 
@@ -212,12 +236,8 @@ impl Speaker {
             self.pass_time();
 
             let mut sides = self.chip.mix();
-            if let Some(recording) = &mut self.recording {
-                match recording.next() {
-                    Some(value) => sides = sides.map(|side| side + (i32::from(value) >> 1)),
-                    None => self.recording = None,
-                }
-            }
+            sing(&mut self.recording, &mut sides);
+            sing(&mut self.film, &mut sides);
 
             *sample = sides.map(|side| side.clamp(-0x8000, 0x7fff) as i16);
             self.time += 1;

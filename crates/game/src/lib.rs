@@ -30,8 +30,10 @@ mod help;
 mod input;
 mod inquiry;
 mod library;
+mod logo;
 mod map;
 mod module_editor;
+mod movie;
 mod naming;
 mod port;
 mod purse;
@@ -97,11 +99,13 @@ pub use help::{
 pub use input::{Buttons, Input, Typed};
 pub use inquiry::Inquiry;
 pub use library::{Bookmark, Category, Details, Library, Record};
+pub use logo::{Emblem, Logo};
 pub use map::{Sheet, Sign, StarMap, Symbol};
 pub use module_editor::{
     CATEGORY_COUNT, Fitting, Hold, Module, ModuleEditor, ModuleLabels, ModuleQuestion, ModuleRow,
     SHAPE_COUNT, Selection, Trait,
 };
+pub use movie::{Movie, Reel};
 pub use naming::{Cursor, Naming};
 pub use port::{Entry, Header, Mode, Motion, Offer, Outlook, Panel, Port, Site, Vista};
 pub use ranking::{RankedFleet, Ranking, RankingButtons};
@@ -121,4 +125,4 @@ pub use weapon_editor::{
     Armament, WEAPON_CLASS_COUNT, WeaponEditor, WeaponLabels, WeaponQuestion, WeaponRow,
     WeaponSlot, WeaponTraits,
 };
-pub use world::{POST_COUNT, Reel, SHIP_COUNT, Ship, World, WorldHost};
+pub use world::{POST_COUNT, SHIP_COUNT, Ship, World, WorldHost};

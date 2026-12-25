@@ -22,6 +22,8 @@ buttons light up whenever they are pressed, which the original often leaves out.
 the sound is. The debugger is at <http://127.0.0.1:7270/>. `PERIHELION_NAMES` can name a directory with
 translated names for scripts and cutscenes, and names for ships, weapons, and places.
 
+The game starts with its logos, which a touch skips after a moment. `--title` leaves them out.
+
 Saves are kept in `~/.local/share/perihelion/perihelion.sav`, or in the file that `--save` names. It has the
 format of the original's card, so a `.sav` file from an emulator works too.
 

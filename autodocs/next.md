@@ -1,7 +1,7 @@
 # Where to continue
 
 Last updated 2026-12-25. The script debugger works and has been tried by the
-owner. TITLE, TITMENU, TEXT, MAP3, NAVI,
+owner. LOGO, LOGO2, MOVIE, TITLE, TITMENU, TEXT, MAP3, NAVI,
 MAP4, SPACEPORT, SAVE, CONFIG, LIBRARY, ENCOUNTER, GAME, RESULT, SHIPMENU, FORMATION, CHREDIT, SHIPEDIT, WEPEDIT, CVEDIT, STATUS, RANKING, HELPG, and PLAN play in a window, and the page follows them.
 
 ## TEXT scene
@@ -53,9 +53,11 @@ It matches the original in five recordings. See [saving.md](saving.md). Still op
 
 ## TITLE scene
 
-It matches the original in three recordings. See [title.md](title.md). Still open:
+It matches the original in three recordings. See [title.md](title.md).
 
-- The films of MOVIE do not play.
+## LOGO, LOGO2, and MOVIE scenes
+
+They match the original from the moment the console is turned on. See [films.md](films.md).
 
 ## TITMENU scene
 
@@ -137,7 +139,6 @@ It matches the original in eight recordings. See [blueprints.md](blueprints.md).
 Music, effects, and recordings match the original, and so does when the scenes ask for them.
 See [sound.md](sound.md). Still open:
 
-- The sound of films is not read.
 - Scenes that do not run yet are silent, except for their music.
 
 ## Rendering
@@ -148,7 +149,7 @@ smoothly as the display can show it. See [smoothness.md](smoothness.md).
 
 ## After that
 
-Next are MOVIE with its sound, and the logos when the game starts; then rendering controls in egui.
+Every scene of the game for one player runs. Next are rendering controls in egui.
 
 ## Polish, and later ideas
 

@@ -58,8 +58,14 @@ pub fn input(passes: usize) -> Input {
 
 /// Returns the game at the start of each scene.
 pub fn starts(data: &GameData, card: &Arc<Card>) -> Vec<Game> {
-    let new = Game::new(data, Arc::clone(card), Dice { state: 1 });
-    let menu = open(data, &new, Scene::TitleMenu);
+    let logo = Game::new(data, Arc::clone(card), Dice { state: 1 });
+    let film = choose(data, &logo, Choice::Wait);
+    let silent_film = choose(data, &film, Choice::Wait);
+    let last_logos = choose(data, &silent_film, Choice::Wait);
+
+    let title = open(data, &logo, Scene::Title);
+    let opening = choose(data, &title, Choice::Wait);
+    let menu = open(data, &title, Scene::TitleMenu);
     let text = choose(data, &menu, Choice::NewGame);
     let saves = choose(data, &menu, Choice::LoadGame);
     let port = choose(data, &saves, Choice::Load(0));
@@ -105,10 +111,10 @@ pub fn starts(data: &GameData, card: &Arc<Card>) -> Vec<Game> {
         Scene::FighterEdit,
     ]
     .map(|scene| open(data, &port, scene));
-    let mut starts = vec![new, menu, text, saves, port, map, voyage, encounter, battle];
+    let mut starts = vec![title, menu, text, saves, port, map, voyage, encounter, battle];
     starts.extend(results);
     starts.extend(others);
-    starts.extend([shop, gate]);
+    starts.extend([shop, gate, logo, film, silent_film, last_logos, opening]);
     starts
 }
 

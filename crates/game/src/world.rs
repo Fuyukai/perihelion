@@ -3,8 +3,8 @@ use std::sync::Arc;
 use perihelion_script::{Effect, NativeField, Operand, ScriptHost, ScriptState, Table, read_name};
 
 use crate::{
-    Area, Bill, BlueprintKind, Bookmark, Card, Category, DataTable, Dice, Dock, Errand, GameData,
-    HelpPlace, PlayTime, Route, Site,
+    Area, Bill, BlueprintKind, Bookmark, Card, Category, DataTable, Dice, Dock, Emblem, Errand,
+    GameData, HelpPlace, PlayTime, Reel, Route, Site,
     cutscene::Setting,
     sounds::{Sounds, recording},
 };
@@ -93,15 +93,6 @@ pub(crate) enum Muster {
 const FIRST_ENEMY: usize = 5;
 const PARTY_ROWS: usize = 10;
 
-/// A film over the whole of the upper screen.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Reel {
-    /// The one that the title screen shows.
-    Opening,
-    /// The one after the story.
-    Ending,
-}
-
 /// Everything outside of the script engine that scripts can change.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct World {
@@ -152,6 +143,8 @@ pub struct World {
     pub shows_record: bool,
     /// Which film the film scene shows.
     pub reel: Reel,
+    /// Which logo the second scene for logos shows.
+    pub emblem: Emblem,
     /// The segment with which the dialogue scene opens, instead of asking a script.
     pub next_segment: Option<usize>,
     /// The saves.
@@ -199,6 +192,7 @@ impl World {
             bookmarks: [Bookmark::default(); 4],
             shows_record: false,
             reel: Reel::Opening,
+            emblem: Emblem::Mobiclip,
             next_segment: None,
             card,
             card_delay: 0,

@@ -1,4 +1,5 @@
-//! Music, sound effects, and recordings of the original, played as its sound chip plays them.
+//! Music, sound effects, recordings, and the sound of films, played as the sound chip of the
+//! original plays them.
 //!
 //! A [`Speaker`] takes [`Request`]s and fills buffers with samples at [`RATE`].
 
@@ -8,6 +9,7 @@ mod bank;
 mod bytes;
 mod chip;
 mod driver;
+mod film;
 mod note;
 mod resample;
 mod scale;

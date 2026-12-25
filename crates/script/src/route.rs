@@ -4,6 +4,8 @@ use std::fmt::{self, Display, Formatter};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[allow(missing_docs, reason = "the names are those used by the game")]
 pub enum Scene {
+    Logo,
+    Logo2,
     Title,
     TitleMenu,
     Text,
@@ -34,6 +36,8 @@ pub enum Scene {
 impl Display for Scene {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
+            Self::Logo => "LOGO",
+            Self::Logo2 => "LOGO2",
             Self::Title => "TITLE",
             Self::TitleMenu => "TITMENU",
             Self::Text => "TEXT",

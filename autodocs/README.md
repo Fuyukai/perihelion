@@ -9,6 +9,7 @@
 | [void-gates.md](void-gates.md) | How the map of the galaxy works, which void gates open, and how ours was checked |
 | [voyage.md](voyage.md) | How voyages and films work, and how ours were checked |
 | [space-port.md](space-port.md) | How the space port works, and how ours was checked |
+| [films.md](films.md) | How the logos and films work, the sound in films, and how ours were checked |
 | [title.md](title.md) | How the title screen works, and how ours was checked |
 | [encounter.md](encounter.md) | How the screen before a battle works, and how ours was checked |
 | [battle.md](battle.md) | How the battle works, and how ours was checked |

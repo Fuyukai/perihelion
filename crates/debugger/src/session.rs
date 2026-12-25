@@ -1,6 +1,6 @@
 use std::{mem, sync::Arc};
 
-use perihelion_game::{Card, Choice, Dice, Game, GameData, Input, Pending, PlayTime, TextSpeed};
+use perihelion_game::{Card, Choice, Game, GameData, Input, Pending, PlayTime, TextSpeed};
 use perihelion_script::{Listing, Phrasing};
 use perihelion_sound::Request as SoundRequest;
 use serde::{Deserialize, Serialize};
@@ -124,10 +124,9 @@ pub struct Session {
 }
 
 impl Session {
-    /// Starts a game with a card for its saves. The phrasing decides the names that are shown.
-    pub fn new(data: Arc<GameData>, phrasing: Phrasing, card: Arc<Card>, dice: Dice) -> Self {
-        let shown = Game::new(&data, Arc::clone(&card), dice);
-        let history = History::new(&data, card, dice);
+    /// Goes on with a game that has just started. The phrasing decides the names that are shown.
+    pub fn new(data: Arc<GameData>, phrasing: Phrasing, shown: Game) -> Self {
+        let history = History::new(&data, shown.clone());
 
         Self {
             data,
@@ -260,7 +259,7 @@ impl Session {
             self.revision += 1;
         }
 
-        if lower { &[0] } else { &[1] }
+        self.shown.drawn(lower)
     }
 
     /// Lets the music fit the game that is shown from now on.
@@ -270,14 +269,18 @@ impl Session {
         if mem::take(&mut self.has_jumped) {
             self.sounds.extend([
                 SoundRequest::StopRecording,
+                SoundRequest::StopFilm,
                 SoundRequest::StopEffect {
                     effect: None,
                     fade: 0,
                 },
             ]);
 
-            // Music can be a recording too, which has just ended.
-            if matches!(self.music, SoundRequest::Recording { .. }) {
+            // Music can be a recording or the sound of a film too, which has just ended.
+            if matches!(
+                self.music,
+                SoundRequest::Recording { .. } | SoundRequest::Film { .. }
+            ) {
                 self.music = SoundRequest::StopMusic { fade: 0 };
             }
         }
@@ -411,7 +414,8 @@ impl Session {
             Request::Run { group } => self.choose(Choice::RunGroup(group)),
             Request::Restart => {
                 let card = Arc::clone(self.history.card());
-                self.history = History::new(&self.data, card, self.shown.world.dice);
+                let game = Game::at_title(&self.data, card, self.shown.world.dice);
+                self.history = History::new(&self.data, game);
                 self.position = 0;
             }
         }

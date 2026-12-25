@@ -7,10 +7,11 @@ use crate::{
     Shot, ViewError, battle::BattleView, blueprints::BlueprintsView, config::ConfigView,
     crew_editor::CrewEditorView, cutscene::CutsceneView, encounter::EncounterView,
     fighter_editor::FighterEditorView, formation::FormationView, gate_map::GateMapView,
-    help::HelpView, library::LibraryView, map::MapView, module_editor::ModuleEditorView,
-    port::PortView, ranking::RankingView, results::ResultsView, saves::SavesView,
-    ship_menu::ShipMenuView, shot::Reel, stage::StageView, status::StatusView, title::TitleView,
-    title_menu::TitleMenuView, voyage::VoyageView, weapon_editor::WeaponEditorView,
+    help::HelpView, library::LibraryView, logo::LogoView, map::MapView,
+    module_editor::ModuleEditorView, movie::MovieView, port::PortView, ranking::RankingView,
+    results::ResultsView, saves::SavesView, ship_menu::ShipMenuView, shot::Reel, stage::StageView,
+    status::StatusView, title::TitleView, title_menu::TitleMenuView, voyage::VoyageView,
+    weapon_editor::WeaponEditorView,
 };
 
 const SCENE_PRIORITY: u8 = 3;
@@ -18,6 +19,8 @@ const SCENE_PRIORITY: u8 = 3;
 /// Draws the scenes.
 #[derive(Debug)]
 pub struct GameView {
+    logo: LogoView,
+    movie: MovieView,
     stage: StageView,
     cutscenes: CutsceneView,
     map: MapView,
@@ -50,6 +53,8 @@ impl GameView {
     /// Loads the pictures that scenes always need.
     pub fn new(data: &GameData) -> Result<Self, ViewError> {
         Ok(Self {
+            logo: LogoView::new(data)?,
+            movie: MovieView::default(),
             stage: StageView::new(data)?,
             cutscenes: CutsceneView::new(data)?,
             map: MapView::new(data)?,
@@ -88,7 +93,9 @@ impl GameView {
             return Ok(false);
         };
 
-        let whiteness = game.curtain.whiteness();
+        // Only the upper screen fades in when a film starts.
+        let is_bare = layer == 0 && game.movie().is_some();
+        let whiteness = if is_bare { 0 } else { game.curtain.whiteness() };
         let shot = shot.with(|picture| Picture {
             whiteness,
             scene_priority: SCENE_PRIORITY,
@@ -147,6 +154,8 @@ impl GameView {
         layer: usize,
     ) -> Result<Option<Shot>, ViewError> {
         let shot = match game.scene_state() {
+            SceneState::Logo(logo) => Ok(self.logo.arrange(logo, layer)),
+            SceneState::Movie(movie) => self.movie.arrange(data, movie, layer),
             SceneState::Map(map) => self.map.arrange(data, game, map, layer),
             SceneState::GateMap(map) => self.gate_map.arrange(data, game, map, layer),
             SceneState::Voyage(voyage) => self.voyage.arrange(data, game, voyage, layer),
@@ -254,7 +263,7 @@ impl GameView {
             SceneState::Dialogue(dialogue) => {
                 self.cutscenes.commands(data, &game.world, dialogue, layer)
             }
-            SceneState::None => Ok(Vec::new()),
+            SceneState::Logo(_) | SceneState::Movie(_) | SceneState::None => Ok(Vec::new()),
         }
     }
 }

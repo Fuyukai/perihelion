@@ -10,7 +10,7 @@ pub const RATE: f64 = 33_513_982.0 / 1024.0;
 pub const CHANNELS: usize = 16;
 
 /// Ticks of the chip's clock for each sample.
-const TICKS_PER_SAMPLE: i32 = 512;
+pub(crate) const TICKS_PER_SAMPLE: i32 = 512;
 
 /// The position of a sound in the middle.
 pub(crate) const CENTRE: u8 = 64;

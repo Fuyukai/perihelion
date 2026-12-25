@@ -83,7 +83,7 @@ impl Replay<'_> {
     /// Returns a game with the variables and tables of the save state.
     pub fn restore(&self, data: &GameData) -> Result<Game, Box<dyn Error>> {
         let original = EmulatedHost::new(Memory::open(self.state)?);
-        let mut game = Game::new(data, Arc::default(), Dice { state: 1 });
+        let mut game = Game::at_title(data, Arc::default(), Dice { state: 1 });
 
         game.script = original.script_state();
         original.restore(data, &mut game.world);

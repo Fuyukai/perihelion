@@ -1,4 +1,4 @@
-use std::ops::Range;
+use std::{ops::Range, sync::Arc};
 
 use crate::{
     SpaceFrame,
@@ -267,6 +267,8 @@ impl Window {
 pub struct Picture {
     /// Colours of the planes. The first one fills the screen where nothing else is.
     pub plane_palette: Palette,
+    /// Colours of a whole screen row by row, which fill it in place of that first one.
+    pub backdrop: Option<Arc<[u16]>>,
     /// Colours of the sprites.
     pub object_palette: Palette,
     /// Tiles of the sprites.
@@ -419,12 +421,19 @@ impl Picture {
                         return None;
                     }
                     let next = self.foremost(next, behind);
-                    let next = next.unwrap_or_else(|| self.plane_palette.colour(0, 0));
+                    let next = next.unwrap_or_else(|| self.rearmost(x, y));
                     Some(mix([front.colour, next], glow))
                 })
                 .or_else(|| self.foremost(front, behind));
-            *pixel = colour.unwrap_or_else(|| self.plane_palette.colour(0, 0));
+            *pixel = colour.unwrap_or_else(|| self.rearmost(x, y));
         }
+    }
+
+    /// Returns the colour that shows where nothing else is.
+    fn rearmost(&self, x: usize, y: usize) -> Colour {
+        let backdrop = self.backdrop.as_ref();
+        let colour = backdrop.and_then(|colours| colours.get(y * WIDTH + x));
+        colour.map_or_else(|| self.plane_palette.colour(0, 0), |colour| expand(*colour))
     }
 
     /// Returns the foremost sprite of each pixel in a row.

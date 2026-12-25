@@ -9,7 +9,9 @@ passes through `Game::follow`, so no scene knows which one comes next.
 | Scene | On entry | Player's choices |
 |---|---|---|
 | TITLE | none | Start: TITMENU; after a while: MOVIE. See [title.md](title.md) |
-| MOVIE (stub) | waits | Skip: TITLE after the opening, TEXT after the ending |
+| LOGO | none | Skip or wait: MOVIE. See [films.md](films.md) |
+| LOGO2 | none | Skip or wait: the next logo, then MOVIE. See [films.md](films.md) |
+| MOVIE | none | Skip or wait: MOVIE or LOGO2 after a logo, TITLE after the opening, TEXT after the ending. See [films.md](films.md) |
 | TITMENU | none | New Game: `0x1d6`; Extra Mode: `0x36`; Load Game: SAVE; the database: LIBRARY; Back: TITLE. See [title-menu.md](title-menu.md) |
 | TEXT | `0x1d7` | replies in dialogue |
 | MAP3 | none | places to pick; Launch: `0x1a5`; Back: NAVI, SPACEPORT, or MAP4. See [star-map.md](star-map.md) |

@@ -100,4 +100,4 @@ and condense that with [tools/sound_trace.py](tools/sound_trace.py). `--sounds` 
 ## Differences
 
 - The original takes 5 to 8 frames to load music and recordings. Ours start at once.
-- Films in `.mo` files can have sound, which is not read yet.
+- The sound of a film starts at once too. See [films.md](films.md) for how it was checked.

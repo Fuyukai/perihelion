@@ -2,6 +2,7 @@
 
 mod battle;
 mod blueprints;
+mod boot;
 mod config;
 mod crew;
 mod dialogue;
@@ -30,7 +31,7 @@ mod weapons;
 
 use std::{
     error::Error,
-    fs::File,
+    fs::{self, File},
     io::{BufWriter, Write},
     path::{Path, PathBuf},
     sync::Arc,
@@ -205,6 +206,8 @@ enum Action {
     Fighters(Travel),
     /// Replays a trace of the original's map of the galaxy, for comparison.
     Gates(Travel),
+    /// Turns the console on, and plays the logos and what follows, for comparison.
+    Boot(boot::Boot),
     /// Runs the rules of a battle from a trace of the original, for comparison.
     Battle {
         /// melonDS save state from which the trace was recorded.
@@ -227,6 +230,9 @@ enum Action {
         /// File that receives all of its pictures, with three bytes for each pixel.
         #[arg(long)]
         pictures: Option<PathBuf>,
+        /// File that receives its sound, with two bytes for each sample.
+        #[arg(long)]
+        sound: Option<PathBuf>,
     },
     /// Plays music and sounds into files, for comparison.
     Sound {
@@ -314,11 +320,16 @@ fn main() -> Result<(), Box<dyn Error>> {
         Action::Weapons(travel) => travel.replay(rom, Scene::WeaponEdit)?,
         Action::Fighters(travel) => travel.replay(rom, Scene::FighterEdit)?,
         Action::Gates(travel) => travel.replay(rom, Scene::Map4)?,
+        Action::Boot(boot) => boot.run(&GameData::load(Arc::new(rom))?)?,
         Action::Battle { state, trace } => {
             battle::run(&Arc::new(GameData::load(Arc::new(rom))?), &state, &trace)?;
         }
         Action::Geometry { prefix, pictures } => geometry::compare(&prefix, pictures.as_deref())?,
-        Action::Film { path, pictures } => decode_film(rom.file(&path)?, pictures.as_deref())?,
+        Action::Film {
+            path,
+            pictures,
+            sound,
+        } => decode_film(rom.file(&path)?, pictures.as_deref(), sound.as_deref())?,
         Action::Sound { cues, length, out } => sound::run(rom, &cues, length, &out)?,
         Action::RunAll { state, limit } => run_all(&script, &Memory::open(&state)?, limit),
     }
@@ -326,9 +337,22 @@ fn main() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-/// Decodes every picture of a film.
-fn decode_film(file: &[u8], pictures: Option<&Path>) -> Result<(), Box<dyn Error>> {
+/// Decodes every picture of a film, and its sound.
+fn decode_film(
+    file: &[u8],
+    pictures: Option<&Path>,
+    sound: Option<&Path>,
+) -> Result<(), Box<dyn Error>> {
     let mut film = Film::parse(file).ok_or("this is not a film")?;
+    if let Some(sound) = sound {
+        let samples = film.sound().ok_or("this film has no sound")?;
+        println!("{} samples in a second", samples.rate);
+        fs::write(
+            sound,
+            samples.flat_map(i16::to_le_bytes).collect::<Vec<_>>(),
+        )?;
+    }
+
     let mut output = pictures.map(File::create).transpose()?.map(BufWriter::new);
 
     for number in 0..film.length() {

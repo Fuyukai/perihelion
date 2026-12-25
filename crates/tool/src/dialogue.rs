@@ -54,7 +54,7 @@ impl Replay<'_> {
             .and_then(|mut scenes| scenes.pop())
             .unwrap_or_default();
         let mut view = GameView::new(data)?;
-        let mut game = Game::new(data, Arc::default(), Dice { state: 1 });
+        let mut game = Game::at_title(data, Arc::default(), Dice { state: 1 });
         game.advance(data, Some(Choice::Start));
         game.advance(data, Some(Choice::NewGame));
         while game.scene() != Scene::Text && game.pending(data) == Pending::Nothing {

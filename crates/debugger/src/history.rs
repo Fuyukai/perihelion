@@ -1,6 +1,6 @@
 use std::{collections::BTreeSet, mem, sync::Arc};
 
-use perihelion_game::{Card, Choice, Dice, Event, Game, GameData, Pending, PlayTime};
+use perihelion_game::{Card, Choice, Event, Game, GameData, Pending, PlayTime};
 use perihelion_script::{Operand, Scene, Step, StepReason, TextPart};
 use perihelion_sound::Request as SoundRequest;
 
@@ -113,9 +113,9 @@ pub struct History {
 }
 
 impl History {
-    /// Starts the history of a new game, with a card for its saves.
-    pub fn new(data: &GameData, card: Arc<Card>, dice: Dice) -> Self {
-        let now = Game::new(data, Arc::clone(&card), dice);
+    /// Starts the history of a game.
+    pub fn new(data: &GameData, now: Game) -> Self {
+        let card = Arc::clone(&now.world.card);
         let (record, next) = Record::make(data, &now, None, 0);
 
         Self {

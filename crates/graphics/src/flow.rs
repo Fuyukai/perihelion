@@ -135,6 +135,7 @@ impl Picture {
         self.whiteness == next.whiteness
             && self.scene_shift == next.scene_shift
             && self.scene_fade == next.scene_fade
+            && self.backdrop == next.backdrop
             && planes.all(|is_still| is_still)
             && objects.all(|(from, to)| [from.x, from.y] == [to.x, to.y])
     }

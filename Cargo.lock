@@ -1961,6 +1961,7 @@ version = "0.1.0"
 name = "perihelion-game"
 version = "0.1.0"
 dependencies = [
+ "perihelion-film",
  "perihelion-fixed",
  "perihelion-rom",
  "perihelion-script",
@@ -2001,6 +2002,7 @@ dependencies = [
 name = "perihelion-sound"
 version = "0.1.0"
 dependencies = [
+ "perihelion-film",
  "perihelion-rom",
  "thiserror 2.0.23",
 ]

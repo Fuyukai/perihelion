@@ -11,10 +11,10 @@ use perihelion_script::{
 
 use crate::{
     Article, Battle, BlueprintKind, BlueprintShop, Bookmark, Card, Category, ConfigScreen,
-    CrewEditor, Curtain, Dialogue, Dice, DockPage, Encounter, Errand, FighterEditor, Formation,
-    GameData, GateMap, HelpScreen, Input, Library, ModuleEditor, Offer, Orders, Outcome, Part,
-    Port, Ranking, Reel, Results, SLOT_COUNT, SaveScreen, SettingOption, ShipMenu, StarMap,
-    StatusScreen, Title, TitleMenu, Voyage, WeaponEditor, World, WorldHost,
+    CrewEditor, Curtain, Dialogue, Dice, DockPage, Emblem, Encounter, Errand, FighterEditor,
+    Formation, GameData, GateMap, HelpScreen, Input, Library, Logo, ModuleEditor, Movie, Offer,
+    Orders, Outcome, Part, Port, Ranking, Reel, Results, SLOT_COUNT, SaveScreen, SettingOption,
+    ShipMenu, StarMap, StatusScreen, Title, TitleMenu, Voyage, WeaponEditor, World, WorldHost,
     card::{AUTOMATIC_SLOT, Loaded},
     encounter::can_escape,
     gate_map::GateWish,
@@ -86,9 +86,9 @@ pub enum Choice {
     Reply(i16),
     /// Leaves the title screen.
     Start,
-    /// Waits at the title screen until a film starts.
+    /// Waits at the title screen until a film starts, or for the end of a film or a logo.
     Wait,
-    /// Goes on without a film.
+    /// Goes on before the end of a film or a logo.
     Skip,
     /// Starts a new game.
     NewGame,
@@ -195,8 +195,8 @@ impl Display for Choice {
         match self {
             Self::Reply(reply) => write!(f, "Reply {reply}"),
             Self::Start => write!(f, "Start"),
-            Self::Wait => write!(f, "Wait for the film"),
-            Self::Skip => write!(f, "Skip the film"),
+            Self::Wait => write!(f, "Wait"),
+            Self::Skip => write!(f, "Skip"),
             Self::NewGame => write!(f, "New Game"),
             Self::ExtraMode => write!(f, "Extra Mode"),
             Self::LoadGame => write!(f, "Load Game"),
@@ -327,6 +327,8 @@ enum Activity {
 pub enum SceneState {
     /// The main loop of the scene does not run.
     None,
+    Logo(Box<Logo>),
+    Movie(Box<Movie>),
     Dialogue(Box<Dialogue>),
     Map(Box<StarMap>),
     GateMap(Box<GateMap>),
@@ -379,10 +381,19 @@ pub struct Game {
 }
 
 impl Game {
-    /// Starts the game at its title screen, with a card for its saves.
+    /// Turns the console on, with a card for the saves. The game starts with the logos.
     ///
     /// The dice decide what the title screen shows.
     pub fn new(data: &GameData, card: Arc<Card>, dice: Dice) -> Self {
+        Self::start_at(data, card, dice, Scene::Logo)
+    }
+
+    /// Starts the game at its title screen, as after a reset of the program.
+    pub fn at_title(data: &GameData, card: Arc<Card>, dice: Dice) -> Self {
+        Self::start_at(data, card, dice, Scene::Title)
+    }
+
+    fn start_at(data: &GameData, card: Arc<Card>, dice: Dice, scene: Scene) -> Self {
         let mut script = ScriptState::new(&data.script);
         let mut world = World::new(data, Arc::clone(&card), dice);
         card.load_progress(&mut script, &mut world);
@@ -393,10 +404,10 @@ impl Game {
             curtain: Curtain::default(),
             leaving: None,
             state: SceneState::None,
-            scene: Scene::Title,
+            scene,
             activity: Activity::Waiting,
         };
-        game.enter(data, Scene::Title);
+        game.enter(data, scene);
         game
     }
 
@@ -454,6 +465,22 @@ impl Game {
     pub fn saves(&self) -> Option<&SaveScreen> {
         match &self.state {
             SceneState::Saves(saves) => Some(saves),
+            _ => None,
+        }
+    }
+
+    /// Returns the state of a logo, while one shows.
+    pub fn logo(&self) -> Option<&Logo> {
+        match &self.state {
+            SceneState::Logo(logo) => Some(logo),
+            _ => None,
+        }
+    }
+
+    /// Returns the state of a film, while one plays.
+    pub fn movie(&self) -> Option<&Movie> {
+        match &self.state {
+            SceneState::Movie(movie) => Some(movie),
             _ => None,
         }
     }
@@ -636,7 +663,9 @@ impl Game {
             SceneState::WeaponEditor(editor) => editor.is_still() && self.curtain.is_open(),
             SceneState::FighterEditor(editor) => editor.is_still() && self.curtain.is_open(),
             SceneState::Battle(battle) => battle.is_still() && self.curtain.is_open(),
-            SceneState::Title(_)
+            SceneState::Logo(_)
+            | SceneState::Movie(_)
+            | SceneState::Title(_)
             | SceneState::Config(_)
             | SceneState::Library(_)
             | SceneState::Status(_)
@@ -721,6 +750,8 @@ impl Game {
             SceneState::Voyage(_) => self.pass_voyage(data, input, lower),
             SceneState::Port(_) => self.pass_port(data, input, lower),
             SceneState::Saves(_) => self.pass_saves(data, input),
+            SceneState::Logo(_) => self.pass_logo(input),
+            SceneState::Movie(_) => self.pass_movie(data, input),
             SceneState::Title(_) => self.pass_title(input),
             SceneState::TitleMenu(_) => self.pass_title_menu(data, input, lower),
             SceneState::Config(_) => self.pass_config(data, input),
@@ -745,6 +776,17 @@ impl Game {
             events.extend(self.depart(data, departure));
         }
         events
+    }
+
+    /// Returns the screens that the last pass drew: 0 is the lower one, and 1 the upper.
+    pub fn drawn(&self, lower: bool) -> &'static [usize] {
+        match self.movie() {
+            // The lower screen never changes during a film.
+            Some(movie) if movie.passes <= 1 => &[0, 1],
+            Some(_) => &[1],
+            None if lower => &[0],
+            None => &[1],
+        }
     }
 
     fn pass_dialogue(&mut self, data: &GameData, input: Input, lower: bool) -> Vec<Event> {
@@ -1082,6 +1124,42 @@ impl Game {
         }
     }
 
+    fn pass_logo(&mut self, input: Input) -> Vec<Event> {
+        if self.leaving.is_some() {
+            self.curtain.close();
+            return Vec::new();
+        }
+
+        let is_open = self.curtain.is_open();
+        self.curtain.open();
+        if let SceneState::Logo(logo) = &mut self.state
+            && is_open
+            && let Some(choice) = logo.pass(input)
+        {
+            self.leave(Event::from(choice), None);
+        }
+        Vec::new()
+    }
+
+    /// Shows a film, which ends without fading away.
+    fn pass_movie(&mut self, data: &GameData, input: Input) -> Vec<Event> {
+        let SceneState::Movie(movie) = &mut self.state else {
+            return Vec::new();
+        };
+        for _ in 0..movie.pass() {
+            self.curtain.open();
+        }
+        let Some(choice) = movie.ending(input) else {
+            return Vec::new();
+        };
+
+        let entered = self.choose(data, choice);
+        vec![Event {
+            entered,
+            ..Event::from(choice)
+        }]
+    }
+
     fn pass_title(&mut self, input: Input) -> Vec<Event> {
         let is_open = self.curtain.is_open() && self.leaving.is_none();
         if self.leaving.is_some() {
@@ -1098,7 +1176,7 @@ impl Game {
                 self.world.sounds.reply(Reply::Decide);
                 self.leave(Event::from(Choice::Start), Some(Scene::TitleMenu));
             }
-            Some(choice) => self.leave(Event::from(choice), Some(Scene::Movie)),
+            Some(choice) => self.leave(Event::from(choice), None),
             None => {}
         }
         Vec::new()
@@ -1570,6 +1648,29 @@ impl Game {
         }
     }
 
+    /// Returns the scene that comes after a logo, a film, or a title screen that nobody touches.
+    fn scene_after_show(&mut self) -> Scene {
+        let (reel, emblem) = (self.world.reel, self.world.emblem);
+
+        match self.scene {
+            Scene::Logo => self.world.reel = Reel::PlatinumGames,
+            Scene::Movie if reel == Reel::PlatinumGames => self.world.reel = Reel::NudeMaker,
+            Scene::Movie if reel == Reel::NudeMaker => {
+                self.world.emblem = Emblem::Mobiclip;
+                return Scene::Logo2;
+            }
+            Scene::Movie if reel == Reel::Ending => return Scene::Text,
+            Scene::Movie => return Scene::Title,
+            Scene::Logo2 if let Some(next) = emblem.next() => {
+                self.world.emblem = next;
+                return Scene::Logo2;
+            }
+            _ => self.world.reel = Reel::Opening,
+        }
+
+        Scene::Movie
+    }
+
     /// Returns the scene to which a choice in the title menu leads, unless a script decides that.
     fn scene_after_menu(&mut self, choice: Choice) -> Option<Scene> {
         match choice {
@@ -1821,7 +1922,7 @@ impl Game {
 
     /// Starts the whole program again. Only the card stays as it is.
     fn reset(&mut self, data: &GameData) {
-        *self = Self::new(data, Arc::clone(&self.world.card), self.world.dice);
+        *self = Self::at_title(data, Arc::clone(&self.world.card), self.world.dice);
         self.world.sounds.begin_in_silence();
     }
 
@@ -1954,6 +2055,9 @@ impl Game {
             self.world.sounds.stop_recording(&self.script);
             self.world.sounds.stop_music(&mut self.script, 0);
         }
+        if self.movie().is_some() {
+            self.world.sounds.stop_film();
+        }
         if self.encounter().is_some() {
             self.world.sounds.stop_effect(HUM, HUM_FADE);
             self.world.sounds.stop_effect(FLYBY, 0);
@@ -1982,7 +2086,10 @@ impl Game {
         if let SceneState::Battle(battle) = &self.state {
             battle.quieten(&mut self.world, &mut self.script);
         }
-        if !matches!(self.scene, Scene::Title | Scene::Movie) {
+        if !matches!(
+            self.scene,
+            Scene::Logo | Scene::Logo2 | Scene::Title | Scene::Movie
+        ) {
             self.world.highlights = self.world.area.highlights;
         }
 
@@ -2005,6 +2112,22 @@ impl Game {
                 self.curtain.open();
                 let voyage = Voyage::open(data, &self.world, &self.script);
                 SceneState::Voyage(Box::new(voyage))
+            }
+            Scene::Logo => {
+                self.curtain.open();
+                SceneState::Logo(Box::new(Logo::open(Emblem::Sega)))
+            }
+            Scene::Logo2 => {
+                self.curtain.open();
+                SceneState::Logo(Box::new(Logo::open(self.world.emblem)))
+            }
+            Scene::Movie => {
+                self.world.sounds.stop_music(&mut self.script, 0);
+                let movie = Movie::open(data, self.world.reel);
+                if movie.has_sound {
+                    self.world.sounds.play_film(self.world.reel);
+                }
+                SceneState::Movie(Box::new(movie))
             }
             Scene::Title => {
                 self.curtain.open();
@@ -2073,10 +2196,6 @@ impl Game {
             }
             _ => SceneState::None,
         };
-
-        if scene == Scene::Movie {
-            self.world.sounds.stop_music(&mut self.script, 0);
-        }
 
         match scene {
             Scene::Text => {
@@ -2152,7 +2271,8 @@ impl Game {
     fn scene_choices(&self, data: &GameData) -> Vec<Choice> {
         match self.scene {
             Scene::Title => vec![Choice::Start, Choice::Wait],
-            Scene::Movie => vec![Choice::Skip],
+            Scene::Movie if !self.world.reel.can_be_skipped() => vec![Choice::Wait],
+            Scene::Logo | Scene::Logo2 | Scene::Movie => vec![Choice::Skip, Choice::Wait],
             Scene::Encounter if can_escape(data, &self.world) => {
                 vec![Choice::Battle, Choice::Escape]
             }
@@ -2216,14 +2336,10 @@ impl Game {
                 self.world.sounds.reply(Reply::Decide);
                 self.enter(data, Scene::TitleMenu);
             }
-            Choice::Wait => self.enter(data, Scene::Movie),
-            Choice::Skip => self.enter(
-                data,
-                match self.world.reel {
-                    Reel::Opening => Scene::Title,
-                    Reel::Ending => Scene::Text,
-                },
-            ),
+            Choice::Wait | Choice::Skip => {
+                let scene = self.scene_after_show();
+                self.enter(data, scene);
+            }
             Choice::Battle => self.enter(data, Scene::Game),
             Choice::NewGame => return self.start_own(data, NEW_GAME_SCRIPT),
             Choice::ExtraMode => return self.start_own(data, EXTRA_MODE_SCRIPT),

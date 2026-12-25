@@ -5,7 +5,7 @@ use std::mem;
 use perihelion_script::{ScriptState, Table};
 use perihelion_sound::{PIECE_VOLUME, Request};
 
-use crate::{GameData, World, cutscene::Cue};
+use crate::{GameData, Reel, World, cutscene::Cue};
 
 /// The highest volume of an effect.
 pub(crate) const FULL_VOLUME: u8 = 127;
@@ -35,6 +35,8 @@ pub struct Sounds {
     requests: Vec<Request>,
     /// Name of the recording that plays in place of music.
     recorded_music: Option<String>,
+    /// The film whose sound plays.
+    film: Option<Reel>,
 }
 
 impl Sounds {
@@ -45,6 +47,12 @@ impl Sounds {
 
     /// Returns what has to play to continue from this moment.
     pub fn music(&self, script: &ScriptState) -> Request {
+        if let Some(film) = self.film {
+            return Request::Film {
+                name: film.name().to_owned(),
+            };
+        }
+
         let number = script.variables[MUSIC].value;
         if let Some(name) = self
             .recorded_music
@@ -69,6 +77,7 @@ impl Sounds {
                 fade: 0,
             },
             Request::StopRecording,
+            Request::StopFilm,
         ];
         self.requests.splice(0..0, silence);
     }
@@ -137,6 +146,18 @@ impl Sounds {
         if script.variables[MUSIC].value != RECORDED_MUSIC {
             self.requests.push(Request::StopRecording);
         }
+    }
+
+    pub(crate) fn play_film(&mut self, film: Reel) {
+        self.film = Some(film);
+        self.requests.push(Request::Film {
+            name: film.name().to_owned(),
+        });
+    }
+
+    pub(crate) fn stop_film(&mut self) {
+        self.film = None;
+        self.requests.push(Request::StopFilm);
     }
 
     /// Ends all sounds, but not the music.

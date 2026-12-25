@@ -47,8 +47,8 @@ Films (`crates/film`) are MODS files of version N3 with Mobiclip pictures. The h
 the number of pictures at `0x08`, the width at `0x0c`, the height at `0x10`, and the
 pictures per second at `0x14` in 8.24 fixed point. A table (offset at `0x28`, length at `0x2c`) lists
 the pictures that can be decoded on their own. Each picture starts with a word that has its
-size above bit 14. Sound is not read yet. All six films decode without an error, but only the
-monitor's has been compared with the original.
+size above bit 14. All six films decode without an error. The one of the monitor has no
+sound. For the others, see [films.md](films.md).
 
 ## Comparison with the original
 

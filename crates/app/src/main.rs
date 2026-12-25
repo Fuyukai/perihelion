@@ -16,7 +16,7 @@ use std::{
 
 use clap::Parser;
 use perihelion_debugger::{Session, serve};
-use perihelion_game::{Dice, GameData};
+use perihelion_game::{Dice, Game, GameData};
 use perihelion_rom::Rom;
 use perihelion_script::Phrasing;
 
@@ -38,6 +38,9 @@ struct Arguments {
     /// File with the saves, as emulators keep it. There is one for the current user by default.
     #[arg(long, env = "PERIHELION_SAVE")]
     save: Option<PathBuf>,
+    /// Starts at the title screen, without the logos before it.
+    #[arg(long)]
+    title: bool,
     /// Serve the debugger only, without a window to play in. Nothing is saved to the file.
     #[arg(long)]
     headless: bool,
@@ -62,7 +65,13 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let data = Arc::new(data);
     let card = Arc::clone(storage.card());
-    let session = Session::new(Arc::clone(&data), phrasing, card, throw_dice());
+    let start = if arguments.title {
+        Game::at_title
+    } else {
+        Game::new
+    };
+    let game = start(&data, card, throw_dice());
+    let session = Session::new(Arc::clone(&data), phrasing, game);
     let session = Arc::new(Mutex::new(session));
 
     println!("Saves are in {}", storage.path().display());
