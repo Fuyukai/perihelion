@@ -12,6 +12,7 @@ mod encounter;
 mod flyby;
 mod formation;
 mod game;
+mod gate_map;
 mod glimmer;
 mod glints;
 mod library;

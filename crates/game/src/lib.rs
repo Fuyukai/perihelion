@@ -22,6 +22,7 @@ mod encounter;
 mod flight;
 mod formation;
 mod game;
+mod gate_map;
 mod glints;
 mod input;
 mod inquiry;
@@ -75,6 +76,7 @@ pub use formation::{
     Cell, Formation, FormationButtons, FormationLabels, FormationQuestion, FormationStage,
 };
 pub use game::{Choice, Event, Game, Pending, SceneState};
+pub use gate_map::{GateMap, GateSign, GateSymbol};
 pub use glints::Glints;
 pub use input::{Buttons, Input, Typed};
 pub use inquiry::Inquiry;

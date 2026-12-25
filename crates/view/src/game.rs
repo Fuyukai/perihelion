@@ -6,9 +6,9 @@ use perihelion_graphics::{Command, Fade, Frame, Picture, Share};
 use crate::{
     Shot, ViewError, battle::BattleView, blueprints::BlueprintsView, config::ConfigView,
     crew_editor::CrewEditorView, cutscene::CutsceneView, encounter::EncounterView,
-    formation::FormationView, library::LibraryView, map::MapView, port::PortView,
-    results::ResultsView, saves::SavesView, ship_menu::ShipMenuView, shot::Reel, stage::StageView,
-    title::TitleView, title_menu::TitleMenuView, voyage::VoyageView,
+    formation::FormationView, gate_map::GateMapView, library::LibraryView, map::MapView,
+    port::PortView, results::ResultsView, saves::SavesView, ship_menu::ShipMenuView, shot::Reel,
+    stage::StageView, title::TitleView, title_menu::TitleMenuView, voyage::VoyageView,
 };
 
 const SCENE_PRIORITY: u8 = 3;
@@ -19,6 +19,7 @@ pub struct GameView {
     stage: StageView,
     cutscenes: CutsceneView,
     map: MapView,
+    gate_map: GateMapView,
     voyage: VoyageView,
     port: PortView,
     saves: SavesView,
@@ -44,6 +45,7 @@ impl GameView {
             stage: StageView::new(data)?,
             cutscenes: CutsceneView::new(data)?,
             map: MapView::new(data)?,
+            gate_map: GateMapView::new(data)?,
             voyage: VoyageView::new(data)?,
             port: PortView::new(data)?,
             saves: SavesView::new(data)?,
@@ -132,6 +134,7 @@ impl GameView {
     ) -> Result<Option<Shot>, ViewError> {
         let shot = match game.scene_state() {
             SceneState::Map(map) => self.map.arrange(data, game, map, layer),
+            SceneState::GateMap(map) => self.gate_map.arrange(data, game, map, layer),
             SceneState::Voyage(voyage) => self.voyage.arrange(data, game, voyage, layer),
             SceneState::Port(port) => self.port.arrange(data, game, port, layer),
             SceneState::Saves(saves) => self.saves.arrange(data, game, saves, layer),
@@ -191,6 +194,7 @@ impl GameView {
     ) -> Result<Vec<Command>, ViewError> {
         match game.scene_state() {
             SceneState::Map(map) => self.map.commands(data, game, map, layer),
+            SceneState::GateMap(map) => self.gate_map.commands(data, game, map, layer),
             SceneState::Voyage(voyage) => self.voyage.commands(data, game, voyage, layer),
             SceneState::Port(port) => self.port.commands(data, game, port, layer),
             SceneState::Saves(saves) => self.saves.commands(data, game, saves, layer),

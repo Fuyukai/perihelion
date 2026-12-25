@@ -11,11 +11,12 @@ use perihelion_script::{
 
 use crate::{
     Battle, BlueprintKind, BlueprintShop, Bookmark, Card, Category, ConfigScreen, CrewEditor,
-    Curtain, Dialogue, Dice, DockPage, Encounter, Errand, Formation, GameData, Input, Library,
-    Offer, Orders, Outcome, Part, Port, Reel, Results, SLOT_COUNT, SaveScreen, SettingOption,
-    ShipMenu, StarMap, Title, TitleMenu, Voyage, World, WorldHost,
+    Curtain, Dialogue, Dice, DockPage, Encounter, Errand, Formation, GameData, GateMap, Input,
+    Library, Offer, Orders, Outcome, Part, Port, Reel, Results, SLOT_COUNT, SaveScreen,
+    SettingOption, ShipMenu, StarMap, Title, TitleMenu, Voyage, World, WorldHost,
     card::{AUTOMATIC_SLOT, Loaded},
     encounter::can_escape,
+    gate_map::GateWish,
     library::{self, LibraryWish},
     map::Parting,
     port::{self, Wish},
@@ -33,6 +34,7 @@ const DEPARTS: usize = 1227;
 const HERE: usize = 1165;
 const LIBRARY_MUSIC: i32 = 14;
 const LAUNCH_SCRIPT: u16 = 0x1a5;
+const WARP_SCRIPT: u16 = 0x1b4;
 const TRAVEL_SCRIPT: u16 = 0x171;
 const ARRIVAL_SCRIPT: u16 = 0x1a2;
 const ENEMY_SCRIPT: u16 = 0x155;
@@ -105,6 +107,8 @@ pub enum Choice {
     Accept,
     /// Picks a place on the star map, by its row in the table of places.
     Pick(u16),
+    /// Goes through a void gate, to a row of the table of star systems.
+    Warp(u16),
     /// Sets off along the route on the star map.
     Launch,
     /// Goes on with a voyage for as far as the script looks ahead.
@@ -182,6 +186,7 @@ impl Display for Choice {
             Self::EndBattle(outcome) => write!(f, "{outcome:?} at once"),
             Self::Accept => write!(f, "Accept"),
             Self::Pick(row) => write!(f, "Pick place {row}"),
+            Self::Warp(row) => write!(f, "Warp to star system {row}"),
             Self::Launch => write!(f, "Launch"),
             Self::Travel => write!(f, "Travel on"),
             Self::OpenMap => write!(f, "Open the map"),
@@ -293,6 +298,7 @@ pub enum SceneState {
     None,
     Dialogue(Box<Dialogue>),
     Map(Box<StarMap>),
+    GateMap(Box<GateMap>),
     Voyage(Box<Voyage>),
     Port(Box<Port>),
     Saves(Box<SaveScreen>),
@@ -371,6 +377,14 @@ impl Game {
     pub fn dialogue(&self) -> Option<&Dialogue> {
         match &self.state {
             SceneState::Dialogue(dialogue) => Some(dialogue),
+            _ => None,
+        }
+    }
+
+    /// Returns the state of the map of the galaxy, while in it.
+    pub fn gate_map(&self) -> Option<&GateMap> {
+        match &self.state {
+            SceneState::GateMap(map) => Some(map),
             _ => None,
         }
     }
@@ -524,6 +538,7 @@ impl Game {
             SceneState::None => true,
             SceneState::Dialogue(dialogue) => dialogue.is_waiting(),
             SceneState::Map(map) => map.is_still(),
+            SceneState::GateMap(map) => map.is_still() && self.curtain.is_open(),
             SceneState::Voyage(voyage) => voyage.is_held && self.curtain.is_open(),
             SceneState::Port(port) => port.is_still(),
             SceneState::Saves(saves) => saves.is_still() && self.curtain.is_open(),
@@ -611,6 +626,7 @@ impl Game {
             SceneState::None => return events,
             SceneState::Dialogue(_) => self.pass_dialogue(data, input, lower),
             SceneState::Map(_) => self.pass_map(data, input, lower),
+            SceneState::GateMap(_) => self.pass_gate_map(data, input, lower),
             SceneState::Voyage(_) => self.pass_voyage(data, input, lower),
             SceneState::Port(_) => self.pass_port(data, input, lower),
             SceneState::Saves(_) => self.pass_saves(data, input),
@@ -764,6 +780,43 @@ impl Game {
         }
 
         events
+    }
+
+    fn pass_gate_map(&mut self, data: &GameData, input: Input, lower: bool) -> Vec<Event> {
+        let is_open = self.curtain.is_open() && self.leaving.is_none();
+        if self.leaving.is_some() {
+            self.curtain.close();
+        } else {
+            self.curtain.open();
+        }
+
+        let SceneState::GateMap(map) = &mut self.state else {
+            return Vec::new();
+        };
+        let wish = map.listen(data, &mut self.world, input, is_open);
+        if !lower {
+            map.present(data, &self.world);
+        }
+
+        match wish {
+            Some(GateWish::Warp(row)) => {
+                map.warp(data, &self.world, &mut self.script, row);
+                let choice = u16::try_from(row).ok().map(Choice::Warp);
+                let mut events: Vec<_> = choice.map(Event::from).into_iter().collect();
+
+                self.start_own(data, WARP_SCRIPT);
+                events.extend(self.run_through(data));
+                self.world.sounds.reply(Reply::Decide);
+                events
+            }
+            Some(GateWish::Return) => {
+                let scene = self.leave_map(data);
+                self.leave(Event::from(Choice::Back), scene);
+                self.world.sounds.reply(Reply::Return);
+                Vec::new()
+            }
+            None => Vec::new(),
+        }
     }
 
     fn pass_voyage(&mut self, data: &GameData, input: Input, lower: bool) -> Vec<Event> {
@@ -1400,10 +1453,13 @@ impl Game {
         events
     }
 
-    /// Goes back from the star map, and returns the scene that comes next.
+    /// Goes back from one of the maps, and returns the scene that comes next.
     fn leave_map(&mut self, data: &GameData) -> Option<Scene> {
-        let map = self.map()?.clone();
-        Some(map.leave(data, &mut self.world, &mut self.script))
+        match &self.state {
+            SceneState::Map(map) => Some(map.leave(data, &mut self.world, &mut self.script)),
+            SceneState::GateMap(map) => Some(map.leave(data, &self.world, &mut self.script)),
+            _ => None,
+        }
     }
 
     /// Counts the choices in the dialogue of the current segment, if it has any.
@@ -1726,6 +1782,11 @@ impl Game {
                 let map = StarMap::open(data, &mut self.world, &mut self.script);
                 SceneState::Map(Box::new(map))
             }
+            Scene::Map4 => {
+                self.curtain.open();
+                let map = GateMap::open(data, &self.world, &self.script);
+                SceneState::GateMap(Box::new(map))
+            }
             Scene::Navi => {
                 self.curtain.open();
                 let voyage = Voyage::open(data, &self.world, &self.script);
@@ -1852,6 +1913,7 @@ impl Game {
             Scene::Result => vec![Choice::Accept],
             _ => match &self.state {
                 SceneState::Map(map) => map.choices(data, &self.world),
+                SceneState::GateMap(map) => map.choices(),
                 SceneState::Voyage(_) => vec![Choice::Travel, Choice::OpenMap],
                 SceneState::Port(port) => {
                     let items = port.items().into_iter().map(Choice::Select);
@@ -1948,6 +2010,12 @@ impl Game {
                     map.launch(&self.world.route, &mut self.script);
                 }
                 return self.start_own(data, LAUNCH_SCRIPT);
+            }
+            Choice::Warp(row) => {
+                if let SceneState::GateMap(map) = &self.state {
+                    map.warp(data, &self.world, &mut self.script, row.into());
+                }
+                return self.start_own(data, WARP_SCRIPT);
             }
             Choice::Travel => {
                 if let SceneState::Voyage(voyage) = &mut self.state {

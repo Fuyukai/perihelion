@@ -1,7 +1,7 @@
 use std::{mem, sync::Arc};
 
 use perihelion_game::{Card, Choice, Dice, Game, GameData, Input, Pending, PlayTime, TextSpeed};
-use perihelion_script::{Listing, Phrasing, Scene};
+use perihelion_script::{Listing, Phrasing};
 use perihelion_sound::Request as SoundRequest;
 use serde::{Deserialize, Serialize};
 
@@ -451,19 +451,12 @@ impl Session {
     }
 
     /// Lists what can be chosen at the current moment.
-    ///
-    /// Scenes that do not work yet offer the scripts they are known to run.
     pub(crate) fn choices(&self) -> Vec<Choice> {
         let game = self.game();
-        let Pending::Choice(mut choices) = game.pending(&self.data) else {
-            return Vec::new();
-        };
-
-        if game.segment().is_none() {
-            let scripts = scene_scripts(game.scene()).iter();
-            choices.extend(scripts.map(|group| Choice::RunGroup(*group)));
+        match game.pending(&self.data) {
+            Pending::Choice(choices) => choices,
+            _ => Vec::new(),
         }
-        choices
     }
 
     fn choose(&mut self, choice: Choice) {
@@ -514,13 +507,5 @@ impl Session {
         self.history
             .records()
             .partition_point(|record| record.visit < visit)
-    }
-}
-
-/// Lists the scripts that a scene is known to run, for scenes that do not work yet.
-const fn scene_scripts(scene: Scene) -> &'static [u16] {
-    match scene {
-        Scene::Map4 => &[0x1b4],
-        _ => &[],
     }
 }

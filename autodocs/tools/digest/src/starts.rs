@@ -23,6 +23,11 @@ const MONEY: usize = 824;
 const SHOP_PLACE: i16 = 33;
 const SHOP_SCRIPT: u16 = 0x1d3;
 
+/// Script variable: the row of the star system that the player is in.
+const STAR_SYSTEM: usize = 1181;
+/// A star system with a void gate that leads to three others.
+const GATE_SYSTEM: i16 = 2;
+
 /// Loads what the arguments of the program name: the ROM and a save.
 pub fn load() -> Result<(GameData, Arc<Card>), Box<dyn Error>> {
     let arguments: Vec<_> = env::args().skip(1).collect();
@@ -82,6 +87,10 @@ pub fn starts(data: &GameData, card: &Arc<Card>) -> Vec<Game> {
     let visit = open(data, &visit, Scene::Spaceport);
     let shop = choose(data, &visit, Choice::RunGroup(SHOP_SCRIPT));
 
+    let mut gate = port.clone();
+    gate.script.variables[STAR_SYSTEM].value = GATE_SYSTEM;
+    let gate = open(data, &gate, Scene::Map4);
+
     let others = [
         Scene::Config,
         Scene::Library,
@@ -93,7 +102,7 @@ pub fn starts(data: &GameData, card: &Arc<Card>) -> Vec<Game> {
     let mut starts = vec![new, menu, text, saves, port, map, voyage, encounter, battle];
     starts.extend(results);
     starts.extend(others);
-    starts.push(shop);
+    starts.extend([shop, gate]);
     starts
 }
 

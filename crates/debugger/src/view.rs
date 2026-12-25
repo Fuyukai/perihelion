@@ -463,7 +463,6 @@ impl<'session> Describer<'session> {
 
     fn heading(&self) -> &'static str {
         match self.session.choices().first() {
-            Some(Choice::RunGroup(_)) => "Scripts to run by hand",
             Some(_) => "What the player does",
             None => "Where it goes next",
         }
