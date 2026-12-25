@@ -219,17 +219,23 @@ impl ResultsView {
 
         let mut plane = self.totals.plane(TOTALS_PRIORITY, TOTALS_BANK);
         let outcome = FIRST_OUTCOME + results.outcome as usize;
-        play(&self.totals, &mut plane, outcome, results.outcome_age);
+        play(
+            &self.totals,
+            &mut plane,
+            outcome,
+            results.outcome_age,
+            [0, 0],
+        );
         if results.headline == Headline::Outcome {
             return plane;
         }
 
-        play(&self.totals, &mut plane, TITLE, 0);
+        play(&self.totals, &mut plane, TITLE, 0, [0, 0]);
         let Some(age) = results.age.checked_sub(1) else {
             return plane;
         };
         if results.headline == Headline::GameOver {
-            play(&self.totals, &mut plane, GAME_OVER, age);
+            play(&self.totals, &mut plane, GAME_OVER, age, [0, 0]);
             return plane;
         }
 

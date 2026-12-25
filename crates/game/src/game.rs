@@ -10,10 +10,10 @@ use perihelion_script::{
 };
 
 use crate::{
-    Battle, BlueprintKind, BlueprintShop, Bookmark, Card, Category, ConfigScreen, Curtain,
-    Dialogue, Dice, DockPage, Encounter, Errand, Formation, GameData, Input, Library, Offer,
-    Orders, Outcome, Part, Port, Reel, Results, SLOT_COUNT, SaveScreen, SettingOption, ShipMenu,
-    StarMap, Title, TitleMenu, Voyage, World, WorldHost,
+    Battle, BlueprintKind, BlueprintShop, Bookmark, Card, Category, ConfigScreen, CrewEditor,
+    Curtain, Dialogue, Dice, DockPage, Encounter, Errand, Formation, GameData, Input, Library,
+    Offer, Orders, Outcome, Part, Port, Reel, Results, SLOT_COUNT, SaveScreen, SettingOption,
+    ShipMenu, StarMap, Title, TitleMenu, Voyage, World, WorldHost,
     card::{AUTOMATIC_SLOT, Loaded},
     encounter::can_escape,
     library::{self, LibraryWish},
@@ -143,8 +143,12 @@ pub enum Choice {
     Tick(BlueprintKind, u16),
     /// Ticks blueprints in the order of the list, for as long as there is money.
     TickAll,
+    /// Gives a person a post on the flagship, by the row in the table of characters.
+    Assign(u16, usize),
+    /// Takes the person with a post away from it.
+    Relieve(usize),
     /// Takes all ships out of the formation, takes back the changes to a ship, or takes all ticks
-    /// away.
+    /// or posts away.
     Clear,
     /// Goes back to where the player came from.
     Back,
@@ -201,6 +205,8 @@ impl Display for Choice {
             }
             Self::Tick(kind, row) => write!(f, "Tick or untick {kind} {row}"),
             Self::TickAll => write!(f, "Tick all"),
+            Self::Assign(person, post) => write!(f, "Give person {person} post {post}"),
+            Self::Relieve(post) => write!(f, "Clear post {post}"),
             Self::Clear => write!(f, "Clear"),
             Self::Back => write!(f, "Back"),
             Self::RunGroup(group) => write!(f, "Run group {group:#x}"),
@@ -297,6 +303,7 @@ pub enum SceneState {
     ShipMenu(Box<ShipMenu>),
     Formation(Box<Formation>),
     Blueprints(Box<BlueprintShop>),
+    CrewEditor(Box<CrewEditor>),
     Encounter(Box<Encounter>),
     Battle(Box<Battle>),
     Results(Box<Results>),
@@ -464,6 +471,14 @@ impl Game {
         }
     }
 
+    /// Returns the state of the screen for giving people posts, while in it.
+    pub fn crew_editor(&self) -> Option<&CrewEditor> {
+        match &self.state {
+            SceneState::CrewEditor(editor) => Some(editor),
+            _ => None,
+        }
+    }
+
     /// Returns the state of the shipyard, while in it.
     pub fn ship_menu(&self) -> Option<&ShipMenu> {
         match &self.state {
@@ -510,6 +525,7 @@ impl Game {
             SceneState::ShipMenu(menu) => menu.is_still() && self.curtain.is_open(),
             SceneState::Formation(formation) => formation.is_still() && self.curtain.is_open(),
             SceneState::Blueprints(shop) => shop.is_still() && self.curtain.is_open(),
+            SceneState::CrewEditor(editor) => editor.is_still() && self.curtain.is_open(),
             SceneState::Battle(battle) => battle.is_still() && self.curtain.is_open(),
             SceneState::Title(_)
             | SceneState::Config(_)
@@ -599,6 +615,7 @@ impl Game {
             SceneState::ShipMenu(_) => self.pass_ship_menu(data, input, lower),
             SceneState::Formation(_) => self.pass_formation(data, input, lower),
             SceneState::Blueprints(_) => self.pass_blueprints(data, input, lower),
+            SceneState::CrewEditor(_) => self.pass_crew_editor(data, input, lower),
             SceneState::Encounter(_) => self.pass_encounter(data, input, lower),
             SceneState::Battle(_) => self.pass_battle(data, input, lower),
             SceneState::Results(_) => self.pass_results(data, input),
@@ -975,7 +992,7 @@ impl Game {
             Choice::Done => Reply::Decide,
             _ => Reply::Choose,
         });
-        self.configure(choice);
+        self.settle(choice);
         if matches!(choice, Choice::Set(_) | Choice::Defaults) {
             return vec![Event::from(choice)];
         }
@@ -1093,6 +1110,32 @@ impl Game {
         }
         events.extend(self.run_through(data));
         events
+    }
+
+    fn pass_crew_editor(&mut self, data: &GameData, input: Input, lower: bool) -> Vec<Event> {
+        let is_open = self.curtain.is_open() && self.leaving.is_none();
+        if self.leaving.is_some() {
+            self.curtain.close();
+        } else {
+            self.curtain.open();
+        }
+
+        let SceneState::CrewEditor(editor) = &mut self.state else {
+            return Vec::new();
+        };
+        let Some(choice) = editor.pass(data, &mut self.world, input, is_open, lower) else {
+            return Vec::new();
+        };
+
+        let event = Event::from(choice);
+        let next =
+            scene_after(self.scene).filter(|_| matches!(choice, Choice::Done | Choice::Back));
+        let Some((scene, view)) = next else {
+            return vec![event];
+        };
+        self.prepare(scene, view);
+        self.leave(event, Some(scene));
+        Vec::new()
     }
 
     fn pass_blueprints(&mut self, data: &GameData, input: Input, lower: bool) -> Vec<Event> {
@@ -1253,16 +1296,13 @@ impl Game {
         Scene::Text
     }
 
-    /// Carries out a choice in the settings, except for leaving them.
-    fn configure(&mut self, choice: Choice) {
-        let SceneState::Config(config) = &mut self.state else {
-            return;
-        };
-
-        match choice {
-            Choice::Set(option) => config.set(option),
-            Choice::Defaults => config.restore(),
-            Choice::Done => config.apply(&mut self.script),
+    /// Carries out a choice in the settings or about the crew, except for leaving the scene.
+    fn settle(&mut self, choice: Choice) {
+        match (&mut self.state, choice) {
+            (SceneState::Config(config), Choice::Set(option)) => config.set(option),
+            (SceneState::Config(config), Choice::Defaults) => config.restore(),
+            (SceneState::Config(config), Choice::Done) => config.apply(&mut self.script),
+            (SceneState::CrewEditor(editor), Choice::Done) => editor.accept(),
             _ => {}
         }
     }
@@ -1660,6 +1700,9 @@ impl Game {
         if let SceneState::Formation(formation) = &self.state {
             formation.close(&mut self.world);
         }
+        if let SceneState::CrewEditor(editor) = &self.state {
+            editor.close(&mut self.world);
+        }
         if let SceneState::Battle(battle) = &self.state {
             battle.quieten(&mut self.world, &mut self.script);
         }
@@ -1711,6 +1754,10 @@ impl Game {
                 self.curtain.open();
                 let shop = BlueprintShop::open(data, &self.world, &self.script);
                 SceneState::Blueprints(Box::new(shop))
+            }
+            Scene::CrewEdit => {
+                self.curtain.open();
+                SceneState::CrewEditor(Box::new(CrewEditor::open(data, &self.world)))
             }
             Scene::Game => {
                 self.curtain.open();
@@ -1833,6 +1880,7 @@ impl Game {
                     formation.choices(data, &self.world, &self.script)
                 }
                 SceneState::Blueprints(shop) => shop.choices(),
+                SceneState::CrewEditor(editor) => editor.choices(&self.world),
                 _ if scene_after(self.scene).is_some() => vec![Choice::Back],
                 _ => Vec::new(),
             },
@@ -1918,7 +1966,7 @@ impl Game {
                 return false;
             }
             Choice::Set(_) | Choice::Defaults => {
-                self.configure(choice);
+                self.settle(choice);
                 return false;
             }
             Choice::Back if self.title_menu().is_some() => self.enter(data, Scene::Title),
@@ -1963,8 +2011,14 @@ impl Game {
             {
                 return self.trade(data, choice);
             }
+            Choice::Assign(..) | Choice::Relieve(_) | Choice::Clear
+                if self.crew_editor().is_some() =>
+            {
+                self.change_crew(choice);
+                return false;
+            }
             Choice::Done | Choice::Back if let Some((scene, view)) = scene_after(self.scene) => {
-                self.configure(choice);
+                self.settle(choice);
                 self.prepare(scene, view);
                 self.enter(data, scene);
             }
@@ -1983,6 +2037,8 @@ impl Game {
             | Choice::Move(..)
             | Choice::Tick(..)
             | Choice::TickAll
+            | Choice::Assign(..)
+            | Choice::Relieve(_)
             | Choice::Clear
             | Choice::Done
             | Choice::Reply(_)
@@ -2061,6 +2117,20 @@ impl Game {
                 self.start_own(data, REGROUPED_SCRIPT)
             }
             _ => self.start_own(data, REGROUPED_SCRIPT),
+        }
+    }
+
+    /// Carries out a choice about who has which post.
+    fn change_crew(&mut self, choice: Choice) {
+        let SceneState::CrewEditor(editor) = &mut self.state else {
+            return;
+        };
+        let world = &mut self.world;
+
+        match choice {
+            Choice::Assign(person, post) => editor.assign(world, person.into(), post),
+            Choice::Relieve(post) => editor.relieve(world, post),
+            _ => editor.clear(world),
         }
     }
 

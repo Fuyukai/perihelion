@@ -12,6 +12,7 @@ use serde::Serialize;
 use crate::{
     Playback, Record, Session,
     session::Showing,
+    state::post_name,
     tree::{Row, outline},
 };
 
@@ -307,7 +308,7 @@ impl<'session> Describer<'session> {
         let choice = visit.iter().find_map(|record| match record.choice {
             Some(Choice::Reply(_) | Choice::RunGroup(_)) | None => None,
             Some(choice) if choice.is_passive() => None,
-            Some(choice) => Some(choice.to_string()),
+            Some(choice) => Some(self.choice_text(choice, None)),
         });
         if let Some(choice) = choice {
             return choice;
@@ -407,6 +408,14 @@ impl<'session> Describer<'session> {
                     |name| format!("Tick or untick {name}"),
                 )
             }
+            (Choice::Assign(person, post), _) => {
+                let name = self.session.phrasing.row(Table::Character, person.into());
+                name.map_or_else(
+                    || choice.to_string(),
+                    |name| format!("Make {name} the {}", post_name(post)),
+                )
+            }
+            (Choice::Relieve(post), _) => format!("Clear the post of the {}", post_name(post)),
             _ => choice.to_string(),
         }
     }

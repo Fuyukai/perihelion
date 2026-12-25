@@ -7,7 +7,8 @@ use crate::{
     Shot, ViewError,
     panel::{PairDigits, number, paint, pairs},
     showroom::{
-        DIGITS, STAGE, ShowroomView, Sign, knob, question, write_menus, write_own, write_rows,
+        ANSWERS, DIGITS, STAGE, ShowroomView, Sign, knob, question, write_menus, write_own,
+        write_rows,
     },
     sky::UPPER,
     stage::load,
@@ -108,7 +109,7 @@ fn signs(game: &Game, menu: &ShipMenu) -> Vec<Sign> {
 
     let asked = menu.inquiry.iter();
     asked
-        .flat_map(|inquiry| question(inquiry, text(inquiry.question)))
+        .flat_map(|inquiry| question(inquiry, text(inquiry.question), ANSWERS))
         .chain(mark)
         .collect()
 }

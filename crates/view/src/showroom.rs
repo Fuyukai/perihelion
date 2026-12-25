@@ -29,7 +29,7 @@ const LOWER: usize = 0;
 pub const STAGE: &str = "A001";
 const EFFECTS: [&str; 5] = ["E000", "E001", "E002", "E003", "E004"];
 /// How far what is far away moves on the lower and the upper screen.
-const SHIFTS: [i32; 2] = [-0x188, 0x188];
+pub const SHIFTS: [i32; 2] = [-0x188, 0x188];
 
 const DISTANCE: i32 = 256;
 const LENS: Lens = Lens {
@@ -296,14 +296,17 @@ fn blend(value: i32) -> [i32; 2] {
     [value.min(FULL), (WHOLE - value).min(FULL)]
 }
 
+/// The first of the animations with the buttons for the answers to a question, in most scenes.
+pub const ANSWERS: usize = 0xb;
+
 /// Lists the parts of a question whose text is an animation, from front to back.
-pub fn question<Question>(inquiry: &Inquiry<Question>, text: usize) -> Vec<Sign> {
+///
+/// The buttons for the answers are animations as well, from the number `answers` on.
+pub fn question<Question>(inquiry: &Inquiry<Question>, text: usize, answers: usize) -> Vec<Sign> {
     /// Passes from one picture of a screen to the next.
     const PERIOD: u32 = 2;
-    const YES: usize = 0xb;
-    const NO: usize = 0xd;
-    const ACCEPT: usize = 0xf;
 
+    let [yes, no, accept] = [answers, answers + 2, answers + 4];
     if !inquiry.is_visible {
         return Vec::new();
     }
@@ -314,10 +317,10 @@ pub fn question<Question>(inquiry: &Inquiry<Question>, text: usize) -> Vec<Sign>
     };
     let mut parts = vec![(text, 0)];
     if inquiry.is_open {
-        parts.push(press(YES, inquiry.answer == Some(true)));
-        parts.push(press(NO, inquiry.answer == Some(false)));
+        parts.push(press(yes, inquiry.answer == Some(true)));
+        parts.push(press(no, inquiry.answer == Some(false)));
     } else {
-        parts.push(press(ACCEPT, true));
+        parts.push(press(accept, true));
     }
 
     parts

@@ -10,6 +10,7 @@ mod button;
 mod card;
 mod chart;
 mod config;
+mod crew_editor;
 mod crowd;
 mod curtain;
 mod cutscene;
@@ -55,6 +56,10 @@ pub use button::{Button, Face};
 pub use card::{Card, PlayTime, SLOT_COUNT, Slot, Summary};
 pub use chart::{Landmark, Place, Route, Situation};
 pub use config::{ConfigScreen, Setting, SettingOption};
+pub use crew_editor::{
+    Candidate, Comparison, CrewButtons, CrewEditor, CrewLabels, CrewQuestion, CrewRow, Duty,
+    PostChart, Profile, SortMenu, Subject,
+};
 pub use curtain::Curtain;
 pub use cutscene::{Actor, Area, CameraPose, Cutscene, Light};
 pub use data::{GameData, LoadError};

@@ -15,7 +15,7 @@ pub fn paint(backdrop: &Backdrop, plane: &mut Plane, animation: i32, age: u32, a
 }
 
 /// Puts everything on a plane that an animation has shown until now.
-pub fn play(backdrop: &Backdrop, plane: &mut Plane, animation: usize, age: u32) {
+pub fn play(backdrop: &Backdrop, plane: &mut Plane, animation: usize, age: u32, at: [i32; 2]) {
     let pictures = backdrop
         .animations
         .get(animation)
@@ -23,7 +23,7 @@ pub fn play(backdrop: &Backdrop, plane: &mut Plane, animation: usize, age: u32) 
         .flat_map(|animation| animation.pictures(age));
 
     for picture in pictures {
-        backdrop.paint(plane, picture, [0, 0]);
+        backdrop.paint(plane, picture, at);
     }
 }
 

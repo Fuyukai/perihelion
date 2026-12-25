@@ -72,6 +72,12 @@ const POSTS: [(&str, &[&str]); 11] = [
     ("Security", &["Security Chief", "Security Officer"]),
 ];
 
+/// Returns the name of a post by its number.
+pub fn post_name(post: usize) -> &'static str {
+    let mut names = POSTS.iter().flat_map(|(_, names)| *names);
+    names.nth(post).copied().unwrap_or("nobody")
+}
+
 /// A question about the state of the game.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]

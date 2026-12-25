@@ -155,7 +155,7 @@ impl EncounterView {
             encounter.forbids_boarding.then_some(NO_BOARDING),
         ];
         for label in labels.into_iter().flatten().chain(DECORATIONS) {
-            play(&self.panel, &mut panel, label, age);
+            play(&self.panel, &mut panel, label, age, [0, 0]);
         }
 
         let commander = FIRST_COMMANDER + encounter.commander;

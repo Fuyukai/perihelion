@@ -9,7 +9,7 @@ use crate::{
     panel::{PairDigits, number, paint, pairs, play},
     preview::{self, LENS, Preview, Stance, near},
     props::{aim, look_through, shine},
-    showroom::{DIGITS, Sign, knob, question},
+    showroom::{ANSWERS, DIGITS, Sign, knob, question},
     sky::UPPER,
     stage::load,
 };
@@ -155,7 +155,7 @@ impl BlueprintsView {
         let mut plane = self.grid.plane(FRAME_PRIORITY, GRID_BANK);
         plane.glow = Some([10, 16]);
         for animation in ANIMATIONS {
-            play(&self.grid, &mut plane, animation, shop.passes - 1);
+            play(&self.grid, &mut plane, animation, shop.passes - 1, [0, 0]);
         }
         plane
     }
@@ -175,7 +175,13 @@ impl BlueprintsView {
 
         // Signs that start again are a pass behind.
         for animation in SIGNS {
-            play(&self.frame, &mut plane, animation, age.saturating_sub(1));
+            play(
+                &self.frame,
+                &mut plane,
+                animation,
+                age.saturating_sub(1),
+                [0, 0],
+            );
         }
 
         let mut show = |animation: i32, age: u32, at: [i32; 2]| {
@@ -227,7 +233,7 @@ fn signs(shop: &BlueprintShop) -> Vec<Sign> {
     };
     let asked = shop.inquiry.iter();
     asked
-        .flat_map(|inquiry| question(inquiry, text(inquiry.question)))
+        .flat_map(|inquiry| question(inquiry, text(inquiry.question), ANSWERS))
         .chain([knob(&shop.scroller)])
         .collect()
 }

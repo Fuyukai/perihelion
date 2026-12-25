@@ -4,6 +4,7 @@ mod battle;
 mod battlefield;
 mod blueprints;
 mod config;
+mod crew_editor;
 mod crowd;
 mod cutscene;
 mod effects;

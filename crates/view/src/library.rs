@@ -178,7 +178,13 @@ impl LibraryView {
         let mut plane = self.grid.plane(GRID_PRIORITY, GRID_BANK);
         plane.glow = Some([10, 16]);
         for animation in ANIMATIONS {
-            play(&self.grid, &mut plane, animation, library.passes - 1);
+            play(
+                &self.grid,
+                &mut plane,
+                animation,
+                library.passes - 1,
+                [0, 0],
+            );
         }
         plane
     }
@@ -203,7 +209,13 @@ impl LibraryView {
         paint(&self.frame, &mut plane, category, age, [0, 0]);
         // Signs that start again are a pass behind.
         for animation in SIGNS {
-            play(&self.frame, &mut plane, animation, age.saturating_sub(1));
+            play(
+                &self.frame,
+                &mut plane,
+                animation,
+                age.saturating_sub(1),
+                [0, 0],
+            );
         }
 
         // Each digit is two tiles wide.

@@ -4,7 +4,9 @@ use perihelion_graphics::{Backdrop, Command, Picture, Plane};
 use crate::{
     Shot, ViewError,
     panel::paint,
-    showroom::{STAGE, ShowroomView, Sign, knob, question, write_menus, write_own, write_rows},
+    showroom::{
+        ANSWERS, STAGE, ShowroomView, Sign, knob, question, write_menus, write_own, write_rows,
+    },
     sky::UPPER,
     stage::load,
 };
@@ -111,7 +113,7 @@ fn signs(formation: &Formation) -> Vec<Sign> {
 
     let asked = formation.inquiry.iter();
     asked
-        .flat_map(|inquiry| question(inquiry, text(inquiry.question)))
+        .flat_map(|inquiry| question(inquiry, text(inquiry.question), ANSWERS))
         .chain([knob(&formation.room.scroller), (clear, 0, [0, 0])])
         .chain(numbers)
         .chain(cells)

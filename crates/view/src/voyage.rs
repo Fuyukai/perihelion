@@ -507,7 +507,7 @@ impl VoyageView {
         // The fighters of the last ship take the place of the first display in the original.
         let first = usize::from(voyage.gauges.units[4].is_some());
         for display in DISPLAYS.skip(first) {
-            play(&self.frame, plane, display, age);
+            play(&self.frame, plane, display, age, [0, 0]);
         }
     }
 
