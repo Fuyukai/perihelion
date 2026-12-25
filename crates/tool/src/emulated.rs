@@ -23,7 +23,7 @@ const STATION: u32 = 0x020d_3e68;
 const SHIP_COUNT: u32 = 10;
 /// Where a ship's type is in its record.
 const SHIP_TYPE: u32 = 0x0c;
-const UNIDENTIFIED_COUNT: i32 = 35;
+const POST_COUNT: i32 = 35;
 /// The file about the region of space.
 const AREA: u32 = 0x020d_3ed4;
 const AREA_SIZE: u32 = 0x100;
@@ -33,31 +33,10 @@ const SPECK_COUNT: u32 = 100;
 const GAZE: [u32; 2] = [0x0206_4a70, 0x0206_4a68];
 
 // Addresses of the pointers that the original command handler uses.
-const UNIDENTIFIED_POINTER: u32 = 0x0203_5284;
+const CREW_POINTER: u32 = 0x0203_5284;
 const SHIP_TYPE_POINTER: u32 = 0x0203_5288;
-const SHIP_VALUE_A_POINTER: u32 = 0x0203_528c;
-const SHIP_VALUE_B_POINTER: u32 = 0x0203_5290;
-
-/// The tables that scripts use, in the order of their numbers.
-pub const TABLES: [Table; TABLE_COUNT as usize] = [
-    Table::Party,
-    Table::Ship,
-    Table::Cv,
-    Table::Weapon,
-    Table::Character,
-    Table::Module,
-    Table::Model,
-    Table::ModelWeapon,
-    Table::BattleEvent,
-    Table::MapS,
-    Table::MapL,
-    Table::Skill,
-    Table::Encounter,
-    Table::Exp,
-    Table::Rank,
-    Table::MapSEffect,
-    Table::Ss,
-];
+const SHIP_ORDER_POINTER: u32 = 0x0203_528c;
+const SHIP_PLACE_POINTER: u32 = 0x0203_5290;
 
 /// The rest of the game, backed by the memory of a save state.
 ///
@@ -96,7 +75,7 @@ impl EmulatedHost {
 
     /// Copies the tables, the region of space, the route, and the saves to a world.
     pub fn restore(&self, data: &GameData, world: &mut World) {
-        for table in TABLES {
+        for table in Table::ALL {
             let size = [world.table(table).rows(), world.table(table).columns()];
             let [rows, columns] = size.map(|size| i32::try_from(size).unwrap_or(i32::MAX));
             let mut host = WorldHost::new(data, world);
@@ -132,8 +111,8 @@ impl EmulatedHost {
                 .collect();
             world.restore_ship(record.cast_signed(), &bytes);
         }
-        for index in 0..UNIDENTIFIED_COUNT {
-            let field = NativeField::Unidentified(index);
+        for index in 0..POST_COUNT {
+            let field = NativeField::Post(index);
             let value = self.native_field(field);
             WorldHost::new(data, world).set_native_field(field, value);
         }
@@ -169,14 +148,14 @@ impl EmulatedHost {
             self.region(base, size)
         });
 
-        let unidentified = self.region(self.memory.u32(UNIDENTIFIED_POINTER), 0x8c);
+        let crew = self.region(self.memory.u32(CREW_POINTER), 0x8c);
         let ships = self.region(self.memory.u32(SHIP_TYPE_POINTER), SHIP_RECORD_SIZE * 10);
 
         variables
             .chain(parameters)
             .chain(seed)
             .chain(tables)
-            .chain(unidentified)
+            .chain(crew)
             .chain(ships)
             .fold(0x811c_9dc5, |hash, byte| {
                 (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193)
@@ -200,10 +179,10 @@ impl EmulatedHost {
 
     fn field(&self, field: NativeField) -> u32 {
         let (pointer, index, stride) = match field {
-            NativeField::Unidentified(index) => (UNIDENTIFIED_POINTER, index, 4),
+            NativeField::Post(index) => (CREW_POINTER, index, 4),
             NativeField::ShipType(index) => (SHIP_TYPE_POINTER, index, SHIP_RECORD_SIZE),
-            NativeField::ShipValueA(index) => (SHIP_VALUE_A_POINTER, index, SHIP_RECORD_SIZE),
-            NativeField::ShipValueB(index) => (SHIP_VALUE_B_POINTER, index, SHIP_RECORD_SIZE),
+            NativeField::ShipOrder(index) => (SHIP_ORDER_POINTER, index, SHIP_RECORD_SIZE),
+            NativeField::ShipPlace(index) => (SHIP_PLACE_POINTER, index, SHIP_RECORD_SIZE),
         };
 
         self.memory

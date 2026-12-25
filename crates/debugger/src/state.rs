@@ -1,0 +1,706 @@
+//! What the page shows of the state of the game.
+
+use std::collections::BTreeMap;
+
+use perihelion_game::{DataTable, Game, SHIP_COUNT, Ship};
+use perihelion_script::{Table, Variable, VariableKind, table_behind};
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    Session,
+    view::{Describer, Link},
+};
+
+/// Entries of a list that the page gets at once.
+const LIMIT: usize = 150;
+
+/// Start of the names of variables in which scripts work something out.
+const SCRATCH: &str = "VT_";
+
+/// The posts on the flagship, in the order in which the game keeps them.
+const POSTS: [(&str, &[&str]); 11] = [
+    (
+        "Bridge",
+        &[
+            "Captain",
+            "First Officer",
+            "Lead Operator",
+            "Assistant Operator",
+        ],
+    ),
+    (
+        "Navigation",
+        &["Chief Navigator", "Helmsman", "Chart Officer"],
+    ),
+    (
+        "Fire control",
+        &[
+            "Artillery Chief",
+            "Artillery Officer",
+            "Handler",
+            "Radar Chief",
+            "Radar Operator",
+        ],
+    ),
+    (
+        "Engine",
+        &["Chief Engineer", "Assistant Engineer", "Chief Responder"],
+    ),
+    (
+        "Maintenance",
+        &["Chief Mechanic", "Mechanic", "Assistant Mechanic"],
+    ),
+    (
+        "Research",
+        &["Chief Scientist", "Research Assistant", "Researcher"],
+    ),
+    (
+        "Fighters",
+        &[
+            "Commander",
+            "Squad 1 Chief",
+            "Squad 2 Chief",
+            "Squad 3 Chief",
+        ],
+    ),
+    ("Sick bay", &["Chief Physician", "ICU Head", "Nurse"]),
+    (
+        "Management",
+        &["Chief Accountant", "Accountant", "Supply Officer"],
+    ),
+    ("Galley", &["Head Chef", "Server"]),
+    ("Security", &["Security Chief", "Security Officer"]),
+];
+
+/// A question about the state of the game.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct Question {
+    /// Which part of it to show.
+    part: Part,
+    /// What to compare it with.
+    since: Since,
+    /// What the names of variables, rows, or columns have to contain.
+    find: String,
+    /// Number of the table to show.
+    table: usize,
+    /// The row to show in full.
+    row: usize,
+    /// The column to show for every row.
+    column: Option<usize>,
+}
+
+/// A part of the state.
+#[derive(Debug, Clone, Copy, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Part {
+    #[default]
+    Changes,
+    Player,
+    Variables,
+    Tables,
+}
+
+/// An earlier moment.
+#[derive(Debug, Clone, Copy, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Since {
+    /// Right before the step that is shown.
+    #[default]
+    Step,
+    /// When the scene was entered.
+    Scene,
+    /// When the game started.
+    Start,
+    /// Before any step.
+    Moment(usize),
+}
+
+/// A part of the state of the game, compared with an earlier moment.
+#[derive(Debug, Serialize)]
+pub struct State {
+    /// The moment that it is compared with.
+    since: Link,
+    #[serde(flatten)]
+    body: Body,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(tag = "part", rename_all = "snake_case")]
+enum Body {
+    Changes {
+        groups: Vec<Group>,
+    },
+    Player {
+        cards: Vec<Card>,
+    },
+    Variables {
+        variables: Vec<Known>,
+        total: usize,
+    },
+    Tables {
+        tables: Vec<String>,
+        table: usize,
+        row: usize,
+        rows: Vec<RowEntry>,
+        /// The column whose value the rows show.
+        column: Option<String>,
+        title: String,
+        cells: Vec<Cell>,
+    },
+}
+
+/// Things of one kind that changed.
+#[derive(Debug, Serialize)]
+struct Group {
+    title: &'static str,
+    total: usize,
+    facts: Vec<Fact>,
+}
+
+/// What belongs together, such as everything about a ship.
+#[derive(Debug, Serialize)]
+struct Card {
+    title: String,
+    subtitle: String,
+    facts: Vec<Fact>,
+}
+
+/// A number, and what it stands for if that is known.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+struct Worth {
+    value: Option<i32>,
+    text: String,
+}
+
+/// Something with a value, and the one it had before if that was different.
+#[derive(Debug, Serialize)]
+struct Fact {
+    name: String,
+    now: Worth,
+    was: Option<Worth>,
+}
+
+/// A script variable, and where it was set.
+#[derive(Debug, Serialize)]
+struct Known {
+    id: usize,
+    kind: &'static str,
+    #[serde(flatten)]
+    fact: Fact,
+    source: Link,
+}
+
+/// A row in the list of rows.
+#[derive(Debug, Serialize)]
+struct RowEntry {
+    row: usize,
+    name: String,
+    changed: bool,
+    /// Its value in the chosen column.
+    value: Option<Worth>,
+}
+
+/// A cell of the chosen row.
+#[derive(Debug, Serialize)]
+struct Cell {
+    column: usize,
+    #[serde(flatten)]
+    fact: Fact,
+}
+
+impl State {
+    /// Answers a question about a session's current moment.
+    ///
+    /// Like the rest of the page, this shows the game as it is after the step.
+    pub fn new(session: &Session, question: &Question) -> Self {
+        let describer = Describer::new(session);
+        let (at, text) = match question.since {
+            Since::Step => (session.position, "before this step".to_owned()),
+            Since::Scene => {
+                let record = &session.history.records()[session.position];
+                let text = format!("when {} {} began", record.visit + 1, record.scene);
+                (session.visit_start(record.visit), text)
+            }
+            Since::Start => (0, "when the game started".to_owned()),
+            Since::Moment(at) => {
+                let at = at.min(session.history.now());
+                let record = &session.history.records()[at];
+                let text = format!("at the mark in {} {}", record.visit + 1, record.scene);
+                (at, text)
+            }
+        };
+        let then = if at == session.position {
+            describer.before.clone()
+        } else {
+            session.history.game_at(&session.data, at)
+        };
+
+        let teller = Teller {
+            describer: &describer,
+            now: &describer.after,
+            then: &then,
+            find: question.find.trim().to_lowercase(),
+        };
+        Self {
+            since: Link { at: Some(at), text },
+            body: match question.part {
+                Part::Changes => teller.changes(),
+                Part::Player => teller.player(),
+                Part::Variables => teller.variables(),
+                Part::Tables => teller.tables(question),
+            },
+        }
+    }
+}
+
+/// Puts the state into words.
+struct Teller<'moment, 'session> {
+    describer: &'moment Describer<'session>,
+    now: &'moment Game,
+    then: &'moment Game,
+    /// What names have to contain, in small letters.
+    find: String,
+}
+
+impl Teller<'_, '_> {
+    fn matches(&self, name: &str) -> bool {
+        name.to_lowercase().contains(&self.find)
+    }
+
+    // Names
+
+    /// Says what a value stands for, in something that holds rows of a table.
+    fn worth(&self, value: i32, table: Option<Table>) -> Worth {
+        let phrasing = &self.describer.session.phrasing;
+        let name = table.and_then(|table| phrasing.row(table, value));
+
+        Worth {
+            value: Some(value),
+            text: name.unwrap_or_default().to_owned(),
+        }
+    }
+
+    /// Returns the name of what a row describes, or its number.
+    fn named(&self, table: Table, row: i32) -> String {
+        let phrasing = &self.describer.session.phrasing;
+        let name = phrasing.row(table, row);
+        name.map_or_else(|| format!("{table:?} {row}"), str::to_owned)
+    }
+
+    fn variable_name(&self, id: usize) -> String {
+        let names = &self.describer.session.phrasing.variables;
+        let name = u16::try_from(id).ok().and_then(|id| names.get(id));
+        name.map_or_else(|| format!("variable {id}"), str::to_owned)
+    }
+
+    fn column_name(&self, table: Table, column: usize) -> String {
+        let names = &self.describer.session.phrasing.columns;
+        let name = i32::try_from(column)
+            .ok()
+            .and_then(|column| names.get(table, column));
+        name.map_or_else(|| format!("column {column}"), str::to_owned)
+    }
+
+    /// Returns the name of a row of a table, if there is one.
+    ///
+    /// The rows of the party are ships, and what they are changes.
+    fn row_name(&self, table: Table, row: usize) -> String {
+        const PLAYER: usize = 5;
+        const FIRST_MUSTERED: usize = 10;
+
+        let number = i32::try_from(row).unwrap_or(i32::MAX);
+        if table != Table::Party {
+            let phrasing = &self.describer.session.phrasing;
+            return phrasing.row(table, number).unwrap_or_default().to_owned();
+        }
+
+        let kind = i32::from(self.now.world.table(table).get(number, 0));
+        if kind == 0 {
+            return String::new();
+        }
+        let side = match row {
+            ..PLAYER => "ally",
+            PLAYER..FIRST_MUSTERED => "enemy",
+            _ => "own ship",
+        };
+        format!("{}, {side}", self.named(Table::Ship, kind))
+    }
+
+    fn fact(&self, name: String, [now, was]: [i32; 2], table: Option<Table>) -> Fact {
+        Fact {
+            name,
+            now: self.worth(now, table),
+            was: (now != was).then(|| self.worth(was, table)),
+        }
+    }
+
+    // The player
+
+    fn player(&self) -> Body {
+        let mut cards = vec![self.progress()];
+        cards.extend(self.ships());
+        cards.extend(self.crew());
+
+        for card in &mut cards {
+            if !self.matches(&card.title) && !self.matches(&card.subtitle) {
+                card.facts.retain(|fact| {
+                    self.matches(&fact.name)
+                        || self.matches(&fact.now.text)
+                        || fact.was.as_ref().is_some_and(|was| self.matches(&was.text))
+                });
+            }
+        }
+        cards.retain(|card| !card.facts.is_empty());
+
+        Body::Player { cards }
+    }
+
+    fn progress(&self) -> Card {
+        let names = &self.describer.session.phrasing.variables;
+        let games = [self.now, self.then];
+        let value = |game: &Game, name: &str| {
+            let id = names.find(name).unwrap_or_default();
+            let variable = game.script.variables.get(usize::from(id));
+            variable.map_or(0, |variable| i32::from(variable.value))
+        };
+        let place = games.map(|game| {
+            let place = value(game, "PS_SMAP_N");
+            self.worth(place, Some(Table::MapS))
+        });
+        // Variables have sixteen bits, so the money takes two.
+        let credits = games.map(|game| {
+            let money = value(game, "PC_MONEY_T") * 10_000 + value(game, "PC_MONEY_D4");
+            self.worth(money, None)
+        });
+        let fame = games.map(|game| self.worth(value(game, "PC_FAP"), None));
+        let seconds = self.now.world.played.seconds();
+        let [hours, minutes] = [seconds / 3600, seconds / 60 % 60];
+        // Time always goes by, so it does not count as a change.
+        let played = Fact {
+            name: "Time played".to_owned(),
+            now: words(format!("{hours}:{minutes:02}:{:02}", seconds % 60)),
+            was: None,
+        };
+        let route = games.map(|game| {
+            let route = &game.world.route;
+            let places = route.nodes.iter().take(route.length);
+            let places: Vec<_> = places
+                .map(|place| self.named(Table::MapS, *place))
+                .collect();
+            words(places.join(" → "))
+        });
+
+        Card {
+            title: "Progress".to_owned(),
+            subtitle: String::new(),
+            facts: vec![
+                compared("Place", place),
+                compared("Route", route),
+                compared("Credits", credits),
+                compared("Fame", fame),
+                played,
+            ],
+        }
+    }
+
+    fn ships(&self) -> Vec<Card> {
+        let data = &self.describer.session.data;
+
+        (0..SHIP_COUNT)
+            .filter_map(|record| {
+                let [now, then] = [self.now, self.then].map(|game| game.world.ship(data, record));
+                let ship = now.as_ref().or(then.as_ref())?;
+                let name = ship.name.clone();
+                let name = name.unwrap_or_else(|| self.named(Table::Ship, ship.kind));
+
+                Some(Card {
+                    title: format!("{name}, ship {}", record + 1),
+                    subtitle: match (&now, &then) {
+                        (None, _) => "gone".to_owned(),
+                        (_, None) => "new".to_owned(),
+                        _ => String::new(),
+                    },
+                    facts: self.fitting([now.as_ref(), then.as_ref()]),
+                })
+            })
+            .collect()
+    }
+
+    /// Compares what a ship has with what it had.
+    fn fitting(&self, ships: [Option<&Ship>; 2]) -> Vec<Fact> {
+        let tell = |name: &str, tell: &dyn Fn(&Ship) -> String| {
+            let texts = ships.map(|ship| words(ship.map(tell).unwrap_or_default()));
+            compared(name, texts)
+        };
+        let list = |table: Table, rows: &[i32]| {
+            let mut counts = BTreeMap::new();
+            for row in rows.iter().filter(|row| **row > 0) {
+                *counts.entry(*row).or_insert(0) += 1;
+            }
+
+            let names: Vec<_> = counts
+                .into_iter()
+                .map(|(row, count)| match count {
+                    1 => self.named(table, row),
+                    _ => format!("{} × {count}", self.named(table, row)),
+                })
+                .collect();
+            names.join(", ")
+        };
+
+        vec![
+            tell("Type", &|ship| self.named(Table::Ship, ship.kind)),
+            tell("Fleet", &formation),
+            tell("Weapons", &|ship| list(Table::Weapon, &ship.weapons)),
+            tell("Fighters", &|ship| match ship.fighters {
+                ..=0 => String::new(),
+                kind => format!("{} × {}", self.named(Table::Cv, kind), ship.fighter_count),
+            }),
+            tell("Modules", &|ship| list(Table::Module, &ship.modules)),
+        ]
+    }
+
+    fn crew(&self) -> Vec<Card> {
+        let mut people = self.now.world.crew.iter().zip(&self.then.world.crew);
+
+        POSTS
+            .iter()
+            .map(|(title, posts)| Card {
+                title: (*title).to_owned(),
+                subtitle: String::new(),
+                facts: posts
+                    .iter()
+                    .zip(people.by_ref())
+                    .map(|(post, (now, was))| {
+                        let people = [*now, *was].map(|person| match person {
+                            ..=0 => words(String::new()),
+                            _ => self.worth(person, Some(Table::Character)),
+                        });
+                        compared(post, people)
+                    })
+                    .collect(),
+            })
+            .collect()
+    }
+
+    // Variables
+
+    /// Lists the variables that scripts can change and whose name was asked for.
+    fn matching(&self) -> impl Iterator<Item = (usize, String, [Variable; 2])> {
+        let pairs = self.now.script.variables.iter();
+        pairs
+            .zip(&self.then.script.variables)
+            .enumerate()
+            .filter(|(_, (now, _))| now.kind != VariableKind::Constant)
+            .map(|(id, (now, was))| (id, self.variable_name(id), [*now, *was]))
+            .filter(|(id, name, _)| self.matches(name) || self.find == id.to_string())
+    }
+
+    fn variables(&self) -> Body {
+        let mut found: Vec<_> = self.matching().collect();
+        found.sort_by(|left, right| left.1.cmp(&right.1));
+        let total = found.len();
+
+        let variables = found
+            .into_iter()
+            .take(LIMIT)
+            .map(|(id, name, values)| Known {
+                id,
+                kind: match values[0].kind {
+                    VariableKind::Number => "number",
+                    VariableKind::Flag => "flag",
+                    VariableKind::Raw => "any number",
+                    VariableKind::Constant => "constant",
+                    VariableKind::Random => "random",
+                },
+                source: self.describer.source(u16::try_from(id).unwrap_or(u16::MAX)),
+                fact: self.variable_fact(name, values),
+            })
+            .collect();
+
+        Body::Variables { variables, total }
+    }
+
+    fn variable_fact(&self, name: String, values: [Variable; 2]) -> Fact {
+        let table = table_behind(&name);
+        self.fact(name, values.map(|variable| variable.value.into()), table)
+    }
+
+    // Tables
+
+    fn tables(&self, question: &Question) -> Body {
+        let number = question.table.min(Table::ALL.len() - 1);
+        let table = Table::ALL[number];
+        let [now, was] = [self.now, self.then].map(|game| game.world.table(table));
+
+        let rows: Vec<_> = (0..now.rows())
+            .map(|row| (row, self.row_name(table, row)))
+            .collect();
+        let found: Vec<_> = rows
+            .iter()
+            .filter(|(row, name)| self.matches(name) || self.find == row.to_string())
+            .cloned()
+            .collect();
+        let columns = (0..now.columns()).map(|column| (column, self.column_name(table, column)));
+        let columns: Vec<_> = columns.collect();
+        let fields: Vec<_> = columns
+            .iter()
+            .filter(|(_, name)| self.matches(name))
+            .cloned()
+            .collect();
+        // A search is for rows or for columns, and leaves the others alone.
+        let (rows, fields) = match (found.is_empty(), fields.is_empty()) {
+            (false, true) => (found, columns),
+            (true, false) => (rows, fields),
+            _ => (found, fields),
+        };
+
+        let row = if rows.iter().any(|(row, _)| *row == question.row) {
+            question.row
+        } else {
+            rows.first().map_or(0, |(row, _)| *row)
+        };
+        let column = question.column.filter(|column| *column < now.columns());
+        let name = self.row_name(table, row);
+
+        Body::Tables {
+            tables: Table::ALL.map(|table| format!("{table:?}")).to_vec(),
+            table: number,
+            row,
+            rows: rows
+                .into_iter()
+                .map(|(row, name)| RowEntry {
+                    row,
+                    name,
+                    changed: now.row(row) != was.row(row),
+                    value: column.map(|column| self.cell(table, now, [row, column])),
+                })
+                .collect(),
+            column: column.map(|column| self.column_name(table, column)),
+            title: if name.is_empty() {
+                format!("{table:?} {row}")
+            } else {
+                format!("{table:?} {row}: {name}")
+            },
+            cells: fields
+                .into_iter()
+                .map(|(column, name)| Cell {
+                    column,
+                    fact: compared(
+                        &name,
+                        [now, was].map(|cells| self.cell(table, cells, [row, column])),
+                    ),
+                })
+                .collect(),
+        }
+    }
+
+    fn cell(&self, table: Table, cells: &DataTable, [row, column]: [usize; 2]) -> Worth {
+        let value = cells.row(row).and_then(|cells| cells.get(column));
+        let behind = table_behind(&self.column_name(table, column));
+        self.worth(value.copied().unwrap_or_default().into(), behind)
+    }
+
+    // Changes
+
+    fn changes(&self) -> Body {
+        let mut own = Vec::new();
+        if let Body::Player { cards } = self.player() {
+            for card in cards {
+                let changed = card.facts.into_iter().filter(|fact| fact.was.is_some());
+                own.extend(changed.map(|fact| Fact {
+                    name: format!("{} · {}", card.title, fact.name),
+                    ..fact
+                }));
+            }
+        }
+
+        let changed = self
+            .matching()
+            .filter(|(_, _, [now, was])| now.value != was.value)
+            .map(|(_, name, values)| self.variable_fact(name, values));
+        let (scratch, variables) = changed.partition(|fact| fact.name.starts_with(SCRATCH));
+
+        let groups = [
+            ("The player", own),
+            ("Script variables", variables),
+            ("Tables", self.changed_cells()),
+            ("Working variables of scripts", scratch),
+        ];
+        let groups = groups.into_iter().filter(|(_, facts)| !facts.is_empty());
+
+        Body::Changes {
+            groups: groups
+                .map(|(title, mut facts)| {
+                    let total = facts.len();
+                    facts.truncate(LIMIT);
+                    Group {
+                        title,
+                        total,
+                        facts,
+                    }
+                })
+                .collect(),
+        }
+    }
+
+    fn changed_cells(&self) -> Vec<Fact> {
+        let mut facts = Vec::new();
+
+        for table in Table::ALL {
+            let [now, was] = [self.now, self.then].map(|game| game.world.table(table));
+            if std::ptr::eq(now, was) {
+                continue;
+            }
+
+            for row in (0..now.rows()).filter(|row| now.row(*row) != was.row(*row)) {
+                let name = self.row_name(table, row);
+                let place = if name.is_empty() {
+                    format!("{table:?} {row}")
+                } else {
+                    format!("{table:?} {row} ({name})")
+                };
+                facts.extend(
+                    (0..now.columns())
+                        .map(|column| {
+                            let values =
+                                [now, was].map(|cells| self.cell(table, cells, [row, column]));
+                            let column = self.column_name(table, column);
+                            compared(&format!("{place} · {column}"), values)
+                        })
+                        .filter(|fact| fact.was.is_some() && self.matches(&fact.name)),
+                );
+            }
+        }
+
+        facts
+    }
+}
+
+/// Returns a value that is no number.
+const fn words(text: String) -> Worth {
+    Worth { value: None, text }
+}
+
+/// Compares a value with the one from before.
+fn compared(name: &str, [now, was]: [Worth; 2]) -> Fact {
+    Fact {
+        name: name.to_owned(),
+        was: (now != was).then_some(was),
+        now,
+    }
+}
+
+/// Says where a ship is in the formation.
+fn formation(ship: &Ship) -> String {
+    const DEPTHS: [&str; 3] = ["back", "centre", "front"];
+
+    let depth = usize::try_from(ship.place % 3).unwrap_or_default();
+    let line = ship.place / 3 + 1;
+    match ship.order {
+        0 => "not in the fleet".to_owned(),
+        1 => format!("flagship, {} of line {line}", DEPTHS[depth]),
+        order => format!("number {order}, {} of line {line}", DEPTHS[depth]),
+    }
+}

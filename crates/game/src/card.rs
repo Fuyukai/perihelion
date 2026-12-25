@@ -250,10 +250,7 @@ impl Card {
         slot[..NAME_SIZE].copy_from_slice(SLOT_NAME);
         put(&mut slot[SUMMARY..], summary.map(i32::to_le_bytes));
         put(&mut slot[SHIPS..], *world.ships);
-        put(
-            &mut slot[UNIDENTIFIED..],
-            world.unidentified.map(i32::to_le_bytes),
-        );
+        put(&mut slot[UNIDENTIFIED..], world.crew.map(i32::to_le_bytes));
         let variables = script.variables.iter().take(VARIABLE_COUNT);
         put(
             &mut slot[VARIABLES..],
@@ -340,11 +337,7 @@ impl Card {
         for (target, ship) in kept.iter_mut().zip(ships) {
             *target = *ship;
         }
-        for (target, at) in world
-            .unidentified
-            .iter_mut()
-            .zip((UNIDENTIFIED..).step_by(4))
-        {
+        for (target, at) in world.crew.iter_mut().zip((UNIDENTIFIED..).step_by(4)) {
             *target = number_at(slot, at);
         }
         for extract in &EXTRACTS {

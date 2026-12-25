@@ -217,11 +217,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             let speakers = SpeakerNames::read(|address| rom.program(address))
                 .ok_or("the ROM has no table of speaker names")?;
 
-            let phrasing = Phrasing {
-                variables: names,
-                speakers,
-                labels: script.labels().clone(),
-            };
+            let phrasing = Phrasing::new(&script, names, speakers);
 
             for group in groups {
                 println!("{}", Listing::new(&script, &phrasing, group));

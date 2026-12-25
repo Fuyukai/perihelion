@@ -6,6 +6,7 @@
 mod history;
 mod server;
 mod session;
+pub mod state;
 mod tree;
 pub mod view;
 

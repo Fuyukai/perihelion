@@ -20,7 +20,7 @@ pub use command::{BinaryOp, Command, NativeField, Operand, Table};
 pub use engine::{Effect, Engine, Next, ScriptFault, ScriptHost, Step, StepReason};
 pub use labels::{Character, CutsceneFiles, Labels};
 pub use listing::Listing;
-pub use names::{SpeakerNames, VariableNames};
+pub use names::{ColumnNames, RowNames, SpeakerNames, VariableNames, read_name, table_behind};
 pub use phrasing::{Line, Phrasing};
 pub use route::{Destination, Scene};
 pub use script::{

@@ -4,7 +4,7 @@ use std::{
     sync::{Mutex, MutexGuard, PoisonError},
 };
 
-use serde::Serialize;
+use serde::{Serialize, de::DeserializeOwned};
 use tiny_http::{Header, Method, Request, Response, Server};
 
 use crate::Session;
@@ -52,30 +52,40 @@ fn answer(session: &Mutex<Session>, request: &mut Request) -> Reply {
                     reply(TEXT, listing.into_bytes())
                 },
             ),
-        (Method::Post, "/do") => {
-            // Browsers ask before they send this type for a page of another site.
-            let trusted = request
-                .headers()
-                .iter()
-                .any(|header| header.field.equiv("Content-Type") && header.value.as_str() == JSON);
-            if !trusted {
-                return error(415, "expected JSON");
+        (Method::Post, "/do") => match read(request) {
+            Ok(action) => {
+                let view = {
+                    let mut session = lock(session);
+                    session.handle(action);
+                    session.view()
+                };
+                json(&view)
             }
-
-            match serde_json::from_reader(request.as_reader()) {
-                Ok(action) => {
-                    let view = {
-                        let mut session = lock(session);
-                        session.handle(action);
-                        session.view()
-                    };
-                    json(&view)
-                }
-                Err(problem) => error(400, &problem.to_string()),
+            Err(reply) => reply,
+        },
+        (Method::Post, "/state") => match read(request) {
+            Ok(question) => {
+                let state = lock(session).state(&question);
+                json(&state)
             }
-        }
+            Err(reply) => reply,
+        },
         _ => error(404, "not found"),
     }
+}
+
+/// Reads what the page has sent, or returns the reply that says why it cannot be used.
+fn read<Content: DeserializeOwned>(request: &mut Request) -> Result<Content, Reply> {
+    // Browsers ask before they send this type for a page of another site.
+    let trusted = request
+        .headers()
+        .iter()
+        .any(|header| header.field.equiv("Content-Type") && header.value.as_str() == JSON);
+    if !trusted {
+        return Err(error(415, "expected JSON"));
+    }
+
+    serde_json::from_reader(request.as_reader()).map_err(|problem| error(400, &problem.to_string()))
 }
 
 fn lock(session: &Mutex<Session>) -> MutexGuard<'_, Session> {

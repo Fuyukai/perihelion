@@ -21,7 +21,7 @@
 | [sound.md](sound.md) | How music, effects, and recordings play, what asks for them, and how ours were checked |
 | [rendering.md](rendering.md) | How pictures are drawn, and how the renderer was checked |
 | [scenes.md](scenes.md) | Which scenes run, how they start their scripts, and what is missing |
-| [debugger.md](debugger.md) | How the game is played in the window, and how the debugger keeps history |
+| [debugger.md](debugger.md) | How the game is played in the window, how the debugger keeps history, and what it shows of the state |
 | [save-states.md](save-states.md) | Reading melonDS save states as reference data |
 | [tools/digest](tools/digest/compare.sh) | Tells whether a change alters any scene, by comparing with an earlier commit |
 | [tools/disassemble.py](tools/disassemble.py) | Disassembles functions from the memory of a save state |

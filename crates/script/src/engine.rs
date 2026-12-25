@@ -400,7 +400,7 @@ impl<'game, Host: ScriptHost> Engine<'game, Host> {
         let value = match self.read(selector)? {
             0 => {
                 let index = self.read(index)?;
-                self.host.native_field(NativeField::Unidentified(index))
+                self.host.native_field(NativeField::Post(index))
             }
             1 => {
                 let index = self.read(index)?;
@@ -426,8 +426,7 @@ impl<'game, Host: ScriptHost> Engine<'game, Host> {
             0 => {
                 let index = self.read(second)?;
                 let value = self.read(first)?;
-                self.host
-                    .set_native_field(NativeField::Unidentified(index), value);
+                self.host.set_native_field(NativeField::Post(index), value);
             }
             1 => {
                 let ship = self.read(first)?;
@@ -442,21 +441,21 @@ impl<'game, Host: ScriptHost> Engine<'game, Host> {
                     .set_native_field(NativeField::ShipType(record), -1);
                 let record = self.read(second)?;
                 self.host
-                    .set_native_field(NativeField::ShipValueA(record), 0);
+                    .set_native_field(NativeField::ShipOrder(record), 0);
                 let record = self.read(second)?;
                 self.host
-                    .set_native_field(NativeField::ShipValueB(record), 0);
+                    .set_native_field(NativeField::ShipPlace(record), 0);
             }
             2 => {
                 let Some(record) = record else { return Ok(()) };
                 let index = self.read(record)?;
                 let value = self.read(first)?;
                 self.host
-                    .set_native_field(NativeField::ShipValueA(index), value);
+                    .set_native_field(NativeField::ShipOrder(index), value);
                 let index = self.read(record)?;
                 let value = self.read(second)?;
                 self.host
-                    .set_native_field(NativeField::ShipValueB(index), value);
+                    .set_native_field(NativeField::ShipPlace(index), value);
             }
             _ => {}
         }

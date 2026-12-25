@@ -13,9 +13,40 @@ window, and serves one page. With `--headless` there is only the page, and nothi
 | Request | Answer |
 |---|---|
 | `POST /do` with `{"do": "step"}` and the like (`Request`) | The view of the moment |
+| `POST /state` with `{"part": "player"}` and the like (`Question`) | A part of the state of the game |
 | `GET /revision` | A number that changes when the page has to look again |
 | `GET /groups` | Numbers and names of all script groups |
 | `GET /group/N` | Listing of a group, by decimal number |
+
+## The state of the game
+
+Next to Script, the page has the tabs Changes, Player, Variables, and Tables. V switches between
+Script and the last of them. They only show the state; nothing can be changed there. `state.rs` works out what they show.
+
+- Like the script lines, they show the game after the step.
+- "Compared with" picks the earlier moment: before this step, the start of the scene, the start of
+  the game, or a moment that was marked. What differs is highlighted, with the old value.
+- Only what is on the page is sent, and at most 150 entries of a list. The search narrows it down.
+- "Working variables of scripts" are those that start with `VT_`. Changes lists them last.
+- The time played is not counted as a change.
+- What a scene does as it leaves belongs to the last step. The dialogue scene, for example, clears
+  `DUMMY_11` (927) and enters the ships into the party, so the step that sets it shows the ships.
+- In Tables, a click on a column shows its value for every row. In Script, a click on a variable
+  under "Values behind it" finds it in Variables.
+
+Where the names come from:
+
+- Variables: the header `SpaceShip.h`.
+- Columns: scripts keep column numbers in constant variables, so `ColumnNames` looks at which
+  constants are used with which table.
+- Ships, weapons, modules, fighters, and places: `record-names-en.json` in the names directory. The game has
+  them only as pictures, from which they were read by eye. The levels of all weapons and modules in it agree
+  with the tables. Areas of the star map are not in it.
+- Posts: the Edit Crew screen.
+- Ships of the player: their records. See [scenes.md](scenes.md).
+
+On 2026-12-25, the changes of each of 1,500 steps from New Game were compared with what the script lines
+say. They agreed for all 1,749 commands but one, which is the `DUMMY_11` above.
 
 ## Playing
 
@@ -38,7 +69,8 @@ On 2026-12-24, four runs with random input from New Game were compared with the 
 in the history. Every segment ended in the same way, and no variable differed when a
 dialogue scene was left.
 
-The names directory holds `script-group-names-en.txt` and `scene_names.json`.
+The names directory holds `script-group-names-en.txt`, `scene_names.json`, and `record-names-en.json`.
+All three are needed.
 
 On 2026-12-23, the views of all 2,397 steps from New Game to MAP3 were recorded
 while stepping forward, and again while going back. Apart from the moments with a

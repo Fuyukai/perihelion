@@ -25,7 +25,6 @@ Still open in it:
 It matches the original in five recordings. See [star-map.md](star-map.md). Still open:
 
 - The smooth mode adds no pictures between those of the original here.
-- The debugger shows places by number, because their names exist only as models.
 
 ## NAVI scene
 
@@ -71,7 +70,7 @@ It matches the original in two recordings. See [settings.md](settings.md).
 It matches the original in seven recordings. See [database.md](database.md). Still open:
 
 - The smooth mode adds no pictures between those of the original here.
-- The debugger shows records by number, because most of their names exist only as pictures.
+- The choices in the debugger show records by number. Their names are known now, except for some places.
 
 ## ENCOUNTER scene
 
@@ -128,20 +127,15 @@ Polish, next:
    and a picture between them. The rules keep their timing. Cuts, jumps, and models that appear
    must not be blended. NAVI and SPACEPORT are good first ones, and GAME is the hardest, because of
    its particles and cameras. The picture is late by up to one pass.
-2. **The state of the game in the debugger**: party, ships, script variables, and tables. Feasible,
-   and the easiest of these. `World` and `ScriptState` hold all of it, and every moment in the
-   history has its own copy, so the page can also show what changed between two moments. The work is
-   in names for the fields, and in search. Only what the page shows should be sent, as tables are large.
-   Looking comes first; changing values is a separate decision.
 
 Later:
 
-3. **A wgpu renderer for higher resolutions.** Feasible, and the largest of these. The commands and
+2. **A wgpu renderer for higher resolutions.** Feasible, and the largest of these. The commands and
    the geometry can stay, and only `raster.rs` needs a counterpart. The rules of the DS for edges,
    fog, translucent polygons, and depth need care in shaders. The software renderer stays as the reference for
    comparisons. The flat layers stay at their own size, or are scaled. The window uses
    `glow` now, and `eframe` can use `wgpu` instead.
-4. **The game in the browser, next to the debugger.** Feasible. The crates below `app` and
+3. **The game in the browser, next to the debugger.** Feasible. The crates below `app` and
    `debugger` are plain Rust with little that depends on the system, and `eframe`, `wgpu`, and `cpal` all have
    web versions. To be replaced: files (the player picks a ROM, which stays in the browser, and
    saves go to its storage), the server (the page calls the session directly), and threads. Open
@@ -151,6 +145,8 @@ Later:
 
 ## Also open
 
+- The state of the game can be looked at in the debugger, but not changed. Whether it should be is
+  a separate decision.
 - NAVI's scripts expect a caller. Run by hand, they can go around forever at segment 0,
   which the debugger stops after 200,000 segments.
 - The run from New Game to MAP3 has not been compared step by step with the

@@ -74,6 +74,27 @@ pub enum Table {
 }
 
 impl Table {
+    /// Every table, in the order of their numbers.
+    pub const ALL: [Self; 17] = [
+        Self::Party,
+        Self::Ship,
+        Self::Cv,
+        Self::Weapon,
+        Self::Character,
+        Self::Module,
+        Self::Model,
+        Self::ModelWeapon,
+        Self::BattleEvent,
+        Self::MapS,
+        Self::MapL,
+        Self::Skill,
+        Self::Encounter,
+        Self::Exp,
+        Self::Rank,
+        Self::MapSEffect,
+        Self::Ss,
+    ];
+
     /// Finds the table used by an event command, and whether it is written.
     const fn from_event(event: i32) -> Option<(Self, bool)> {
         let table = match event {
@@ -107,14 +128,14 @@ impl Table {
 /// A value owned by native code that scripts can reach by index.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum NativeField {
-    /// An entry of an array whose purpose is not known yet.
-    Unidentified(i32),
+    /// The person at a post on the flagship, as a row of the table of characters.
+    Post(i32),
     /// The ship type stored in a player ship record.
     ShipType(i32),
-    /// The first of two values that follow a ship record's type.
-    ShipValueA(i32),
-    /// The second of two values that follow a ship record's type.
-    ShipValueB(i32),
+    /// The number of a ship in the fleet. The flagship has 1, and ships outside of the fleet 0.
+    ShipOrder(i32),
+    /// The place of a ship in the formation, row by row, each from the back to the front.
+    ShipPlace(i32),
 }
 
 /// A script command that runs outside of displayed text.

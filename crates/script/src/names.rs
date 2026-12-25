@@ -1,4 +1,6 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
+
+use crate::{Command, Operand, Script, Table, VariableKind};
 
 /// The developers' names for script variables, as shipped in the ROM.
 #[derive(Debug, Clone, Default)]
@@ -69,12 +71,147 @@ impl SpeakerNames {
         Some(Self { names })
     }
 
+    /// Returns the name of a person, from their row in the table of characters.
+    pub fn of_character(&self, row: i32) -> Option<&str> {
+        let name = self.names.get(usize::try_from(row).ok()?)?;
+        (row > 0).then_some(name.as_str())
+    }
+
     /// Returns the name on a nameplate.
     pub fn get(&self, nameplate: u16) -> Option<&str> {
         self.names
             .get(usize::from(original_nameplate(nameplate)))
             .map(String::as_str)
     }
+}
+
+/// Reads a name that is written with the game's own character numbers.
+pub fn read_name(codes: &[u8]) -> String {
+    let name: String = codes.iter().map(|code| name_character(*code)).collect();
+    name.trim_end().to_owned()
+}
+
+/// Names of what the rows of the tables describe, such as ships and weapons.
+#[derive(Debug, Clone, Default)]
+pub struct RowNames {
+    names: HashMap<Table, Vec<String>>,
+}
+
+impl RowNames {
+    /// Sets the names for a table, from its first row on.
+    pub fn insert(&mut self, table: Table, names: Vec<String>) {
+        self.names.insert(table, names);
+    }
+
+    /// Returns the name of a row, if it has one.
+    pub fn get(&self, table: Table, row: i32) -> Option<&str> {
+        self.names
+            .get(&table)?
+            .get(usize::try_from(row).ok()?)
+            .map(String::as_str)
+            .filter(|name| !name.is_empty())
+    }
+}
+
+/// The developers' names for the columns of the tables.
+///
+/// Scripts keep the number of each column in a constant variable, whose name says what it holds.
+#[derive(Debug, Clone, Default)]
+pub struct ColumnNames {
+    names: HashMap<Table, BTreeMap<i32, String>>,
+}
+
+impl ColumnNames {
+    /// Finds which constant variables stand for columns of which table.
+    ///
+    /// Constants that no command uses belong with those whose name starts in the same way.
+    pub fn new(script: &Script, variables: &VariableNames) -> Self {
+        /// Columns that only the program uses.
+        const PROGRAM: (&str, Table) = ("IMS", Table::Model);
+
+        let constant = |id: u16| {
+            let variable = script.variables().get(usize::from(id))?;
+            let name = variables.get(id)?;
+            (variable.kind == VariableKind::Constant).then(|| (i32::from(variable.value), name))
+        };
+
+        let (columns, table) = PROGRAM;
+        let mut uses: HashMap<&str, HashMap<Table, usize>> =
+            HashMap::from([(columns, HashMap::from([(table, 1)]))]);
+        let commands = script
+            .segments()
+            .iter()
+            .flat_map(|segment| &segment.commands);
+        for command in commands {
+            let (Command::ReadTable { table, column, .. }
+            | Command::WriteTable { table, column, .. }) = command
+            else {
+                continue;
+            };
+            let Operand::Variable(id) = column else {
+                continue;
+            };
+            if let Some((_, name)) = constant(*id) {
+                *uses
+                    .entry(family(name))
+                    .or_default()
+                    .entry(*table)
+                    .or_default() += 1;
+            }
+        }
+
+        let mut names: HashMap<Table, BTreeMap<i32, String>> = HashMap::new();
+        let count = u16::try_from(script.variables().len()).unwrap_or(u16::MAX);
+        for (column, name) in (0..count).filter_map(constant) {
+            let tables = uses.get(family(name));
+            let table = tables.and_then(|tables| tables.iter().max_by_key(|(_, count)| *count));
+            if let Some((table, _)) = table {
+                let columns = names.entry(*table).or_default();
+                columns.entry(column).or_insert_with(|| name.to_owned());
+            }
+        }
+
+        Self { names }
+    }
+
+    /// Returns the name of a column, if it has one.
+    pub fn get(&self, table: Table, column: i32) -> Option<&str> {
+        self.names.get(&table)?.get(&column).map(String::as_str)
+    }
+}
+
+/// Returns the start of a variable's name, which its relatives share.
+fn family(name: &str) -> &str {
+    name.split_once('_').map_or(name, |(family, _)| family)
+}
+
+/// Tells which table a variable or column with a certain name holds a row of.
+pub fn table_behind(name: &str) -> Option<Table> {
+    /// Parts of the ship whose columns hold an amount, and not a module.
+    const AMOUNTS: [&str; 3] = ["_HANGAR", "_CARGO", "_CREW"];
+    const PARTS: [(&str, Table); 12] = [
+        ("_NAME_SHI", Table::Ship),
+        ("_NAME_WEP", Table::Weapon),
+        ("_NAME_CV", Table::Cv),
+        ("_NAME_CHA", Table::Character),
+        ("_NAME_MD", Table::Module),
+        ("_CSET_", Table::Character),
+        ("_MSET_", Table::Module),
+        ("PS_SMAP_N", Table::MapS),
+        ("PS_SMAP_L", Table::MapS),
+        ("PS_SMAP_D_LAST", Table::MapS),
+        ("MS_LINK", Table::MapS),
+        ("ML_LIST", Table::MapS),
+    ];
+
+    if name.contains("_MSET_") && AMOUNTS.iter().any(|amount| name.ends_with(amount)) {
+        return None;
+    }
+
+    PARTS
+        .iter()
+        .find(|(part, _)| name.contains(part))
+        .map(|(_, table)| *table)
 }
 
 /// Finds the first nameplate with the same picture.
@@ -106,7 +243,7 @@ const fn name_character(code: u8) -> char {
         0..=9 => (b'0' + code) as char,
         10..=35 => (b'A' + code - 10) as char,
         36..=61 => (b'a' + code - 36) as char,
-        0x40 => ' ',
+        0x40 | 0x79 => ' ',
         _ => char::REPLACEMENT_CHARACTER,
     }
 }

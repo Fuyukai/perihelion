@@ -48,6 +48,27 @@ button.way.not_taken:hover { opacity: 1 }
 .cutscene { margin: 12px 0 4px; padding: 3px 0; border-bottom: 1px solid var(--line); color: var(--dim) } .cutscene b { color: var(--ink); font-weight: 600 }
 .onscreen { margin: 0 -10px; padding: 0 10px; box-shadow: inset 3px 0 var(--go); background: var(--gobg) }
 .command { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 20px } .command code { overflow-wrap: anywhere }
+
+#tabs { flex: none; display: flex; gap: 4px; padding: 8px 20px 0; border-bottom: 1px solid var(--line) }
+#tabs button { border: 0; background: none; border-bottom: 2px solid transparent; border-radius: 0; color: var(--dim) }
+#tabs button.on { border-color: var(--go); color: var(--ink); font-weight: 600 }
+#state { flex: 1; min-height: 0; display: flex; flex-direction: column }
+#top[hidden], #body[hidden], #state[hidden] { display: none }
+body.state { grid-template-columns: 320px minmax(0, 1fr) 0 } body.state aside { display: none }
+#ask { flex: none; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 20px; font-size: 14px }
+#ask input, #ask select { font: inherit; padding: 4px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit }
+#ask input { width: 230px }
+#found { flex: 1; min-height: 0; overflow: auto; padding: 0 20px 30px }
+.fact { display: grid; grid-template-columns: minmax(150px, 2fr) minmax(0, 3fr); gap: 4px 16px; padding: 3px 6px; border-bottom: 1px solid var(--line); font-size: 14px }
+.fact.changed { background: var(--gobg) } .fact > * { overflow-wrap: anywhere } .fact s { color: var(--dim) }
+.fact.known { grid-template-columns: minmax(150px, 2fr) minmax(0, 2fr) 90px minmax(0, 3fr) }
+.cards { columns: 360px; column-gap: 12px }
+.card { break-inside: avoid; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--pane); padding: 8px 10px } .card .fact { grid-template-columns: 120px minmax(0, 1fr) } .card .fact:last-child { border: 0 }
+.card h3 { font-size: 15px; font-weight: 600; margin: 0 6px 6px }
+.table { height: 100%; display: grid; grid-template-columns: minmax(200px, 1fr) minmax(0, 2fr); gap: 16px }
+.table > div { overflow: auto; min-height: 0 }
+.entry { display: flex; justify-content: space-between; gap: 10px; width: 100%; text-align: left; border: 0; border-radius: 5px; background: none; padding: 2px 7px; font-size: 14px }
+.entry:hover { background: var(--line) } .entry.on { background: var(--gobg) } .entry.changed span:first-child::after { content: " •"; color: var(--change) }
 .set { padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 13px } .set div { display: flex; justify-content: space-between; gap: 10px } .set code { overflow-wrap: anywhere }
 
 dialog { width: min(900px, 90vw); height: 84vh; border: 1px solid var(--line); border-radius: 10px; background: var(--pane); color: inherit; padding: 0 }
@@ -75,8 +96,30 @@ dialog mark { background: var(--gobg); color: inherit; display: block }
 </header>
 <nav id="nav"></nav>
 <main>
+  <div id="tabs" title="V goes back and forth between the script and the state">
+    <button data-tab="script">Script</button>
+    <button data-tab="changes">Changes</button>
+    <button data-tab="player">Player</button>
+    <button data-tab="variables">Variables</button>
+    <button data-tab="tables">Tables</button>
+  </div>
   <div id="top"></div>
   <div id="body"></div>
+  <div id="state" hidden>
+    <div id="ask">
+      <select id="table" hidden></select>
+      <input id="search" placeholder="Search names…" autocomplete="off">
+      <label>Compared with <select id="since">
+        <option value="step">before this step</option>
+        <option value="scene">the start of the scene</option>
+        <option value="start">the start of the game</option>
+        <option value="mark" disabled>the mark</option>
+      </select></label>
+      <button id="mark" title="Later moments can be compared with this one">Mark this moment</button>
+      <span id="compared" class="dim"></span>
+    </div>
+    <div id="found"></div>
+  </div>
 </main>
 <aside id="side"></aside>
 <dialog id="script">
@@ -90,6 +133,8 @@ const escape = text => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;')
 const link = (at, text) => at === null ? escape(text) : '<a data-go="' + at + '">' + escape(text) + '</a>';
 
 let view, looked = null, busy = false, queued = null;
+let tab = 'script', lastTab = 'player', mark = null, asked = 0;
+const question = { find: '', table: 0, row: 0, column: null };
 
 /* While a request runs, only the latest of the ones that follow is kept. */
 async function send(request) {
@@ -157,6 +202,69 @@ function drawLines() {
   return lines.slice(0, start).join('') + '<div class="onscreen">' + lines.slice(start, end).join('') + '</div>' + lines.slice(end).join('');
 }
 
+/* The state of the game. Only the latest answer counts. */
+async function ask() {
+  if (tab === 'script') return;
+  const number = ++asked;
+  const since = $('since').value === 'mark' ? { moment: mark } : $('since').value;
+  try {
+    const reply = await fetch('/state', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...question, part: tab, since }) });
+    if (!reply.ok) throw new Error(await reply.text());
+    const state = await reply.json();
+    if (number === asked) drawState(state);
+  } catch (problem) {
+    $('compared').textContent = 'No answer: ' + problem.message;
+  }
+}
+
+function drawWorth(worth) {
+  const number = worth.value === null ? '' : '<code class="value">' + worth.value + '</code>' + (worth.text ? ' ' : '');
+  return number + escape(worth.text) || '<span class="dim">none</span>';
+}
+
+function drawFact(fact, name = escape(fact.name), rest = '', kind = '') {
+  const was = fact.was ? '<s>' + drawWorth(fact.was) + '</s> → ' : '';
+  return '<div class="fact ' + kind + (fact.was ? ' changed' : '') + '"><span>' + name + '</span><span>' + was + drawWorth(fact.now) + '</span>' + rest + '</div>';
+}
+
+const drawMore = (shown, total) => total > shown ? '<p class="dim">' + (total - shown) + ' more. A search narrows them down.</p>' : '';
+const drawNone = text => '<p class="dim">' + text + '</p>';
+
+function drawTable(state) {
+  $('table').innerHTML = state.tables.map((name, number) => '<option value="' + number + '"' + (number === state.table ? ' selected' : '') + '>' + name + '</option>').join('');
+  const head = state.column === null ? 'Rows' : 'Rows, with ' + escape(state.column) + ' <a data-column="">hide</a>';
+  const rows = state.rows.map(entry => '<button class="entry' + (entry.row === state.row ? ' on' : '') + (entry.changed ? ' changed' : '')
+    + '" data-row="' + entry.row + '"><span><span class="dim">' + entry.row + '</span> ' + escape(entry.name) + '</span>' + (entry.value ? '<span>' + drawWorth(entry.value) + '</span>' : '') + '</button>').join('');
+  const cells = state.cells.map(cell => drawFact(cell, '<a data-column="' + cell.column + '" title="Show this column for every row">' + escape(cell.name) + '</a>')).join('');
+  return '<div class="table"><div><h2>' + head + '</h2>' + rows + '</div><div><h2>' + escape(state.title) + '</h2>' + cells + '</div></div>';
+}
+
+function drawState(state) {
+  $('compared').innerHTML = state.since.at === view.position ? '' : link(state.since.at, state.since.text);
+  const scroll = [...document.querySelectorAll('#found, .table > div')].map(part => part.scrollTop);
+  const facts = list => list.map(fact => drawFact(fact)).join('');
+  $('found').innerHTML = {
+    changes: () => state.groups.map(group => '<h2>' + escape(group.title) + '</h2>' + facts(group.facts) + drawMore(group.facts.length, group.total)).join('') || drawNone('Nothing changed.'),
+    player: () => '<div class="cards">' + state.cards.map(card => '<div class="card"><h3>' + escape(card.title) + ' <span class="dim">' + escape(card.subtitle) + '</span></h3>' + facts(card.facts) + '</div>').join('') + '</div>',
+    variables: () => state.variables.map(known => drawFact(known, '<code title="Variable ' + known.id + '">' + escape(known.name) + '</code>', '<span class="dim">' + known.kind + '</span><span>' + link(known.source.at, known.source.text) + '</span>', 'known')).join('')
+      + drawMore(state.variables.length, state.total) || drawNone('No variable has such a name.'),
+    tables: () => drawTable(state),
+  }[state.part]();
+  document.querySelectorAll('#found, .table > div').forEach((part, number) => part.scrollTop = scroll[number] || 0);
+}
+
+function show(name) {
+  if (name !== 'script') lastTab = name;
+  if (name !== tab) $('found').innerHTML = '';
+  tab = name;
+  $('top').hidden = $('body').hidden = tab !== 'script';
+  $('state').hidden = tab === 'script';
+  document.body.classList.toggle('state', tab !== 'script');
+  $('table').hidden = tab !== 'tables';
+  for (const button of document.querySelectorAll('[data-tab]')) button.classList.toggle('on', button.dataset.tab === tab);
+  ask();
+}
+
 function draw() {
   let current = 0;
   view.visits.forEach((visit, number) => { if (visit.at <= view.position) current = number });
@@ -177,7 +285,7 @@ function draw() {
 
   $('body').innerHTML = view.title === view.visits[current].scene ? '' : '<h2>What happens here</h2>' + (drawLines() || '<p class="dim">Nothing. It only decides where to go.</p>');
   $('side').innerHTML = '<h2>Values behind it</h2>' + (view.values.map(value =>
-    '<div class="set"><div><code>' + escape(value.name) + '</code><code class="value">' + value.value + '</code></div>' + link(value.source.at, value.source.text) + '</div>').join('')
+    '<div class="set"><div><code><a data-search="' + escape(value.name) + '" title="Find it among the variables">' + escape(value.name) + '</a></code><code class="value">' + value.value + '</code></div>' + link(value.source.at, value.source.text) + '</div>').join('')
     || '<p class="dim">No condition here.</p>');
   if (looked !== view.position) $('top').scrollTop = $('body').scrollTop = 0;
   looked = view.position;
@@ -194,6 +302,8 @@ function draw() {
   document.querySelector('[data-do=now]').disabled = !behind;
 
   (document.querySelector('.row.on') || document.querySelector('.visit.on'))?.scrollIntoView({ block: 'center' });
+  if (mark > view.now) { mark = null; $('since').value = 'step'; $('since').options[3].disabled = true }
+  ask();
 }
 
 async function read(group) {
@@ -210,18 +320,23 @@ async function read(group) {
 }
 
 addEventListener('click', event => {
-  const target = event.target.closest('[data-do], [data-go], [data-choose], [data-read]');
+  const target = event.target.closest('[data-do], [data-go], [data-choose], [data-read], [data-tab], [data-row], [data-column], [data-search]');
   if (!target) return;
-  const { do: action, go, choose, read: group } = target.dataset;
-  if (action) send({ do: action });
+  const { do: action, go, choose, read: group, tab: name, row, column, search } = target.dataset;
+  if (name) { target.blur(); show(name) }
+  else if (row) { question.row = +row; ask() }
+  else if (column !== undefined) { question.column = column === '' ? null : +column; ask() }
+  else if (search) { $('search').value = question.find = search; show('variables') }
+  else if (action) send({ do: action });
   else if (go) send({ do: 'go', to: +go });
   else if (choose) send({ do: 'choose', choice: +choose });
   else if (group) read(+group);
 });
 
 addEventListener('keydown', event => {
-  if (event.target.matches('input') || $('script').open || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (event.target.matches('input, select') || $('script').open || event.ctrlKey || event.metaKey || event.altKey) return;
   if (event.key === ' ' && view.playback !== 'unavailable') { event.preventDefault(); play(); return }
+  if (event.key === 'v') { show(tab === 'script' ? lastTab : 'script'); return }
   const action = { ArrowRight: 'step', ArrowLeft: 'back', d: 'next_decision', D: 'last_decision', s: 'next_scene', S: 'last_scene', o: 'leave', O: 'caller', End: 'now' }[event.key];
   if (action) { event.preventDefault(); document.querySelector('[data-do=' + action + ']').click(); return }
   const way = view.ways[event.key - 1];
@@ -237,6 +352,16 @@ $('find').onchange = event => {
   event.target.value = '';
   event.target.blur();
 };
+$('search').oninput = event => { question.find = event.target.value; ask() };
+$('since').onchange = event => { event.target.blur(); ask() };
+$('table').onchange = event => { Object.assign(question, { table: +event.target.value, row: 0, column: null }); event.target.blur(); ask() };
+$('mark').onclick = event => {
+  mark = view.position;
+  $('since').options[3].disabled = false;
+  $('since').value = 'mark';
+  event.target.blur();
+  ask();
+};
 $('run').onclick = () => { const group = +$('script').dataset.group; $('script').close(); send({ do: 'run', group }) };
 $('close').onclick = () => $('script').close();
 $('script').onclose = () => document.activeElement?.blur();
@@ -245,6 +370,7 @@ $('restart').onclick = () => { if (confirm('Start the game again? This clears th
 fetch('/groups').then(reply => reply.json()).then(groups => {
   $('groups').innerHTML = groups.map(group => '<option value="0x' + group.id.toString(16) + ' ' + escape(group.name) + '">' + escape(group.original) + '</option>').join('');
 });
+show(tab);
 send({ do: 'look' });
 
 /* The game goes on in its window, so look again whenever something is new. */

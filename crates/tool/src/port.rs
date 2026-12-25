@@ -2,10 +2,10 @@ use std::{error::Error, fs};
 
 use perihelion_game::{Game, GameData, Input, Mode, Motion, Panel, Port, World};
 use perihelion_savestate::Memory;
-use perihelion_script::{Scene, ScriptHost};
+use perihelion_script::{Scene, ScriptHost, Table};
 
 use crate::{
-    emulated::{EmulatedHost, TABLES},
+    emulated::EmulatedHost,
     recording::recorded_scene,
     travel::{Replay, numbers},
 };
@@ -92,7 +92,7 @@ pub fn report(data: &GameData, game: &Game, original: &EmulatedHost) {
         );
     }
 
-    for table in TABLES {
+    for table in Table::ALL {
         let ours = game.world.table(table);
         let [rows, columns] =
             [ours.rows(), ours.columns()].map(|size| i32::try_from(size).unwrap_or(i32::MAX));

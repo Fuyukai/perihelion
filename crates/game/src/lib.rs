@@ -66,4 +66,4 @@ pub use table::DataTable;
 pub use title::Title;
 pub use title_menu::{Label, Page, TitleMenu};
 pub use voyage::{Gauges, Scenery, Unit, Voyage};
-pub use world::{Reel, World, WorldHost};
+pub use world::{POST_COUNT, Reel, SHIP_COUNT, Ship, World, WorldHost};

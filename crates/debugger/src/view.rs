@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use perihelion_game::{Battle, Choice, Game, Melee, Pending, WorldHost};
 use perihelion_script::{
-    Command, Comparison, Condition, Engine, Join, Line, Next, Operand, Segment, StepReason,
+    Command, Comparison, Condition, Engine, Join, Line, Next, Operand, Segment, StepReason, Table,
     TextPart, Transfer, VariableKind,
 };
 use serde::Serialize;
@@ -91,9 +91,9 @@ struct OutlineRow {
 
 /// A place in the history.
 #[derive(Debug, Serialize)]
-struct Link {
-    at: Option<usize>,
-    text: String,
+pub(crate) struct Link {
+    pub(crate) at: Option<usize>,
+    pub(crate) text: String,
 }
 
 /// Whether a way onward is the one that is taken.
@@ -168,15 +168,18 @@ impl View {
     }
 }
 
-struct Describer<'session> {
-    session: &'session Session,
+/// Puts a moment into words.
+pub(crate) struct Describer<'session> {
+    pub(crate) session: &'session Session,
     record: &'session Record,
-    before: Game,
-    after: Game,
+    /// The game right before what happens at the moment.
+    pub(crate) before: Game,
+    /// The game right after it.
+    pub(crate) after: Game,
 }
 
 impl<'session> Describer<'session> {
-    fn new(session: &'session Session) -> Self {
+    pub(crate) fn new(session: &'session Session) -> Self {
         let record = &session.history.records()[session.position];
         let before = session.game();
         let mut after = before.clone();
@@ -393,6 +396,10 @@ impl<'session> Describer<'session> {
                 .nth(usize::try_from(reply).unwrap_or_default())
                 .unwrap_or_else(|| choice.to_string()),
             (Choice::RunGroup(group), _) => format!("run {} by hand", self.group_name(group)),
+            (Choice::Pick(row), _) => {
+                let name = self.session.phrasing.row(Table::MapS, row.into());
+                name.map_or_else(|| choice.to_string(), |name| format!("Pick {name}"))
+            }
             _ => choice.to_string(),
         }
     }
@@ -864,7 +871,7 @@ impl<'session> Describer<'session> {
     }
 
     /// Finds where a variable received its current value.
-    fn source(&self, variable: u16) -> Link {
+    pub(crate) fn source(&self, variable: u16) -> Link {
         let position = self.session.position;
         let records = self.session.history.records();
         let asked = self.record.segment.is_some_and(|id| {

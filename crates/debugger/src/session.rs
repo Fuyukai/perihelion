@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     History,
+    state::{Question, State},
     view::{Options, View},
 };
 
@@ -419,6 +420,11 @@ impl Session {
     /// Describes the current moment.
     pub fn view(&self) -> View {
         View::new(self)
+    }
+
+    /// Describes a part of the state of the game at the current moment.
+    pub fn state(&self, question: &Question) -> State {
+        State::new(self, question)
     }
 
     /// Returns every script group.

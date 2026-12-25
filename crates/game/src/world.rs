@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use perihelion_script::{Effect, NativeField, Operand, ScriptHost, ScriptState, Table};
+use perihelion_script::{Effect, NativeField, Operand, ScriptHost, ScriptState, Table, read_name};
 
 use crate::{
     Area, Bookmark, Card, Category, DataTable, Dice, Errand, GameData, PlayTime, Route,
@@ -8,14 +8,73 @@ use crate::{
     sounds::{Sounds, recording},
 };
 
-const UNIDENTIFIED_COUNT: usize = 35;
+/// Posts on the flagship that people can have.
+pub const POST_COUNT: usize = 35;
 /// Ships that the player can have.
-pub(crate) const SHIP_COUNT: usize = 10;
+pub const SHIP_COUNT: usize = 10;
 /// Size of the record of a ship.
 pub(crate) const SHIP_SIZE: usize = 0x174;
+const SHIP_NAME_LENGTH: usize = 12;
 const SHIP_TYPE: usize = 0x0c;
-const SHIP_VALUE_A: usize = 0x10;
-const SHIP_VALUE_B: usize = 0x14;
+const SHIP_ORDER: usize = 0x10;
+const SHIP_PLACE: usize = 0x14;
+const SHIP_WEAPONS: usize = 0x18;
+const WEAPON_COUNT: usize = 5;
+const SHIP_FIGHTERS: usize = 0x2c;
+const SHIP_FIGHTER_COUNT: usize = 0x30;
+const SHIP_MODULES: usize = 0x34;
+const MODULE_COUNT: usize = 40;
+
+/// One of the player's ships, with what is on board. Everything is a row of its table, and zero
+/// or less stands for nothing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Ship {
+    /// Its name, unless it still has the one that new ships of its type get.
+    pub name: Option<String>,
+    /// What it is.
+    pub kind: i32,
+    /// Its number in the fleet. The flagship has 1, and ships outside of the fleet 0.
+    pub order: i32,
+    /// Its place in the formation, row by row, each from the back to the front.
+    pub place: i32,
+    /// Its weapons.
+    pub weapons: [i32; WEAPON_COUNT],
+    /// Its fighters.
+    pub fighters: i32,
+    /// How many of them it has.
+    pub fighter_count: i32,
+    /// Its modules.
+    pub modules: Vec<i32>,
+}
+
+impl Ship {
+    /// Reads the record of a ship, or returns nothing if it is empty.
+    fn read(data: &GameData, record: &[u8; SHIP_SIZE]) -> Option<Self> {
+        let number = |at: usize| ship_number(record, at);
+        let kind = number(SHIP_TYPE);
+        if kind <= 0 {
+            return None;
+        }
+
+        // The names of new ships are still those of the Japanese version, in its characters.
+        let name = &record[..SHIP_NAME_LENGTH];
+        let is_new = data.ship(kind).is_some_and(|new| new.starts_with(name));
+
+        Some(Self {
+            name: (!is_new).then(|| read_name(name)),
+            kind,
+            order: number(SHIP_ORDER),
+            place: number(SHIP_PLACE),
+            weapons: std::array::from_fn(|at| number(SHIP_WEAPONS + at * 4)),
+            fighters: number(SHIP_FIGHTERS),
+            fighter_count: number(SHIP_FIGHTER_COUNT),
+            modules: (0..MODULE_COUNT)
+                .map(|at| number(SHIP_MODULES + at * 4))
+                .filter(|module| *module > 0)
+                .collect(),
+        })
+    }
+}
 
 /// The first row of the party table for the player's own ships, where a script finds them.
 pub(crate) const FIRST_MUSTERED: i32 = 10;
@@ -45,7 +104,9 @@ pub enum Reel {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct World {
     tables: Vec<Arc<DataTable>>,
-    pub(crate) unidentified: [i32; UNIDENTIFIED_COUNT],
+    /// Who has each post on the flagship, as rows of the table of characters. Zero stands for
+    /// nobody.
+    pub crew: [i32; POST_COUNT],
     pub(crate) ships: Arc<[[u8; SHIP_SIZE]; SHIP_COUNT]>,
     /// The region of space in which the game takes place.
     pub area: Area,
@@ -105,7 +166,7 @@ impl World {
 
         Self {
             tables: data.tables.clone(),
-            unidentified: [0; UNIDENTIFIED_COUNT],
+            crew: [0; POST_COUNT],
             ships: Arc::new([ship; SHIP_COUNT]),
             area: Area::default(),
             highlights: [0; 32],
@@ -160,6 +221,11 @@ impl World {
         self.table(table).get(row, column.into()).into()
     }
 
+    /// Returns one of the player's ships, if there is one with this number.
+    pub fn ship(&self, data: &GameData, record: usize) -> Option<Ship> {
+        Ship::read(data, self.ships.get(record)?)
+    }
+
     /// Replaces the record of one of the player's ships with one from a running original.
     pub fn restore_ship(&mut self, record: i32, bytes: &[u8]) {
         if let Some(ship) = self.ship_bytes(record) {
@@ -177,12 +243,11 @@ impl World {
     /// Returns the name of the flagship, as character numbers.
     pub fn ship_name(&self) -> &[u8] {
         const BLANK: u8 = b'y';
-        const NAME_LENGTH: usize = 12;
 
         let name = self
             .flagships()
             .next_back()
-            .map_or(&[][..], |ship| &ship[..NAME_LENGTH]);
+            .map_or(&[][..], |ship| &ship[..SHIP_NAME_LENGTH]);
         let end = name.iter().rposition(|code| *code != BLANK);
         &name[..end.map_or(0, |end| end + 1)]
     }
@@ -203,7 +268,7 @@ impl World {
         const FLAGSHIP: i32 = 1;
 
         self.ships.iter().filter(|ship| {
-            ship_number(ship, SHIP_TYPE) > 0 && ship_number(ship, SHIP_VALUE_A) == FLAGSHIP
+            ship_number(ship, SHIP_TYPE) > 0 && ship_number(ship, SHIP_ORDER) == FLAGSHIP
         })
     }
 
@@ -272,13 +337,6 @@ impl World {
         reason = "cells have sixteen bits"
     )]
     fn enter_ship(&mut self, data: &GameData, row: i32, ship: &[u8; SHIP_SIZE], muster: Muster) {
-        // Offsets in the record of a ship.
-        const CREW: usize = 0x18;
-        const FIGHTERS: usize = 0x2c;
-        const FIGHTER_COUNT: usize = 0x30;
-        const MODULES: usize = 0x34;
-        const MODULE_COUNT: usize = 40;
-
         // Kinds of modules that add something, and the variables with what they add to.
         const HANGAR: i32 = 9;
         const STORE: i32 = 11;
@@ -290,13 +348,13 @@ impl World {
         const TYPE: usize = 733;
         const COLUMN: usize = 9;
         const LINE: usize = 4;
-        const CREW_COLUMNS: [usize; 5] = [103, 97, 109, 115, 88];
+        const WEAPON_COLUMNS: [usize; WEAPON_COUNT] = [103, 97, 109, 115, 88];
         const MODULE_COLUMNS: [usize; 39] = [
             401, 400, 399, 398, 397, 151, 150, 149, 148, 147, 146, 145, 144, 143, 142, 141, 140,
             139, 138, 137, 136, 135, 134, 132, 130, 128, 127, 126, 125, 124, 123, 122, 121, 120,
             119, 118, 133, 131, 129,
         ];
-        const UNIDENTIFIED_COLUMNS: [usize; UNIDENTIFIED_COUNT] = [
+        const POST_COLUMNS: [usize; POST_COUNT] = [
             87, 86, 85, 84, 83, 82, 81, 78, 77, 76, 80, 79, 75, 64, 63, 62, 74, 73, 45, 44, 43, 56,
             55, 54, 53, 52, 50, 47, 42, 51, 49, 46, 48, 41, 40,
         ];
@@ -322,28 +380,28 @@ impl World {
             return;
         }
 
-        let is_flagship = number(SHIP_VALUE_A);
-        let place = number(SHIP_VALUE_B);
+        let order = number(SHIP_ORDER);
+        let place = number(SHIP_PLACE);
         let mut cells = vec![
-            (FLAGSHIP, is_flagship),
+            (FLAGSHIP, order),
             (TYPE, kind),
             (
                 SITUATION,
-                i32::from(muster == Muster::Inspection || is_flagship != 0),
+                i32::from(muster == Muster::Inspection || order != 0),
             ),
             (COLUMN, 2 - place % 3),
             (LINE, place / 3),
         ];
-        cells.extend(CREW_COLUMNS.iter().enumerate().map(|(at, id)| {
-            let member = number(CREW + at * 4);
-            (*id, if member == -1 { 0 } else { member })
+        cells.extend(WEAPON_COLUMNS.iter().enumerate().map(|(at, id)| {
+            let weapon = number(SHIP_WEAPONS + at * 4);
+            (*id, if weapon == -1 { 0 } else { weapon })
         }));
 
         let class = ships(SHIP_CLASS);
         let [mut room, mut quarters] = [0_i32, 0_i32];
         let mut fitted = [0; MODULE_COLUMNS.len()];
         for at in 0..MODULE_COUNT {
-            let module = number(MODULES + at * 4);
+            let module = number(SHIP_MODULES + at * 4);
             if module <= 0 {
                 continue;
             }
@@ -370,7 +428,7 @@ impl World {
         cells.extend(MODULE_COLUMNS.into_iter().zip(fitted));
         cells.push((CREW_LIMIT, ships(SHIP_CREW).wrapping_add(quarters)));
 
-        let fighters = number(FIGHTERS).max(0);
+        let fighters = number(SHIP_FIGHTERS).max(0);
         let size = self.table(Table::Cv).get(fighters, column(FIGHTER_SIZE));
         let limit = room.checked_div(size.into()).unwrap_or_default();
         cells.push((FIGHTER_TYPE, fighters));
@@ -379,15 +437,17 @@ impl World {
             if fighters == 0 {
                 0
             } else {
-                number(FIGHTER_COUNT).max(0).min(limit)
+                number(SHIP_FIGHTER_COUNT).max(0).min(limit)
             },
         ));
-        cells.extend(UNIDENTIFIED_COLUMNS.into_iter().zip(self.unidentified.map(
-            |value| match muster {
-                Muster::Voyage => value.max(0),
-                Muster::Inspection => 0,
-            },
-        )));
+        cells.extend(
+            POST_COLUMNS
+                .into_iter()
+                .zip(self.crew.map(|value| match muster {
+                    Muster::Voyage => value.max(0),
+                    Muster::Inspection => 0,
+                })),
+        );
 
         let party = self.table_mut(Table::Party);
         for (id, value) in cells {
@@ -490,16 +550,16 @@ impl ScriptHost for WorldHost<'_> {
 
     fn native_field(&self, field: NativeField) -> i32 {
         let (record, offset) = match field {
-            NativeField::Unidentified(index) => {
+            NativeField::Post(index) => {
                 return usize::try_from(index)
                     .ok()
-                    .and_then(|index| self.world.unidentified.get(index))
+                    .and_then(|index| self.world.crew.get(index))
                     .copied()
                     .unwrap_or_default();
             }
             NativeField::ShipType(record) => (record, SHIP_TYPE),
-            NativeField::ShipValueA(record) => (record, SHIP_VALUE_A),
-            NativeField::ShipValueB(record) => (record, SHIP_VALUE_B),
+            NativeField::ShipOrder(record) => (record, SHIP_ORDER),
+            NativeField::ShipPlace(record) => (record, SHIP_PLACE),
         };
 
         usize::try_from(record)
@@ -511,18 +571,18 @@ impl ScriptHost for WorldHost<'_> {
 
     fn set_native_field(&mut self, field: NativeField, value: i32) {
         let (record, offset) = match field {
-            NativeField::Unidentified(index) => {
+            NativeField::Post(index) => {
                 let cell = usize::try_from(index)
                     .ok()
-                    .and_then(|index| self.world.unidentified.get_mut(index));
+                    .and_then(|index| self.world.crew.get_mut(index));
                 if let Some(cell) = cell {
                     *cell = value;
                 }
                 return;
             }
             NativeField::ShipType(record) => (record, SHIP_TYPE),
-            NativeField::ShipValueA(record) => (record, SHIP_VALUE_A),
-            NativeField::ShipValueB(record) => (record, SHIP_VALUE_B),
+            NativeField::ShipOrder(record) => (record, SHIP_ORDER),
+            NativeField::ShipPlace(record) => (record, SHIP_PLACE),
         };
 
         if let Some(ship) = self.world.ship_bytes(record) {
@@ -555,8 +615,8 @@ impl ScriptHost for WorldHost<'_> {
                     _ => self.unhandled.push(effect),
                 }
 
-                self.set_native_field(NativeField::ShipValueA(record), 0);
-                self.set_native_field(NativeField::ShipValueB(record), 0);
+                self.set_native_field(NativeField::ShipOrder(record), 0);
+                self.set_native_field(NativeField::ShipPlace(record), 0);
             }
             Effect::UpdateUnlocks {
                 category,

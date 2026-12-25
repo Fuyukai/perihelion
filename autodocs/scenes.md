@@ -49,6 +49,26 @@ At the title menu (save state 3), all 17 tables equal `/data/tbl/*.bin` and all
 variables equal the defaults in the script file. Ship records are zero, except for
 a type of -1.
 
+## Records of the player's ships
+
+There are ten, of 0x174 bytes each:
+
+| Offset | Contents |
+|---|---|
+| `0x00` | Name, 12 characters. `0x79` is a blank |
+| `0x0c` | Type. Zero or less means that there is no ship |
+| `0x10` | Number in the fleet. The flagship has 1, and ships outside of the fleet 0 |
+| `0x14` | Place in the formation |
+| `0x18` | Five weapons |
+| `0x2c` | Type and number of fighters |
+| `0x34` | 40 modules |
+
+The names in `/data/defship` are still those of the Japanese version. From `0x24` on, its characters are
+katakana, where the American version has small letters. A ship keeps such a name until it gets
+another one, so the debugger shows the type of the ship instead.
+
+The crew is kept apart from the ships, as 35 posts on the flagship.
+
 ## Native effects of scripts
 
 | Effect | State |

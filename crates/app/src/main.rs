@@ -28,7 +28,8 @@ struct Arguments {
     /// Path to the ROM image.
     #[arg(long, env = "PERIHELION_ROM")]
     rom: PathBuf,
-    /// Directory with translated names, in `script-group-names-en.txt` and `scene_names.json`.
+    /// Directory with names, in `script-group-names-en.txt`, `scene_names.json`, and
+    /// `record-names-en.json`.
     #[arg(long, env = "PERIHELION_NAMES")]
     names: Option<PathBuf>,
     /// Address at which the debugger can be opened.
@@ -47,16 +48,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     let rom = Arc::new(Rom::open(&arguments.rom)?);
     let data = GameData::load(Arc::clone(&rom))?;
 
-    let mut labels = data.script.labels().clone();
+    let mut phrasing = Phrasing::new(&data.script, data.variables.clone(), data.speakers.clone());
     if let Some(directory) = &arguments.names {
-        names::translate(&mut labels, directory)?;
+        names::translate(&mut phrasing, directory)?;
     }
 
-    let phrasing = Phrasing {
-        variables: data.variables.clone(),
-        speakers: data.speakers.clone(),
-        labels,
-    };
     let path = arguments
         .save
         .or_else(storage::default_path)

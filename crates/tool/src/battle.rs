@@ -4,9 +4,9 @@ use std::{error::Error, fs::File, io::BufRead, io::BufReader, path::Path, sync::
 
 use perihelion_game::{Card, Dice, GameData, World, WorldHost};
 use perihelion_savestate::Memory;
-use perihelion_script::{Effect, Engine, Next, ScriptState};
+use perihelion_script::{Effect, Engine, Next, ScriptState, Table};
 
-use crate::emulated::{EmulatedHost, TABLES};
+use crate::emulated::EmulatedHost;
 
 /// The script group that each step runs.
 const STEP_SCRIPT: u16 = 0x137;
@@ -165,7 +165,7 @@ fn compare(data: &GameData, original: &Moment, ours: &Moment) -> Vec<String> {
         }
     }
 
-    for table in TABLES {
+    for table in Table::ALL {
         let [theirs, mine] = [original, ours].map(|moment| moment.world.table(table));
         for row in 0..theirs.rows() {
             for column in 0..theirs.columns() {

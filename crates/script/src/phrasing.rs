@@ -1,8 +1,8 @@
 use std::fmt::Display;
 
 use crate::{
-    BinaryOp, Command, Condition, Destination, Join, Labels, Operand, Relation, SpeakerNames,
-    TextPart, VariableNames,
+    BinaryOp, ColumnNames, Command, Condition, Destination, Join, Labels, Operand, Relation,
+    RowNames, Script, SpeakerNames, Table, TextPart, VariableNames,
 };
 
 /// A readable line that describes part of a segment.
@@ -40,9 +40,24 @@ pub struct Phrasing {
     pub speakers: SpeakerNames,
     /// Labels of everything else.
     pub labels: Labels,
+    /// Names of the rows of tables.
+    pub rows: RowNames,
+    /// Names of the columns of tables.
+    pub columns: ColumnNames,
 }
 
 impl Phrasing {
+    /// Uses the developers' names. Rows of tables have none, except for people.
+    pub fn new(script: &Script, variables: VariableNames, speakers: SpeakerNames) -> Self {
+        Self {
+            columns: ColumnNames::new(script, &variables),
+            variables,
+            speakers,
+            labels: script.labels().clone(),
+            rows: RowNames::default(),
+        }
+    }
+
     /// Lays out a segment's commands and dialogue in the order they are read.
     pub fn lines(&self, parts: &[TextPart]) -> Vec<Line> {
         let mut lines = Vec::new();
@@ -156,6 +171,14 @@ impl Phrasing {
         self.speakers
             .get(character.nameplate)
             .map_or_else(|| character.label.clone(), str::to_owned)
+    }
+
+    /// Returns the name of what a row of a table describes.
+    pub fn row(&self, table: Table, row: i32) -> Option<&str> {
+        match table {
+            Table::Character => self.speakers.of_character(row),
+            _ => self.rows.get(table, row),
+        }
     }
 
     /// Returns the number and label of a script group.
