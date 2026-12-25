@@ -3,6 +3,7 @@
 | Document | Contents |
 |---|---|
 | [next.md](next.md) | Where to continue, and what is open |
+| [story-debugger.md](story-debugger.md) | The next phase: a debugger that explains choices and side content |
 | [script-engine.md](script-engine.md) | How scripts work, and how our interpreter was checked |
 | [dialogue.md](dialogue.md) | How the dialogue scene works, and how ours was checked |
 | [star-map.md](star-map.md) | How the star map works, and how ours was checked |

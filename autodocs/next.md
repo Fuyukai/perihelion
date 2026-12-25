@@ -4,6 +4,11 @@ Last updated 2026-12-25. The script debugger works and has been tried by the
 owner. LOGO, LOGO2, MOVIE, TITLE, TITMENU, TEXT, MAP3, NAVI,
 MAP4, SPACEPORT, SAVE, CONFIG, LIBRARY, ENCOUNTER, GAME, RESULT, SHIPMENU, FORMATION, CHREDIT, SHIPEDIT, WEPEDIT, CVEDIT, STATUS, RANKING, HELPG, and PLAN play in a window, and the page follows them.
 
+## The next phase
+
+A debugger that explains the story: what choices change, and how to get side content. Start with step 1 of
+[story-debugger.md](story-debugger.md).
+
 ## TEXT scene
 
 - Layout, timed reveal, and choices run, and match the original on every pass that
