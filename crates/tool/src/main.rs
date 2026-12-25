@@ -22,6 +22,7 @@ mod sound;
 mod title;
 mod title_menu;
 mod travel;
+mod weapons;
 
 use std::{
     error::Error,
@@ -59,7 +60,7 @@ struct Travel {
     /// Trace written by `map_trace.py`, `navi_trace.py`, `port_trace.py`, `save_trace.py`,
     /// `title_trace.py`, `menu_trace.py`, `config_trace.py`, `library_trace.py`,
     /// `shipmenu_trace.py`, `formation_trace.py`, `plan_trace.py`, `crew_trace.py`,
-    /// or `modules_trace.py` in `autodocs/tools`.
+    /// `modules_trace.py`, or `weapons_trace.py` in `autodocs/tools`.
     trace: PathBuf,
     /// Directory that receives the screen that each pass draws.
     #[arg(long)]
@@ -106,6 +107,7 @@ impl Travel {
             Scene::Plan => blueprints::run(&replay, &data),
             Scene::CrewEdit => crew::run(&replay, &data),
             Scene::ShipEdit => modules::run(&replay, &data),
+            Scene::WeaponEdit => weapons::run(&replay, &data),
             Scene::Map4 => gates::run(&replay, &data),
             Scene::Encounter => encounter::run(&replay, &data),
             Scene::Game => fight::run(&replay, &data),
@@ -183,6 +185,8 @@ enum Action {
     Crew(Travel),
     /// Builds modules into a ship as in a save state, and compares each pass with the original.
     Modules(Travel),
+    /// Changes the weapons of a ship as in a save state, and compares each pass with the original.
+    Weapons(Travel),
     /// Replays a trace of the original's map of the galaxy, for comparison.
     Gates(Travel),
     /// Runs the rules of a battle from a trace of the original, for comparison.
@@ -288,6 +292,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         Action::Plan(travel) => travel.replay(rom, Scene::Plan)?,
         Action::Crew(travel) => travel.replay(rom, Scene::CrewEdit)?,
         Action::Modules(travel) => travel.replay(rom, Scene::ShipEdit)?,
+        Action::Weapons(travel) => travel.replay(rom, Scene::WeaponEdit)?,
         Action::Gates(travel) => travel.replay(rom, Scene::Map4)?,
         Action::Battle { state, trace } => {
             battle::run(&Arc::new(GameData::load(Arc::new(rom))?), &state, &trace)?;

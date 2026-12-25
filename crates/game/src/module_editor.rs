@@ -5,9 +5,9 @@ use perihelion_script::{ScriptState, Table};
 use crate::{
     Buttons, Choice, Face, GameData, Input, Inquiry, Part, World,
     button::hit,
+    drawer::{Drawer, DrawerStage},
     inquiry::Answers,
     purse::{credits, limit},
-    scroller::{Scroller, Track},
     sounds::{Reply, Sounds},
     world::{
         MODULE_COUNT, SHIP_MODULE_PLACES, SHIP_MODULES, SHIP_TYPE, set_ship_number, ship_number,
@@ -25,13 +25,6 @@ const ANSWERS: Answers = Answers {
     layer: FRAME,
     yes: 6,
 };
-
-/// Where the list is on the screen.
-const TOP: i32 = 32;
-const BOTTOM: i32 = 0x80;
-const ROW_HEIGHT: i32 = 24;
-/// Rows that the list has at least, and that fit on the screen.
-const FEWEST_ROWS: usize = 4;
 
 /// Kinds of modules. Those of which a ship can have several come last.
 const BRIDGE: i32 = 0;
@@ -61,9 +54,6 @@ const MARGIN: i32 = 28;
 /// Numbers of units in space for a pixel, and for the width of the screen.
 const PIXEL: f32 = 41.300_78;
 const SCREEN: f32 = 10_557.0;
-
-/// How bright the list becomes.
-const FULL_FADE: i32 = 31;
 
 /// How many groups of modules there are.
 pub const CATEGORY_COUNT: usize = 14;
@@ -227,19 +217,6 @@ pub enum ModuleQuestion {
     NeedsEngine,
 }
 
-/// What the player can do on the lower screen, unless there is a question.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ModuleStage {
-    /// They can move modules on the plan.
-    Plan,
-    /// The list appears.
-    Opening,
-    /// They can choose from the list.
-    List,
-    /// The list disappears.
-    Closing,
-}
-
 /// What the upper screen is about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Topic {
@@ -340,14 +317,8 @@ pub struct ModuleEditor {
     pub menu: Option<Trait>,
     /// The rows that are in view.
     pub rows: Vec<ModuleRow>,
-    /// How far the list has moved.
-    pub scroller: Scroller,
-    /// The chosen row.
-    pub chosen: usize,
-    /// How bright the list is, up to 31.
-    pub fade: i32,
-    /// What the player can do.
-    pub stage: ModuleStage,
+    /// The list of modules. The player can only change the plan while it is not there.
+    pub drawer: Drawer,
     /// A question to the player.
     pub inquiry: Option<Inquiry<ModuleQuestion>>,
     topic: Topic,
@@ -380,14 +351,6 @@ impl ModuleEditor {
             by: Trait::Category,
             value: None,
         };
-        let track = Track {
-            length: 0,
-            span: 72,
-            grip: 24,
-            top: TOP,
-            bottom: BOTTOM,
-            step: 2,
-        };
         let backup = numbers(&world.dock.backup[record], SHIP_MODULES)
             .filter(|number| *number != 0)
             .map(|number| (number, price(data, world, number, size)))
@@ -412,10 +375,7 @@ impl ModuleEditor {
             listed: selection,
             menu: None,
             rows: Vec::new(),
-            scroller: Scroller::new(track, 0),
-            chosen: 0,
-            fade: 0,
-            stage: ModuleStage::Opening,
+            drawer: Drawer::new(true),
             inquiry: None,
             topic: Topic::Nothing,
             pressed: [None; 4],
@@ -482,10 +442,9 @@ impl ModuleEditor {
 
     /// Tells whether nothing changes until the player does something.
     pub(crate) fn is_still(&self) -> bool {
-        let is_steady = matches!(self.stage, ModuleStage::Plan | ModuleStage::List);
         let is_asked = self.inquiry.is_none_or(|inquiry| inquiry.is_still());
 
-        is_steady && is_asked && self.held_at.is_none() && self.speed.abs() < 1.0
+        self.drawer.is_still() && is_asked && self.held_at.is_none() && self.speed.abs() < 1.0
     }
 
     /// Lists what the player can do. Modules that are not in their place yet can go to the first
@@ -562,26 +521,15 @@ impl ModuleEditor {
         let choice = if self.inquiry.is_some() {
             self.ask(data, seen, &mut world.sounds)
         } else {
-            match self.stage {
-                ModuleStage::Plan => {
+            match self.drawer.fade() {
+                DrawerStage::Closed => {
                     let choice = self.press(data, seen, &mut world.sounds);
                     choice.or(self.arrange(input.touch, &mut world.sounds))
                 }
-                ModuleStage::Opening => {
-                    self.fade = (self.fade + 2).min(FULL_FADE);
-                    if self.fade == FULL_FADE {
-                        self.stage = ModuleStage::List;
-                    }
+                DrawerStage::Opening | DrawerStage::Open => {
                     self.browse(data, money, [input, seen], &mut world.sounds)
                 }
-                ModuleStage::List => self.browse(data, money, [input, seen], &mut world.sounds),
-                ModuleStage::Closing => {
-                    self.fade = (self.fade - 2).max(0);
-                    if self.fade == 0 {
-                        self.stage = ModuleStage::Plan;
-                    }
-                    None
-                }
+                DrawerStage::Closing => None,
             }
         };
 
@@ -602,10 +550,7 @@ impl ModuleEditor {
             .into_iter()
             .filter(|module| self.selection.has(module))
             .collect();
-
-        let hidden = self.offers.len().saturating_sub(FEWEST_ROWS);
-        let hidden = i32::try_from(hidden).unwrap_or_default();
-        self.scroller.stretch(hidden * ROW_HEIGHT);
+        self.drawer.stretch(self.offers.len());
     }
 
     /// Goes through all modules whose blueprints the player has.
@@ -635,7 +580,7 @@ impl ModuleEditor {
 
     /// Tells whether the button for adding a module works.
     fn can_install(&self, money: i32) -> bool {
-        let Some((subject, offer)) = self.subject().zip(self.offers.get(self.chosen)) else {
+        let Some((subject, offer)) = self.subject().zip(self.offers.get(self.drawer.chosen)) else {
             return false;
         };
 
@@ -649,7 +594,7 @@ impl ModuleEditor {
     pub fn subject(&self) -> Option<Module> {
         match self.topic {
             Topic::Nothing => None,
-            Topic::Offer => self.offers.get(self.chosen).copied(),
+            Topic::Offer => self.offers.get(self.drawer.chosen).copied(),
             Topic::Fitting(at) => self.fittings.get(at).map(|fitting| fitting.module),
         }
     }
@@ -671,7 +616,7 @@ impl ModuleEditor {
         }
 
         let ends = [self.reach() as i32, 0];
-        let can_push = !matches!(self.stage, ModuleStage::Closing) && self.inquiry.is_none();
+        let can_push = !matches!(self.drawer.stage, DrawerStage::Closing) && self.inquiry.is_none();
         self.arrows = [(RIGHT, -PUSH), (LEFT, PUSH)].map(|(button, push)| {
             let end = ends[usize::from(button == LEFT)];
             if self.shift == end || self.held_at.is_some() {
@@ -732,7 +677,7 @@ impl ModuleEditor {
             REMOVE if !self.fittings.is_empty() => (PlanButton::Remove, None),
             CLEAR => (PlanButton::Clear, Some(ModuleQuestion::Clear)),
             ADD => {
-                self.stage = ModuleStage::Opening;
+                self.drawer.stage = DrawerStage::Opening;
                 sounds.reply(Reply::Press);
                 return None;
             }
@@ -966,28 +911,30 @@ impl ModuleEditor {
         const BY_CATEGORY: u8 = 3;
         const CLOSE: u8 = 4;
 
-        self.scroller.scroll(input);
+        self.drawer.scroller.scroll(input);
         self.rows = self.visible_rows(money);
-        self.choose_row(input.tap, sounds);
+        if self.drawer.choose(input, self.offers.len()) {
+            sounds.reply(Reply::Press);
+        }
 
         let mut touched = seen.tap.map_or(0, |tap| hit(data, HIT_MAP, LIST, tap));
         if input.pressed.any(Buttons::L.with(Buttons::R)) {
             touched = CLOSE;
         }
-        let is_ready = self.stage == ModuleStage::List;
+        let is_ready = self.drawer.stage == DrawerStage::Open;
         let mut choice = None;
         match touched {
             INSTALL if is_ready && self.can_install(money) => {
-                let offer = self.offers[self.chosen];
+                let offer = self.offers[self.drawer.chosen];
                 self.add(offer);
-                self.stage = ModuleStage::Closing;
+                self.drawer.stage = DrawerStage::Closing;
                 sounds.reply(Reply::Choose);
                 choice = u16::try_from(offer.number).ok().map(Choice::Install);
             }
             BY_SHAPE => self.toggle_menu(Trait::Shape, sounds),
             BY_CATEGORY => self.toggle_menu(Trait::Category, sounds),
             CLOSE if is_ready => {
-                self.stage = ModuleStage::Closing;
+                self.drawer.stage = DrawerStage::Closing;
                 self.topic = self.selected_topic();
                 sounds.reply(Reply::Press);
             }
@@ -995,28 +942,20 @@ impl ModuleEditor {
         }
         self.narrow(data, seen.tap, sounds);
 
-        if self.stage != ModuleStage::Closing {
+        if self.drawer.stage != DrawerStage::Closing {
             self.topic = Topic::Offer;
         }
         choice
     }
 
     fn visible_rows(&self, money: i32) -> Vec<ModuleRow> {
-        let count = self.offers.len().max(FEWEST_ROWS);
-        let first = (self.scroller.position / ROW_HEIGHT) as usize;
-        let visible = if self.scroller.is_fixed() {
-            FEWEST_ROWS
-        } else {
-            FEWEST_ROWS + 1
-        };
-
-        (first..first + visible)
-            .map(|row| row % count)
+        self.drawer
+            .visible(self.offers.len())
             .map(|row| {
                 let module = self.offers.get(row).copied();
                 ModuleRow {
                     module,
-                    is_selected: row == self.chosen,
+                    is_selected: row == self.drawer.chosen,
                     is_available: module.is_some_and(|module| {
                         module.price <= money
                             && self.is_allowed(module.kind)
@@ -1027,27 +966,12 @@ impl ModuleEditor {
             .collect()
     }
 
-    fn choose_row(&mut self, tap: Option<[i32; 2]>, sounds: &mut Sounds) {
-        const COLUMNS: std::ops::Range<i32> = 0xa1..0xf0;
-
-        let row = tap
-            .filter(|[x, y]| COLUMNS.contains(x) && (TOP + 1..BOTTOM).contains(y))
-            .and_then(|[_, y]| {
-                usize::try_from((self.scroller.position - TOP + y) / ROW_HEIGHT).ok()
-            })
-            .filter(|row| *row < self.offers.len() && *row != self.chosen);
-        if let Some(row) = row {
-            self.chosen = row;
-            sounds.reply(Reply::Press);
-        }
-    }
-
     /// Opens the menu with what the modules in the list can have in common, or closes it.
     fn toggle_menu(&mut self, by: Trait, sounds: &mut Sounds) {
         sounds.reply(Reply::Press);
         if self.menu == Some(by) {
             self.menu = None;
-            self.chosen = 0;
+            self.drawer.chosen = 0;
             return;
         }
 
@@ -1055,12 +979,7 @@ impl ModuleEditor {
         if self.selection.by != by {
             self.selection = Selection { by, value: None };
         }
-        self.return_to_top();
-    }
-
-    fn return_to_top(&mut self) {
-        self.scroller.reset();
-        self.chosen = 0;
+        self.drawer.rewind();
     }
 
     /// Lets the player choose which modules the list has, while a menu is open.
@@ -1084,7 +1003,7 @@ impl ModuleEditor {
         };
         if selection != self.selection {
             self.selection = selection;
-            self.return_to_top();
+            self.drawer.rewind();
             sounds.reply(Reply::Press);
         }
     }
@@ -1165,7 +1084,7 @@ impl ModuleEditor {
             can_install,
             menu: self.menu,
             selection: self.selection,
-            offer: self.offers.get(self.chosen).copied(),
+            offer: self.offers.get(self.drawer.chosen).copied(),
             subject,
             amounts: subject.map_or([0; 2], |module| module.amounts(self.frame.size)),
             was_blank: was_blank || subject.is_none(),

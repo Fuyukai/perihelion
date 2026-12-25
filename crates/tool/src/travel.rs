@@ -203,12 +203,13 @@ fn describe_voyage(world: &World, voyage: &Voyage) -> String {
 }
 
 /// Everything that choices can change: the player's ships, blueprints in a shop, the crew, and the
-/// modules of the ship that is remodeled, each with its place if it has one.
+/// modules and weapons of the ship that is remodeled, each module with its place if it has one.
 type Belongings = (
     Vec<Option<Ship>>,
     Vec<Blueprint>,
     [i32; POST_COUNT],
     Vec<(i32, Option<[i32; 2]>)>,
+    Vec<Option<i32>>,
 );
 
 /// Returns what the player's choices have led to.
@@ -224,12 +225,19 @@ fn belongings(data: &GameData, game: &Game) -> Belongings {
         });
         fittings.collect()
     });
+    let weapons = game.weapon_editor().map(|editor| {
+        let weapons = editor.slots.iter().map(|slot| slot.weapon);
+        weapons
+            .map(|weapon| weapon.map(|weapon| weapon.number))
+            .collect()
+    });
 
     (
         ships.collect(),
         stock.unwrap_or_default(),
         game.world.crew,
         modules.unwrap_or_default(),
+        weapons.unwrap_or_default(),
     )
 }
 

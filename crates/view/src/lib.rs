@@ -25,6 +25,7 @@ mod preview;
 mod props;
 mod results;
 mod saves;
+mod sheets;
 mod ship_menu;
 mod shot;
 mod showroom;
@@ -34,6 +35,7 @@ mod station;
 mod title;
 mod title_menu;
 mod voyage;
+mod weapon_editor;
 
 use perihelion_rom::RomError;
 use thiserror::Error;

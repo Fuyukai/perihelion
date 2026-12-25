@@ -1,6 +1,6 @@
 use std::{error::Error, fs};
 
-use perihelion_game::{Game, GameData, Hold, ModuleEditor, ModuleStage, Trait};
+use perihelion_game::{DrawerStage, Game, GameData, Hold, ModuleEditor, Trait};
 use perihelion_savestate::Memory;
 use perihelion_script::Scene;
 
@@ -47,13 +47,13 @@ fn describe(game: &Game, editor: &ModuleEditor) -> String {
     const EVERY_SHAPE: usize = 11;
     const EVERY_CATEGORY: usize = 14;
 
-    let stage = match (editor.inquiry, editor.stage) {
+    let stage = match (editor.inquiry, editor.drawer.stage) {
         (Some(inquiry), _) if inquiry.answer.is_some() => 4,
         (Some(_), _) => 5,
-        (None, ModuleStage::Plan) => 0,
-        (None, ModuleStage::Opening) => 1,
-        (None, ModuleStage::List) => 2,
-        (None, ModuleStage::Closing) => 3,
+        (None, DrawerStage::Closed) => 0,
+        (None, DrawerStage::Opening) => 1,
+        (None, DrawerStage::Open) => 2,
+        (None, DrawerStage::Closing) => 3,
     };
     let inquiry = editor.inquiry.map_or_else(
         || "None".to_owned(),
@@ -90,15 +90,15 @@ fn describe(game: &Game, editor: &ModuleEditor) -> String {
         "stage={stage} inquiry={inquiry} fade={} shift={} speed={:.4} fittings={} selected={} \
          menu={menu} selection={by},{} chosen={} position={} target={:.4} subject={} spent={} \
          returned={} leaving={} clock={}",
-        editor.fade,
+        editor.drawer.fade,
         editor.shift,
         editor.speed,
         fittings.join(" "),
         editor.selected,
         editor.selection.value.unwrap_or(every),
-        editor.chosen,
-        editor.scroller.position,
-        editor.scroller.target,
+        editor.drawer.chosen,
+        editor.drawer.scroller.position,
+        editor.drawer.scroller.target,
         editor.subject().map_or(0, |module| module.number),
         bill.spent[0],
         bill.returned[0],

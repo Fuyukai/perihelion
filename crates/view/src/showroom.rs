@@ -44,7 +44,7 @@ const WINDOW: [u8; 4] = [4, 0x60, 0x88, 0xa5];
 const SCALE: f32 = 4.0;
 
 /// The colour of a screen where nothing else is.
-const BACKING: u16 = 0x1880;
+pub const BACKING: u16 = 0x1880;
 
 pub const DIGITS: Digits = Digits { zero: 0, blank: 10 };
 

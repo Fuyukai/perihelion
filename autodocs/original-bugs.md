@@ -118,6 +118,8 @@ top two lines still have the old one.
 - Buttons and signs in the database (LIBRARY) show one pass late.
 - The list with its buttons after a battle (RESULT) shows one pass late, and so do the panels above it.
 - On the screen for modules (SHIPEDIT), the name of the chosen module is one pass behind the rest of its description.
+- On the screen for weapons (WEPEDIT), an old model is drawn once with the texture of the next one. Ours does not copy this.
+- On the same screen, the last letter of a long name stays after the slot is emptied.
 - What is far away on the title screen (TITLE) turns one pass later than the ship.
 
 ### Turning forwards falls one step short

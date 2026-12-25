@@ -21,8 +21,8 @@ through a jump table there, so its pseudocode is broken. Use the disassembly.
 - Every step asks a question first, except for Remod, and Back on the page of the player's ships.
 - Finish pays, and starts the scene again with page 2. Cancel puts the copy at `0x020dbd68` back.
 - Back runs script `0x1cc`, which says where to go.
-- The editors are SHIPEDIT, WEPEDIT, and CVEDIT, and lead back to page 3. For SHIPEDIT, see [modules.md](modules.md). The
-  other two do not run yet.
+- The editors are SHIPEDIT, WEPEDIT, and CVEDIT, and lead back to page 3. See [modules.md](modules.md)
+  and [weapons.md](weapons.md). CVEDIT does not run yet.
 
 Only 125 types of ships have a file in `/data/DefShip`. A new ship of another type gets its type, and otherwise
 keeps what the record had.

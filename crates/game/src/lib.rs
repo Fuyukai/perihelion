@@ -17,6 +17,7 @@ mod cutscene;
 mod data;
 mod dialogue;
 mod dock;
+mod drawer;
 mod effects;
 mod encounter;
 mod flight;
@@ -43,6 +44,7 @@ mod table;
 mod title;
 mod title_menu;
 mod voyage;
+mod weapon_editor;
 mod world;
 
 pub use battle::{
@@ -70,6 +72,7 @@ pub use dialogue::{
     TextSpeed,
 };
 pub use dock::{Bill, Dock, DockPage, DockShip, Part, SortKey};
+pub use drawer::{Drawer, DrawerStage};
 pub use effects::{Dice, EffectTable, Effects, Particle};
 pub use encounter::{Display, Encounter, Enemy};
 pub use flight::{Flight, Shot, Viewpoint};
@@ -85,7 +88,7 @@ pub use library::{Bookmark, Category, Details, Library, Record};
 pub use map::{Sheet, Sign, StarMap, Symbol};
 pub use module_editor::{
     CATEGORY_COUNT, Fitting, Hold, Module, ModuleEditor, ModuleLabels, ModuleQuestion, ModuleRow,
-    ModuleStage, SHAPE_COUNT, Selection, Trait,
+    SHAPE_COUNT, Selection, Trait,
 };
 pub use naming::{Cursor, Naming};
 pub use port::{Entry, Header, Mode, Motion, Offer, Outlook, Panel, Port, Site, Vista};
@@ -99,4 +102,8 @@ pub use table::DataTable;
 pub use title::Title;
 pub use title_menu::{Label, Page, TitleMenu};
 pub use voyage::{Gauges, Scenery, Unit, Voyage};
+pub use weapon_editor::{
+    Armament, WEAPON_CLASS_COUNT, WeaponEditor, WeaponLabels, WeaponModel, WeaponQuestion,
+    WeaponRow, WeaponSlot, WeaponTraits,
+};
 pub use world::{POST_COUNT, Reel, SHIP_COUNT, Ship, World, WorldHost};

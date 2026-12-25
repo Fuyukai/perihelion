@@ -20,6 +20,7 @@
 | [formation.md](formation.md) | How the screen for arranging the fleet works, and how ours was checked |
 | [crew.md](crew.md) | How the screen for giving people posts works, and how ours was checked |
 | [modules.md](modules.md) | How the screen for building modules into a ship works, and how ours was checked |
+| [weapons.md](weapons.md) | How the screen for changing the weapons of a ship works, and how ours was checked |
 | [blueprints.md](blueprints.md) | How the shop for blueprints works, and how ours was checked |
 | [saving.md](saving.md) | How saving works, what a save contains, and how ours was checked |
 | [cutscenes.md](cutscenes.md) | How cutscenes and their effects work, and how ours were checked |
@@ -47,6 +48,7 @@
 | [tools/menu_trace.py](tools/menu_trace.py) | Condenses a trace of the original's title menu |
 | [tools/map_trace.py](tools/map_trace.py) | Condenses a trace of the original's star map |
 | [tools/modules_trace.py](tools/modules_trace.py) | Condenses a trace of the original's screen for building modules into a ship |
+| [tools/weapons_trace.py](tools/weapons_trace.py) | Condenses a trace of the original's screen for changing the weapons of a ship |
 | [tools/navi_trace.py](tools/navi_trace.py) | Condenses a trace of the original's voyage scene |
 | [tools/pictures.py](tools/pictures.py) | Compares pictures of a scene with screenshots |
 | [tools/plan_trace.py](tools/plan_trace.py) | Condenses a trace of the original's shop for blueprints |

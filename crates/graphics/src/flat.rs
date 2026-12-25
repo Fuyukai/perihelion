@@ -418,10 +418,8 @@ impl Picture {
                     if self.glows_alone && next.is_some() {
                         return None;
                     }
-                    let next = match self.foremost(next, behind) {
-                        None if self.glows_alone => self.plane_palette.colour(0, 0),
-                        next => next?,
-                    };
+                    let next = self.foremost(next, behind);
+                    let next = next.unwrap_or_else(|| self.plane_palette.colour(0, 0));
                     Some(mix([front.colour, next], glow))
                 })
                 .or_else(|| self.foremost(front, behind));

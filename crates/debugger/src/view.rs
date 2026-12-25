@@ -427,6 +427,13 @@ impl<'session> Describer<'session> {
             (Choice::Remove(at), _) => self
                 .fitting_name(at)
                 .map_or_else(|| choice.to_string(), |name| format!("Take out {name}")),
+            (Choice::Equip(slot, weapon), _) => {
+                let name = self.session.phrasing.row(Table::Weapon, weapon.into());
+                name.map_or_else(
+                    || choice.to_string(),
+                    |name| format!("Put {name} into slot {}", slot + 1),
+                )
+            }
             _ => choice.to_string(),
         }
     }

@@ -13,7 +13,8 @@ use crate::{
     Battle, BlueprintKind, BlueprintShop, Bookmark, Card, Category, ConfigScreen, CrewEditor,
     Curtain, Dialogue, Dice, DockPage, Encounter, Errand, Formation, GameData, GateMap, Input,
     Library, ModuleEditor, Offer, Orders, Outcome, Part, Port, Reel, Results, SLOT_COUNT,
-    SaveScreen, SettingOption, ShipMenu, StarMap, Title, TitleMenu, Voyage, World, WorldHost,
+    SaveScreen, SettingOption, ShipMenu, StarMap, Title, TitleMenu, Voyage, WeaponEditor, World,
+    WorldHost,
     card::{AUTOMATIC_SLOT, Loaded},
     encounter::can_escape,
     gate_map::GateWish,
@@ -157,6 +158,10 @@ pub enum Choice {
     Fit(usize, [i32; 2]),
     /// Takes one of the ship's modules out, by position.
     Remove(usize),
+    /// Puts a weapon into a slot of a ship, by its row in the table of weapons.
+    Equip(usize, u16),
+    /// Takes the weapon out of a slot.
+    Unequip(usize),
     /// Takes all ships out of the formation, takes back the changes to a ship, or takes all ticks,
     /// posts, or modules away.
     Clear,
@@ -221,6 +226,8 @@ impl Display for Choice {
             Self::Install(module) => write!(f, "Add module {module}"),
             Self::Fit(at, [x, y]) => write!(f, "Put module number {} at {x}, {y}", at + 1),
             Self::Remove(at) => write!(f, "Remove module number {}", at + 1),
+            Self::Equip(slot, weapon) => write!(f, "Put weapon {weapon} into slot {}", slot + 1),
+            Self::Unequip(slot) => write!(f, "Empty slot {}", slot + 1),
             Self::Clear => write!(f, "Clear"),
             Self::Back => write!(f, "Back"),
             Self::RunGroup(group) => write!(f, "Run group {group:#x}"),
@@ -320,6 +327,7 @@ pub enum SceneState {
     Blueprints(Box<BlueprintShop>),
     CrewEditor(Box<CrewEditor>),
     ModuleEditor(Box<ModuleEditor>),
+    WeaponEditor(Box<WeaponEditor>),
     Encounter(Box<Encounter>),
     Battle(Box<Battle>),
     Results(Box<Results>),
@@ -511,6 +519,14 @@ impl Game {
         }
     }
 
+    /// Returns the state of the screen for changing the weapons of a ship, while in it.
+    pub fn weapon_editor(&self) -> Option<&WeaponEditor> {
+        match &self.state {
+            SceneState::WeaponEditor(editor) => Some(editor),
+            _ => None,
+        }
+    }
+
     /// Returns the state of the shipyard, while in it.
     pub fn ship_menu(&self) -> Option<&ShipMenu> {
         match &self.state {
@@ -566,6 +582,7 @@ impl Game {
             SceneState::Blueprints(shop) => shop.is_still() && self.curtain.is_open(),
             SceneState::CrewEditor(editor) => editor.is_still() && self.curtain.is_open(),
             SceneState::ModuleEditor(editor) => editor.is_still() && self.curtain.is_open(),
+            SceneState::WeaponEditor(editor) => editor.is_still() && self.curtain.is_open(),
             SceneState::Battle(battle) => battle.is_still() && self.curtain.is_open(),
             SceneState::Title(_)
             | SceneState::Config(_)
@@ -656,9 +673,9 @@ impl Game {
             SceneState::ShipMenu(_) => self.pass_ship_menu(data, input, lower),
             SceneState::Formation(_) => self.pass_formation(data, input, lower),
             SceneState::Blueprints(_) => self.pass_blueprints(data, input, lower),
-            SceneState::CrewEditor(_) | SceneState::ModuleEditor(_) => {
-                self.pass_editor(data, input, lower)
-            }
+            SceneState::CrewEditor(_)
+            | SceneState::ModuleEditor(_)
+            | SceneState::WeaponEditor(_) => self.pass_editor(data, input, lower),
             SceneState::Encounter(_) => self.pass_encounter(data, input, lower),
             SceneState::Battle(_) => self.pass_battle(data, input, lower),
             SceneState::Results(_) => self.pass_results(data, input),
@@ -1206,6 +1223,9 @@ impl Game {
             SceneState::ModuleEditor(editor) => {
                 editor.pass(data, world, &self.script, input, is_open, lower)
             }
+            SceneState::WeaponEditor(editor) => {
+                editor.pass(data, world, &self.script, input, is_open, lower)
+            }
             _ => None,
         };
         let Some(choice) = choice else {
@@ -1389,6 +1409,7 @@ impl Game {
             (SceneState::Config(config), Choice::Done) => config.apply(&mut self.script),
             (SceneState::CrewEditor(editor), Choice::Done) => editor.accept(),
             (SceneState::ModuleEditor(editor), Choice::Done) => editor.accept(),
+            (SceneState::WeaponEditor(editor), Choice::Done) => editor.accept(),
             _ => {}
         }
     }
@@ -1795,6 +1816,9 @@ impl Game {
         if let SceneState::ModuleEditor(editor) = &self.state {
             editor.close(&mut self.world);
         }
+        if let SceneState::WeaponEditor(editor) = &self.state {
+            editor.close(&mut self.world);
+        }
         if let SceneState::Battle(battle) = &self.state {
             battle.quieten(&mut self.world, &mut self.script);
         }
@@ -1859,6 +1883,10 @@ impl Game {
             Scene::ShipEdit => {
                 self.curtain.open();
                 SceneState::ModuleEditor(Box::new(ModuleEditor::open(data, &self.world)))
+            }
+            Scene::WeaponEdit => {
+                self.curtain.open();
+                SceneState::WeaponEditor(Box::new(WeaponEditor::open(data, &self.world)))
             }
             Scene::Game => {
                 self.curtain.open();
@@ -1984,6 +2012,7 @@ impl Game {
                 SceneState::Blueprints(shop) => shop.choices(),
                 SceneState::CrewEditor(editor) => editor.choices(&self.world),
                 SceneState::ModuleEditor(editor) => editor.choices(data, &self.world, &self.script),
+                SceneState::WeaponEditor(editor) => editor.choices(data, &self.world, &self.script),
                 _ if scene_after(self.scene).is_some() => vec![Choice::Back],
                 _ => Vec::new(),
             },
@@ -2132,6 +2161,10 @@ impl Game {
                 self.change_modules(data, choice);
                 return false;
             }
+            Choice::Equip(..) | Choice::Unequip(_) => {
+                self.change_weapons(data, choice);
+                return false;
+            }
             Choice::Done | Choice::Back if let Some((scene, view)) = scene_after(self.scene) => {
                 self.settle(choice);
                 self.prepare(scene, view);
@@ -2265,6 +2298,20 @@ impl Game {
             }
             Choice::Remove(at) => editor.remove(at),
             _ => editor.clear(),
+        }
+        editor.charge(&mut self.world);
+    }
+
+    /// Carries out a choice about the weapons of a ship.
+    fn change_weapons(&mut self, data: &GameData, choice: Choice) {
+        let SceneState::WeaponEditor(editor) = &mut self.state else {
+            return;
+        };
+
+        match choice {
+            Choice::Equip(slot, weapon) => editor.equip(data, &self.world, slot, weapon.into()),
+            Choice::Unequip(slot) => editor.unequip(slot),
+            _ => {}
         }
         editor.charge(&mut self.world);
     }

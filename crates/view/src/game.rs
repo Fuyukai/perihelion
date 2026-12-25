@@ -9,7 +9,7 @@ use crate::{
     formation::FormationView, gate_map::GateMapView, library::LibraryView, map::MapView,
     module_editor::ModuleEditorView, port::PortView, results::ResultsView, saves::SavesView,
     ship_menu::ShipMenuView, shot::Reel, stage::StageView, title::TitleView,
-    title_menu::TitleMenuView, voyage::VoyageView,
+    title_menu::TitleMenuView, voyage::VoyageView, weapon_editor::WeaponEditorView,
 };
 
 const SCENE_PRIORITY: u8 = 3;
@@ -33,6 +33,7 @@ pub struct GameView {
     blueprints: BlueprintsView,
     crew_editor: CrewEditorView,
     module_editor: ModuleEditorView,
+    weapon_editor: WeaponEditorView,
     encounter: EncounterView,
     battle: BattleView,
     results: ResultsView,
@@ -60,6 +61,7 @@ impl GameView {
             blueprints: BlueprintsView::new(data)?,
             crew_editor: CrewEditorView::new(data)?,
             module_editor: ModuleEditorView::new(data)?,
+            weapon_editor: WeaponEditorView::new(data)?,
             encounter: EncounterView::new(data)?,
             battle: BattleView::new(data)?,
             results: ResultsView::new(data)?,
@@ -154,6 +156,9 @@ impl GameView {
             SceneState::ModuleEditor(editor) => {
                 self.module_editor.arrange(data, game, editor, layer)
             }
+            SceneState::WeaponEditor(editor) => {
+                self.weapon_editor.arrange(data, game, editor, layer)
+            }
             SceneState::Encounter(encounter) => {
                 self.encounter.arrange(data, game, encounter, layer)
             }
@@ -216,6 +221,9 @@ impl GameView {
             SceneState::CrewEditor(editor) => self.crew_editor.commands(data, game, editor, layer),
             SceneState::ModuleEditor(editor) => {
                 self.module_editor.commands(data, game, editor, layer)
+            }
+            SceneState::WeaponEditor(editor) => {
+                self.weapon_editor.commands(data, game, editor, layer)
             }
             SceneState::Encounter(encounter) => {
                 self.encounter.commands(data, game, encounter, layer)

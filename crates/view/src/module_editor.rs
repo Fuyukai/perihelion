@@ -2,29 +2,20 @@ use std::sync::Arc;
 
 use perihelion_game::{
     Area, CATEGORY_COUNT, Face, Game, GameData, Hold, Light, Module, ModuleEditor, ModuleLabels,
-    ModuleQuestion, ModuleRow, ModuleStage, SHAPE_COUNT, Trait,
+    ModuleQuestion, ModuleRow, SHAPE_COUNT, Trait,
 };
-use perihelion_graphics::{
-    Backdrop, Camera, Command, Fade, Lens, List, Picture, Plane, SpriteSheet, Window,
-};
+use perihelion_graphics::{Backdrop, Camera, Command, Lens, Picture, Plane};
 
 use crate::{
     Shot, ViewError,
     glimmer::Glimmer,
     panel::{Digits, PairDigits, number, paint, pairs},
     props::{Prop, aim, look_through, reset, stand},
-    showroom::{SHIFTS, Sign, blend, knob, question},
+    sheets::{Sheets, handle},
+    showroom::{SHIFTS, Sign, question},
     sky::{Sky, UPPER, WHOLE_SCREEN},
-    stage::load,
     station::{clock, turn},
 };
-
-const LIST_PRIORITY: u8 = 0;
-const MENU_PRIORITY: u8 = 1;
-const FRAME_PRIORITY: u8 = 2;
-const FRAME_BANK: u8 = 0;
-const MENU_BANK: u8 = 5;
-const LIST_BANK: u8 = 11;
 
 /// Which of the drawings each category of modules has.
 const DRAWINGS: [usize; CATEGORY_COUNT] = [0, 0, 0, 1, 2, 2, 2, 3, 3, 3, 3, 3, 3, 4];
@@ -192,24 +183,17 @@ fn place([x, y]: [i32; 2], shift: i32) -> [i32; 2] {
 /// Draws the screen on which the player builds modules into a ship.
 #[derive(Debug)]
 pub struct ModuleEditorView {
-    frame: Backdrop,
-    menu: Backdrop,
-    list: Backdrop,
-    signs: SpriteSheet,
+    sheets: Sheets,
     cast: Option<Cast>,
 }
 
 impl ModuleEditorView {
     /// Loads the pictures.
     pub fn new(data: &GameData) -> Result<Self, ViewError> {
-        const SIGNS: &str = "/data/Cg/obd/J000OBJ.obd";
+        const BANKS: [u8; 3] = [0, 5, 11];
 
         Ok(Self {
-            frame: load(data, "J000BG1")?,
-            menu: load(data, "J000BG2")?,
-            list: load(data, "J000BG3")?,
-            signs: SpriteSheet::parse(data.file(SIGNS)?)
-                .ok_or_else(|| ViewError::Format(SIGNS.to_owned()))?,
+            sheets: Sheets::load(data, "J000", BANKS)?,
             cast: None,
         })
     }
@@ -279,71 +263,31 @@ impl ModuleEditorView {
     fn upper(&self, editor: &ModuleEditor) -> Picture {
         const CASE: usize = 14;
 
-        let mut frame = self.frame.plane(FRAME_PRIORITY, FRAME_BANK);
-        let mut name = self.list.plane(LIST_PRIORITY, LIST_BANK);
+        let [mut name, mut frame] = self.sheets.upper();
         if let Some(labels) = &editor.fresh {
-            describe(&self.frame, &mut frame, labels);
-            write_sums(&self.frame, &mut frame, labels.sums);
+            describe(&self.sheets.frame, &mut frame, labels);
+            write_sums(&self.sheets.frame, &mut frame, labels.sums);
         }
         if let Some(labels) = &editor.labels {
             let number = labels.subject.map_or(0, |module| module.number);
-            paint(&self.list, &mut name, NAMES + number, 0, [0x12, 1]);
+            paint(&self.sheets.list, &mut name, NAMES + number, 0, [0x12, 1]);
         }
 
-        self.picture(
-            vec![(name, Fade::default()), (frame, Fade::default())],
-            vec![(CASE, 0, [0, 0])],
-        )
+        self.sheets.picture([name, frame], [(CASE, 0, [0, 0])])
     }
 
     /// Returns the list, the buttons, and what is in front of them.
     fn lower(&self, editor: &ModuleEditor) -> Picture {
-        let glow = Some(blend(editor.fade));
-
-        let mut frame = self.frame.plane(FRAME_PRIORITY, FRAME_BANK);
-        frame.scroll[1] = LOWER_TOP;
-        let mut menu = self.menu.plane(MENU_PRIORITY, MENU_BANK);
-        menu.glow = glow;
-        menu.window = Some(Window::Outside(LIST_WINDOW));
+        let [mut list, mut menu, mut frame] = self.sheets.lower(&editor.drawer);
         if let Some(labels) = &editor.labels {
-            write_frame(&self.frame, &mut frame, labels);
-            write_menu(&self.menu, &mut menu, labels);
+            write_frame(&self.sheets.frame, &mut frame, labels);
+            write_menu(&self.sheets.menu, &mut menu, labels);
         }
-        let mut list = self.list.plane(LIST_PRIORITY, LIST_BANK);
-        list.glow = glow;
-        write_rows(&self.list, &mut list, editor);
+        write_rows(&self.sheets.list, &mut list, editor);
 
-        self.picture(
-            [list, menu, frame]
-                .map(|plane| (plane, Fade::default()))
-                .to_vec(),
-            signs(editor),
-        )
-    }
-
-    fn picture(&self, planes: Vec<(Plane, Fade)>, signs: Vec<Sign>) -> Picture {
-        let mut picture = Picture {
-            planes,
-            object_tiles: self.signs.tiles.clone(),
-            objects: signs
-                .into_iter()
-                .flat_map(|(animation, age, at)| self.signs.objects(animation, age, at))
-                .collect(),
-            ..Picture::default()
-        };
-        picture.object_palette.load(0, &self.signs.palette);
-
-        let palette = &mut picture.plane_palette;
-        palette.load(FRAME_BANK, &self.frame.palette);
-        palette.load(MENU_BANK, &self.menu.palette);
-        palette.load(LIST_BANK, &self.list.palette);
-        picture
+        self.sheets.picture([list, menu, frame], signs(editor))
     }
 }
-
-/// Where the lower screen starts on planes for both, and where the list is on it.
-const LOWER_TOP: i32 = 256;
-const LIST_WINDOW: [std::ops::Range<usize>; 2] = [0xa0..0xf0, 0x20..0x80];
 
 /// The first of the names on the upper screen, which stands for nothing.
 const NAMES: i32 = 0x66a;
@@ -511,7 +455,6 @@ fn cell(module: &Module) -> i32 {
 
 /// Writes the part of the list that is in view.
 fn write_rows(backdrop: &Backdrop, plane: &mut Plane, editor: &ModuleEditor) {
-    const ROW_HEIGHT: i32 = 24;
     const TOP: i32 = 0x24;
     const HEIGHT: usize = 3;
 
@@ -519,14 +462,6 @@ fn write_rows(backdrop: &Backdrop, plane: &mut Plane, editor: &ModuleEditor) {
     for (row, y) in editor.rows.iter().zip((TOP..).step_by(HEIGHT)) {
         write_row(&mut show, row, y);
     }
-
-    let scroll = editor.scroller.position % ROW_HEIGHT;
-    plane.scroll[1] = LOWER_TOP + scroll;
-    plane.window = Some(Window::Within(LIST_WINDOW));
-    plane.list = Some(List {
-        passed: editor.scroller.position - scroll,
-        start: LOWER_TOP,
-    });
 }
 
 /// Writes a row of the list.
@@ -569,10 +504,9 @@ fn signs(editor: &ModuleEditor) -> Vec<Sign> {
         ModuleQuestion::NeedsEngine => 7,
     };
     let asked = editor.inquiry.iter();
-    let has_list = editor.stage != ModuleStage::Plan;
 
     asked
         .flat_map(|inquiry| question(inquiry, text(inquiry.question), ANSWERS))
-        .chain(has_list.then(|| knob(&editor.scroller)))
+        .chain(handle(&editor.drawer))
         .collect()
 }
