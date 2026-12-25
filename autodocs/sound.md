@@ -2,7 +2,7 @@
 
 `crates/sound` plays music, effects, and recordings the way the original's own driver and
 the sound chip do. `crates/game/src/sounds.rs` holds what the game asks for.
-`crates/window/src/audio.rs` plays it on the computer's output.
+`crates/window/src/output.rs` plays it on the computer's output, and [browser.md](browser.md) tells how a page does.
 
 Nothing is converted beforehand. Tools for the music format give notes and instruments for
 another synthesizer, which would only come close. Playing the format directly can be
