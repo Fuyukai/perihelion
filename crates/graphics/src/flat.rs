@@ -109,32 +109,60 @@ impl Plane {
         }
     }
 
-    /// Returns the bank and the index of the colour of a pixel, unless it is transparent.
-    fn pixel(&self, x: usize, y: usize) -> Option<(u16, u8)> {
+    /// Fills in the numbers of the colours in a row of the screen, where multiples of the size of a
+    /// bank are transparent.
+    fn row(&self, screen_row: usize, pixels: &mut [u8; WIDTH]) {
         const BLOCK_SIZE: usize = MAP_SIZE * 8;
-
-        let window = self.window.as_ref();
-        if window.is_some_and(|window| !window.shows(x, y)) {
-            return None;
-        }
 
         let columns = self.blocks * MAP_SIZE;
         let rows = self.map.len() / columns;
-        let [x, y] =
-            [(x, self.scroll[0], columns), (y, self.scroll[1], rows)].map(|(at, scroll, tiles)| {
-                let extent = i32::try_from(tiles * 8).unwrap_or(i32::MAX);
-                let at = i32::try_from(at).unwrap_or(i32::MAX);
-                usize::try_from((at + scroll).rem_euclid(extent)).unwrap_or_default()
-            });
+        let [left, y] = [
+            (0, self.scroll[0], columns),
+            (screen_row, self.scroll[1], rows),
+        ]
+        .map(|(at, scroll, tiles)| {
+            let extent = i32::try_from(tiles * 8).unwrap_or(i32::MAX);
+            let at = i32::try_from(at).unwrap_or(i32::MAX);
+            usize::try_from((at + scroll).rem_euclid(extent)).unwrap_or_default()
+        });
+        let first_block = y / BLOCK_SIZE * self.blocks;
+        let line = y % BLOCK_SIZE / 8;
 
-        let block = y / BLOCK_SIZE * self.blocks + x / BLOCK_SIZE;
-        let row = block * MAP_SIZE + y % BLOCK_SIZE / 8;
-        let entry = *self.map.get(row * MAP_SIZE + x % BLOCK_SIZE / 8)?;
-        let x = if entry & 0x400 != 0 { 7 - x % 8 } else { x % 8 };
-        let y = if entry & 0x800 != 0 { 7 - y % 8 } else { y % 8 };
-        let index = texel(&self.tiles, usize::from(entry & 0x3ff), x, y);
+        pixels.fill(0);
+        // The first tile can start to the left of the screen.
+        let mut start = -((left % 8) as isize);
+        let mut x = left / 8 * 8;
+        while start < WIDTH as isize {
+            let block = first_block + x / BLOCK_SIZE;
+            let entry = (block * MAP_SIZE + line) * MAP_SIZE + x % BLOCK_SIZE / 8;
+            let entry = self.map.get(entry).copied().unwrap_or_default();
+            let y = if entry & 0x800 != 0 { 7 - y % 8 } else { y % 8 };
+            let texels = texels(&self.tiles, usize::from(entry & 0x3ff), y);
 
-        (index != 0).then_some((entry >> 12, index))
+            if texels != 0 {
+                let bank = (entry >> 12) as u8 * BANK_SIZE as u8;
+                for step in 0..8 {
+                    let at = if entry & 0x400 != 0 { 7 - step } else { step };
+                    let index = (texels >> (at * 4) & 15) as u8;
+                    let place = start.checked_add_unsigned(step);
+                    let place = place.and_then(|place| usize::try_from(place).ok());
+                    if let Some(pixel) = place.and_then(|place| pixels.get_mut(place)) {
+                        *pixel = bank + index;
+                    }
+                }
+            }
+
+            start += 8;
+            x = (x + 8) % (columns * 8);
+        }
+
+        if let Some(window) = &self.window {
+            for (x, pixel) in pixels.iter_mut().enumerate() {
+                if !window.shows(x, screen_row) {
+                    *pixel = 0;
+                }
+            }
+        }
     }
 }
 
@@ -218,6 +246,12 @@ fn texel(tiles: &[u8], tile: usize, x: usize, y: usize) -> u8 {
         .unwrap_or_default();
 
     pair >> (x % 2 * 4) & 15
+}
+
+/// Reads a row of a tile with 16 colours, with the leftmost pixel in the lowest bits.
+fn texels(tiles: &[u8], tile: usize, y: usize) -> u32 {
+    let start = tile * TILE_SIZE + y * 4;
+    u32::from_le_bytes([0, 1, 2, 3].map(|at| tiles.get(start + at).copied().unwrap_or_default()))
 }
 
 /// A change of brightness.
@@ -322,6 +356,16 @@ impl Pane {
         mix([self.front, scene.unwrap_or(self.back)], self.glow)
     }
 }
+
+/// A plane with the colours in which it shows.
+struct Layer<'picture> {
+    number: usize,
+    plane: &'picture Plane,
+    colours: [Colour; 256],
+}
+
+/// A row of a plane, as numbers of colours.
+type LayerRow = [u8; WIDTH];
 
 /// What a pixel belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -429,14 +473,27 @@ impl Picture {
         &self,
         make: impl Fn(Pane, usize, usize) -> Pixel + Sync,
     ) -> Vec<Pixel> {
-        let mut planes: Vec<_> = self.planes.iter().enumerate().collect();
-        planes.sort_by_key(|(_, (plane, _))| plane.priority);
+        let layers = self.planes.iter().enumerate();
+        let layers = layers.map(|(number, (plane, fade))| Layer {
+            number,
+            plane,
+            colours: self
+                .plane_palette
+                .0
+                .map(|colour| fade.apply(expand(colour))),
+        });
+        let mut layers: Vec<_> = layers.collect();
+        layers.sort_by_key(|layer| layer.plane.priority);
 
         let mut pixels = vec![Pixel::default(); WIDTH * HEIGHT];
         draw_rows(split(&mut pixels), |rows, pixels| {
+            let mut planes = vec![[0; WIDTH]; layers.len()];
             for (y, row) in rows.zip(pixels.chunks_mut(WIDTH)) {
+                for (layer, row) in layers.iter().zip(&mut planes) {
+                    layer.plane.row(y, row);
+                }
                 for ((x, sprite), pixel) in self.sprites(y).into_iter().enumerate().zip(row) {
-                    *pixel = make(self.pane(&planes, sprite, [x, y]), x, y);
+                    *pixel = make(self.pane((&layers, &planes), sprite, [x, y]), x, y);
                 }
             }
         });
@@ -447,7 +504,7 @@ impl Picture {
     /// Combines the planes and the sprite of a pixel.
     fn pane(
         &self,
-        planes: &[(usize, &(Plane, Fade))],
+        planes: (&[Layer<'_>], &[LayerRow]),
         sprite: Option<Speck>,
         [x, y]: [usize; 2],
     ) -> Pane {
@@ -457,7 +514,7 @@ impl Picture {
             ..Pane::default()
         };
 
-        let front = self.pixel(planes, sprite, [x, y], None);
+        let front = self.pixel(planes, sprite, x, None);
         let Some(front) = front.filter(|front| self.is_before_scene(front)) else {
             return behind(front, [0, 16]);
         };
@@ -465,7 +522,7 @@ impl Picture {
             return Pane::opaque(front.colour);
         };
 
-        let next = self.pixel(planes, sprite, [x, y], Some(front.source));
+        let next = self.pixel(planes, sprite, x, Some(front.source));
         match next {
             Some(_) if self.glows_alone => Pane::opaque(front.colour),
             Some(next) if self.is_before_scene(&next) => {
@@ -526,32 +583,32 @@ impl Picture {
 
     /// Returns the foremost of the planes and the sprite of a pixel, leaving out one of the sources.
     ///
-    /// The planes come with their numbers, the foremost first.
+    /// The foremost plane comes first. All have the row of the pixel with them.
     fn pixel(
         &self,
-        planes: &[(usize, &(Plane, Fade))],
+        (layers, rows): (&[Layer<'_>], &[LayerRow]),
         sprite: Option<Speck>,
-        [x, y]: [usize; 2],
+        x: usize,
         without: Option<Source>,
     ) -> Option<Cover> {
         let sprite = sprite.filter(|_| without != Some(Source::Sprites));
-        let plane = planes
+        let plane = layers
             .iter()
-            .filter(|(number, _)| without != Some(Source::Plane(*number)))
-            .take_while(|(_, (plane, _))| {
-                sprite.is_none_or(|sprite| plane.priority < sprite.priority)
+            .zip(rows)
+            .take_while(|(layer, _)| {
+                sprite.is_none_or(|sprite| layer.plane.priority < sprite.priority)
             })
-            .find_map(|(number, (plane, fade))| {
-                let (bank, index) = plane.pixel(x, y)?;
-                let colour = self.plane_palette.colour(bank, index);
-
-                Some(Cover {
-                    priority: plane.priority,
-                    colour: fade.apply(colour),
-                    glow: plane.glow,
-                    source: Source::Plane(*number),
-                })
-            });
+            .filter(|(layer, row)| {
+                let is_visible = usize::from(row[x]) % BANK_SIZE != 0;
+                is_visible && without != Some(Source::Plane(layer.number))
+            })
+            .map(|(layer, row)| Cover {
+                priority: layer.plane.priority,
+                colour: layer.colours[usize::from(row[x])],
+                glow: layer.plane.glow,
+                source: Source::Plane(layer.number),
+            })
+            .next();
 
         plane.or_else(|| {
             sprite.map(|sprite| Cover {
