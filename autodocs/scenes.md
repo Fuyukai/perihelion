@@ -22,6 +22,7 @@ passes through `Game::follow`, so no scene knows which one comes next.
 | RESULT | `0xf8`, exit ignored | Accept: `0x1b0`; after a defeat, the program resets to TITLE. See [results.md](results.md) |
 | SHIPMENU | `0x48` for each ship | ships to buy, name, sell, and remodel; Back: `0x1cc`. See [shipyard.md](shipyard.md) |
 | FORMATION | `0x48` for each ship | numbers for ships; Clear; Done or Back: `0x2e6`. See [formation.md](formation.md) |
+| CHREDIT | none | people for the chosen post; clearing posts; Done or Back: SPACEPORT. See [crew.md](crew.md) |
 | PLAN | none | blueprints to tick; Buy or Back: `0x1d4`. See [blueprints.md](blueprints.md) |
 | SHIPEDIT, WEPEDIT, CVEDIT | wait, and do not run yet | Back: SHIPMENU |
 | other scenes that a space port opens | wait, and do not run yet | Back: SPACEPORT |

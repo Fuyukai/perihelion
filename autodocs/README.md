@@ -17,6 +17,7 @@
 | [database.md](database.md) | How the database works, and how ours was checked |
 | [shipyard.md](shipyard.md) | How the shipyard works, and how ours was checked |
 | [formation.md](formation.md) | How the screen for arranging the fleet works, and how ours was checked |
+| [crew.md](crew.md) | How the screen for giving people posts works, and how ours was checked |
 | [blueprints.md](blueprints.md) | How the shop for blueprints works, and how ours was checked |
 | [saving.md](saving.md) | How saving works, what a save contains, and how ours was checked |
 | [cutscenes.md](cutscenes.md) | How cutscenes and their effects work, and how ours were checked |
@@ -35,6 +36,7 @@
 | [tools/script_oracle.py](tools/script_oracle.py) | Runs the original interpreter for comparison |
 | [tools/battle_trace.py](tools/battle_trace.py) | Condenses a trace of the original's battle |
 | [tools/config_trace.py](tools/config_trace.py) | Condenses a trace of the original's settings |
+| [tools/crew_trace.py](tools/crew_trace.py) | Condenses a trace of the original's screen for giving people posts |
 | [tools/encounter_trace.py](tools/encounter_trace.py) | Condenses a trace of the original's screen before a battle |
 | [tools/formation_trace.py](tools/formation_trace.py) | Condenses a trace of the original's screen for arranging the fleet |
 | [tools/library_trace.py](tools/library_trace.py) | Condenses a trace of the original's database |

@@ -95,7 +95,7 @@ compares every change to a channel, and the loudness.
 
 For what scenes ask for, trace the functions above and the loop of the scene with `exec`,
 and condense that with [tools/sound_trace.py](tools/sound_trace.py). `--sounds` of
-`perihelion-tool` writes ours. 72 recordings of the scenes that run agree in every pass.
+`perihelion-tool` writes ours. 76 recordings of the scenes that run agree in every pass.
 
 ## Differences
 

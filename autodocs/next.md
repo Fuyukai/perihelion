@@ -2,7 +2,7 @@
 
 Last updated 2026-12-25. The script debugger works and has been tried by the
 owner. TITLE, TITMENU, TEXT, MAP3, NAVI,
-SPACEPORT, SAVE, CONFIG, LIBRARY, ENCOUNTER, GAME, RESULT, SHIPMENU, FORMATION, and PLAN play in a window, and the page follows them.
+SPACEPORT, SAVE, CONFIG, LIBRARY, ENCOUNTER, GAME, RESULT, SHIPMENU, FORMATION, CHREDIT, and PLAN play in a window, and the page follows them.
 
 ## TEXT scene
 
@@ -92,6 +92,10 @@ It matches the original in nine recordings. See [shipyard.md](shipyard.md). Stil
 ## FORMATION scene
 
 It matches the original in seven recordings. See [formation.md](formation.md).
+
+## CHREDIT scene
+
+It matches the original in eight recordings. See [crew.md](crew.md).
 
 ## PLAN scene
 
