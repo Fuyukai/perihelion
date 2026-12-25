@@ -50,6 +50,7 @@ use thiserror::Error;
 use shot::Shot;
 
 pub use game::GameView;
+pub use shot::Moment;
 
 /// An error raised while loading pictures.
 #[derive(Debug, Error)]

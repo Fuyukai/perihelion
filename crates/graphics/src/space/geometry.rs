@@ -88,6 +88,8 @@ pub(super) struct Polygon {
     pub attributes: Attributes,
     pub texture: u32,
     pub palette: u16,
+    /// The part of the screen that the polygon is in.
+    pub viewport: Viewport,
     pub is_front: bool,
     /// The highest and the lowest vertex.
     pub ends: [usize; 2],
@@ -99,9 +101,38 @@ impl Polygon {
         self.ends.map(|end| self.vertices[end].screen[1])
     }
 
-    fn is_translucent(&self) -> bool {
-        let has_alpha = matches!(self.texture >> 26 & 7, 1 | 6);
-        has_alpha || (1..31).contains(&self.attributes.alpha())
+    /// Whether each point of the texture has an alpha of its own.
+    pub fn has_varied_alpha(&self) -> bool {
+        matches!(self.texture >> 26 & 7, 1 | 6)
+    }
+
+    pub fn is_translucent(&self) -> bool {
+        self.has_varied_alpha() || (1..31).contains(&self.attributes.alpha())
+    }
+}
+
+/// The part of the screen that the visible space is shown in.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Viewport {
+    /// Its left column and its first line.
+    pub starts: [u32; 2],
+    /// Its width and height.
+    pub extents: [u32; 2],
+}
+
+impl Viewport {
+    /// Creates one from its left, lower, right, and upper end. Lines are counted from below.
+    fn new(ends: [u8; 4]) -> Self {
+        let [left, bottom, right, top] = ends.map(u32::from);
+        let [bottom, top] = [bottom, top].map(|line| 191_u32.wrapping_sub(line) & 255);
+
+        Self {
+            starts: [left, top],
+            extents: [
+                (right + 1).wrapping_sub(left) & 511,
+                (bottom + 1).wrapping_sub(top) & 255,
+            ],
+        }
     }
 }
 
@@ -136,7 +167,7 @@ pub struct Geometry {
 
     lights: [Light; 4],
     material: Material,
-    viewport: [u8; 4],
+    viewport: Viewport,
 
     corner: [i16; 3],
     colour: [i32; 3],
@@ -172,7 +203,7 @@ impl Default for Geometry {
             slot: 0,
             lights: [Light::default(); 4],
             material: Material::default(),
-            viewport: [0, 0, 255, 191],
+            viewport: Viewport::new([0, 0, 255, 191]),
             corner: [0; 3],
             colour: [0; 3],
             texture_point: [0; 2],
@@ -244,7 +275,7 @@ impl Geometry {
                 self.neighbour = None;
             }
             Command::Swap => self.swap(),
-            Command::Viewport(viewport) => self.viewport = viewport,
+            Command::Viewport(viewport) => self.viewport = Viewport::new(viewport),
         }
     }
 
@@ -439,6 +470,7 @@ impl Geometry {
             attributes: self.attributes,
             texture: self.texture,
             palette: self.palette,
+            viewport: self.viewport,
             is_front: facing <= 0,
             ends: ends(&vertices),
             vertices,
@@ -471,13 +503,7 @@ impl Geometry {
             return [0; 2];
         }
 
-        let [left, bottom, right, top] = self.viewport.map(u32::from);
-        let [bottom, top] = [bottom, top].map(|line| 191_u32.wrapping_sub(line) & 255);
-        let extents = [
-            (right + 1).wrapping_sub(left) & 511,
-            (bottom + 1).wrapping_sub(top) & 255,
-        ];
-        let starts = [left, top];
+        let Viewport { starts, extents } = self.viewport;
 
         // The divider has 32 bits, so distant vertices lose some accuracy.
         let excess = u32::from(distance > 0xffff);

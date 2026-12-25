@@ -296,6 +296,33 @@ pub struct Picture {
     pub whiteness: i32,
 }
 
+/// What planes and sprites do to a pixel of the scene in three dimensions.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Pane {
+    /// Colour before the scene.
+    pub front: Colour,
+    /// Colour that shows behind the scene, where that is transparent.
+    pub back: Colour,
+    /// How bright the front shows, and how bright what is behind it, in sixteenths.
+    pub glow: [i32; 2],
+}
+
+impl Pane {
+    /// Creates a pane that hides the scene.
+    fn opaque(front: Colour) -> Self {
+        Self {
+            front,
+            glow: [16, 0],
+            ..Self::default()
+        }
+    }
+
+    /// Returns the colour that shows with a pixel of the scene, unless that is transparent.
+    fn over(self, scene: Option<Colour>) -> Colour {
+        mix([self.front, scene.unwrap_or(self.back)], self.glow)
+    }
+}
+
 /// What a pixel belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Source {
@@ -386,46 +413,68 @@ impl Frame {
 impl Picture {
     /// Draws the picture over a scene in three dimensions.
     pub fn draw(&self, scene: &SpaceFrame) -> Frame {
-        let mut planes: Vec<_> = self.planes.iter().enumerate().collect();
-        planes.sort_by_key(|(_, (plane, _))| plane.priority);
-
-        let mut pixels = vec![Colour::default(); WIDTH * HEIGHT];
-        draw_rows(split(&mut pixels), |rows, pixels| {
-            for (y, row) in rows.zip(pixels.chunks_mut(WIDTH)) {
-                self.draw_row(&planes, scene, y, row);
-            }
-        });
-
         Frame {
-            pixels,
+            pixels: self.each_pixel(|pane, x, y| pane.over(self.scene_colour(scene, x, y))),
             whiteness: self.whiteness,
         }
     }
 
-    fn draw_row(
+    /// Returns what the picture does to each pixel of a scene, row by row.
+    pub fn panes(&self) -> Vec<Pane> {
+        self.each_pixel(|pane, _, _| pane)
+    }
+
+    /// Makes something of each pixel, row by row.
+    fn each_pixel<Pixel: Clone + Default + Send>(
+        &self,
+        make: impl Fn(Pane, usize, usize) -> Pixel + Sync,
+    ) -> Vec<Pixel> {
+        let mut planes: Vec<_> = self.planes.iter().enumerate().collect();
+        planes.sort_by_key(|(_, (plane, _))| plane.priority);
+
+        let mut pixels = vec![Pixel::default(); WIDTH * HEIGHT];
+        draw_rows(split(&mut pixels), |rows, pixels| {
+            for (y, row) in rows.zip(pixels.chunks_mut(WIDTH)) {
+                for ((x, sprite), pixel) in self.sprites(y).into_iter().enumerate().zip(row) {
+                    *pixel = make(self.pane(&planes, sprite, [x, y]), x, y);
+                }
+            }
+        });
+
+        pixels
+    }
+
+    /// Combines the planes and the sprite of a pixel.
+    fn pane(
         &self,
         planes: &[(usize, &(Plane, Fade))],
-        scene: &SpaceFrame,
-        y: usize,
-        pixels: &mut [Colour],
-    ) {
-        for ((x, sprite), pixel) in self.sprites(y).into_iter().enumerate().zip(pixels) {
-            let behind = || self.scene_colour(scene, x, y);
-            let front = self.pixel(planes, sprite, [x, y], None);
-            let colour = front
-                .filter(|front| self.is_before_scene(front))
-                .and_then(|front| {
-                    let glow = front.glow?;
-                    let next = self.pixel(planes, sprite, [x, y], Some(front.source));
-                    if self.glows_alone && next.is_some() {
-                        return None;
-                    }
-                    let next = self.foremost(next, behind);
-                    let next = next.unwrap_or_else(|| self.rearmost(x, y));
-                    Some(mix([front.colour, next], glow))
-                })
-                .or_else(|| self.foremost(front, behind));
-            *pixel = colour.unwrap_or_else(|| self.rearmost(x, y));
+        sprite: Option<Speck>,
+        [x, y]: [usize; 2],
+    ) -> Pane {
+        let behind = |cover: Option<Cover>, glow| Pane {
+            back: cover.map_or_else(|| self.rearmost(x, y), |cover| cover.colour),
+            glow,
+            ..Pane::default()
+        };
+
+        let front = self.pixel(planes, sprite, [x, y], None);
+        let Some(front) = front.filter(|front| self.is_before_scene(front)) else {
+            return behind(front, [0, 16]);
+        };
+        let Some(glow) = front.glow else {
+            return Pane::opaque(front.colour);
+        };
+
+        let next = self.pixel(planes, sprite, [x, y], Some(front.source));
+        match next {
+            Some(_) if self.glows_alone => Pane::opaque(front.colour),
+            Some(next) if self.is_before_scene(&next) => {
+                Pane::opaque(mix([front.colour, next.colour], glow))
+            }
+            next => Pane {
+                front: front.colour,
+                ..behind(next, glow)
+            },
         }
     }
 
@@ -472,18 +521,6 @@ impl Picture {
         match cover.source {
             Source::Sprites => cover.priority <= self.scene_priority,
             Source::Plane(_) => cover.priority < self.scene_priority,
-        }
-    }
-
-    /// Returns the colour of a pixel or of the scene in three dimensions, whichever is in front.
-    fn foremost(
-        &self,
-        cover: Option<Cover>,
-        scene: impl FnOnce() -> Option<Colour>,
-    ) -> Option<Colour> {
-        match cover {
-            Some(cover) if self.is_before_scene(&cover) => Some(cover.colour),
-            cover => scene().or(cover.map(|cover| cover.colour)),
         }
     }
 

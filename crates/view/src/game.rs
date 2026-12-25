@@ -4,13 +4,33 @@ use perihelion_game::{Dialogue, Game, GameData, SceneState};
 use perihelion_graphics::{Command, Fade, Frame, Picture, Share};
 
 use crate::{
-    Shot, ViewError, battle::BattleView, blueprints::BlueprintsView, config::ConfigView,
-    crew_editor::CrewEditorView, cutscene::CutsceneView, encounter::EncounterView,
-    fighter_editor::FighterEditorView, formation::FormationView, gate_map::GateMapView,
-    help::HelpView, library::LibraryView, logo::LogoView, map::MapView,
-    module_editor::ModuleEditorView, movie::MovieView, port::PortView, ranking::RankingView,
-    results::ResultsView, saves::SavesView, ship_menu::ShipMenuView, shot::Reel, stage::StageView,
-    status::StatusView, title::TitleView, title_menu::TitleMenuView, voyage::VoyageView,
+    Shot, ViewError,
+    battle::BattleView,
+    blueprints::BlueprintsView,
+    config::ConfigView,
+    crew_editor::CrewEditorView,
+    cutscene::CutsceneView,
+    encounter::EncounterView,
+    fighter_editor::FighterEditorView,
+    formation::FormationView,
+    gate_map::GateMapView,
+    help::HelpView,
+    library::LibraryView,
+    logo::LogoView,
+    map::MapView,
+    module_editor::ModuleEditorView,
+    movie::MovieView,
+    port::PortView,
+    ranking::RankingView,
+    results::ResultsView,
+    saves::SavesView,
+    ship_menu::ShipMenuView,
+    shot::{Moment, Reel},
+    stage::StageView,
+    status::StatusView,
+    title::TitleView,
+    title_menu::TitleMenuView,
+    voyage::VoyageView,
     weapon_editor::WeaponEditorView,
 };
 
@@ -128,6 +148,11 @@ impl GameView {
                 upper.join().unwrap_or_else(|panic| resume_unwind(panic)),
             ]
         })
+    }
+
+    /// Returns what there is to draw on both screens at a moment between their last two steps.
+    pub fn moments(&self, shares: [Share; 2]) -> [Option<Moment<'_>>; 2] {
+        std::array::from_fn(|layer| self.reels[layer].moment(shares[layer]))
     }
 
     /// Keeps pictures that later ones depend on.

@@ -9,11 +9,13 @@ mod resource;
 mod rig;
 mod space;
 
-pub use flat::{Colour, Fade, Frame, HEIGHT, List, Object, Palette, Picture, Plane, WIDTH, Window};
+pub use flat::{
+    Colour, Fade, Frame, HEIGHT, List, Object, Palette, Pane, Picture, Plane, WIDTH, Window,
+};
 pub use model::{Finish, Model, MotionSet, Pose, Shape, Skin, Texture};
 pub use resource::{Animation, Backdrop, Key, SpriteSheet};
 pub use rig::{Camera, Lens};
 pub use space::{
-    Backing, Command, Fog, Geometry, Matrix, MatrixMode, Motion, Primitive, Share, SpaceFrame,
-    SpacePixel, SpaceScene, TextureMemory, draw,
+    Backing, Command, Corner, Fog, Geometry, Matrix, MatrixMode, Mesh, Motion, Primitive, Share,
+    SpaceFrame, SpacePixel, SpaceScene, TextureMemory, Veil, draw,
 };

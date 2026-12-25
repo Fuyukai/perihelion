@@ -4,6 +4,7 @@ mod clip;
 mod command;
 mod edge;
 mod geometry;
+mod mesh;
 mod motion;
 mod raster;
 mod scene;
@@ -11,6 +12,7 @@ mod texture;
 
 pub use command::{Command, Matrix, MatrixMode, Primitive};
 pub use geometry::Geometry;
+pub use mesh::{Corner, Mesh, Veil};
 pub(crate) use motion::part;
 pub use motion::{Motion, Share};
 pub use raster::{Backing, Fog, SpaceFrame, SpacePixel, draw};

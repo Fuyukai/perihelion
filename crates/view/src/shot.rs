@@ -1,6 +1,17 @@
 use std::{borrow::Cow, sync::OnceLock};
 
-use perihelion_graphics::{Frame, Motion, Picture, Share, SpaceScene};
+use perihelion_graphics::{Frame, Mesh, Motion, Picture, Share, SpaceScene};
+
+/// What a screen shows at a moment, ready to be drawn at any size.
+#[derive(Debug)]
+pub struct Moment<'reel> {
+    /// The scene in three dimensions, if there is one.
+    pub mesh: Option<Mesh>,
+    /// What lies over it.
+    pub picture: Cow<'reel, Picture>,
+    /// Whether anything is on its way to the next step.
+    pub moves: bool,
+}
 
 /// Everything that a screen shows after a step of the game.
 #[derive(Debug)]
@@ -68,21 +79,47 @@ impl Reel {
 
     /// Draws a moment between the last two steps.
     pub fn between(&self, share: Share) -> Option<Cow<'_, Frame>> {
+        let (shot, next) = self.at(share)?;
+        let Some(next) = next else {
+            return Some(Cow::Borrowed(shot.frame()));
+        };
+
+        let scene = shot.scene.as_ref();
+        let scene = scene.map(|scene| scene.draw_moved(&self.motion, share));
+        let picture = shot.picture.between(&next.picture, share);
+        Some(Cow::Owned(picture.draw(&scene.unwrap_or_default())))
+    }
+
+    /// Returns what there is to draw at a moment between the last two steps.
+    pub fn moment(&self, share: Share) -> Option<Moment<'_>> {
+        let (shot, next) = self.at(share)?;
+        let scene = shot.scene.as_ref();
+
+        Some(match next {
+            None => Moment {
+                mesh: scene.map(SpaceScene::mesh),
+                picture: Cow::Borrowed(&shot.picture),
+                moves: false,
+            },
+            Some(next) => Moment {
+                mesh: scene.map(|scene| scene.moved_mesh(&self.motion, share)),
+                picture: Cow::Owned(shot.picture.between(&next.picture, share)),
+                moves: true,
+            },
+        })
+    }
+
+    /// Returns the step to show at a moment, and the one that it is on its way to, if it moves.
+    fn at(&self, share: Share) -> Option<(&Shot, Option<&Shot>)> {
         const WHOLE: Share = 4096;
 
         let now = self.now.as_ref()?;
         let Some(before) = self.before.as_ref().filter(|_| share < WHOLE) else {
-            return Some(Cow::Borrowed(now.frame()));
+            return Some((now, None));
         };
 
         let is_still = self.motion.is_still() && before.picture.is_still(&now.picture);
-        if self.motion.is_cut || is_still || share <= 0 {
-            return Some(Cow::Borrowed(before.frame()));
-        }
-
-        let scene = before.scene.as_ref();
-        let scene = scene.map(|scene| scene.draw_moved(&self.motion, share));
-        let picture = before.picture.between(&now.picture, share);
-        Some(Cow::Owned(picture.draw(&scene.unwrap_or_default())))
+        let moves = !self.motion.is_cut && !is_still && share > 0;
+        Some((before, moves.then_some(now)))
     }
 }
