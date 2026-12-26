@@ -348,11 +348,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-/// Reads the names that the ROM has for what is in the scripts.
+/// Collects the names for what is in the scripts.
 fn phrasing(rom: &Rom, script: &Script, names: VariableNames) -> Result<Phrasing, Box<dyn Error>> {
     let speakers = SpeakerNames::read(|address| rom.program(address))
         .ok_or("the ROM has no table of speaker names")?;
-    Ok(Phrasing::new(script, names, speakers))
+    Ok(Phrasing::new(script, names, speakers)?)
 }
 
 /// Prints the outlook of the wanted choices, or of all if none are named.

@@ -91,28 +91,6 @@ pub fn read_name(codes: &[u8]) -> String {
     name.trim_end().to_owned()
 }
 
-/// Names of what the rows of the tables describe, such as ships and weapons.
-#[derive(Debug, Clone, Default)]
-pub struct RowNames {
-    names: HashMap<Table, Vec<String>>,
-}
-
-impl RowNames {
-    /// Sets the names for a table, from its first row on.
-    pub fn insert(&mut self, table: Table, names: Vec<String>) {
-        self.names.insert(table, names);
-    }
-
-    /// Returns the name of a row, if it has one.
-    pub fn get(&self, table: Table, row: i32) -> Option<&str> {
-        self.names
-            .get(&table)?
-            .get(usize::try_from(row).ok()?)
-            .map(String::as_str)
-            .filter(|name| !name.is_empty())
-    }
-}
-
 /// The developers' names for the columns of the tables.
 ///
 /// Scripts keep the number of each column in a constant variable, whose name says what it holds.

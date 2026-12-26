@@ -1,8 +1,10 @@
 # Debugger
 
-`perihelion --rom ROM [--names DIR] [--address HOST:PORT] [--save FILE] [--title] [--headless | --browser]`
+`perihelion [--rom ROM] [--address HOST:PORT] [--save FILE] [--title] [--headless | --browser]`
 opens the window, and serves one page. With `--headless` there is only the page, and nothing plays or is saved.
 With `--browser` the game is on the page too. See [browser.md](browser.md).
+Without `--rom`, the first `.nds` file in the current directory is used whose header has the title `INFIN. SPACE` and
+whose region is not Japan (`find_rom`). Only the USA version has been tried.
 With `--title`, or the option "Skip logos", the game starts at TITLE and not with the logos, as it also does
 after Restart. The options of the window are in `Settings` (`crates/window/src/settings.rs`), and are kept in a file
 of their own. The game only sees those that concern it, through `Input`. `Session::new` has them all off, so the
@@ -28,8 +30,8 @@ tools compare the original's behaviour.
 
 ## The state of the game
 
-Next to Script, the page has the tabs Changes, Player, Variables, Tables, and Blueprints. V switches between
-Script and the last of them. They only show the state; nothing can be changed there. `state.rs` works out what they show.
+Next to Script, the page has the tabs Changes, Player, Variables, Tables, Blueprints, and All scripts. V switches between
+Script and the last of them. All scripts lists every script group by the first part of its name, and a click opens it. The others only show the state; nothing can be changed there. `state.rs` works out what they show.
 
 - Like the script lines, they show the game after the step.
 - "Compared with" picks the earlier moment: before this step, the start of the scene, the start of
@@ -47,7 +49,10 @@ Where the names come from:
 - Variables: the header `SpaceShip.h`.
 - Columns: scripts keep column numbers in constant variables, so `ColumnNames` looks at which
   constants are used with which table.
-- Ships, weapons, modules, fighters, and places: `record-names-en.json` in the names directory. The game has
+- People: the nameplates in the program.
+- Script groups, cutscenes, sound effects, and music: translations of the developers' Japanese labels, in
+  `crates/script/names`. See below.
+- Ships, weapons, modules, fighters, and places: also in `crates/script/names`. The game has
   them only as pictures, from which they were read by eye. The levels of all weapons and modules in it agree
   with the tables. Areas of the star map are not in it.
 - Posts: the Edit Crew screen.
@@ -115,8 +120,21 @@ On 2026-12-24, four runs with random input from New Game were compared with the 
 in the history. Every segment ended in the same way, and no variable differed when a
 dialogue scene was left.
 
-The names directory holds `script-group-names-en.txt`, `scene_names.json`, and `record-names-en.json`.
-All three are needed.
+## The names
+
+`crates/script/names` has one JSON file for each kind of thing, from its number to its name. They are part of the
+program, and `Translations` reads them, so the page, the browser version, and `perihelion-tool` show the same names.
+To change a name, edit the file and build again. ` / ` separates the parts of a script group's name, and the first part is its kind.
+
+People, places, and nations have the names of the USA version, and not those of the Japanese labels. They were found like this:
+
+- People: the label and the nameplate of the same character.
+- Taverns and other places: the places that the callers of the script check for. If one script serves several places, all are named.
+- Nations and organisations: what the dialogue of the same script calls them.
+
+Names for which there was no evidence are still transliterations of the Japanese, such as Ulyal, Bausnaia, Urumbaut,
+Muskar, Nesca Jarlane, Navaroff, and Faz Mati, and so are the names of most single stars and ships in cutscenes. Less certain than the rest are Boulog
+(Burou), Labico (Lavetta), Hinwald (Highwald), and Irvest (Arvest).
 
 On 2026-12-23, the views of all 2,397 steps from New Game to MAP3 were recorded
 while stepping forward, and again while going back. Apart from the moments with a

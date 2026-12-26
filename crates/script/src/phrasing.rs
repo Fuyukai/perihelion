@@ -2,7 +2,7 @@ use std::fmt::Display;
 
 use crate::{
     BinaryOp, ColumnNames, Command, Condition, Destination, Join, Labels, Operand, Relation,
-    RowNames, Script, SpeakerNames, Table, TextPart, VariableNames,
+    Script, SpeakerNames, Table, TextPart, Translations, VariableNames,
 };
 
 /// A readable line that describes part of a segment.
@@ -38,24 +38,28 @@ pub struct Phrasing {
     pub variables: VariableNames,
     /// Names on nameplates.
     pub speakers: SpeakerNames,
-    /// Labels of everything else.
+    /// Who the characters in dialogue are.
     pub labels: Labels,
-    /// Names of the rows of tables.
-    pub rows: RowNames,
+    /// Names of everything else.
+    pub translations: Translations,
     /// Names of the columns of tables.
     pub columns: ColumnNames,
 }
 
 impl Phrasing {
-    /// Uses the developers' names. Rows of tables have none, except for people.
-    pub fn new(script: &Script, variables: VariableNames, speakers: SpeakerNames) -> Self {
-        Self {
+    /// Uses the developers' names for variables, the game's names for people, and translations for the rest.
+    pub fn new(
+        script: &Script,
+        variables: VariableNames,
+        speakers: SpeakerNames,
+    ) -> serde_json::Result<Self> {
+        Ok(Self {
             columns: ColumnNames::new(script, &variables),
             variables,
             speakers,
             labels: script.labels().clone(),
-            rows: RowNames::default(),
-        }
+            translations: Translations::read()?,
+        })
     }
 
     /// Lays out a segment's commands and dialogue in the order they are read.
@@ -119,11 +123,14 @@ impl Phrasing {
             TextPart::Command(command) => return Some(Line::Command(command.clone())),
             TextPart::HidePortrait(character) => format!("hide {}", self.speaker(*character)),
             TextPart::SoundEffect(id) => {
-                format!("play sound effect {}", labelled(id, self.labels.sound(*id)))
+                format!(
+                    "play sound effect {}",
+                    labelled(id, self.translations.sound(*id))
+                )
             }
             TextPart::StopSoundEffect { id, fade } => format!(
                 "stop sound effect {} over {fade} frames",
-                labelled(id, self.labels.sound(*id))
+                labelled(id, self.translations.sound(*id))
             ),
             TextPart::RecordedMusic {
                 ends: Operand::Literal(0),
@@ -163,32 +170,30 @@ impl Phrasing {
     }
 
     /// Returns the name of the character that dialogue refers to by a number.
-    pub fn speaker(&self, character: i32) -> String {
-        let Some(character) = self.labels.character(character) else {
-            return format!("character {character}");
-        };
+    pub fn speaker(&self, number: i32) -> String {
+        let character = self.labels.character(number);
 
-        self.speakers
-            .get(character.nameplate)
-            .map_or_else(|| character.label.clone(), str::to_owned)
+        character
+            .and_then(|character| self.speakers.get(character.nameplate))
+            .map_or_else(|| format!("character {number}"), str::to_owned)
     }
 
     /// Returns the name of what a row of a table describes.
     pub fn row(&self, table: Table, row: i32) -> Option<&str> {
         match table {
             Table::Character => self.speakers.of_character(row),
-            _ => self.rows.get(table, row),
+            _ => self.translations.row(table, row),
         }
     }
 
-    /// Returns the number and label of a script group.
+    /// Returns the number and name of a script group.
     pub fn group(&self, group: u16) -> String {
-        labelled(format_args!("{group:#x}"), self.labels.group(group))
+        labelled(format_args!("{group:#x}"), self.translations.group(group))
     }
 
-    /// Returns the number and label of a cutscene.
+    /// Returns the number and name of a cutscene.
     pub fn cutscene(&self, id: i32) -> String {
-        labelled(id, self.labels.cutscene(id))
+        labelled(id, self.translations.cutscene(id))
     }
 
     /// Returns the number and name of a script route.
@@ -276,7 +281,7 @@ impl Phrasing {
                 )
             }
             Command::PlayMusic(id) => {
-                format!("play music {}", labelled(id, self.labels.music(*id)))
+                format!("play music {}", labelled(id, self.translations.music(*id)))
             }
             Command::PlayMusicFrom(value) => format!("play music {}", self.operand(*value)),
             Command::StopMusic { fade } => format!("stop music over {fade} frames"),

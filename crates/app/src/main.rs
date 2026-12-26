@@ -18,9 +18,8 @@ use std::{
 
 use clap::Parser;
 use eframe::egui::ViewportBuilder;
-use perihelion_debugger::Names;
 use perihelion_game::{Dice, GameData};
-use perihelion_rom::Rom;
+use perihelion_rom::{Rom, find_rom};
 use perihelion_window::{Audio, SIZE, Setup, Start, Window};
 
 use crate::{files::Files, settings::SettingsFile, storage::Storage};
@@ -28,13 +27,9 @@ use crate::{files::Files, settings::SettingsFile, storage::Storage};
 #[derive(Debug, Parser)]
 #[command(about)]
 struct Arguments {
-    /// Path to the ROM image.
+    /// Path to the ROM image. Without it, the first one of the game in the current directory is used.
     #[arg(long, env = "PERIHELION_ROM")]
-    rom: PathBuf,
-    /// Directory with names, in `script-group-names-en.txt`, `scene_names.json`, and
-    /// `record-names-en.json`.
-    #[arg(long, env = "PERIHELION_NAMES")]
-    names: Option<PathBuf>,
+    rom: Option<PathBuf>,
     /// Address at which the debugger can be opened.
     #[arg(long, default_value = "127.0.0.1:7270")]
     address: SocketAddr,
@@ -55,7 +50,15 @@ struct Arguments {
 
 fn main() -> Result<(), Box<dyn Error>> {
     let arguments = Arguments::parse();
-    let rom = Arc::new(Rom::open(&arguments.rom)?);
+    let path = match arguments.rom {
+        Some(path) => path,
+        None => find_rom(Path::new("."))?.ok_or(
+            "There is no ROM of the game here (USA or Europe, with a name that ends in .nds). --rom can name one.",
+        )?,
+    };
+    let rom = Rom::open(&path).map_err(|problem| format!("{}: {problem}", path.display()))?;
+    let rom = Arc::new(rom);
+    println!("The ROM is {}", path.display());
 
     let path = arguments
         .save
@@ -71,7 +74,6 @@ fn main() -> Result<(), Box<dyn Error>> {
     };
     let start = Start {
         settings: files.settings.settings().clone(),
-        names: arguments.names.as_deref().map(read_names).transpose()?,
         at_title: arguments.title,
     };
 
@@ -126,19 +128,6 @@ fn open(setup: Setup) -> Result<(), Box<dyn Error>> {
         }),
     )?;
     Ok(())
-}
-
-fn read_names(directory: &Path) -> Result<Names, String> {
-    let read = |name: &str| {
-        let path = directory.join(name);
-        std::fs::read_to_string(&path).map_err(|problem| format!("{}: {problem}", path.display()))
-    };
-
-    Ok(Names {
-        groups: read("script-group-names-en.txt")?,
-        cutscenes: read("scene_names.json")?,
-        records: read("record-names-en.json")?,
-    })
 }
 
 /// Returns random numbers that are different every time the program starts.

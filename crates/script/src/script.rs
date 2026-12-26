@@ -211,8 +211,6 @@ impl Script {
             variables: variable_count,
             cutscenes: reader.count(HEADER_COUNTS + 16)?,
             characters: reader.count(HEADER_COUNTS + 20)?,
-            sounds: reader.count(HEADER_COUNTS + 24)?,
-            music: reader.count(HEADER_COUNTS + 28)?,
         };
         let labels = data
             .get(labels_at..)
@@ -249,7 +247,7 @@ impl Script {
         self.groups.get(usize::from(group)).copied()
     }
 
-    /// Returns the developers' labels.
+    /// Returns what the developers noted about cutscenes and characters.
     pub fn labels(&self) -> &Labels {
         &self.labels
     }

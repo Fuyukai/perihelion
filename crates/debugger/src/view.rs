@@ -204,11 +204,9 @@ impl<'session> Describer<'session> {
 
     fn view(&self) -> View {
         let segment = self.record.segment.map(|id| self.session.segment(id));
-        let labels = self.session.data.script.labels();
         let (title, subtitle) = match (segment, self.record.segment) {
             (Some(segment), Some(id)) => {
-                let original = labels.group(segment.group).unwrap_or_default();
-                let subtitle = format!("{original} · {:#x} · segment {id}", segment.group);
+                let subtitle = format!("script {:#x} · segment {id}", segment.group);
                 (self.session.place_name(id), subtitle)
             }
             _ => (self.record.scene.to_string(), String::new()),

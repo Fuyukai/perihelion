@@ -87,8 +87,8 @@ impl Session {
     }
 
     pub(crate) fn group_name(&self, group: u16) -> String {
-        let label = self.phrasing.labels.group(group);
-        label.map_or_else(|| format!("{group:#x}"), str::to_owned)
+        let name = self.phrasing.translations.group(group);
+        name.map_or_else(|| format!("{group:#x}"), str::to_owned)
     }
 
     /// Returns the name of a segment's group, and its position there.
@@ -156,8 +156,8 @@ impl Session {
     }
 
     pub(crate) fn cutscene_name(&self, id: i32) -> String {
-        let label = self.phrasing.labels.cutscene(id);
-        label.map_or_else(|| id.to_string(), str::to_owned)
+        let name = self.phrasing.translations.cutscene(id);
+        name.map_or_else(|| id.to_string(), str::to_owned)
     }
 
     /// Returns the variables that a segment uses and that can change.

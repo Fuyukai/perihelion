@@ -6,7 +6,6 @@
 mod answer;
 mod consequence;
 mod history;
-mod names;
 mod reference;
 mod session;
 mod source;
@@ -16,7 +15,6 @@ pub mod view;
 
 pub use answer::{Answer, Outcome};
 pub use history::{History, Record};
-pub use names::Names;
 pub use reference::{Script, VariableUses};
 pub use session::{Playback, Request, Session};
 

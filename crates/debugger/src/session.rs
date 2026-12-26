@@ -101,7 +101,6 @@ pub(crate) enum Showing {
 pub struct GroupEntry<'session> {
     id: u16,
     name: &'session str,
-    original: &'session str,
 }
 
 /// A game being debugged.
@@ -457,15 +456,13 @@ impl Session {
 
     /// Returns every script group.
     pub fn groups(&self) -> impl Iterator<Item = GroupEntry<'_>> {
-        let labels = &self.phrasing.labels;
-        let original = self.data.script.labels();
+        let names = &self.phrasing.translations;
 
         (0..self.data.script.group_count())
             .filter_map(|id| u16::try_from(id).ok())
             .map(move |id| GroupEntry {
                 id,
-                name: labels.group(id).unwrap_or_default(),
-                original: original.group(id).unwrap_or_default(),
+                name: names.group(id).unwrap_or_default(),
             })
     }
 

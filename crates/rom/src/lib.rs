@@ -1,8 +1,19 @@
 //! Read-only access to the files stored in a Nintendo DS ROM image.
 
-use std::{collections::BTreeMap, ops::Range, path::Path};
+use std::{
+    collections::BTreeMap,
+    fs::File,
+    io::{self, Read},
+    ops::Range,
+    path::{Path, PathBuf},
+};
 
 use thiserror::Error;
+
+/// The title at the start of every version of the game, before a code that ends with the region.
+const TITLE: &[u8] = b"INFIN. SPACE";
+const REGION: usize = 0x0f;
+const JAPAN: u8 = b'J';
 
 const PROGRAM_HEADER: usize = 0x20;
 const FNT_OFFSET: usize = 0x40;
@@ -21,6 +32,31 @@ pub enum RomError {
     /// The image contains no file with the requested path.
     #[error("the ROM contains no file named {0}")]
     MissingFile(String),
+}
+
+/// Finds the first ROM image of the game in a directory, by file name.
+///
+/// The Japanese version does not count, since its program is a different one.
+pub fn find_rom(directory: &Path) -> io::Result<Option<PathBuf>> {
+    let mut paths: Vec<_> = directory
+        .read_dir()?
+        .filter_map(|entry| Some(entry.ok()?.path()))
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("nds"))
+        })
+        .collect();
+    paths.sort();
+
+    Ok(paths.into_iter().find(|path| {
+        let mut header = [0; REGION + 1];
+        let read = File::open(path).and_then(|mut file| file.read_exact(&mut header));
+        read.is_ok() && is_playable(&header)
+    }))
+}
+
+fn is_playable(header: &[u8; REGION + 1]) -> bool {
+    header.starts_with(TITLE) && header[REGION] != JAPAN
 }
 
 /// A ROM image with an index of its named files.
@@ -131,5 +167,18 @@ impl Rom {
     fn u32(&self, offset: usize) -> Result<usize, RomError> {
         let bytes = self.bytes(offset, 4)?;
         Ok(u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) as usize)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_playable;
+
+    #[test]
+    fn versions_are_told_apart_by_their_header() {
+        assert!(is_playable(b"INFIN. SPACEC6CE"));
+        assert!(is_playable(b"INFIN. SPACEC6CP"));
+        assert!(!is_playable(b"INFIN. SPACEC6CJ"));
+        assert!(!is_playable(b"ANOTHER GAMEC6CE"));
     }
 }
