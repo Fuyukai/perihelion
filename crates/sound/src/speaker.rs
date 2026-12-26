@@ -20,8 +20,10 @@ const EFFECTS: u32 = 0x0206_4678;
 const MUSIC_COUNT: u16 = 34;
 const EFFECT_COUNT: u16 = 77;
 
-/// Collections of effects that the original has in memory. It leaves out the others.
+/// Collections of effects that are always in memory. Others stay silent.
 const LOADED: [u16; 2] = [0, 4];
+/// The collection with the effects of a melee.
+const MELEE: u16 = 5;
 
 /// Volume at which the original plays every piece that does not come from some place.
 pub const PIECE_VOLUME: u8 = 42;
@@ -71,6 +73,8 @@ pub enum Request {
     },
     /// Ends the sound of the film.
     StopFilm,
+    /// Says whether the effects of a melee can play.
+    MeleeEffects(bool),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -99,6 +103,7 @@ pub struct Speaker {
     archive: Archive,
     music: Vec<u16>,
     effects: Vec<[u16; 2]>,
+    has_melee: bool,
     /// Effects that were played before, since they come often.
     known: HashMap<[u16; 2], Piece>,
 
@@ -157,6 +162,7 @@ impl Speaker {
                 .iter()
                 .map(|entry| [entry[0], entry[2]])
                 .collect(),
+            has_melee: false,
             rom,
             known: HashMap::new(),
             chip: Chip::default(),
@@ -199,7 +205,8 @@ impl Speaker {
                 let Some(&place) = self.effects.get(usize::from(*number)) else {
                     return;
                 };
-                if *number == 0 || !LOADED.contains(&place[0]) {
+                let is_loaded = LOADED.contains(&place[0]) || self.has_melee && place[0] == MELEE;
+                if *number == 0 || !is_loaded {
                     return;
                 }
                 if let Some(piece) = self.effect(place) {
@@ -228,6 +235,7 @@ impl Speaker {
                 self.film = file.ok().and_then(FilmSound::open);
             }
             Request::StopFilm => self.film = None,
+            Request::MeleeEffects(can_play) => self.has_melee = *can_play,
         }
     }
 

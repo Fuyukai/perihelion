@@ -42,7 +42,7 @@ impl EffectView {
             };
 
             let shape = Shape {
-                name: self.restarts.then(|| name(particle)),
+                name: Some(self.name(place, particle)),
                 index: particle.shape,
                 position,
                 angles: particle.angles,
@@ -52,16 +52,22 @@ impl EffectView {
             model.draw_shape(&shape, looks, self.skin, camera, commands);
         }
     }
-}
 
-/// Returns a name for a particle that starts again in every step.
-///
-/// The number of its place is no help, because others can take that.
-fn name(particle: &Particle) -> u64 {
-    let (effect, [x, y, _]) = particle.origin();
-    let mut name = DefaultHasher::new();
-    (effect, particle.set, particle.shape, x, y).hash(&mut name);
-    name.finish()
+    /// Returns a name by which a particle is known again in the next step.
+    ///
+    /// The number of its place is not enough, because others take that once it is free.
+    fn name(&self, place: usize, particle: &Particle) -> u64 {
+        let (effect, [x, y, z]) = particle.origin();
+        let start = if self.restarts {
+            (None, [x, y, 0])
+        } else {
+            (Some(place), [x, y, z])
+        };
+
+        let mut name = DefaultHasher::new();
+        (effect, particle.set, particle.shape, start).hash(&mut name);
+        name.finish()
+    }
 }
 
 /// Returns the attributes of a particle's polygons.

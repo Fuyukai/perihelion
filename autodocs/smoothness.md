@@ -24,10 +24,14 @@ A new scene only has to return shots. Things that start again after some distanc
 - A list whose map only has the rows in view sets `Plane::list`, which tells how far it has moved.
   SAVE and LIBRARY do.
 
-- Particles are paired by the number of their place, which is in the attributes of their polygons. The lights
-  between the places on the star map start again in every step, and take any place that is free. So
-  `EffectView::restarts` gives them a name (`Command::Name`) from their effect and where they are. Without it, dots
-  slid to their neighbours whenever the light that travels along a line took or left a place.
+- Particles are paired by a name (`Command::Name`), which has the number of their place. The lights
+  between the places on the star map start again in every step, and take any place that is free. So with
+  `EffectView::restarts`, the name only has their effect and where they are. Otherwise dots
+  slide to their neighbours whenever the light that travels along a line took or left a place.
+
+- The people in a melee are particles that last for a step or a few, and take each other's places all the time.
+  With the place alone, those with the same shape slid from one fighter to another in 635 of 691 steps. So the name of a
+  particle has its place, its effect, its shape, and where the effect started.
 
 - The signs on the map of the galaxy look alike, and a choice adds a ring and a second copy of a sign to the middle of
   the list. `gate_map.rs` names each by its kind and its place on the map. Without that, signs flew to other star

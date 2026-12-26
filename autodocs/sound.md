@@ -13,8 +13,10 @@ compared with the original, needs no first run, and loops and fades like the ori
 - `/data/Sound/se/ar_sounds.sdat` has music and effects. The list at `0x020645e4` says
   which sequence a piece of music is, and the one at `0x02064678` where an effect is: a
   collection, an unused number, and the place in the collection.
-- Only collections 0 and 4 are in memory outside of battles. Effects 25 to 28 are in
-  collection 5, which a battle loads in place of 4, so they are silent elsewhere.
+- Only collections 0 and 4 are always in memory. Effects 25 to 28 are in collection 5, which a melee loads as well
+  (`0x020f1ae0`), right after its music has started. The next change of music frees it (`0x02027f70`), so these effects are
+  silent elsewhere. Confirmed by calling the player in a melee: all three collections play there, and after other
+  music only 0 and 4. `Request::MeleeEffects` says which.
 - `/data/Sound/adx/NAME.adx` has recordings with one channel at 24,546 Hz. The original
   makes four samples out of three, and plays them on hardware channel 2.
 
@@ -91,6 +93,9 @@ compares every change to a channel, and the loudness.
   differ in what is random.
 - All effects match, as do a fade and a mix of music and effects. A recording is the same in
   every sample.
+- Those of a melee match too: 25 to 28, with `call` for `0x02027de0` (5, 0x37) in the original, and
+  `perihelion-tool sound melee-effects effect=25`.
+- `--sounds` also writes `melee-effects`, which has no counterpart in what `sound_trace.py` writes.
 - Two songs or effects that start together have not been compared in every combination.
 
 For what scenes ask for, trace the functions above and the loop of the scene with `exec`,

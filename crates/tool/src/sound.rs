@@ -50,6 +50,7 @@ impl FromStr for Cue {
                 name: value.to_owned(),
             },
             "stop-film" => Request::StopFilm,
+            "melee-effects" => Request::MeleeEffects(true),
             _ => return Err(format!("{kind} is not something to play")),
         };
 
@@ -92,6 +93,7 @@ impl SoundList {
                 Request::StopRecording => "stop-recording".to_owned(),
                 Request::Film { name } => format!("film {name}"),
                 Request::StopFilm => "stop-film".to_owned(),
+                Request::MeleeEffects(can_play) => format!("melee-effects {can_play}"),
             };
             writeln!(self.file, "{time} {request}")?;
         }

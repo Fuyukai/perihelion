@@ -696,6 +696,7 @@ impl Battle {
                 self.is_cleared = true;
                 self.battlefield.gather(world);
                 change_music(world, script, MELEE_MUSIC);
+                world.sounds.load_melee();
             }
             Melee::Starting if curtain.is_closed() => {
                 self.melee = Melee::Fighting;

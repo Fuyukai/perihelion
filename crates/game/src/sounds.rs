@@ -37,6 +37,8 @@ pub struct Sounds {
     recorded_music: Option<String>,
     /// The film whose sound plays.
     film: Option<Reel>,
+    /// Whether the effects of a melee can play.
+    has_melee: bool,
 }
 
 impl Sounds {
@@ -68,6 +70,11 @@ impl Sounds {
         }
     }
 
+    /// Tells whether the effects of a melee can play.
+    pub const fn has_melee(&self) -> bool {
+        self.has_melee
+    }
+
     /// Ends everything that played before the first of the requests.
     pub(crate) fn begin_in_silence(&mut self) {
         let silence = [
@@ -78,6 +85,7 @@ impl Sounds {
             },
             Request::StopRecording,
             Request::StopFilm,
+            Request::MeleeEffects(false),
         ];
         self.requests.splice(0..0, silence);
     }
@@ -96,6 +104,11 @@ impl Sounds {
         if let Ok(number) = u16::try_from(number) {
             *playing = number.cast_signed();
             self.requests.push(Request::Music(number));
+
+            // The original makes room for the new music.
+            if mem::take(&mut self.has_melee) {
+                self.requests.push(Request::MeleeEffects(false));
+            }
         }
     }
 
@@ -109,6 +122,12 @@ impl Sounds {
     pub(crate) fn restart_music(&mut self, script: &mut ScriptState) {
         let number = mem::take(&mut script.variables[MUSIC].value);
         self.play_music(script, number.into());
+    }
+
+    /// Loads the effects of a melee, which stay until the music changes.
+    pub(crate) fn load_melee(&mut self) {
+        self.has_melee = true;
+        self.requests.push(Request::MeleeEffects(true));
     }
 
     pub(crate) fn play_effect(&mut self, number: i32) {

@@ -364,6 +364,7 @@ impl Session {
                     effect: None,
                     fade: 0,
                 },
+                SoundRequest::MeleeEffects(self.shown.world.sounds.has_melee()),
             ]);
 
             // Music can be a recording or the sound of a film too, which has just ended.
