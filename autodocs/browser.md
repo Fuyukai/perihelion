@@ -25,7 +25,7 @@ Arguments go after it, such as `cargo browser --save FILE`.
 | `GET /` | The page, with `browser.html` in place of `<!-- player -->` |
 | `GET /player.js`, `GET /player.wasm` | The game |
 | `GET /mixer.js`, `GET /speaker.js` | The two threads for its sound |
-| `GET /rom`, `GET /save`, `GET /start` | The ROM, the save file, and the options with the names |
+| `GET /rom`, `GET /save`, `GET /start` | The ROM, the save file, and the options |
 | `PUT /save`, `PUT /settings` | Keep what has changed, in the same files as the window |
 
 - A `Keeper` keeps saves and options: `Files` on the desktop, `PageKeeper` in the page. If the program does not
@@ -39,6 +39,7 @@ Arguments go after it, such as `cargo browser --save FILE`.
   On the desktop, `output.rs` does both with the same `Mixer`.
 - Browsers only allow audio worklets at `localhost`, `127.0.0.1`, or with https. Elsewhere there is no sound.
 - Browsers only allow sound after a click, so the page starts with a button.
+- The game is on the right. A button in the page's header moves it to the other side, and the browser remembers the side and the size.
 - A second tab refuses to start, since two games would replace each other's saves.
 - Keys belong to the game while it has the focus, and to the debugger otherwise. A click gives the focus.
 

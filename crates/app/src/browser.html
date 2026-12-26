@@ -1,16 +1,19 @@
 <style>
 html { --game: 40vw }
-body { padding-left: calc(var(--game) + 16px); grid-template-columns: minmax(170px, 19vw) minmax(0, 1fr) minmax(150px, 17vw) }
+body { padding-right: calc(var(--game) + 16px); grid-template-columns: minmax(170px, 19vw) minmax(0, 1fr) minmax(150px, 17vw) }
 body.state { grid-template-columns: minmax(170px, 19vw) minmax(0, 1fr) 0 }
+body.left { padding: 0 0 0 calc(var(--game) + 16px) }
 body.alone > :not(#player, #divider) { display: none }
 header { flex-wrap: wrap } header #find { flex: 0 1 260px; min-width: 110px }
 header #position { min-width: 110px }
-#player { position: fixed; inset: 0 auto 0 0; width: var(--game); background: #000; color: #ddd }
+#player { position: fixed; inset: 0 0 0 auto; width: var(--game); background: #000; color: #ddd }
+body.left #player { inset: 0 auto 0 0 }
 #player canvas { position: absolute; inset: 0; width: 100%; height: 100%; outline: none }
 #cover { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 14px; align-items: center; justify-content: center; padding: 20px; text-align: center }
 #cover[hidden], #cover [hidden] { display: none }
 #cover button { font-size: 18px; padding: 8px 28px; background: #0b6e4f; border-color: #6fd3a8; color: #fff }
-#divider { position: fixed; inset: 0 auto 0 var(--game); width: 16px; border: 0; border-radius: 0; padding: 0; background: var(--line); color: var(--dim); cursor: col-resize; touch-action: none }
+#divider { position: fixed; inset: 0 var(--game) 0 auto; width: 16px; border: 0; border-radius: 0; padding: 0; background: var(--line); color: var(--dim); cursor: col-resize; touch-action: none }
+body.left #divider { inset: 0 auto 0 var(--game) }
 #divider:hover { color: var(--ink) }
 </style>
 <section id="player">
@@ -31,15 +34,27 @@ header #position { min-width: 110px }
     const scale = Math.floor(Math.min((innerHeight - 36) * density / 384, largest / 256));
     return Math.max(scale, 1) * 256 / density;
   };
-  let width = +localStorage.width || null, alone = localStorage.alone === 'yes';
+  const flip = document.createElement('button');
+  document.querySelector('header').append(flip);
+
+  let width = +localStorage.width || null, alone = localStorage.alone === 'yes', isLeft = localStorage.side === 'left';
   const arrange = () => {
     const most = innerWidth - 16;
     document.documentElement.style.setProperty('--game', (alone ? most : Math.min(width ?? fitting(), most)) + 'px');
     document.body.classList.toggle('alone', alone);
-    divider.textContent = alone ? '‹' : '›';
+    document.body.classList.toggle('left', isLeft);
+    divider.textContent = alone === isLeft ? '‹' : '›';
+    flip.textContent = isLeft ? 'Game to the right' : 'Game to the left';
   };
   addEventListener('resize', arrange);
   arrange();
+
+  flip.onclick = () => {
+    isLeft = !isLeft;
+    localStorage.side = isLeft ? 'left' : 'right';
+    arrange();
+    flip.blur();
+  };
 
   let from = null, moved = false;
   divider.onpointerdown = event => { from = event.clientX; moved = false; divider.setPointerCapture(event.pointerId) };
@@ -47,7 +62,7 @@ header #position { min-width: 110px }
     if (from === null || !moved && Math.abs(event.clientX - from) < 4) return;
     moved = true;
     alone = false;
-    width = Math.max(event.clientX - 8, 256);
+    width = Math.max((isLeft ? event.clientX : innerWidth - event.clientX) - 8, 256);
     arrange();
   };
   divider.onpointerup = divider.onpointercancel = () => { from = null };
