@@ -2209,6 +2209,7 @@ dependencies = [
  "perihelion-view",
  "serde",
  "serde_json",
+ "shlex",
  "tiny_http",
 ]
 

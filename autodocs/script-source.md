@@ -12,6 +12,7 @@ perihelion-tool --rom ROM comment DIRECTORY SCRIPT LINE [TEXT] [--expect LINE]
 perihelion-tool --rom ROM label DIRECTORY SCRIPT SEGMENT [LABEL]
 perihelion-tool --rom ROM label-exits DIRECTORY
 perihelion-tool --rom ROM tidy DIRECTORY
+perihelion-tool --rom ROM batch DIRECTORY [FILE]
 perihelion-tool --rom ROM edit DIRECTORY [--address 127.0.0.1:7271]
 ```
 
@@ -31,6 +32,22 @@ The files are extracted game data. They belong into a repository of their own, w
 - `cutscenes.txt`, `characters.txt`, `sounds.txt`, `music.txt`: the developers' notes.
 
 `//` starts a comment anywhere. The compiler ignores comments, empty lines, and indentation.
+
+## Many changes at once
+
+Every command reads and checks the whole source, which takes most of its time. `batch .` does that once for a list of
+changes, from a file or the standard input:
+
+```
+# One command on each line, without the directory. Later ones go by the names that earlier ones gave.
+rename ISB_HOLD BLUEPRINT
+rename BLUEPRINT Owned --value 2
+describe BLUEPRINT "Whether a blueprint can be bought, or is owned already."
+label 0x0d7 9 leave_for_text
+```
+
+If a command fails, the error names its line and no file changes. A `comment` moves the lines below it, which matters for
+the numbers in later ones; `--expect` notices.
 
 ## Names
 
@@ -80,7 +97,7 @@ segments are links. Numbers of segments do not change, unlike labels.
 `label . 0x0d7 9 leave_for_text` names segment 9 of a script: it starts with `+9 leave_for_text:` then, and jumps say
 `go to leave_for_text`. Without a label, the command takes the old one away. A label belongs to its script and starts with a
 small letter, unlike names of variables and values. The number stays, as the script file needs it. Jumps can go by number
-or label in the source; `tidy` and `rename` write the label wherever there is one. The debugger shows labels, too,
+or label in the source; `tidy` writes the label wherever there is one. The debugger shows labels, too,
 except for segments that only end the script: it repeats those in place of the jumps.
 
 `label-exits .` labels all segments that jumps lead to and that do nothing but return or leave for a scene:
@@ -111,6 +128,10 @@ put into a script as well. It loads again when files have changed meanwhile, unl
   panel of a variable, "set" and "checked" lead to the first of those places.
 - **unfold** behind a `call` shows the called script below it, and **unfold chain** does so for all scripts of the
   folder that follow, once each. Comments and labels can be written there, too.
+- **Text** searches everything: what the player reads, commands, comments, and the files beside the scripts. The filter narrows
+  it to one of the first three. Words are found as they stand, in capitals or not, also where a sentence or a comment goes on in
+  the next line. Between slashes, they are a pattern: `/vladykin.s (forces|men)/`. Colours and `▼` do not count as text.
+- Saving several changes runs them as one `batch`, so either all of them are made or none.
 - The arrow beside an `if`, `else`, or `loop` collapses it. With Shift, everything inside follows. **collapse** does
   it for the whole page, except around unfolded scripts. Going to a line opens what it is in.
 

@@ -36,7 +36,7 @@ main h1 { display: flex; align-items: baseline; gap: 10px; white-space: nowrap }
 .tools button { font: 12px/1.3 system-ui, sans-serif; padding: 2px 8px; background: var(--pane) } .mine { color: var(--go); font: italic 14px/1.5 system-ui, sans-serif; cursor: pointer }
 .name { color: inherit; text-decoration: underline dotted var(--dim); text-underline-offset: 3px } .name:hover { color: var(--link) } .name.on { background: var(--gobg); outline: 1px solid var(--go) }
 .fold { font: 12px system-ui, sans-serif; margin-left: 10px } .block .block { border-left: 3px solid var(--line) }.head { position: sticky; top: 45px; z-index: 1; background: var(--bg); border: solid var(--line); border-width: 1px 0; padding: 3px 20px; font-size: 14px; display: flex; gap: 12px }
-.entry.group { padding: 5px 8px } .entry.inside { padding-left: 26px }
+#find [data-show] { padding: 4px 8px } .hit { font-size: 13px; white-space: normal; overflow-wrap: anywhere } .hit mark { background: var(--gobg); color: inherit; font-weight: 600 } .entry.group { padding: 5px 8px } .entry.inside { padding-left: 26px }
 .entry.off { opacity: .4 } [hidden] { display: none !important }
 .branch { position: absolute; left: 45px; width: 14px; text-align: center; color: var(--dim); user-select: none } .branch::before { content: '▾'; font-size: 17px; line-height: 1 } .closed > .branch::before { content: '▸' } .branch:hover { color: var(--go) }
 .more { display: none; font: 12px system-ui, sans-serif; margin-left: 10px } .closed .more { display: inline }
@@ -55,7 +55,7 @@ footer { grid-column: 1 / -1; border-top: 1px solid var(--line); display: flex; 
 
 <nav>
   <div id="find">
-    <div><button data-show="variables">Variables</button><button data-show="scripts">Scripts</button><button data-show="chain" title="The scripts that call each other around the open one">Chain</button></div>
+    <div><button data-show="variables">Variables</button><button data-show="scripts">Scripts</button><button data-show="chain" title="The scripts that call each other around the open one">Chain</button><button data-show="text" title="Finds words in what the scripts say, also across lines">Text</button></div>
     <input id="search" placeholder="Search  ( / )">
     <select id="filter"></select>
   </div>
@@ -83,6 +83,8 @@ const closed = new Set();
 /* The folders whose scripts are in the list, and how many scripts each has. */
 const opened = new Set();
 let sizes = new Map();
+/* What a search of the text goes through, once there was one, and the place that was opened from it last. */
+let passages = null, hit = null;
 
 /* Splits a line into what it says and the comment at its end. */
 function split(line) {
@@ -259,11 +261,13 @@ async function load() {
   sources = await (await fetch('/sources')).json();
   readVariables(sources['variables.txt']);
   readScripts();
+  passages = null;
 }
 
 /* The list on the left. */
 const FILTERS = {
   variables: { all: ['All variables', () => true], guess: ['Guesses', known => known.about.startsWith(GUESS)], named: ['Named or described', known => known.name !== known.original || known.about], unnamed: ['Without a name of yours, in use', known => known.name === known.original && known.uses.length] },
+  text: { all: ['Everywhere'], shown: ['What the player reads'], code: ['Commands'], comment: ['Comments'] },
   scripts: { all: ['All scripts', () => true], described: ['With a description', known => known.about], bare: ['Without a description', known => !known.about], mine: ['With comments of yours', known => known.lines.some((line, at) => at && /^\s*\/\//.test(line))] },
 };
 
@@ -279,11 +283,85 @@ function drawList() {
   document.querySelectorAll('[data-show]').forEach(button => button.classList.toggle('on', button.dataset.show === shown));
   $('filter').hidden = shown === 'chain';
   if (shown === 'chain') { drawChain(); return }
+  if (shown === 'text') { drawText(); return }
   $('search').placeholder = 'Search  ( / )';
   const found = entries();
   if (shown === 'scripts') { drawGroups(found); return }
   $('list').innerHTML = found.slice(0, 600).map(known => '<button class="entry' + (known.name === variable ? ' on' : '') + '" data-variable="' + known.name + '"><code' + (known.about.startsWith(GUESS) ? ' class="guess"' : '') + '>' + known.name + '</code><small>' + plural(known.uses.length, 'use') + (known.about ? ' · ' + escape(known.about) : '') + '</small></button>').join('')
     + '<p class="dim">' + (found.length > 600 ? 'The first 600 of ' + found.length : found.length + ' found') + '</p>';
+}
+
+/* Splits the files into what a search can find in one piece. Text and comments go on over several lines. */
+function readPassages() {
+  passages = [];
+  const add = (kind, group, line, text, isMore) => {
+    const last = passages.at(-1);
+    if (!isMore || last?.kind !== kind || last.group !== group || last.end !== line - 1) { passages.push({ kind, group, text, end: line, starts: [[0, line]] }); return }
+    last.starts.push([last.text.length + 1, line]);
+    last.text += ' ' + text;
+    last.end = line;
+  };
+
+  const known = [...scripts.values()].sort((one, other) => one.title.localeCompare(other.title, 'en', { numeric: true }));
+  for (const group of known) group.lines.forEach((line, at) => {
+    if (isShown(line)) {
+      const text = line.trim().replace(/^[>*] ?/, '').replace(/\{colour \d+\}|▼|\\$/g, '').replaceAll('␣', ' ').trim();
+      if (text) add('shown', group, at + 1, text, line.trim().startsWith('>'));
+      return;
+    }
+    const [content, comment] = split(line).map(part => part.trim());
+    if (content) add('code', group, at + 1, content);
+    if (comment) add('comment', group, at + 1, comment.slice(2).trim(), !content && at > 1);
+  });
+
+  for (const [path, text] of Object.entries(sources)) {
+    if (path.startsWith('scripts/')) continue;
+    text.split('\n').forEach((line, at) => { if (line.trim()) add('file', path, at + 1, line.trim()) });
+  }
+}
+
+/* The places in all files that have what is searched for: words as they stand, or a pattern between slashes. */
+function drawText() {
+  $('search').placeholder = 'Words, or /a pattern/';
+  const wanted = $('search').value.trim(), kind = $('filter').value;
+  const pattern = wanted.match(/^\/(.+)\/$/)?.[1];
+  if (wanted.length < 2 || wanted.startsWith('/') && !pattern) { $('list').innerHTML = '<p class="dim">Finds words in the scripts and the other files, also where a sentence goes on in the next line.</p>'; return }
+
+  let search;
+  try { search = new RegExp(pattern ?? wanted.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'), 'gi') }
+  catch { $('list').innerHTML = '<p class="bad">This pattern has a mistake.</p>'; return }
+
+  if (!passages) readPassages();
+  const rows = [], groups = new Set();
+  let count = 0;
+  for (const { kind: own, group, text, starts } of passages) {
+    if (kind !== 'all' && own !== kind) continue;
+    let before = null;
+    for (const { 0: found, index } of text.matchAll(search)) {
+      const [, line] = starts.findLast(([start]) => start <= index);
+      if (!found || line === before) continue;
+      before = line;
+      if (++count > 500) { groups.add(group); continue }
+
+      const isScript = own !== 'file';
+      if (!groups.has(group)) rows.push(isScript ? '<button class="entry" data-script="' + group.id + '" title="' + escape(group.path) + '">' + escape(group.title) + ' <span class="dim">' + group.number + '</span></button>' : '<p>' + escape(group) + '</p>');
+      groups.add(group);
+      const from = Math.max(0, index - 40), to = index + found.length;
+      const quote = '<span class="dim">' + line + '</span> ' + (from ? '…' : '') + escape(text.slice(from, index)) + '<mark>' + escape(found) + '</mark>' + escape(text.slice(to, to + 80)) + (text.length > to + 80 ? '…' : '');
+      const owner = group === 'variables.txt' && ownerOf(line);
+      const goal = isScript ? 'data-script="' + group.id + '" data-at="' + line + '" data-hit="' + group.id + ':' + line + '"' : owner ? 'data-variable="' + owner + '"' : 'disabled';
+      rows.push('<button class="entry inside hit' + (isScript && hit === group.id + ':' + line ? ' on' : '') + '" ' + goal + '>' + quote + '</button>');
+    }
+  }
+  $('list').innerHTML = '<p class="dim">' + (count > 500 ? 'The first 500 of ' : '') + plural(count, 'place') + ' in ' + plural(groups.size, 'file') + '</p>' + rows.join('');
+}
+
+/* The variable that a line of its file is about. A comment is about the next one. */
+function ownerOf(number) {
+  const lines = sources['variables.txt'].split('\n');
+  const nameAt = line => line.match(/^\s*\d+\s+[a-z]+\s+(\w+) = /)?.[1];
+  const step = lines[number - 1].trim().startsWith('//') ? 1 : -1;
+  for (let at = number - 1; lines[at]?.trim(); at += step) if (nameAt(lines[at])) return nameAt(lines[at]);
 }
 
 /* The scripts by their folders. A search opens all that have something to show. */
@@ -710,7 +788,7 @@ const isWritten = () => {
 };
 const mayLeave = parts => !(parts.includes('variable') && changes(false).length || parts.includes('script') && isWritten()) || confirm('There are changes that are not saved. Leave them?');
 
-/* Runs commands one after the other, up to the first that fails. */
+/* Runs commands together. If one fails, none of them changes anything. */
 async function run(commands) {
   if (busy) return false;
   busy = true;
@@ -719,15 +797,12 @@ async function run(commands) {
   const lines = [];
   let isDone = true;
   try {
-    for (const command of commands) {
-      $('log').textContent = [...lines, 'Working…'].join('\n');
-      const reply = await fetch('/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(command) });
-      if (!reply.ok) throw new Error(await reply.text());
-      const outcome = await reply.json();
-      lines.push('$ ' + outcome.command, outcome.output);
-      isDone = outcome.is_done;
-      if (!isDone) break;
-    }
+    $('log').textContent = 'Working…';
+    const reply = await fetch('/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(commands) });
+    if (!reply.ok) throw new Error(await reply.text());
+    const outcome = await reply.json();
+    lines.push('$ ' + outcome.command, outcome.output);
+    isDone = outcome.is_done;
   } catch (problem) {
     isDone = false;
     lines.push(String(problem.message));
@@ -742,7 +817,7 @@ async function run(commands) {
 
 async function saveVariable(how) {
   const name = $('name').value.trim(), old = variable;
-  const known = entries().map(entry => entry.name);
+  const known = shown === 'variables' ? entries().map(entry => entry.name) : [];
   const commands = changes(how !== 'keep');
   if (!commands.length) return;
   const isDone = await run(commands);
@@ -860,6 +935,7 @@ addEventListener('click', event => {
   const origin = id && block && target.closest('.line');
   if (origin) history.replaceState(null, '', hash(+origin.dataset.line, block.path));
   const { group } = target.dataset;
+  if (target.dataset.hit) hit = target.dataset.hit;
   if (group !== undefined) { if (!opened.delete(group)) opened.add(group); drawList() }
   else if (kind) show(kind);
   else if (wanted) openVariable(wanted);

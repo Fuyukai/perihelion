@@ -9,6 +9,30 @@ use crate::{
     variables::{Definition, VARIABLES, check_name, find_variable, read_variables, value_line},
 };
 
+/// Changes the source, and returns the script file that it gives.
+///
+/// Nothing changes if any part of the change fails, or if the script file would be another one.
+pub fn change_sources<Problem: From<DecompError>>(
+    sources: &mut Sources,
+    change: impl FnOnce(&mut Sources) -> Result<(), Problem>,
+) -> Result<Vec<u8>, Problem> {
+    let before = compile(sources)?;
+    let mut changed = sources.clone();
+    change(&mut changed)?;
+
+    let after = compile(&changed)?;
+    if before != after {
+        let same = before
+            .iter()
+            .zip(&after)
+            .take_while(|(one, other)| one == other);
+        return Err(DecompError::Inexact(same.count()).into());
+    }
+
+    *sources = changed;
+    Ok(after)
+}
+
 /// Gives a variable another name everywhere.
 pub fn rename(sources: &mut Sources, name: &str, new: &str) -> Result<(), DecompError> {
     check_name(new)?;
@@ -19,10 +43,13 @@ pub fn rename(sources: &mut Sources, name: &str, new: &str) -> Result<(), Decomp
     let mut changed = sources.clone();
     let text = with_name(&sources[VARIABLES], id, old, new);
     changed.insert(VARIABLES.to_owned(), text);
-    respell(&mut changed, &definitions)?;
+    respell(&mut changed, &definitions, Some(id))?;
 
     // Comments are the reader's own words, so only the names of variables are changed in them.
     for text in changed.values_mut() {
+        if !text.contains(&old.name) {
+            continue;
+        }
         *text = lines(text, |line| {
             let content = line.len() - after_content(line).len();
             let (content, rest) = line.split_at(content);
@@ -30,7 +57,8 @@ pub fn rename(sources: &mut Sources, name: &str, new: &str) -> Result<(), Decomp
         });
     }
 
-    finish(sources, changed)
+    *sources = changed;
+    Ok(())
 }
 
 /// Gives a value of a variable another name everywhere, or none.
@@ -47,48 +75,59 @@ pub fn rename_value(
     let mut changed = sources.clone();
     let text = with_value(&sources[VARIABLES], id, value, new);
     changed.insert(VARIABLES.to_owned(), text);
-    respell(&mut changed, &definitions)?;
-    finish(sources, changed)
+    respell(&mut changed, &definitions, Some(id))?;
+
+    *sources = changed;
+    Ok(())
 }
 
 /// Writes every script with the names that the variables and the segments have now.
 pub fn tidy(sources: &mut Sources) -> Result<(), DecompError> {
     let definitions = read_variables(sources)?;
     let mut changed = sources.clone();
-    respell(&mut changed, &definitions)?;
-    finish(sources, changed)
-}
+    respell(&mut changed, &definitions, None)?;
 
-/// Keeps changed source if it still means the same.
-pub fn finish(sources: &mut Sources, changed: Sources) -> Result<(), DecompError> {
-    let [before, after] = [compile(sources)?, compile(&changed)?];
-    if before != after {
-        let same = before
-            .iter()
-            .zip(&after)
-            .take_while(|(one, other)| one == other);
-        return Err(DecompError::Inexact(same.count()));
+    for (path, text) in &mut changed {
+        if path.starts_with(SCRIPTS) {
+            *text = with_labels(text);
+        }
     }
-
     *sources = changed;
     Ok(())
 }
 
 /// Reads all scripts with some names, and writes them with those in the file of the variables.
-fn respell(sources: &mut Sources, old: &[Definition]) -> Result<(), DecompError> {
+///
+/// If a variable is given, only the lines that mention it are written again.
+fn respell(
+    sources: &mut Sources,
+    old: &[Definition],
+    variable: Option<usize>,
+) -> Result<(), DecompError> {
     let new = read_variables(sources)?;
+    let names = variable.map(|id| [old[id].name.clone(), old[id].original()]);
+    let is_meant = |text: &str| {
+        let names = names.as_ref();
+        names.is_none_or(|names| names.iter().any(|name| text.contains(name.as_str())))
+    };
     let speller = Speller {
         old: Notation::new(old),
         new: Notation::new(&new),
     };
 
     for (path, text) in sources.iter_mut() {
-        if !path.starts_with(SCRIPTS) {
+        if !path.starts_with(SCRIPTS) || !is_meant(text) {
             continue;
         }
 
         let mut changed = String::with_capacity(text.len());
         for (line, number) in text.lines().zip(1..) {
+            if !is_meant(line) {
+                changed.push_str(line);
+                changed.push('\n');
+                continue;
+            }
+
             let line = speller.line(line).map_err(|message| DecompError::Source {
                 path: path.clone(),
                 line: number,
@@ -97,7 +136,7 @@ fn respell(sources: &mut Sources, old: &[Definition]) -> Result<(), DecompError>
             changed.push_str(&line);
             changed.push('\n');
         }
-        *text = with_labels(&changed);
+        *text = changed;
     }
     Ok(())
 }
@@ -355,7 +394,7 @@ if Quest == Accepted && SF_AB == 1 { // comment
         let variables = &sources[VARIABLES];
         let variables = variables.replace("SF_A = 0", "Job = 0 was SF_A\n 1 = Taken");
         sources.insert(VARIABLES.to_owned(), variables);
-        tidy(&mut sources).unwrap();
+        change_sources(&mut sources, tidy).unwrap();
         assert!(sources["scripts/a.txt"].contains("\nJob = Taken ; // SF_A and"));
     }
 }

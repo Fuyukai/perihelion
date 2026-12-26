@@ -15,6 +15,21 @@ use crate::{
 /// The directory with the scripts.
 pub const SCRIPTS: &str = "scripts/";
 
+/// The glyphs of the plain characters. Those without one have 0.
+const GLYPHS: [u8; 128] = {
+    let mut glyphs = [0; 128];
+    let mut glyph = u8::MAX;
+    // The first glyph of a character counts, so it comes last here.
+    while glyph > 0 {
+        let character = glyph_character(glyph);
+        if character.is_ascii() {
+            glyphs[character as usize] = glyph;
+        }
+        glyph -= 1;
+    }
+    glyphs
+};
+
 /// Turns source files into a script file.
 pub fn compile(sources: &Sources) -> Result<Vec<u8>, DecompError> {
     let definitions = read_variables(sources)?;
@@ -388,12 +403,8 @@ impl<'source> Reader<'source> {
             }
 
             let wanted = if first == '\u{2423}' { ' ' } else { first };
-            let glyph = (1..=u8::MAX).find(|glyph| glyph_character(*glyph) == wanted);
-            let glyph = glyph.filter(|_| wanted != char::REPLACEMENT_CHARACTER);
-            text.extend([
-                0x80,
-                glyph.ok_or(format!("the game has no character {first}"))?,
-            ]);
+            let glyph = glyph(wanted).ok_or_else(|| format!("the game has no character {first}"));
+            text.extend([0x80, glyph?]);
             rest = &rest[first.len_utf8()..];
         }
 
@@ -402,6 +413,15 @@ impl<'source> Reader<'source> {
         }
         Ok(())
     }
+}
+
+/// Returns the glyph that shows a character.
+fn glyph(character: char) -> Option<u8> {
+    if character.is_ascii() {
+        return Some(GLYPHS[character as usize]).filter(|glyph| *glyph != 0);
+    }
+    let glyph = (1..=u8::MAX).find(|glyph| glyph_character(*glyph) == character);
+    glyph.filter(|_| character != char::REPLACEMENT_CHARACTER)
 }
 
 fn add_code(text: &mut Vec<u8>, code: &[u8]) {

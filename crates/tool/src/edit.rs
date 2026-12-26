@@ -7,10 +7,10 @@ use std::{
     env,
     error::Error,
     hash::{DefaultHasher, Hash, Hasher},
-    io,
+    io::{self, Write},
     net::SocketAddr,
     path::{Path, PathBuf},
-    process::Command,
+    process::{Command, Stdio},
 };
 
 use clap::Args;
@@ -80,8 +80,8 @@ struct Outcome {
 }
 
 impl Change {
-    /// Returns the words of the command after the name of the program.
-    fn words(self, directory: &str) -> Vec<String> {
+    /// Returns the words of the command after the name of the program. In a batch, it has no directory.
+    fn words(self, directory: Option<&str>) -> Vec<String> {
         let (options, action, rest) = match self {
             Self::Rename { name, new, value } => {
                 let options = value.map(|value| format!("--value={value}"));
@@ -113,7 +113,7 @@ impl Change {
 
         // Nothing after the two dashes is taken for an option.
         let start = [action.to_owned()].into_iter().chain(options);
-        let end = ["--", directory].map(str::to_owned).into_iter();
+        let end = ["--"].into_iter().chain(directory).map(str::to_owned);
         start.chain(end).chain(rest).collect()
     }
 }
@@ -175,20 +175,41 @@ impl Edit {
         }
     }
 
-    /// Runs a command of this program.
-    fn run(&self, change: Change, runner: &Runner) -> Result<Outcome, Box<dyn Error>> {
-        let words = change.words(".");
-        let shown: Vec<_> = words.iter().map(|word| quote(word)).collect();
+    /// Runs a command of this program, which is a batch if there are several changes.
+    fn run(&self, changes: Vec<Change>, runner: &Runner) -> Result<Outcome, Box<dyn Error>> {
+        let mut changes = changes;
+        let (words, lines) = if changes.len() == 1 {
+            (changes.remove(0).words(Some(".")), String::new())
+        } else {
+            let lines = changes
+                .into_iter()
+                .map(|change| shown(&change.words(None)) + "\n");
+            (["batch", "."].map(str::to_owned).to_vec(), lines.collect())
+        };
 
-        let output = Command::new(&runner.program)
+        let mut child = Command::new(&runner.program)
             .current_dir(&self.directory)
             .arg("--rom")
             .arg(&runner.rom)
             .args(&words)
-            .output()?;
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        // A program that has failed already does not read this, and says why.
+        if let Some(mut input) = child.stdin.take() {
+            let _ = input.write_all(lines.as_bytes());
+        }
+
+        let output = child.wait_with_output()?;
         let text = [output.stdout, output.stderr].concat();
+        let input = if lines.is_empty() {
+            String::new()
+        } else {
+            format!(" <<'END'\n{lines}END")
+        };
         Ok(Outcome {
-            command: format!("perihelion-tool {}", shown.join(" ")),
+            command: format!("perihelion-tool {}{input}", shown(&words)),
             is_done: output.status.success(),
             output: String::from_utf8_lossy(&text).trim().to_owned(),
         })
@@ -207,6 +228,12 @@ fn reply(kind: &str, body: impl Into<Vec<u8>>) -> Reply {
         Ok(header) => response.with_header(header),
         Err(()) => response,
     }
+}
+
+/// Writes the words of a command as a shell takes them.
+fn shown(words: &[String]) -> String {
+    let words: Vec<_> = words.iter().map(|word| quote(word)).collect();
+    words.join(" ")
 }
 
 /// Writes a word as a shell takes it.

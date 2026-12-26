@@ -148,6 +148,8 @@ pub struct Notation {
 struct Form {
     code: Vec<String>,
     text: String,
+    /// The text in words, as lines are compared with it.
+    words: Vec<String>,
     /// The open place with a value that can have a name, and the one with the variable that it is
     /// a value of.
     valued: Option<[&'static str; 2]>,
@@ -158,6 +160,7 @@ impl Form {
         Self {
             code: code.split(',').map(str::to_owned).collect(),
             text: text.to_owned(),
+            words: tokens(text).into_iter().map(str::to_owned).collect(),
             valued: None,
         }
     }
@@ -355,7 +358,7 @@ impl Notation {
     fn read_form(&self, forms: &[Form], words: &[&str]) -> Option<Result<String, String>> {
         let found = forms
             .iter()
-            .find_map(|form| Some((form, matches(&tokens(&form.text), words)?)));
+            .find_map(|form| Some((form, matches(&form.words, words)?)));
         let (form, found) = found?;
 
         let arguments = form.code.iter().map(|part| {
@@ -485,7 +488,7 @@ fn plain(text: &str) -> Option<i32> {
 }
 
 /// Finds what stands in the open places of a form.
-fn matches<'line>(form: &[&str], words: &[&'line str]) -> Option<Vec<(String, &'line str)>> {
+fn matches<'line>(form: &[String], words: &[&'line str]) -> Option<Vec<(String, &'line str)>> {
     if form.len() != words.len() {
         return None;
     }
@@ -496,7 +499,7 @@ fn matches<'line>(form: &[&str], words: &[&'line str]) -> Option<Vec<(String, &'
             if !word.starts_with(|first: char| first.is_ascii_alphanumeric() || first == '-') {
                 return None;
             }
-            found.push(((*part).to_owned(), *word));
+            found.push((part.clone(), *word));
         } else if part != word {
             return None;
         }

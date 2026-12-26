@@ -8,7 +8,7 @@ use crate::{
     DecompError, Sources,
     annotate::{find_script, script_id},
     reader::SCRIPTS,
-    rename::{after_content, finish},
+    rename::after_content,
     tokens::{comment, number, tokens, without_comment},
 };
 
@@ -115,21 +115,19 @@ pub fn write_label(
     });
     let text = with_labels(&numbered.collect::<String>());
 
-    let mut changed = sources.clone();
-    changed.insert(path.to_owned(), text);
-    finish(sources, changed)
+    let path = path.to_owned();
+    sources.insert(path, text);
+    Ok(())
 }
 
 /// Labels all segments without a label that jumps lead to, and that only return or leave for a scene.
-pub fn label_exits(sources: &mut Sources) -> Result<(), DecompError> {
-    let mut changed = sources.clone();
-    let scripts = changed
+pub fn label_exits(sources: &mut Sources) {
+    let scripts = sources
         .iter_mut()
         .filter(|(path, _)| path.starts_with(SCRIPTS));
     for (_, text) in scripts {
         *text = with_exits(text);
     }
-    finish(sources, changed)
 }
 
 /// Labels the segments of a script that only return or leave for a scene.
@@ -236,7 +234,7 @@ fn with_content(line: &str, content: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{compile, tidy};
+    use crate::{change_sources, compile, tidy};
 
     const SCRIPT: &str = "script 0 \"a\"
 +0:
@@ -320,9 +318,9 @@ go to +0
             .replace("+4:", "+4 leave_for_spaceport_view_11:");
 
         let mut sources = sources(script);
-        label_exits(&mut sources).unwrap();
+        label_exits(&mut sources);
         assert_eq!(sources["scripts/a.txt"], expected);
-        label_exits(&mut sources).unwrap();
+        label_exits(&mut sources);
         assert_eq!(sources["scripts/a.txt"], expected);
     }
 
@@ -338,7 +336,10 @@ go to +0
         let mut sources = sources(&SCRIPT.replace("+0:", "+0 start:"));
         let before = sources.clone();
         for (segment, label) in [(1, "start"), (1, "Start"), (1, "two words"), (7, "end")] {
-            assert!(write_label(&mut sources, 0, segment, Some(label)).is_err());
+            let result = change_sources(&mut sources, |sources| {
+                write_label(sources, 0, segment, Some(label))
+            });
+            assert!(result.is_err());
         }
         assert_eq!(sources, before);
 
