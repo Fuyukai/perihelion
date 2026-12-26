@@ -180,7 +180,8 @@ variable, every cell of the table of parties, the random numbers, the event, the
 
 For the melees, `PB_CANT_HB` was set to 0 in the state before the battle.
 
-Then the commands for the 3D hardware, the sounds with their loudness, and the names of voices were compared. They are the
+Then the commands for the 3D hardware, the sounds with their loudness, and the names of voices were compared, before ours
+gave adults [their own voices](sound.md#voices-of-the-crew). They are the
 same in every pass of twelve recordings, among them four with melees: 2,830, 4,559, 3,198, and 2,988 passes.
 
 The pixels were compared in New Game's first battle, the late fleet's victory, and these four. Of about 31,000 pictures, 61 differ:

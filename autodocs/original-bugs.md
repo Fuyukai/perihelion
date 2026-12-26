@@ -421,7 +421,8 @@ them too.
 **Recorded.** To choose a generic battle voice, the game needs the speaker’s
 sex and age. It reads sex twice. Ordinary crew members never get the adult
 recordings whose names begin with `MX` or `LX`. Main characters have their
-own recordings. The port follows the original [voice selection](sound.md).
+own recordings. The port fixes this: anyone over 18 has an adult voice. See
+[voice selection](sound.md).
 
 ### Nobody speaks while the fleet dodges, and the engineer never does
 

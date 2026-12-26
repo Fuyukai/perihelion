@@ -77,9 +77,13 @@ post, and three digits.
   Row 0 of the party table has who holds it, in the columns of variables 87, 85, 75, and 78.
 - Characters 1, 2, 3, and 45 have voices `Y`, `C`, `T`, and `V`, followed by `Y` or `A` for
   the part of the story (`PS_PART`).
-- Everyone else has `BX` or `GX` as a child, and `MX` or `LX` as an adult. The original
-  looks at the column for the sex (variable 324) again instead of the age, so the voices of
-  adults are in the ROM but never play.
+- Everyone else has `BX` or `GX` up to the age of 18, and `MX` or `LX` above. The original
+  (`0x020f0390`) compares the sex (variable 324) with 18 instead of the age (variable 321), so the voices of
+  adults are in the ROM but never play. **Ours uses the age.** Where a recording of the original asks for `BX` or
+  `GX`, ours may therefore ask for `MX` or `LX`.
+- Nothing suggests that the mistake hides another. Both branches of the program have it, and share the number of
+  the column as the compiler left it, so it was in the source. All four voices have the same 96 clips, which all decode, with
+  similar loudness. The ages are plain years, and Adulthood adds 10 to those of the crew (group `0x221`).
 
 Event 3 (music) exists in the code, but no file has it.
 

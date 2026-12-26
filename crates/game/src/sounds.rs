@@ -234,6 +234,8 @@ pub(crate) fn crew_recording(
     const PART: usize = 1079;
     const HAS_GUEST_VOICE: usize = 906;
     const SEX: usize = 324;
+    const AGE: usize = 321;
+    const LAST_YOUNG_AGE: i32 = 18;
 
     let (column, letter) = *POSTS.get(usize::try_from(post).ok()?)?;
     let person = world.cell(data, Table::Party, 0, column);
@@ -253,9 +255,19 @@ pub(crate) fn crew_recording(
                 'Y'
             },
         ],
-        // The original looks at the sex where it should look at the age, so nobody is an adult.
-        None if world.cell(data, Table::Character, person, SEX) == 0 => ['B', 'X'],
-        None => ['G', 'X'],
+        None => {
+            // The original compares the sex with 18 instead of the age, so nobody is an adult.
+            let of_person = |column| world.cell(data, Table::Character, person, column);
+            let is_adult = of_person(AGE) > LAST_YOUNG_AGE;
+
+            let first = match (of_person(SEX), is_adult) {
+                (0, false) => 'B',
+                (0, true) => 'M',
+                (_, false) => 'G',
+                (_, true) => 'L',
+            };
+            [first, 'X']
+        }
     };
 
     let [first, second] = voice;
