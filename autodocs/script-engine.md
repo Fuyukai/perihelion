@@ -70,7 +70,8 @@ played by `\v` go up to 116 and have no labels.
 ## Battle AI
 
 The enemy's decisions are made by scripts, starting at group `0x131`. So are all other rules of a
-battle. [battle.md](battle.md) compares them with the original step by step.
+battle. [battle.md](battle.md) compares them with the original step by step, and
+[battle-ai.md](battle-ai.md) tells how the enemy decides.
 
 ## Comparison with the original
 

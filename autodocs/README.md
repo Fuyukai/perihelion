@@ -15,6 +15,7 @@
 | [title.md](title.md) | How the title screen works, and how ours was checked |
 | [encounter.md](encounter.md) | How the screen before a battle works, and how ours was checked |
 | [battle.md](battle.md) | How the battle works, and how ours was checked |
+| [battle-ai.md](battle-ai.md) | How the enemy decides, in battles and melees |
 | [results.md](results.md) | How the screen after a battle works, and how ours was checked |
 | [title-menu.md](title-menu.md) | How the title menu works, and how ours was checked |
 | [settings.md](settings.md) | How the settings work, and how ours were checked |
