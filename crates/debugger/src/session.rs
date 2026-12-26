@@ -1,4 +1,4 @@
-use std::{mem, sync::Arc};
+use std::{cell::RefCell, collections::HashMap, mem, sync::Arc};
 
 use perihelion_game::{Card, Choice, Game, GameData, Input, Pending, PlayTime, TextSpeed};
 use perihelion_script::{Index, Phrasing, ScriptFault};
@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     History,
+    source::Approach,
     state::{Question, State},
     view::{Options, View},
 };
@@ -103,12 +104,23 @@ pub struct GroupEntry<'session> {
     name: &'session str,
 }
 
+/// How far the game is, for a page that follows it.
+#[derive(Debug, Serialize)]
+pub(crate) struct Progress {
+    /// The number from [`Session::revision`].
+    revision: u64,
+    /// Whether nothing moves on until the player does something.
+    is_waiting: bool,
+}
+
 /// A game being debugged.
 #[derive(Debug)]
 pub struct Session {
     pub(crate) data: Arc<GameData>,
     pub(crate) phrasing: Phrasing,
     pub(crate) index: Index,
+    /// The ways to segments that were asked for, since finding them takes long.
+    pub(crate) approaches: RefCell<HashMap<usize, Approach>>,
     pub(crate) history: History,
     pub(crate) position: usize,
     pub(crate) halt: Option<Halt>,
@@ -142,6 +154,7 @@ impl Session {
             data,
             phrasing,
             index,
+            approaches: RefCell::default(),
             history,
             position: 0,
             halt: None,
@@ -200,6 +213,14 @@ impl Session {
     /// Returns a number that grows whenever there is something new to see on the page.
     pub const fn revision(&self) -> u64 {
         self.revision
+    }
+
+    /// Tells how far the game is.
+    pub(crate) fn progress(&self) -> Progress {
+        Progress {
+            revision: self.revision,
+            is_waiting: self.shown.is_waiting(),
+        }
     }
 
     /// Describes what the player can do at the current moment.

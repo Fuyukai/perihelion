@@ -76,6 +76,10 @@ What keeps the time down:
 - The cockpit's monitor and the glints only draw the rows that they use (`Rows`).
 - Flat layers are only drawn and loaded again when they have changed, which is at most every other frame.
 - The debugger's page replaces only what has changed, looks less often where that takes long, and rests while it is hidden.
+- While the game runs, the page only looks again once the game waits for the player, or after five seconds (`LAG` in `page.html`).
+  Before, it did so at every step. That took up to 25 ms with the tab Script, and up to 320 ms with Quests, each time a page of text began, and
+  several times a second on NAVI, where a script runs on every 16th pass. SPACEPORT and MAP3 hardly run scripts, so they were smooth.
+- What leads to a place in the scripts is only worked out once (`Session::approaches`). An answer for Quests now takes 7 to 18 ms and not 130.
 
 ## Limits
 

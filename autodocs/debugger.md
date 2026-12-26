@@ -23,7 +23,7 @@ tools compare the original's behaviour.
 |---|---|
 | `POST /do` with `{"do": "step"}` and the like (`Request`) | The view of the moment |
 | `POST /state` with `{"part": "player"}` and the like (`Question`) | A part of the state of the game |
-| `GET /revision` | A number that changes when the page has to look again |
+| `GET /progress` | A number that changes when the page has to look again, and whether the game waits for the player |
 | `GET /groups` | Numbers and names of all script groups |
 | `GET /group/N` | Listing of a group, by decimal number, and what calls it |
 | `GET /variable/N` | Where scripts set, check, and use a variable |
@@ -84,6 +84,10 @@ written by hand, in `crates/debugger/quests.json`. `quest.rs` compares it with t
 - `sets` is the command there that records the stage, exactly as listings show it. A stage counts as done if the value is there now, or a higher
   one that a later stage sets. Where that leaves open which of several ways was taken, nothing is marked. So an unmarked stage may still have happened.
 - What a stage needs is worked out from the script, as for blueprints. The page folds it and says how many conditions do not hold now.
+- A card is green once all conditions of the next stage are met at one of its places (`standing`). Choices do not count as conditions, but an unknown one keeps
+  the card from being green. The next stage is the first one after the last that is done. If that leaves no record, the ones after it count too, up to the first that does.
+  Whether the player can get to the place is not checked, so a few cards are green at the very start of the game.
+- A card has a check mark once the last stage is done.
 - The texts were written from the listings, and each was read next to its script on 2026-12-26. None of it was tried in the original.
 - [tools/quest_check.py](tools/quest_check.py) checks every place and command against the ROM. It also lists blueprints that events hand over and
   crew that no quest mentions. On 2026-12-26 the only ones left were 8 people who join as part of the main story. It does not look for side content that gives neither.

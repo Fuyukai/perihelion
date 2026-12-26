@@ -62,7 +62,20 @@ struct Step {
 pub(crate) struct Quest {
     title: &'static str,
     summary: &'static str,
+    standing: Standing,
     stages: Vec<Stage>,
+}
+
+/// How far a quest is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Standing {
+    /// Something is still missing for the next stage.
+    Blocked,
+    /// All conditions of the next stage are met.
+    Ready,
+    /// The last stage has happened.
+    Done,
 }
 
 #[derive(Debug, Serialize)]
@@ -92,20 +105,34 @@ impl Session {
             .collect();
 
         let stages = entry.stages.iter().enumerate();
+        let stages: Vec<_> = stages
+            .map(|(number, step)| Stage {
+                text: &step.text,
+                is_alternative: step.is_alternative,
+                is_done: is_done(entry, &goals, number),
+                places: self
+                    .places(step)
+                    .map(|segment| self.place(segment, game))
+                    .collect(),
+            })
+            .collect();
+
+        let progress: Vec<_> = stages
+            .iter()
+            .zip(&goals)
+            .map(|(stage, goal)| Progress {
+                is_alternative: stage.is_alternative,
+                is_recorded: goal.is_some(),
+                is_done: stage.is_done,
+                is_open: stage.places.iter().any(Place::is_open),
+            })
+            .collect();
+
         Quest {
             title: &entry.title,
             summary: &entry.summary,
-            stages: stages
-                .map(|(number, step)| Stage {
-                    text: &step.text,
-                    is_alternative: step.is_alternative,
-                    is_done: is_done(entry, &goals, number),
-                    places: self
-                        .places(step)
-                        .map(|segment| self.place(segment, game))
-                        .collect(),
-                })
-                .collect(),
+            standing: standing(&progress),
+            stages,
         }
     }
 
@@ -157,6 +184,50 @@ impl Session {
             value: script.fixed_value(value)?,
             now,
         })
+    }
+}
+
+/// What decides how far a quest is, for one stage.
+#[derive(Debug, Clone, Copy)]
+struct Progress {
+    is_alternative: bool,
+    /// Whether the state of the game shows if it has happened.
+    is_recorded: bool,
+    is_done: bool,
+    /// Whether all conditions of one of its places are met.
+    is_open: bool,
+}
+
+/// Tells how far a quest is.
+fn standing(stages: &[Progress]) -> Standing {
+    let start = stages.iter().rposition(|stage| stage.is_done);
+    let rest = &stages[start.map_or(0, |last| last + 1)..];
+
+    // Other ways to do what is already done do not matter any more.
+    let skipped = match start {
+        Some(_) => rest.iter().take_while(|stage| stage.is_alternative).count(),
+        None => 0,
+    };
+    let rest = &rest[skipped..];
+    if rest.is_empty() {
+        return Standing::Done;
+    }
+
+    // Stages that leave no record may have happened, so the one after them can be next too.
+    let first = rest.iter().position(|stage| stage.is_recorded);
+    let next = first.map_or(rest.len(), |first| {
+        let others = &rest[first + 1..];
+        first
+            + 1
+            + others
+                .iter()
+                .take_while(|stage| stage.is_alternative)
+                .count()
+    });
+    if rest[..next].iter().any(|stage| stage.is_open) {
+        Standing::Ready
+    } else {
+        Standing::Blocked
     }
 }
 
@@ -234,6 +305,51 @@ mod tests {
         assert_eq!(done(&stages, 1), [true, false, false]);
         assert_eq!(done(&stages, 3), [false, true, false]);
         assert_eq!(done(&stages, 2), [false, false, true]);
+    }
+
+    /// A stage that is recorded, and that nothing leads to yet.
+    const LATER: Progress = Progress {
+        is_alternative: false,
+        is_recorded: true,
+        is_done: false,
+        is_open: false,
+    };
+    const OPEN: Progress = Progress {
+        is_open: true,
+        ..LATER
+    };
+    const PAST: Progress = Progress {
+        is_done: true,
+        ..LATER
+    };
+
+    #[test]
+    fn only_the_next_stage_counts() {
+        assert_eq!(standing(&[PAST, OPEN, LATER]), Standing::Ready);
+        assert_eq!(standing(&[PAST, LATER, OPEN]), Standing::Blocked);
+        assert_eq!(standing(&[OPEN, PAST]), Standing::Done);
+    }
+
+    #[test]
+    fn stages_without_a_record_may_have_happened() {
+        let unrecorded = Progress {
+            is_recorded: false,
+            ..LATER
+        };
+
+        assert_eq!(standing(&[unrecorded, OPEN]), Standing::Ready);
+        assert_eq!(standing(&[unrecorded, LATER, OPEN]), Standing::Blocked);
+    }
+
+    #[test]
+    fn another_way_can_be_next_until_one_is_taken() {
+        let other = Progress {
+            is_alternative: true,
+            ..OPEN
+        };
+
+        assert_eq!(standing(&[LATER, other]), Standing::Ready);
+        assert_eq!(standing(&[PAST, other]), Standing::Done);
     }
 
     #[test]

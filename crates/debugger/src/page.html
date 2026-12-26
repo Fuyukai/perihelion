@@ -66,6 +66,7 @@ body.state { grid-template-columns: 320px minmax(0, 1fr) 0 } body.state aside { 
 .fact.known { grid-template-columns: minmax(150px, 2fr) minmax(0, 2fr) 90px minmax(0, 3fr) }
 .cards { columns: 360px; column-gap: 12px }
 .card { break-inside: avoid; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--pane); padding: 8px 10px } .card .fact { grid-template-columns: 120px minmax(0, 1fr) } .card .fact:last-child { border: 0 }
+.card.ready { border-color: var(--go); background: var(--gobg) } .card h3 span { font-size: 13px }
 .card h3 { font-size: 15px; font-weight: 600; margin: 0 6px 6px }
 .card p { margin: 0 6px 8px; color: var(--dim) } .card p:empty { display: none }
 .stage { margin: 0 6px 8px } .stage details { margin-left: 14px; font-size: 14px; overflow-wrap: anywhere } .stage summary { cursor: pointer } .stage details[open] { padding-bottom: 6px } .stage details > :not(summary) { margin-left: 14px }
@@ -147,7 +148,10 @@ const $ = id => document.getElementById(id);
 const escape = text => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const link = (at, text) => at === null ? escape(text) : '<a data-go="' + at + '">' + escape(text) + '</a>';
 
-let view, looked = null, busy = false, queued = null, rest = 0;
+/* The longest time in milliseconds that the page stays behind while the game that runs in it does not wait for the player. */
+const LAG = 5000;
+
+let view, looked = null, busy = false, queued = null, rest = 0, seen = 0;
 let tab = 'script', lastTab = 'player', mark = null, asked = 0, scripts = [];
 const question = { find: '', table: 0, row: 0, column: null, kind: 0 };
 /* The kind that was picked last in each tab that has kinds. */
@@ -171,12 +175,13 @@ async function send(action) {
   const started = performance.now();
   try {
     view = JSON.parse(await request('/do', action));
-    draw();
+    await draw();
   } catch (problem) {
     $('position').textContent = 'No answer: ' + problem.message;
   }
   busy = false;
-  rest = performance.now() + 10 * (performance.now() - started);
+  seen = performance.now();
+  rest = seen + 10 * (seen - started);
   if (queued) { const next = queued; queued = null; send(next) }
 }
 
@@ -338,14 +343,17 @@ function drawBlueprints(state) {
 /* Like drawPlace, but the conditions are folded. Places stay open while the game goes on. */
 function drawFolded(place) {
   const key = place.group + '+' + place.offset, missing = place.needs.filter(need => need.holds === false).length;
-  const mark = missing ? '<span class="bad">' + plural(missing, 'condition') + ' not met now</span>' : '<span class="dim">conditions</span>';
+  const unknown = place.needs.filter(need => need.holds === null && !need.is_choice).length;
+  const mark = missing ? '<span class="bad">' + plural(missing, 'condition') + ' not met now</span>' 
+    : unknown ? '<span class="dim">' + plural(unknown, 'condition') + ' not known</span>' : '<span class="yes">conditions met</span>';
   return '<details data-place="' + key + '"' + (unfolded.has(key) ? ' open' : '') + '><summary><a data-read="' + place.group + '" data-at="' + place.offset + '">' + escape(place.name) + ' +' + place.offset + '</a> ' + mark + '</summary>' + drawConditions(place) + '</details>';
 }
 
 function drawQuest(quest) {
   const stages = quest.stages.map(stage => '<div class="stage"><div>' + (stage.is_alternative ? '<span class="dim">or</span> ' : '') + escape(stage.text) + (stage.is_done ? ' <span class="yes">done</span>' : '') + '</div>'
     + stage.places.map(drawFolded).join('') + '</div>').join('');
-  return '<div class="card"><h3>' + escape(quest.title) + '</h3><p>' + escape(quest.summary) + '</p>' + stages + '</div>';
+  const standing = { blocked: '', ready: ' <span class="yes">conditions met</span>', done: ' <span class="yes">✓ done</span>' }[quest.standing];
+  return '<div class="card ' + quest.standing + '"><h3>' + escape(quest.title) + standing + '</h3><p>' + escape(quest.summary) + '</p>' + stages + '</div>';
 }
 
 function drawQuests(state) {
@@ -443,7 +451,7 @@ function draw() {
 
   if (isElsewhere) (document.querySelector('.row.on') || document.querySelector('.visit.on'))?.scrollIntoView({ block: 'center' });
   if (mark > view.now) { mark = null; $('since').value = 'step'; $('since').options[3].disabled = true }
-  ask();
+  return ask();
 }
 
 /* What is read in the dialog, and what was read before it. */
@@ -547,13 +555,16 @@ request('/groups').then(JSON.parse).then(groups => {
 show(tab);
 send({ do: 'look' });
 
-/* Looks again whenever something is new, but not all the time where that takes long. */
+/* Looks again whenever something is new, but not all the time where that takes long.
+   A game in this page cannot draw meanwhile, so then this happens where nothing on its screens moves. */
 setInterval(async () => {
   const isUnseen = document.hidden || document.body.classList.contains('alone');
   if (busy || !view || isUnseen || performance.now() < rest) return;
   try {
-    const revision = JSON.parse(await request('/revision'));
-    if (revision !== view.revision && !busy) send({ do: 'look' });
+    const { revision, is_waiting: isWaiting } = JSON.parse(await request('/progress'));
+    if (revision === view.revision || busy) return;
+    const disturbs = window.game && view.playback === 'running' && !isWaiting;
+    if (!disturbs || performance.now() > seen + LAG) send({ do: 'look' });
   } catch { }
 }, 250);
 </script>

@@ -57,11 +57,46 @@ pub(crate) struct Place {
 }
 
 /// Something that has to be the case on every way to a place.
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, Serialize)]
 struct Need {
     text: String,
-    /// Whether it is the case now, unless the player chooses it.
+    /// Whether the player chooses it.
+    is_choice: bool,
+    /// Whether it is the case now, if that is known.
     holds: Option<bool>,
+}
+
+impl Place {
+    /// Tells whether everything that has to be the case on the way there is the case.
+    pub(crate) fn is_open(&self) -> bool {
+        let is_met = |need: &Need| need.is_choice || need.holds == Some(true);
+        self.is_reached && self.needs.iter().all(is_met)
+    }
+}
+
+/// What the scripts say about the way to a segment, whatever the state of the game.
+#[derive(Debug)]
+pub(crate) struct Approach {
+    demands: Vec<Demand>,
+    is_reached: bool,
+    callers: usize,
+}
+
+/// Something that the scripts ask for on the way to a segment.
+#[derive(Debug)]
+struct Demand {
+    text: String,
+    check: Check,
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Check {
+    /// The player chooses it.
+    Choice,
+    /// It depends on a working variable, and what that will hold is not known.
+    Unknown,
+    /// A condition has to hold or to fail.
+    Condition { id: usize, expected: bool },
 }
 
 impl Session {
@@ -131,6 +166,28 @@ impl Session {
 
     /// Describes a segment, and the conditions that lead to it.
     pub(crate) fn place(&self, target: usize, game: &Game) -> Place {
+        let mut approaches = self.approaches.borrow_mut();
+        let approach = approaches
+            .entry(target)
+            .or_insert_with(|| self.approach(target));
+
+        let group = self.segment(target).group;
+        Place {
+            group,
+            offset: self.offset(target),
+            name: self.group_name(group),
+            needs: approach
+                .demands
+                .iter()
+                .map(|demand| self.need(demand, game))
+                .collect(),
+            is_reached: approach.is_reached,
+            callers: approach.callers,
+        }
+    }
+
+    /// Finds the conditions that lead to a segment.
+    fn approach(&self, target: usize) -> Approach {
         let mut segment = target;
         let mut required = Vec::new();
         let mut callers = 0;
@@ -152,18 +209,14 @@ impl Session {
             segment = caller.segment;
         }
 
-        let group = self.segment(target).group;
-        Place {
-            group,
-            offset: self.offset(target),
-            name: self.group_name(group),
-            needs: self.needs(&required, game),
+        Approach {
+            demands: self.demands(&required),
             is_reached,
             callers,
         }
     }
 
-    fn needs(&self, required: &[Requirement], game: &Game) -> Vec<Need> {
+    fn demands(&self, required: &[Requirement]) -> Vec<Demand> {
         let conditions = |requirement: &Requirement| {
             let branches = &self.segment(requirement.owner).branches;
             let taken = branches[requirement.branch].condition;
@@ -190,12 +243,12 @@ impl Session {
             })
             .collect();
 
-        let mut needs = Vec::new();
+        let mut demands = Vec::new();
         for requirement in required {
             if let Some(options) = self.data.script.options_for(*requirement) {
-                needs.push(Need {
+                demands.push(Demand {
                     text: self.options_text(requirement.owner, &options),
-                    holds: None,
+                    check: Check::Choice,
                 });
                 continue;
             }
@@ -210,16 +263,17 @@ impl Session {
                 })
                 .map(|id| (id, false));
             for (id, expected) in failed.chain(taken.map(|id| (id, true))) {
-                needs.push(self.need(requirement.owner, condition(id), expected, game));
+                demands.push(self.demand(requirement.owner, id, expected));
             }
         }
 
-        needs.dedup();
-        needs
+        demands.dedup_by(|one, other| one.text == other.text);
+        demands
     }
 
     /// Describes a condition that a segment checks, and that has to hold or to fail.
-    fn need(&self, owner: usize, condition: &Condition, expected: bool, game: &Game) -> Need {
+    fn demand(&self, owner: usize, id: usize, expected: bool) -> Demand {
+        let condition = &self.data.script.conditions()[id];
         let text = self.condition_text(owner, condition);
         // What a working variable will hold at that point is not known.
         let is_known = condition
@@ -230,16 +284,35 @@ impl Session {
                 Operand::Variable(id) => !self.is_working(id),
                 Operand::Literal(_) => true,
             });
-        let verdict = condition.judge(&game.script).ok();
-        let holds = verdict.filter(|_| is_known);
 
-        Need {
+        Demand {
             text: if expected {
                 text
             } else {
                 format!("not ({text})")
             },
-            holds: holds.map(|verdict| verdict.holds == expected),
+            check: if is_known {
+                Check::Condition { id, expected }
+            } else {
+                Check::Unknown
+            },
+        }
+    }
+
+    /// Compares something that scripts ask for with the state of the game.
+    fn need(&self, demand: &Demand, game: &Game) -> Need {
+        let holds = match demand.check {
+            Check::Choice | Check::Unknown => None,
+            Check::Condition { id, expected } => {
+                let verdict = self.data.script.conditions()[id].judge(&game.script);
+                verdict.ok().map(|verdict| verdict.holds == expected)
+            }
+        };
+
+        Need {
+            text: demand.text.clone(),
+            is_choice: matches!(demand.check, Check::Choice),
+            holds,
         }
     }
 
