@@ -80,6 +80,8 @@ pub struct Motion {
     changes: Vec<(usize, Command)>,
     /// How far each thing in the later list has moved, by its first command.
     strides: HashMap<usize, f64>,
+    /// The matrix that turns the lights at the start of the later list.
+    direction: Option<Matrix>,
     /// Whether the later list shows something else.
     pub is_cut: bool,
 }
@@ -90,6 +92,20 @@ impl Motion {
         Self {
             is_cut: true,
             ..Self::default()
+        }
+    }
+
+    /// Sets the matrix that turns the lights at the start of the later list.
+    pub(super) fn with_direction(mut self, direction: Matrix) -> Self {
+        self.direction = Some(direction);
+        self
+    }
+
+    /// Returns the matrix that turns the lights on the way to the later list.
+    pub(super) fn direction(&self, share: Share, before: &Matrix) -> Matrix {
+        match &self.direction {
+            Some(now) => turn(before, now, share),
+            None => *before,
         }
     }
 

@@ -20,7 +20,7 @@ impl Point {
     fn new(vertex: &Vertex) -> Self {
         Self {
             place: vertex.place.map(f64::from),
-            shade: vertex.drawn_colour().map(f64::from),
+            shade: vertex.shade.map(f64::from),
             texture: vertex.texture.map(f64::from),
         }
     }

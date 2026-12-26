@@ -1,8 +1,10 @@
 use std::sync::{Arc, OnceLock};
 
 use super::{
-    Backing, Command, Geometry, Mesh, Motion, Share, SpaceFrame, TextureMemory, geometry::Polygon,
-    motion::Things, raster::draw_polygons,
+    Backing, Command, Geometry, Mesh, Motion, Share, SpaceFrame, TextureMemory,
+    geometry::{Lighting, Polygon},
+    motion::Things,
+    raster::draw_polygons,
 };
 use crate::Rows;
 
@@ -41,24 +43,30 @@ impl SpaceScene {
 
     /// Returns the picture as triangles.
     pub fn mesh(&self) -> Mesh {
-        self.build_mesh(&self.polygons)
+        let mut engine = self.start.clone();
+        engine.lighting = Lighting::Even;
+        for command in &self.commands {
+            engine.run(command);
+        }
+
+        self.build_mesh(&engine.shown)
     }
 
     /// Compares it with the next picture. `last` is what led to this one.
     pub fn motion(&self, next: &Self, last: &Motion) -> Motion {
         let [before, now] = [self, next].map(|scene| (&scene.commands[..], scene.things()));
-        Motion::new(last, before, now)
+        Motion::new(last, before, now).with_direction(next.start.direction)
     }
 
     /// Draws the picture with everything on its way to the next one.
     pub fn draw_moved(&self, motion: &Motion, share: Share) -> SpaceFrame {
-        let polygons = self.moved(motion, share);
+        let polygons = self.moved(motion, share, Lighting::Hardware);
         draw_polygons(&polygons, &self.textures, &self.backing, Rows::ALL)
     }
 
     /// Returns the picture as triangles, with everything on its way to the next one.
     pub fn moved_mesh(&self, motion: &Motion, share: Share) -> Mesh {
-        self.build_mesh(&self.moved(motion, share))
+        self.build_mesh(&self.moved(motion, share, Lighting::Even))
     }
 
     fn build_mesh(&self, polygons: &[Polygon]) -> Mesh {
@@ -66,8 +74,10 @@ impl SpaceScene {
     }
 
     /// Returns the polygons with everything on its way to the next picture.
-    fn moved(&self, motion: &Motion, share: Share) -> Vec<Polygon> {
+    fn moved(&self, motion: &Motion, share: Share, lighting: Lighting) -> Vec<Polygon> {
         let mut engine = self.start.clone();
+        engine.lighting = lighting;
+        engine.direction = motion.direction(share, &engine.direction);
         for command in motion.at(share, &self.commands) {
             engine.run(&command);
         }

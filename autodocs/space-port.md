@@ -81,6 +81,9 @@ pictures.py compare raw ours shots/s FIRST
 With `--after STATE`, the tool leaves the scene at the end, and prints every variable and table
 cell that differs from a save state of the original in the next scene.
 
+To start at another place, change variable 1165 before the scene begins. Each variable has four bytes in memory, and its
+value is in the last two of them.
+
 On 2026-12-24, seven recordings matched in state and in every geometry command. All pictures matched,
 copies included, except for the copy of the last one before another scene opens. One of them has a
 departure with a save, for which the tool needs `--delay 540`.

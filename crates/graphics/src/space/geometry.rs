@@ -24,12 +24,19 @@ pub(super) struct Vertex {
 
 impl Vertex {
     /// Returns the colour as it is drawn, with four bits after the point.
-    pub fn drawn_colour(&self) -> [i32; 3] {
-        self.colour.map(|part| match part >> 12 {
-            0 => 0,
-            part => (part << 4) + 15,
-        })
+    fn drawn_colour(&self) -> [i32; 3] {
+        shade(self.colour.map(|part| part >> 12))
     }
+}
+
+/// How lights are worked out.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) enum Lighting {
+    /// As in the hardware, with its rounding.
+    #[default]
+    Hardware,
+    /// Without steps, so that nothing flickers while it turns.
+    Even,
 }
 
 /// Attributes of a polygon, as the hardware packs them.
@@ -156,6 +163,8 @@ impl Viewport {
 
 #[derive(Debug, Clone, Copy, Default)]
 struct Light {
+    /// Where it shines, before any rounding, with 12 bits after the point.
+    exact: [i32; 3],
     direction: [i32; 3],
     /// How narrow highlights are.
     sharpness: i32,
@@ -179,18 +188,21 @@ pub struct Geometry {
     texture_matrix: Matrix,
     saved_texture: Matrix,
     position: Matrix,
-    direction: Matrix,
+    pub(super) direction: Matrix,
     /// Turns corners into places in the visible space, until one of its parts changes.
     whole: Option<Matrix>,
     slots: [[Matrix; 2]; 32],
     slot: u8,
 
+    pub(super) lighting: Lighting,
     lights: [Light; 4],
     material: Material,
     viewport: Viewport,
 
     corner: [i16; 3],
     colour: [i32; 3],
+    /// The same colour as it is drawn, with four bits after the point.
+    shade: [i32; 3],
     texture_point: [i32; 2],
     next_attributes: Attributes,
     attributes: Attributes,
@@ -222,11 +234,13 @@ impl Default for Geometry {
             whole: None,
             slots: [[Matrix::IDENTITY; 2]; 32],
             slot: 0,
+            lighting: Lighting::default(),
             lights: [Light::default(); 4],
             material: Material::default(),
             viewport: Viewport::new([0, 0, 255, 191]),
             corner: [0; 3],
             colour: [0; 3],
+            shade: [0; 3],
             texture_point: [0; 2],
             next_attributes: Attributes::default(),
             attributes: Attributes::default(),
@@ -255,8 +269,11 @@ impl Geometry {
             Command::Load(matrix) => self.change(|_| matrix),
             Command::Multiply(matrix) => self.change(|old| matrix.then(old)),
             Command::Scale(scale) => self.scale(scale),
-            Command::Colour(colour) => self.colour = components(colour.into()),
-            Command::Normal(normal) => self.light(normal),
+            Command::Colour(colour) => self.paint(components(colour.into())),
+            Command::Normal(normal) => match self.lighting {
+                Lighting::Hardware => self.light(normal),
+                Lighting::Even => self.light_evenly(normal),
+            },
             Command::TexturePoint(point) => self.texture_point = point.map(i32::from),
             Command::Vertex(corner) => {
                 for (old, new) in self.corner.iter_mut().zip(corner) {
@@ -277,7 +294,7 @@ impl Geometry {
                 self.material.diffuse = components(colours);
                 self.material.ambient = components(colours >> 16);
                 if colours & 0x8000 != 0 {
-                    self.colour = self.material.diffuse;
+                    self.paint(self.material.diffuse);
                 }
             }
             Command::SpecularEmission(colours) => {
@@ -371,11 +388,18 @@ impl Geometry {
         let turned = self.turn(direction);
         let light = &mut self.lights[usize::from(light)];
 
+        light.exact = turned;
         light.direction = turned.map(|part| eleven_bits(-(part >> 12)));
         light.sharpness = match 0x200 - eleven_bits(turned[2] >> 12) {
             0 => 0,
             divisor => (1 << 18) / divisor,
         };
+    }
+
+    /// Sets the colour of the next vertices.
+    fn paint(&mut self, colour: [i32; 3]) {
+        self.colour = colour;
+        self.shade = shade(colour);
     }
 
     /// Sets the colour of the next vertices from the lights.
@@ -408,7 +432,62 @@ impl Geometry {
             }
         }
 
-        self.colour = sums.map(|sum| (sum >> 14).min(31));
+        self.paint(sums.map(|sum| (sum >> 14).min(31)));
+    }
+
+    /// Sets the colour of the next vertices from the lights, without rounding it.
+    ///
+    /// The hardware shows a highlight in full as soon as the light reaches a corner, and drops it
+    /// where it would be brightest. Here it grows with the light, and stays.
+    fn light_evenly(&mut self, normal: [i16; 3]) {
+        /// How far a corner faces the light when its highlight has grown to its full strength.
+        const DAWN: f64 = 32.0;
+        /// The number that stands for one in directions, and in the strength of lights.
+        const WHOLE: f64 = 512.0;
+        const BRIGHTEST: f64 = 511.0;
+
+        let exact = |parts: [i32; 3]| parts.map(|part| f64::from(part) / 4096.0);
+        let normal = exact(self.turn(normal));
+        let mut sums = [0.0; 3];
+
+        for (at, light) in self.lights.iter().enumerate() {
+            if !self.attributes.is_lit(at) {
+                continue;
+            }
+
+            let direction = exact(light.exact);
+            let facing: f64 = (0..3).map(|at| -direction[at] * normal[at] / WHOLE).sum();
+            let diffuse = facing.max(0.0);
+            let mirrored = (facing + normal[2]).clamp(-2.0 * WHOLE, 2.0 * WHOLE);
+            let divisor = WHOLE - direction[2];
+            let shine = if divisor > 0.0 {
+                (mirrored * mirrored / divisor - WHOLE).clamp(0.0, BRIGHTEST)
+            } else {
+                0.0
+            };
+            let shine = shine * (diffuse / DAWN).min(1.0);
+
+            for (at, sum) in sums.iter_mut().enumerate() {
+                let [diffuse_part, ambient, specular, colour] = [
+                    self.material.diffuse[at],
+                    self.material.ambient[at],
+                    self.material.specular[at],
+                    light.colour[at],
+                ]
+                .map(f64::from);
+                let reflected = diffuse_part * diffuse + specular * shine + ambient * WHOLE;
+                *sum += reflected * colour / f64::from(1 << 14);
+            }
+        }
+
+        let sums: [f64; 3] = std::array::from_fn(|at| {
+            // The hardware drops what is less than a whole number, which is half of one on average.
+            let sum = (sums[at] - 0.5).max(sums[at] / 2.0);
+            (sum + f64::from(self.material.emission[at])).min(31.0)
+        });
+        self.colour = sums.map(|sum| sum as i32);
+        // Whole numbers become the same as in the hardware.
+        self.shade = sums.map(|sum| (sum * 32.0).min(sum * 16.0 + 15.0) as i32);
     }
 
     fn add_vertex(&mut self) {
@@ -419,6 +498,7 @@ impl Geometry {
         self.pending.push(Vertex {
             place: whole.apply([corner[0], corner[1], corner[2], ONE.into()]),
             colour: self.colour.map(|part| (part << 12) + 0xfff),
+            shade: self.shade,
             texture: self.texture_point,
             ..Vertex::default()
         });
@@ -481,7 +561,9 @@ impl Geometry {
         for vertex in &mut vertices[kept..] {
             vertex.place[3] &= 0xff_ffff;
             vertex.screen = self.project(vertex.place);
-            vertex.shade = vertex.drawn_colour();
+            if vertex.clipped {
+                vertex.shade = vertex.drawn_colour();
+            }
         }
 
         self.vertex_count += vertices.len() - if vertices.len() == whole { kept } else { 0 };
@@ -561,6 +643,14 @@ fn components(colour: u32) -> [i32; 3] {
     [0, 5, 10].map(|shift| (colour >> shift & 31) as i32)
 }
 
+/// Returns a colour as it is drawn, with four bits after the point.
+fn shade(colour: [i32; 3]) -> [i32; 3] {
+    colour.map(|part| match part {
+        0 => 0,
+        part => (part << 4) + 15,
+    })
+}
+
 /// Drops all but the lowest eleven bits, the first of which is the sign.
 fn eleven_bits(value: i32) -> i32 {
     value << 21 >> 21
@@ -632,4 +722,42 @@ fn ends(vertices: &[Vertex]) -> [usize; 2] {
     }
 
     ends
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Returns how much the shade of a corner changes at most while a light rises over it from
+    /// behind, where highlights are strong.
+    fn largest_step(lighting: Lighting) -> i32 {
+        const DIFFUSE_WHITE: u32 = 0x7fff;
+        const SPECULAR_WHITE: u32 = 0x7fff;
+        const LIT: u32 = 0xc1;
+
+        let mut geometry = Geometry {
+            lighting,
+            ..Geometry::default()
+        };
+        geometry.run(&Command::LightColour(0, 0x7fff));
+        geometry.run(&Command::DiffuseAmbient(DIFFUSE_WHITE));
+        geometry.run(&Command::SpecularEmission(SPECULAR_WHITE));
+        geometry.run(&Command::Attributes(LIT));
+        geometry.run(&Command::Begin(Primitive::Triangles));
+
+        let shades = (-50..50).map(|height| {
+            geometry.run(&Command::LightDirection(0, [-445 - height, 0, 250]));
+            geometry.run(&Command::Normal([250, 0, 445]));
+            geometry.shade[0]
+        });
+        let shades: Vec<_> = shades.collect();
+        let steps = shades.windows(2).map(|pair| (pair[1] - pair[0]).abs());
+        steps.max().unwrap_or_default()
+    }
+
+    #[test]
+    fn even_light_rises_without_a_jump() {
+        assert!(largest_step(Lighting::Hardware) > 100);
+        assert!(largest_step(Lighting::Even) < 20);
+    }
 }

@@ -363,6 +363,15 @@ the light. Both scenes set it before loading their own matrix, so they inherit
 the last one from the other screen. The star map sets its light once on entry
 and escapes the problem.
 
+### Patches of a planet flicker
+
+**Recorded.** A highlight starts at full strength as soon as a light reaches
+a corner of a model. When the light only grazes a corner, rounding decides at
+every step whether it is lit, and a whole patch of a planet flickers until it
+has turned away. Perekop shows it most, along with panels of its station.
+With “Sharp” on, the port fades highlights in instead. See
+[sharp pictures](sharpness.md).
+
 ### The title ship only shines after a trip to the menu
 
 **Recorded.** On a cold start the highlight colours are black. The title

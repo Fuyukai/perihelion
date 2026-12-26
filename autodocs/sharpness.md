@@ -31,6 +31,20 @@ screen keep the corners of the original, which flat art needs.
 The window shows whole multiples of the original's size, so that the pixels of flat art stay even. A window for
 3 times the size needs 768 by 1152 pixels and the bar below it.
 
+## Even light
+
+In the hardware, the highlight of a light starts at full strength as soon as the light reaches a corner, and drops to
+nothing where it would be brightest, because the number overflows. Normals and lights are rounded too. If a light only
+grazes a corner of a large model, rounding decides in each step whether it is lit, and a whole patch flickers. This is
+strong at the planet of Perekop, where the light is longer than usual, and turns with the planet. The original does this
+too: 2,398 of 2,400 pictures of Perekop from melonDS were equal to ours in its size, and the other two are from before the scene.
+
+Sharp pictures use `Lighting::Even` instead. It does not round, the highlight fades in with the light, and nothing
+overflows. In 4,000 passes at Perekop, no corner of the mesh blinked by more than 2 of 511. Before, it was up to 192. With "Sharp"
+off, steps stay as in the original, flicker included.
+
+Between two steps, "Smooth" also turns the light, which hangs on the last matrix of the picture before.
+
 ## Flat art made of polygons
 
 Some scenes draw text, boxes, and lines as polygons that face the screen. Drawn at a finer size, their pixels
@@ -54,9 +68,6 @@ and was not looked at in an emulator. We draw both screens directly and have no 
 - Flat art made of polygons moves by whole pixels of the original.
 - Wireframes and polygons that only draw at an equal depth are missing. No scene used them in whole runs.
 - Fog is implemented, but was never seen: only the room of a melee has it, and the comparison does not reach that.
-- Large models with few corners, such as the planet and the clouds at Popash, get brighter or darker in one step at a
-  corner. The highlight of a light starts at once when the light reaches a corner, as in the hardware. The pictures
-  in the original's size do the same.
 - It has only run on drivers that draw in software (Vulkan, OpenGL, and WebGL) here. The owner uses it on a graphics card.
 
 ## Checks
