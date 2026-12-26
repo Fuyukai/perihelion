@@ -1,68 +1,9 @@
-use perihelion_script::{Phrasing, VariableKind};
+use perihelion_script::Phrasing;
 
-use crate::{DecompError, Label, Sources, Variable, tokens};
+use crate::{DecompError, Label, Sources, tokens};
 
-/// The file with the variables.
-const VARIABLES: &str = "variables.txt";
 /// The files with labels, in the order of the script file.
 const LABELS: [&str; 4] = ["cutscenes.txt", "characters.txt", "sounds.txt", "music.txt"];
-
-const KINDS: [(&str, VariableKind); 5] = [
-    ("number", VariableKind::Number),
-    ("flag", VariableKind::Flag),
-    ("raw", VariableKind::Raw),
-    ("constant", VariableKind::Constant),
-    ("random", VariableKind::Random),
-];
-
-/// Writes the file with the variables.
-pub fn write_variables(variables: &[Variable], sources: &mut Sources) {
-    let mut text =
-        "// Number, kind, name, and value at the start of the game. The developers' name follows\n\
-        // in quotes if it is another one.\n\n"
-            .to_owned();
-    for (id, variable) in variables.iter().enumerate() {
-        let kind = KINDS.iter().find(|(_, kind)| *kind == variable.kind);
-        let kind = kind.map_or("", |(word, _)| *word);
-        let label = if variable.label == Variable::usual_label(&variable.name) {
-            String::new()
-        } else {
-            format!(" \"{}\"", variable.label)
-        };
-        text.push_str(&format!(
-            "{id:<4} {kind:<8} {} = {}{label}\n",
-            variable.name, variable.value
-        ));
-    }
-    sources.insert(VARIABLES.to_owned(), text);
-}
-
-/// Reads the file with the variables.
-pub fn read_variables(sources: &Sources) -> Result<Vec<Variable>, DecompError> {
-    read(sources, VARIABLES, |id, line| {
-        let parts = tokens::quoted(line);
-        let (line, label) = match parts.as_slice() {
-            [line] => (*line, None),
-            [line, label, ""] => (*line, Some((*label).to_owned())),
-            _ => return None,
-        };
-        let words = tokens::tokens(line);
-        let [number, kind, name, "=", value] = words.as_slice() else {
-            return None;
-        };
-        if tokens::number(number)? != id {
-            return None;
-        }
-
-        let kind = KINDS.iter().find(|(word, _)| word == kind)?.1;
-        Some(Variable {
-            name: (*name).to_owned(),
-            label: label.unwrap_or_else(|| Variable::usual_label(name)),
-            kind,
-            value: tokens::number(value)?,
-        })
-    })
-}
 
 /// Writes the files with the labels, and adds the names that we have for them.
 pub fn write_labels(labels: &[Vec<Label>; 4], phrasing: &Phrasing, sources: &mut Sources) {

@@ -1,0 +1,354 @@
+//! Changes names in the source, without a change to the script file.
+
+use crate::{
+    DecompError, Sources, compile,
+    notation::Notation,
+    reader::{SCRIPTS, jump, speaker},
+    tokens::{number, tokens, without_comment},
+    variables::{Definition, VARIABLES, read_variables, value_line},
+};
+
+/// Gives a variable, or one of its values, another name everywhere.
+pub fn rename(
+    sources: &mut Sources,
+    name: &str,
+    new: &str,
+    value: Option<u16>,
+) -> Result<(), DecompError> {
+    let definitions = read_variables(sources)?;
+    let id = definitions.iter().position(|known| known.name == name);
+    let id = id.or_else(|| {
+        definitions
+            .iter()
+            .position(|known| known.original() == name)
+    });
+    let Some(id) = id else {
+        return Err(DecompError::Incomplete(format!(
+            "there is no variable {name}"
+        )));
+    };
+    let old = &definitions[id];
+
+    let mut changed = sources.clone();
+    let text = &sources[VARIABLES];
+    let text = match value {
+        Some(value) => with_value(text, id, value, new),
+        None => with_name(text, id, old, new),
+    };
+    changed.insert(VARIABLES.to_owned(), text);
+    respell(&mut changed, &definitions)?;
+
+    // Comments are the reader's own words, so only the names of variables are changed in them.
+    if value.is_none() {
+        for text in changed.values_mut() {
+            *text = lines(text, |line| {
+                let content = line.len() - after_content(line).len();
+                let (content, rest) = line.split_at(content);
+                format!("{content}{}", replace_word(rest, &old.name, new))
+            });
+        }
+    }
+
+    finish(sources, changed)
+}
+
+/// Writes every script with the names that the variables have now.
+pub fn tidy(sources: &mut Sources) -> Result<(), DecompError> {
+    let definitions = read_variables(sources)?;
+    let mut changed = sources.clone();
+    respell(&mut changed, &definitions)?;
+    finish(sources, changed)
+}
+
+/// Keeps changed source if it still means the same.
+fn finish(sources: &mut Sources, changed: Sources) -> Result<(), DecompError> {
+    let [before, after] = [compile(sources)?, compile(&changed)?];
+    if before != after {
+        let same = before
+            .iter()
+            .zip(&after)
+            .take_while(|(one, other)| one == other);
+        return Err(DecompError::Inexact(same.count()));
+    }
+
+    *sources = changed;
+    Ok(())
+}
+
+/// Reads all scripts with some names, and writes them with those in the file of the variables.
+fn respell(sources: &mut Sources, old: &[Definition]) -> Result<(), DecompError> {
+    let new = read_variables(sources)?;
+    let speller = Speller {
+        old: Notation::new(old),
+        new: Notation::new(&new),
+    };
+
+    for (path, text) in sources.iter_mut() {
+        if !path.starts_with(SCRIPTS) {
+            continue;
+        }
+
+        let mut changed = String::with_capacity(text.len());
+        for (line, number) in text.lines().zip(1..) {
+            let line = speller.line(line).map_err(|message| DecompError::Source {
+                path: path.clone(),
+                line: number,
+                message,
+            })?;
+            changed.push_str(&line);
+            changed.push('\n');
+        }
+        *text = changed;
+    }
+    Ok(())
+}
+
+/// Reads lines with one notation, and writes them with another one.
+struct Speller {
+    old: Notation,
+    new: Notation,
+}
+
+impl Speller {
+    fn line(&self, line: &str) -> Result<String, String> {
+        let content = without_comment(line);
+        let changed = self.content(content)?;
+        if tokens(&changed) == tokens(content) {
+            return Ok(line.to_owned());
+        }
+
+        let start = &line[..line.len() - line.trim_start().len()];
+        Ok(format!("{start}{changed}{}", after_content(line)))
+    }
+
+    fn content(&self, content: &str) -> Result<String, String> {
+        const TESTS: [&str; 5] = ["if ", "unless ", "} else if ", "} else unless ", "check "];
+        const FIXED: [&str; 9] = [
+            "+",
+            "}",
+            "script ",
+            "loop ",
+            "call ",
+            "leave ",
+            "ignored route ",
+            "ignored call ",
+            "code ",
+        ];
+
+        if content.starts_with(['>', '*']) {
+            return self.shown(content);
+        }
+        for word in TESTS {
+            if let Some(test) = content.strip_prefix(word) {
+                let (test, end) = test
+                    .strip_suffix('{')
+                    .map_or((test, ""), |test| (test, " {"));
+                return Ok(format!("{word}{}{end}", self.conditions(test)?));
+            }
+        }
+        if content.starts_with("ignored branch ")
+            && let Some((branch, test)) = content.split_once(" if ")
+        {
+            return Ok(format!("{branch} if {}", self.conditions(test)?));
+        }
+
+        let (command, end) = match content.strip_suffix(';') {
+            Some(command) => (command.trim_end(), " ;"),
+            None => (content, ""),
+        };
+        let is_fixed = command.is_empty()
+            || command == "return"
+            || content.starts_with("ignored branch ")
+            || FIXED.iter().any(|start| content.starts_with(start))
+            || jump(content).is_some()
+            || speaker(command).is_some();
+        if is_fixed {
+            return Ok(content.to_owned());
+        }
+
+        let code = self.old.read_command(command)?;
+        Ok(format!("{}{end}", self.new.command(&code)))
+    }
+
+    fn conditions(&self, test: &str) -> Result<String, String> {
+        let conditions = self.old.read_conditions(test)?;
+        let conditions: Vec<_> = conditions.iter().collect();
+        Ok(self.new.conditions(&conditions))
+    }
+
+    /// Changes the codes in a line that the player sees.
+    fn shown(&self, line: &str) -> Result<String, String> {
+        let mut changed = String::new();
+        let mut rest = line;
+        while let Some((before, inner)) = rest.split_once('{') {
+            let (code, after) = inner.split_once('}').ok_or("this text lacks a }")?;
+            let code = self.old.read_inline(code)?;
+            let code = self
+                .new
+                .inline(&code)
+                .ok_or("this code cannot be written")?;
+            changed.push_str(&format!("{before}{{{code}}}"));
+            rest = after;
+        }
+        changed.push_str(rest);
+        Ok(changed)
+    }
+}
+
+/// Changes the name of a variable in the file of the variables.
+fn with_name(text: &str, id: usize, old: &Definition, new: &str) -> String {
+    let original = old.original();
+    lines(text, |line| {
+        let content = without_comment(line);
+        if !is_variable(content, id) {
+            return line.to_owned();
+        }
+
+        let start = content.split(" was ").next().unwrap_or(content);
+        let start = replace_word(start, &old.name, new);
+        // The label keeps its exact letters if those are unusual.
+        let label = match content.split_once(" was ") {
+            Some((_, label)) if label.starts_with('"') => format!(" was {label}"),
+            _ if new == original => String::new(),
+            _ => format!(" was {original}"),
+        };
+        format!("{start}{label}{}", after_content(line))
+    })
+}
+
+/// Names a value of a variable in the file of the variables.
+fn with_value(text: &str, id: usize, value: u16, new: &str) -> String {
+    let named = format!("     {value} = {new}");
+    let mut changed: Vec<String> = Vec::new();
+    // Where the name goes, as long as the lines are those of the variable.
+    let mut place = None;
+    let mut is_inside = false;
+
+    for line in text.lines() {
+        let content = without_comment(line);
+        if is_variable(content, id) {
+            is_inside = true;
+            place = Some(changed.len() + 1);
+        } else if let Some((known, _)) = value_line(content).filter(|_| is_inside) {
+            if known == value {
+                changed.push(format!("{named}{}", after_content(line)));
+                place = None;
+                is_inside = false;
+                continue;
+            }
+            if known < value {
+                place = Some(changed.len() + 1);
+            }
+        } else if !content.is_empty() {
+            is_inside = false;
+        }
+        changed.push(line.to_owned());
+    }
+
+    if let Some(place) = place {
+        changed.insert(place, named);
+    }
+    changed.join("\n") + "\n"
+}
+
+fn is_variable(content: &str, id: usize) -> bool {
+    let words = tokens(content);
+    let is_entry = words.len() >= 5 && words[3] == "=";
+    is_entry && number(words[0]).map(usize::from) == Some(id)
+}
+
+/// Returns what follows the content of a line: its comment, with the space before it.
+fn after_content(line: &str) -> &str {
+    let start = line.len() - line.trim_start().len();
+    &line[start + without_comment(line).len()..]
+}
+
+/// Changes a text line by line.
+fn lines(text: &str, change: impl Fn(&str) -> String) -> String {
+    text.lines().map(|line| change(line) + "\n").collect()
+}
+
+/// Replaces a name wherever it stands alone.
+fn replace_word(text: &str, old: &str, new: &str) -> String {
+    let is_letter =
+        |next: Option<char>| next.is_some_and(|next| next.is_ascii_alphanumeric() || next == '_');
+
+    let mut changed = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find(old) {
+        let (before, found) = rest.split_at(at);
+        let after = &found[old.len()..];
+        let previous = before
+            .chars()
+            .next_back()
+            .or_else(|| changed.chars().next_back());
+        let is_whole = !is_letter(previous) && !is_letter(after.chars().next());
+
+        changed.push_str(before);
+        changed.push_str(if is_whole { new } else { old });
+        rest = after;
+    }
+    changed + rest
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sources() -> Sources {
+        let labels = ["cutscenes.txt", "characters.txt", "sounds.txt", "music.txt"];
+        let mut sources = Sources::from(labels.map(|path| (path.to_owned(), String::new())));
+        let variables = "0 number SF_A = 0\n1 constant HOLD = 3 // Kept.\n     1 = InStock\n2 number SF_AB = 0\n";
+        sources.insert(VARIABLES.to_owned(), variables.to_owned());
+        let script = "script 0 \"a\"
++0:
+SF_A = 1 ; // SF_A and SF_AB
+> SF A is {SF_A}, not 2\\
+Ship[2][HOLD] = 2
+if SF_A == 1 && SF_AB == 1 { // comment
+    +1:
+    return
+}
+";
+        sources.insert("scripts/a.txt".to_owned(), script.to_owned());
+        sources
+    }
+
+    #[test]
+    fn names_change_everywhere() {
+        let mut sources = sources();
+        rename(&mut sources, "SF_A", "JOB", None).unwrap();
+        rename(&mut sources, "JOB", "Quest", None).unwrap();
+        rename(&mut sources, "Quest", "Accepted", Some(1)).unwrap();
+        rename(&mut sources, "HOLD", "Owned", Some(2)).unwrap();
+
+        let variables = "0 number Quest = 0 was SF_A\n     1 = Accepted\n1 constant HOLD = 3 // Kept.\n     1 = InStock\n     2 = Owned\n2 number SF_AB = 0\n";
+        assert_eq!(sources[VARIABLES], variables);
+        let script = "script 0 \"a\"
++0:
+Quest = Accepted ; // Quest and SF_AB
+> SF A is {Quest}, not 2\\
+Ship[2][HOLD] = Owned
+if Quest == Accepted && SF_AB == 1 { // comment
+    +1:
+    return
+}
+";
+        assert_eq!(sources["scripts/a.txt"], script);
+
+        rename(&mut sources, "Quest", "SF_A", None).unwrap();
+        assert!(sources[VARIABLES].starts_with("0 number SF_A = 0\n"));
+        assert!(rename(&mut sources, "SF_A", "HOLD", None).is_err());
+        assert!(rename(&mut sources, "SF_A", "SF_AB", Some(3)).is_err());
+    }
+
+    #[test]
+    fn edits_by_hand_reach_the_scripts() {
+        let mut sources = sources();
+        let variables = &sources[VARIABLES];
+        let variables = variables.replace("SF_A = 0", "Job = 0 was SF_A\n 1 = Taken");
+        sources.insert(VARIABLES.to_owned(), variables);
+        tidy(&mut sources).unwrap();
+        assert!(sources["scripts/a.txt"].contains("\nJob = Taken ; // SF_A and"));
+    }
+}

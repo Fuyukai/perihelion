@@ -27,7 +27,9 @@ pub use engine::{Effect, Engine, Next, ScriptFault, ScriptHost, Step, StepReason
 pub use index::{Cell, Index, Site, SitePart, Uses};
 pub use labels::{Character, CutsceneFiles, Labels};
 pub use listing::Listing;
-pub use names::{ColumnNames, SpeakerNames, VariableNames, read_name, table_behind};
+pub use names::{
+    Annotation, Annotations, ColumnNames, SpeakerNames, VariableNames, read_name, table_behind,
+};
 pub use outlook::{Change, Outlook};
 pub use phrasing::{Line, Phrasing};
 pub use requirement::Requirement;

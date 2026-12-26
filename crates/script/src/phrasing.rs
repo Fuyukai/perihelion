@@ -1,8 +1,8 @@
 use std::fmt::Display;
 
 use crate::{
-    BinaryOp, ColumnNames, Command, Condition, Destination, Join, Labels, Operand, Relation,
-    Script, SpeakerNames, Table, TextPart, Translations, VariableNames, table_behind,
+    Annotations, BinaryOp, ColumnNames, Command, Condition, Destination, Join, Labels, Operand,
+    Relation, Script, SpeakerNames, Table, TextPart, Translations, VariableNames, table_behind,
 };
 
 /// A readable line that describes part of a segment.
@@ -44,6 +44,8 @@ pub struct Phrasing {
     pub translations: Translations,
     /// Names of the columns of tables.
     pub columns: ColumnNames,
+    /// What the reader knows about variables. Their names replace those of the developers.
+    pub annotations: Annotations,
 }
 
 impl Phrasing {
@@ -59,7 +61,17 @@ impl Phrasing {
             speakers,
             labels: script.labels().clone(),
             translations: Translations::read()?,
+            annotations: Annotations::default(),
         })
+    }
+
+    /// Uses the reader's names where there are any.
+    #[must_use]
+    pub fn annotated(self, annotations: Annotations) -> Self {
+        Self {
+            annotations,
+            ..self
+        }
     }
 
     /// Lays out a segment's commands and dialogue in the order they are read.
@@ -250,14 +262,18 @@ impl Phrasing {
 
     /// Describes a condition.
     pub fn condition(&self, condition: &Condition) -> String {
-        condition.describe(|operand| self.operand(operand))
+        condition.describe(|operand, other| self.value(operand, other))
     }
 
     /// Describes a command.
     pub fn command(&self, command: &Command) -> String {
         match command {
             Command::Assign { target, value } => {
-                format!("{} = {}", self.operand(*target), self.operand(*value))
+                format!(
+                    "{} = {}",
+                    self.operand(*target),
+                    self.value(*value, *target)
+                )
             }
             Command::Compute {
                 target,
@@ -293,7 +309,7 @@ impl Phrasing {
                 "{table:?}[{}][{}] = {}",
                 self.operand(*row),
                 self.operand(*column),
-                self.operand(*value)
+                self.value(*value, *column)
             ),
             Command::CopyPartyRow { from, to } => {
                 format!(
@@ -363,21 +379,33 @@ impl Phrasing {
 
     /// Returns a number, or the name of a variable.
     pub fn operand(&self, operand: Operand) -> String {
-        match operand {
-            Operand::Literal(value) => value.to_string(),
-            Operand::Variable(id) => self
-                .variables
-                .get(id)
-                .map_or_else(|| format!("variable_{id}"), str::to_owned),
-        }
+        let id = match operand {
+            Operand::Literal(value) => return value.to_string(),
+            Operand::Variable(id) => id,
+        };
+
+        let own = self.annotations.variables.get(&id);
+        let own = own.map(|annotation| annotation.name.as_str());
+        own.or_else(|| self.variables.get(id))
+            .map_or_else(|| format!("variable_{id}"), str::to_owned)
+    }
+
+    /// Returns the name of a variable, or of a value that another variable is set to or compared
+    /// with. Values without a name are numbers.
+    pub fn value(&self, value: Operand, of: Operand) -> String {
+        let named = match (value, of) {
+            (Operand::Literal(value), Operand::Variable(id)) => self.annotations.value(id, value),
+            _ => None,
+        };
+        named.map_or_else(|| self.operand(value), str::to_owned)
     }
 }
 
 impl Condition {
-    /// Describes the condition, with a name for each operand.
+    /// Describes the condition, with a name for each operand, given the one that it is compared with.
     ///
     /// Each comparison can decide it at once, so whatever follows an "and" belongs together.
-    pub fn describe(&self, name: impl Fn(Operand) -> String) -> String {
+    pub fn describe(&self, name: impl Fn(Operand, Operand) -> String) -> String {
         let mut text = String::new();
         let mut open = 0;
 
@@ -387,9 +415,9 @@ impl Condition {
                 comparison.join == Join::And && after.is_some_and(|next| next.join == Join::Or);
             text.push_str(&format!(
                 "{} {} {}",
-                name(comparison.left),
+                name(comparison.left, comparison.right),
                 comparison.relation.symbol(),
-                name(comparison.right)
+                name(comparison.right, comparison.left)
             ));
             text.push_str(match comparison.join {
                 Join::Last => "",

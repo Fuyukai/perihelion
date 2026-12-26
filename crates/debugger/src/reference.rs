@@ -48,7 +48,7 @@ impl Session {
         let variables = script.segments()[script.group(group)?]
             .iter()
             .flat_map(|segment| self.variables_in(segment))
-            .filter_map(|id| Some((self.phrasing.variables.get(id)?.to_owned(), id)))
+            .map(|id| (self.phrasing.operand(Operand::Variable(id)), id))
             .collect();
 
         Some(Script {
@@ -58,6 +58,28 @@ impl Session {
             listing: Listing::new(script, &self.phrasing, group).to_string(),
             variables,
         })
+    }
+
+    /// Returns what the reader of the scripts knows about variables, by their names.
+    pub fn notes(&self) -> BTreeMap<String, String> {
+        let known = self.phrasing.annotations.variables.iter();
+        known
+            .filter_map(|(id, annotation)| Some((annotation.name.clone(), self.note(*id)?)))
+            .collect()
+    }
+
+    /// Returns what the reader knows about a variable: its name in the script file, what it is for,
+    /// and its values.
+    pub(crate) fn note(&self, id: u16) -> Option<String> {
+        let annotation = self.phrasing.annotations.variables.get(&id)?;
+        let original = self.phrasing.variables.get(id).unwrap_or_default();
+        let original = (annotation.name != original).then(|| original.to_owned());
+        let about = (!annotation.about.is_empty()).then(|| annotation.about.clone());
+        let values = annotation.values.iter();
+        let values = values.map(|(value, name)| format!("{value} = {name}"));
+
+        let lines: Vec<_> = original.into_iter().chain(about).chain(values).collect();
+        Some(lines.join("\n"))
     }
 
     /// Lists where scripts use a variable.

@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use perihelion_game::{DataTable, Game, SHIP_COUNT, Ship};
-use perihelion_script::{Table, Variable, VariableKind, table_behind};
+use perihelion_script::{Operand, Table, Variable, VariableKind, table_behind};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -206,7 +206,7 @@ struct Fact {
 /// A script variable, and where it was set.
 #[derive(Debug, Serialize)]
 struct Known {
-    id: usize,
+    id: u16,
     kind: &'static str,
     #[serde(flatten)]
     fact: Fact,
@@ -305,6 +305,27 @@ impl Teller<'_, '_> {
         }
     }
 
+    /// Says what a value of a variable stands for, or of the column that a constant stands for.
+    fn meaning(&self, value: i32, variable: Option<u16>, table: Option<Table>) -> Worth {
+        let annotations = &self.describer.session.phrasing.annotations;
+        let name = variable.and_then(|variable| annotations.value(variable, value));
+        let Some(name) = name else {
+            return self.worth(value, table);
+        };
+
+        Worth {
+            value: Some(value),
+            text: name.to_owned(),
+        }
+    }
+
+    /// Tells whether a variable was asked for, by one of its names or by what is known about it.
+    fn is_wanted(&self, name: &str, variable: Option<u16>) -> bool {
+        let session = self.describer.session;
+        let note = variable.and_then(|variable| session.note(variable));
+        self.matches(name) || note.is_some_and(|note| self.matches(&note))
+    }
+
     /// Returns the name of what a row describes, or its number.
     fn named(&self, table: Table, row: i32) -> String {
         let phrasing = &self.describer.session.phrasing;
@@ -312,18 +333,18 @@ impl Teller<'_, '_> {
         name.map_or_else(|| format!("{table:?} {row}"), str::to_owned)
     }
 
-    fn variable_name(&self, id: usize) -> String {
-        let names = &self.describer.session.phrasing.variables;
-        let name = u16::try_from(id).ok().and_then(|id| names.get(id));
-        name.map_or_else(|| format!("variable {id}"), str::to_owned)
+    fn column_name(&self, table: Table, column: usize) -> String {
+        let phrasing = &self.describer.session.phrasing;
+        self.column_variable(table, column).map_or_else(
+            || format!("column {column}"),
+            |id| phrasing.operand(Operand::Variable(id)),
+        )
     }
 
-    fn column_name(&self, table: Table, column: usize) -> String {
-        let names = &self.describer.session.phrasing.columns;
-        let name = i32::try_from(column)
-            .ok()
-            .and_then(|column| names.get(table, column));
-        name.map_or_else(|| format!("column {column}"), str::to_owned)
+    /// Returns the constant that stands for a column.
+    fn column_variable(&self, table: Table, column: usize) -> Option<u16> {
+        let columns = &self.describer.session.phrasing.columns;
+        columns.variable(table, i32::try_from(column).ok()?)
     }
 
     /// Returns the name of a row of a table, if there is one.
@@ -349,14 +370,6 @@ impl Teller<'_, '_> {
             _ => "own ship",
         };
         format!("{}, {side}", self.named(Table::Ship, kind))
-    }
-
-    fn fact(&self, name: String, [now, was]: [i32; 2], table: Option<Table>) -> Fact {
-        Fact {
-            name,
-            now: self.worth(now, table),
-            was: (now != was).then(|| self.worth(was, table)),
-        }
     }
 
     // The player
@@ -511,14 +524,14 @@ impl Teller<'_, '_> {
     // Variables
 
     /// Lists the variables that scripts can change and whose name was asked for.
-    fn matching(&self) -> impl Iterator<Item = (usize, String, [Variable; 2])> {
+    fn matching(&self) -> impl Iterator<Item = (u16, String, [Variable; 2])> {
         let pairs = self.now.script.variables.iter();
-        pairs
-            .zip(&self.then.script.variables)
-            .enumerate()
+        let phrasing = &self.describer.session.phrasing;
+        (0..)
+            .zip(pairs.zip(&self.then.script.variables))
             .filter(|(_, (now, _))| now.kind != VariableKind::Constant)
-            .map(|(id, (now, was))| (id, self.variable_name(id), [*now, *was]))
-            .filter(|(id, name, _)| self.matches(name) || self.find == id.to_string())
+            .map(|(id, (now, was))| (id, phrasing.operand(Operand::Variable(id)), [*now, *was]))
+            .filter(|(id, name, _)| self.is_wanted(name, Some(*id)) || self.find == id.to_string())
     }
 
     fn variables(&self) -> Body {
@@ -538,17 +551,23 @@ impl Teller<'_, '_> {
                     VariableKind::Constant => "constant",
                     VariableKind::Random => "random",
                 },
-                source: self.describer.source(u16::try_from(id).unwrap_or(u16::MAX)),
-                fact: self.variable_fact(name, values),
+                source: self.describer.source(id),
+                fact: self.variable_fact(id, name, values),
             })
             .collect();
 
         Body::Variables { variables, total }
     }
 
-    fn variable_fact(&self, name: String, values: [Variable; 2]) -> Fact {
-        let table = table_behind(&name);
-        self.fact(name, values.map(|variable| variable.value.into()), table)
+    fn variable_fact(&self, id: u16, name: String, values: [Variable; 2]) -> Fact {
+        let table = self.original_name(id).and_then(table_behind);
+        let values = values.map(|variable| self.meaning(variable.value.into(), Some(id), table));
+        compared(&name, values)
+    }
+
+    /// Returns the developers' name for a variable, which says what it is for.
+    fn original_name(&self, id: u16) -> Option<&str> {
+        self.describer.session.phrasing.variables.get(id)
     }
 
     // Blueprints
@@ -608,7 +627,7 @@ impl Teller<'_, '_> {
         let columns: Vec<_> = columns.collect();
         let fields: Vec<_> = columns
             .iter()
-            .filter(|(_, name)| self.matches(name))
+            .filter(|(column, name)| self.is_wanted(name, self.column_variable(table, *column)))
             .cloned()
             .collect();
         // A search is for rows or for columns, and leaves the others alone.
@@ -660,8 +679,9 @@ impl Teller<'_, '_> {
 
     fn cell(&self, table: Table, cells: &DataTable, [row, column]: [usize; 2]) -> Worth {
         let value = cells.row(row).and_then(|cells| cells.get(column));
-        let behind = table_behind(&self.column_name(table, column));
-        self.worth(value.copied().unwrap_or_default().into(), behind)
+        let variable = self.column_variable(table, column);
+        let behind = variable.and_then(|id| table_behind(self.original_name(id)?));
+        self.meaning(value.copied().unwrap_or_default().into(), variable, behind)
     }
 
     // Changes
@@ -680,9 +700,17 @@ impl Teller<'_, '_> {
 
         let changed = self
             .matching()
-            .filter(|(_, _, [now, was])| now.value != was.value)
-            .map(|(_, name, values)| self.variable_fact(name, values));
-        let (scratch, variables) = changed.partition(|fact| fact.name.starts_with(SCRATCH));
+            .filter(|(_, _, [now, was])| now.value != was.value);
+        let (scratch, variables): (Vec<_>, Vec<_>) = changed.partition(|(id, ..)| {
+            let name = self.original_name(*id);
+            name.is_some_and(|name| name.starts_with(SCRATCH))
+        });
+        let [scratch, variables] = [scratch, variables].map(|changed| {
+            let facts = changed.into_iter();
+            facts
+                .map(|(id, name, values)| self.variable_fact(id, name, values))
+                .collect()
+        });
 
         let groups = [
             ("The player", own),

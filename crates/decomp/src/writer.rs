@@ -4,8 +4,10 @@ use perihelion_script::{
 };
 
 use crate::{
-    DecompError, Exit, ScriptFile, Segment, Sources, labels, notation::Notation,
+    DecompError, Exit, ScriptFile, Segment, Sources, labels,
+    notation::Notation,
     resolve::default_slots,
+    variables::{Definition, write_variables},
 };
 
 /// Turns a script file into source files, with names for what it refers to in comments.
@@ -17,10 +19,12 @@ pub fn decompile(
     phrasing: &Phrasing,
 ) -> Result<Sources, DecompError> {
     let file = ScriptFile::parse(data)?;
-    let notation = Notation::new(&file.variables);
+    let definitions = file.variables.iter().cloned().map(Definition::new);
+    let definitions: Vec<_> = definitions.collect();
+    let notation = Notation::new(&definitions);
 
     let mut sources = Sources::new();
-    labels::write_variables(&file.variables, &mut sources);
+    write_variables(&definitions, &mut sources);
     labels::write_labels(&file.labels, phrasing, &mut sources);
 
     for (group, id) in file.groups.iter().zip(0..) {

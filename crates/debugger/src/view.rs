@@ -140,6 +140,8 @@ struct Term {
     /// Number of the variable, if it is one that can change.
     variable: Option<u16>,
     value: Option<i32>,
+    /// What the value stands for, if that is known.
+    text: String,
 }
 
 /// A preview of a destination.
@@ -167,6 +169,8 @@ struct Value {
     id: u16,
     name: String,
     value: i32,
+    /// What the value stands for, if that is known.
+    text: String,
     source: Link,
 }
 
@@ -719,9 +723,9 @@ impl<'session> Describer<'session> {
 
     fn judged(&self, comparison: &Comparison, holds: Option<bool>) -> Judged {
         Judged {
-            left: self.term(comparison.left),
+            left: self.term(comparison.left, comparison.right),
             relation: comparison.relation.symbol(),
-            right: self.term(comparison.right),
+            right: self.term(comparison.right, comparison.left),
             holds,
             join: match comparison.join {
                 Join::Last => "",
@@ -734,7 +738,15 @@ impl<'session> Describer<'session> {
         }
     }
 
-    fn term(&self, operand: Operand) -> Term {
+    /// Returns what a value of a variable stands for, if that is known.
+    fn meaning(&self, variable: u16, value: i32) -> String {
+        let annotations = &self.session.phrasing.annotations;
+        let name = annotations.value(variable, value);
+        name.unwrap_or_default().to_owned()
+    }
+
+    /// Describes one side of a comparison, given the other one.
+    fn term(&self, operand: Operand, other: Operand) -> Term {
         let variable = match operand {
             Operand::Variable(id) => Some(id),
             Operand::Literal(_) => None,
@@ -744,13 +756,19 @@ impl<'session> Describer<'session> {
             variable.is_some_and(|variable| variable.kind != VariableKind::Constant)
         };
 
+        let value = match operand {
+            Operand::Literal(_) => None,
+            Operand::Variable(_) => self.after.script.value(operand).ok(),
+        };
+        let meaning = variable
+            .zip(value)
+            .map(|(id, value)| self.meaning(id, value));
+
         Term {
-            name: self.session.phrasing.operand(operand),
+            name: self.session.phrasing.value(operand, other),
             variable: variable.filter(changes),
-            value: match operand {
-                Operand::Literal(_) => None,
-                Operand::Variable(_) => self.after.script.value(operand).ok(),
-            },
+            value,
+            text: meaning.unwrap_or_default(),
         }
     }
 
@@ -951,6 +969,7 @@ impl<'session> Describer<'session> {
                     id,
                     name: self.session.phrasing.operand(operand),
                     value: variable.value.into(),
+                    text: self.meaning(id, variable.value.into()),
                     source: self.source(id),
                 })
             })

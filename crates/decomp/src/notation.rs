@@ -1,10 +1,10 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use perihelion_script::{BinaryOp, Comparison, Condition, Join, Operand, Relation, Table};
 
 use crate::{
-    Variable,
     tokens::{number, tokens},
+    variables::Definition,
 };
 
 /// How commands are written: their arguments on the left, and the source on the right.
@@ -12,7 +12,6 @@ use crate::{
 /// `$` stands for a variable or a value, and `#` for a plain number. The first one that fits is
 /// used.
 const COMMANDS: &[(&str, &str)] = &[
-    ("w,$0,=,$1", "$0 = $1"),
     ("c,3,#0", "hide portrait #0"),
     ("c,4", "hide portraits"),
     ("c,5", "clear speaker"),
@@ -83,6 +82,9 @@ pub struct Notation {
     commands: Vec<Form>,
     inline: Vec<Form>,
     names: Vec<String>,
+    /// Names for values, by the variables that they belong to.
+    values: Vec<BTreeMap<u16, String>>,
+    /// Variables by name. The developers' names count too.
     ids: HashMap<String, u16>,
 }
 
@@ -90,6 +92,9 @@ pub struct Notation {
 struct Form {
     code: Vec<String>,
     text: String,
+    /// The open place with a value that can have a name, and the one with the variable that it is
+    /// a value of.
+    valued: Option<[&'static str; 2]>,
 }
 
 impl Form {
@@ -97,13 +102,32 @@ impl Form {
         Self {
             code: code.split(',').map(str::to_owned).collect(),
             text: text.to_owned(),
+            valued: None,
         }
+    }
+
+    fn valued(self, value: &'static str, variable: &'static str) -> Self {
+        Self {
+            valued: Some([value, variable]),
+            ..self
+        }
+    }
+
+    /// Returns what stands for the variable that a place holds a value of.
+    fn owner<'found, Name: AsRef<str>>(
+        &self,
+        place: &str,
+        found: &[(Name, &'found str)],
+    ) -> Option<&'found str> {
+        let [_, variable] = self.valued.filter(|[value, _]| *value == place)?;
+        let owner = found.iter().find(|(name, _)| name.as_ref() == variable);
+        owner.map(|(_, word)| *word)
     }
 }
 
 impl Notation {
-    /// Uses the names of variables.
-    pub fn new(variables: &[Variable]) -> Self {
+    /// Uses the names of variables and values.
+    pub fn new(definitions: &[Definition]) -> Self {
         let forms = |list: &[(&str, &str)]| -> Vec<_> {
             list.iter()
                 .map(|(code, text)| Form::new(code, text))
@@ -124,6 +148,7 @@ impl Notation {
             let long = format!("$0 = $1 {} $2", op.symbol());
             commands.push(Form::new(&format!("w,$0,=,$1,{symbol},$2"), &long));
         }
+        commands.push(Form::new("w,$0,=,$1", "$0 = $1").valued("$1", "$0"));
         for event in 0..64 {
             let Some((table, is_write)) = Table::from_event(event) else {
                 continue;
@@ -133,22 +158,27 @@ impl Notation {
             } else {
                 format!("$0 = {table:?}[$1][$2]")
             };
-            commands.push(Form::new(&format!("e,{event},$0,$1,$2"), &text));
+            let form = Form::new(&format!("e,{event},$0,$1,$2"), &text);
+            commands.push(if is_write {
+                form.valued("$0", "$2")
+            } else {
+                form
+            });
         }
         commands.extend(forms(COMMANDS));
 
-        let ids = variables
-            .iter()
-            .map(|variable| variable.name.clone())
-            .zip(0..);
+        // A variable's own name wins over the developers' name for another one.
+        let originals = definitions.iter().map(Definition::original).zip(0..);
+        let own = definitions.iter().map(|definition| definition.name.clone());
         Self {
             commands,
             inline: forms(INLINE),
-            names: variables
+            names: own.clone().collect(),
+            values: definitions
                 .iter()
-                .map(|variable| variable.name.clone())
+                .map(|definition| definition.values.clone())
                 .collect(),
-            ids: ids.collect(),
+            ids: originals.chain(own.zip(0..)).collect(),
         }
     }
 
@@ -196,9 +226,10 @@ impl Notation {
         }
 
         let mut text = form.text.clone();
-        for (part, argument) in found {
+        for (part, argument) in &found {
             let value = if part.starts_with('$') {
-                self.argument(argument)?
+                let owner = form.owner(part, &found).and_then(plain);
+                self.argument(argument, owner.map(Operand::from))?
             } else {
                 plain(argument)?.to_string()
             };
@@ -211,16 +242,29 @@ impl Notation {
     fn event(&self, code: &str) -> Option<String> {
         let mut arguments = code.strip_prefix("e,")?.split(',');
         let event = plain(arguments.next()?)?;
-        let values: Option<Vec<_>> = arguments.map(|argument| self.argument(argument)).collect();
+        let values: Option<Vec<_>> = arguments
+            .map(|argument| self.argument(argument, None))
+            .collect();
         Some(format!("event {event}: {}", values?.join(", ")))
     }
 
-    fn argument(&self, argument: &str) -> Option<String> {
-        let operand = Operand::from(plain(argument)?);
-        match operand {
-            Operand::Variable(id) => self.names.get(usize::from(id)).cloned(),
-            Operand::Literal(value) => u16::try_from(value).ok().map(|value| value.to_string()),
-        }
+    fn argument(&self, argument: &str, owner: Option<Operand>) -> Option<String> {
+        self.name(Operand::from(plain(argument)?), owner)
+    }
+
+    /// Writes a variable or a value, which can have a name if it is one of another variable.
+    fn name(&self, operand: Operand, owner: Option<Operand>) -> Option<String> {
+        let value = match operand {
+            Operand::Variable(id) => return self.names.get(usize::from(id)).cloned(),
+            Operand::Literal(value) => u16::try_from(value).ok()?,
+        };
+
+        let names = match owner {
+            Some(Operand::Variable(owner)) => self.values.get(usize::from(owner)),
+            _ => None,
+        };
+        let name = names.and_then(|names| names.get(&value)).cloned();
+        Some(name.unwrap_or_else(|| value.to_string()))
     }
 
     /// Reads a code that stands inside of text.
@@ -240,7 +284,7 @@ impl Notation {
             let values: Vec<_> = values.iter().filter(|word| **word != ",").collect();
             let mut code = format!("e,{event}");
             for value in values {
-                code.push_str(&format!(",{}", self.operand(value)?.encoded()));
+                code.push_str(&format!(",{}", self.operand(value, None)?.encoded()));
             }
             return Ok(code.into_bytes());
         }
@@ -261,7 +305,8 @@ impl Notation {
                 return Ok(part.clone());
             };
             if part.starts_with('$') {
-                return Ok(self.operand(word)?.encoded().to_string());
+                let owner = form.owner(part, &found);
+                return Ok(self.operand(word, owner)?.encoded().to_string());
             }
             let value = plain(word).ok_or_else(|| format!("{word} should be a number"))?;
             Ok(value.to_string())
@@ -270,20 +315,30 @@ impl Notation {
         Some(arguments.map(|arguments| arguments.join(",")))
     }
 
-    fn operand(&self, word: &str) -> Result<Operand, String> {
+    /// Reads a variable or a value, which can have a name if it is one of another variable.
+    fn operand(&self, word: &str, owner: Option<&str>) -> Result<Operand, String> {
         if let Some(value) = number(word) {
             return Ok(Operand::Literal(value.into()));
         }
-        let id = self.ids.get(word).copied();
-        id.map(Operand::Variable)
-            .ok_or_else(|| format!("there is no variable or value {word}"))
+        if let Some(id) = self.ids.get(word) {
+            return Ok(Operand::Variable(*id));
+        }
+
+        let Some((owner, id)) = owner.and_then(|owner| Some((owner, *self.ids.get(owner)?))) else {
+            return Err(format!("there is no variable {word}"));
+        };
+        let mut values = self.values[usize::from(id)].iter();
+        let value = values.find(|(_, name)| *name == word);
+        value
+            .map(|(value, _)| Operand::Literal((*value).into()))
+            .ok_or_else(|| format!("there is no variable {word}, and {owner} has no such value"))
     }
 
     /// Writes a condition.
     pub fn condition(&self, condition: &Condition) -> String {
-        condition.describe(|operand| match operand {
-            Operand::Variable(id) => self.names[usize::from(id)].clone(),
-            Operand::Literal(value) => value.to_string(),
+        condition.describe(|operand, other| {
+            let name = self.name(operand, Some(other));
+            name.unwrap_or_else(|| "?".to_owned())
         })
     }
 
@@ -324,9 +379,9 @@ impl Notation {
                 .into_iter()
                 .find(|known| known.symbol() == *relation);
             comparisons.push(Comparison {
-                left: self.operand(left)?,
+                left: self.operand(left, Some(right))?,
                 relation: known.ok_or_else(|| format!("{relation} does not compare anything"))?,
-                right: self.operand(right)?,
+                right: self.operand(right, Some(left))?,
                 join: match join {
                     None => Join::Last,
                     Some(&"||") => Join::Or,
@@ -345,18 +400,24 @@ impl Notation {
         // The game goes from left to right, so brackets cannot stand just anywhere.
         let condition = Condition { comparisons };
         let meant = self.condition(&condition);
-        let expected = tokens(&meant);
-        let inner = words
-            .strip_prefix(&["("])
-            .and_then(|words| words.strip_suffix(&[")"]));
-        if words != expected && inner != Some(expected.as_slice()) && plain.len() != words.len() {
-            return Err(format!("the game can only test this as {meant}"));
+        let expected = shape(&tokens(&meant));
+        let found = shape(words);
+        let inner = found.strip_prefix(&["("]);
+        let inner = inner.and_then(|words| words.strip_suffix(&[")"]));
+        if found == expected || inner == Some(expected.as_slice()) {
+            return Ok(condition);
         }
-        if plain.len() == words.len() && expected.contains(&"(") {
-            return Err(format!("this needs brackets: {meant}"));
-        }
-        Ok(condition)
+        Err(format!("the game can only test this as {meant}"))
     }
+}
+
+/// Returns the brackets of a condition, with a sign for everything else.
+fn shape<'word>(words: &[&'word str]) -> Vec<&'word str> {
+    let is_bracket = |word: &str| matches!(word, "(" | ")");
+    let parts = words.iter();
+    parts
+        .map(|word| if is_bracket(word) { word } else { "_" })
+        .collect()
 }
 
 /// Reads a number that is written in the shortest way.
@@ -410,14 +471,34 @@ mod tests {
     use perihelion_script::VariableKind;
 
     use super::*;
+    use crate::Variable;
 
     fn notation() -> Notation {
-        Notation::new(&["A", "B", "C"].map(|name| Variable {
-            name: name.to_owned(),
-            label: String::new(),
-            kind: VariableKind::Number,
-            value: 0,
-        }))
+        let mut definitions = ["A", "B", "C"].map(|name| {
+            Definition::new(Variable {
+                label: name.to_owned(),
+                kind: VariableKind::Number,
+                value: 0,
+            })
+        });
+        definitions[0].name = "JOB".to_owned();
+        definitions[0].values.insert(2, "Done".to_owned());
+        Notation::new(&definitions)
+    }
+
+    #[test]
+    fn names_of_values_belong_to_their_variable() {
+        let notation = notation();
+        assert_eq!(notation.command(b"w,0,=,-3"), "JOB = Done");
+        assert_eq!(notation.command(b"w,1,=,-3"), "B = 2");
+        assert_eq!(notation.command(b"e,18,-3,1,0"), "Ship[B][JOB] = Done");
+        assert_eq!(notation.command(b"w,0,=,0,+,-3"), "JOB += 2");
+
+        assert_eq!(notation.read_command("JOB = Done").unwrap(), b"w,0,=,-3");
+        assert_eq!(notation.read_command("A = 2").unwrap(), b"w,0,=,-3");
+        assert!(notation.read_command("B = Done").is_err());
+        assert!(notation.read_conditions("JOB != Done").is_ok());
+        assert!(notation.read_conditions("B != Done").is_err());
     }
 
     #[test]

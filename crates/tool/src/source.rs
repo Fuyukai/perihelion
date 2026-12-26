@@ -4,11 +4,76 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use perihelion_decomp::{Sources, compile, decompile};
+use clap::Subcommand;
+use perihelion_decomp::{DecompError, Sources, compile, decompile};
 use perihelion_script::{Phrasing, Script};
 
+/// What to do with the source of the scripts.
+#[derive(Debug, Subcommand)]
+pub enum Action {
+    /// Writes the source of all scripts into files.
+    Decompile {
+        /// Directory that receives the files.
+        directory: PathBuf,
+        /// Writes over files that are there already.
+        #[arg(long)]
+        replace: bool,
+    },
+    /// Makes a script file from its source, and compares it with the original.
+    Compile {
+        /// Directory with the files.
+        directory: PathBuf,
+        /// File that receives the script file.
+        #[arg(long)]
+        output: Option<PathBuf>,
+    },
+    /// Gives a variable or one of its values another name, in all files of the source.
+    Rename {
+        /// Directory with the files.
+        directory: PathBuf,
+        /// Name of the variable.
+        name: String,
+        /// The new name.
+        new: String,
+        /// The value that gets the name, instead of the variable.
+        #[arg(long)]
+        value: Option<u16>,
+    },
+    /// Writes the names in `variables.txt` into all scripts, after changes by hand.
+    Tidy {
+        /// Directory with the files.
+        directory: PathBuf,
+    },
+}
+
+impl Action {
+    /// Does it, given the script file of the game.
+    pub fn run(
+        self,
+        original: &[u8],
+        script: &Script,
+        phrasing: &Phrasing,
+    ) -> Result<(), Box<dyn Error>> {
+        match self {
+            Self::Decompile { directory, replace } => {
+                write(original, script, phrasing, &directory, replace)
+            }
+            Self::Compile { directory, output } => build(original, &directory, output.as_deref()),
+            Self::Rename {
+                directory,
+                name,
+                new,
+                value,
+            } => change(&directory, |sources| {
+                perihelion_decomp::rename(sources, &name, &new, value)
+            }),
+            Self::Tidy { directory } => change(&directory, perihelion_decomp::tidy),
+        }
+    }
+}
+
 /// Writes the source of the scripts into a directory.
-pub fn write(
+fn write(
     file: &[u8],
     script: &Script,
     phrasing: &Phrasing,
@@ -31,11 +96,7 @@ pub fn write(
 }
 
 /// Makes a script file from its source, and tells whether it is the one of the game.
-pub fn build(
-    original: &[u8],
-    directory: &Path,
-    output: Option<&Path>,
-) -> Result<(), Box<dyn Error>> {
+fn build(original: &[u8], directory: &Path, output: Option<&Path>) -> Result<(), Box<dyn Error>> {
     let mut sources = Sources::new();
     read(directory, directory, &mut sources)?;
     let file = compile(&sources)?;
@@ -57,6 +118,28 @@ pub fn build(
             original.len()
         );
     }
+    Ok(())
+}
+
+/// Changes the source in a directory, and writes the files that are different then.
+fn change(
+    directory: &Path,
+    change: impl FnOnce(&mut Sources) -> Result<(), DecompError>,
+) -> Result<(), Box<dyn Error>> {
+    let mut before = Sources::new();
+    read(directory, directory, &mut before)?;
+    let mut sources = before.clone();
+    change(&mut sources)?;
+
+    let changed = sources
+        .iter()
+        .filter(|(path, text)| before.get(*path) != Some(text));
+    let mut count = 0;
+    for (path, text) in changed {
+        fs::write(directory.join(path), text)?;
+        count += 1;
+    }
+    println!("{count} files changed, which give the same script file");
     Ok(())
 }
 

@@ -68,6 +68,7 @@ impl Session {
     pub fn answer(&mut self, path: &str, question: Option<&str>) -> Answer {
         match (path, question) {
             ("/groups", None) => Answer::json(&self.groups().collect::<Vec<_>>()),
+            ("/notes", None) => Answer::json(&self.notes()),
             ("/progress", None) => Answer::json(&self.progress()),
             ("/do", Some(question)) => Answer::to(question, |request| {
                 self.handle(request);

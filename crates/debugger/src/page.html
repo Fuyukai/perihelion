@@ -16,7 +16,7 @@ button { font: inherit; font-size: 14px; color: inherit; background: var(--bg); 
 button:hover:enabled { border-color: var(--dim) }
 button:disabled { opacity: .4; cursor: default }
 a { color: var(--link); cursor: pointer }
-.dim { color: var(--dim) } .yes { color: var(--go) } .bad { color: var(--no) } .value { color: var(--change) }
+.dim { color: var(--dim) } .yes { color: var(--go) } .bad { color: var(--no) } .value { color: var(--change) } .noted { text-decoration: underline dotted; text-underline-offset: 3px } .note { white-space: pre-line }
 
 header { grid-column: 1 / -1; display: flex; gap: 6px; align-items: center; padding: 9px 16px; border-bottom: 1px solid var(--line); background: var(--pane) }
 header button { white-space: nowrap }
@@ -229,10 +229,13 @@ function drawRow(row) {
   }
 }
 
-const drawVariable = (id, name) => '<a data-uses="' + id + '" title="Where scripts set and check it">' + escape(name) + '</a>';
+/* What the source of the scripts says about variables, by name. */
+let notes = {};
+const noteOn = (name, usual = '') => escape(Object.hasOwn(notes, name) ? notes[name] : usual);
+const drawVariable = (id, name) => '<a data-uses="' + id + '" title="' + noteOn(name, 'Where scripts set and check it') + '">' + escape(name) + '</a>';
 
 function drawTerm(term) {
-  return '<b>' + (term.variable === null ? escape(term.name) : drawVariable(term.variable, term.name)) + '</b>' + (term.value === null ? '' : ' <span class="value">' + term.value + '</span>');
+  return '<b>' + (term.variable === null ? escape(term.name) : drawVariable(term.variable, term.name)) + '</b>' + (term.value === null ? '' : ' <span class="value">' + term.value + '</span>' + (term.text ? ' ' + escape(term.text) : ''));
 }
 
 function drawComparison(part) {
@@ -309,7 +312,7 @@ function drawWorth(worth) {
   return number + escape(worth.text) || '<span class="dim">none</span>';
 }
 
-function drawFact(fact, name = escape(fact.name), rest = '', kind = '') {
+function drawFact(fact, name = drawNames({}, fact.name), rest = '', kind = '') {
   const was = fact.was ? '<s>' + drawWorth(fact.was) + '</s> → ' : '';
   return '<div class="fact ' + kind + (fact.was ? ' changed' : '') + '"><span>' + name + '</span><span>' + was + drawWorth(fact.now) + '</span>' + rest + '</div>';
 }
@@ -322,7 +325,7 @@ function drawTable(state) {
   const head = state.column === null ? 'Rows' : 'Rows, with ' + escape(state.column) + ' <a data-column="">hide</a>';
   const rows = state.rows.map(entry => '<button class="entry' + (entry.row === state.row ? ' on' : '') + (entry.changed ? ' changed' : '')
     + '" data-row="' + entry.row + '"><span><span class="dim">' + entry.row + '</span> ' + escape(entry.name) + '</span>' + (entry.value ? '<span>' + drawWorth(entry.value) + '</span>' : '') + '</button>').join('');
-  const cells = state.cells.map(cell => drawFact(cell, '<a data-column="' + cell.column + '" title="Show this column for every row">' + escape(cell.name) + '</a>')).join('');
+  const cells = state.cells.map(cell => drawFact(cell, '<a data-column="' + cell.column + '" title="' + noteOn(cell.name, 'Show this column for every row') + '">' + escape(cell.name) + '</a>')).join('');
   return '<div class="table"><div><h2>' + head + '</h2>' + rows + '</div><div><h2>' + escape(state.title) + '</h2>' + cells + '</div></div>';
 }
 
@@ -441,7 +444,7 @@ function draw() {
 
   put($('body'), view.title === view.visits[current].scene ? '' : '<h2>What happens here</h2>' + (drawLines() || '<p class="dim">Nothing. It only decides where to go.</p>'));
   put($('side'), '<h2>Values behind it</h2>' + (view.values.map(value =>
-    '<div class="set"><div><code>' + drawVariable(value.id, value.name) + '</code><code class="value">' + value.value + '</code></div>' + link(value.source.at, value.source.text) + '</div>').join('')
+    '<div class="set"><div><code>' + drawVariable(value.id, value.name) + '</code><span>' + drawWorth(value) + '</span></div>' + link(value.source.at, value.source.text) + '</div>').join('')
     || '<p class="dim">No condition here.</p>'));
   const isElsewhere = looked !== view.position;
   if (isElsewhere) $('top').scrollTop = $('body').scrollTop = 0;
@@ -469,15 +472,18 @@ let trail = [];
 const drawMentions = (title, mentions) => mentions.length ? '<h2>' + title + ' · ' + mentions.length + '</h2>' + mentions.map(place =>
   '<button class="mention" data-read="' + place.group + '" data-at="' + place.offset + '"><span>' + escape(place.name) + ' <span class="dim">+' + place.offset + '</span></span><code>' + escape(place.text) + '</code></button>').join('') : '';
 
-/* Links the variables in a piece of a script. */
-const drawNames = (script, text) => escape(text).replace(/\b[A-Za-z_]\w*/g, name => Object.hasOwn(script.variables, name) ? '<a data-uses="' + script.variables[name] + '">' + name + '</a>' : name);
+/* Links the variables in a piece of a script, and explains other names. */
+const drawNames = (variables, text) => escape(text).replace(/\b[A-Za-z_]\w*/g, name => {
+  if (Object.hasOwn(variables, name)) return drawVariable(variables[name], name);
+  return Object.hasOwn(notes, name) ? '<span class="noted" title="' + noteOn(name) + '">' + name + '</span>' : name;
+});
 
 const drawSegment = (offset, text) => '<a class="number" data-segment="' + offset + '" title="Show this segment on both sides">' + text + '</a>';
 
 function drawSourceLine(script, line, group) {
   const isNow = view.group === group && view.offset === line.offset && line.offset !== null;
   const goal = line.group !== null ? 'data-read="' + line.group + '"' : line.target !== null ? 'data-segment="' + line.target + '"' : '';
-  const text = goal ? '<a ' + goal + '>' + escape(line.text) + '</a>' : drawNames(script, line.text);
+  const text = goal ? '<a ' + goal + '>' + escape(line.text) + '</a>' : drawNames(script.variables, line.text);
   return '<div class="line is-' + line.kind + (isNow ? ' now' : '') + '"' + (line.offset === null ? '' : ' data-part="' + line.offset + '"') + '><span>' + (line.is_start ? drawSegment(line.offset, '+' + line.offset) : '')
     + '</span><div style="margin-left:' + line.depth * 20 + 'px">' + text + (line.note ? ' <span class="dim">' + escape(line.note) + '</span>' : '') + '</div></div>';
 }
@@ -487,7 +493,7 @@ function drawListing(script, group) {
   return rest.join('\n').split(/\n(?=\+)/).map((part, offset) => {
     const tag = view.group === group && view.offset === offset ? 'mark' : 'span';
     const [first, ...lines] = part.split('\n');
-    return '<' + tag + ' data-part="' + offset + '">' + drawSegment(offset, first) + '\n' + drawNames(script, lines.join('\n')) + '</' + tag + '>';
+    return '<' + tag + ' data-part="' + offset + '">' + drawSegment(offset, first) + '\n' + drawNames(script.variables, lines.join('\n')) + '</' + tag + '>';
   }).join('');
 }
 
@@ -514,7 +520,7 @@ async function open() {
   $('reading').innerHTML = isScript
     ? '<div class="side">' + drawMentions('Called from', found.callers) + '<h2>Script ' + group + '</h2><div class="source">' + found.source.map(line => drawSourceLine(found, line, group)).join('') + '</div></div>'
       + '<div class="side segments"><h2>Segments</h2><pre>' + drawListing(found, group) + '</pre></div>'
-    : drawMentions('Set by', found.writes) + drawMentions('Checked by', found.tests) + drawMentions('Used by', found.reads)
+    : (Object.hasOwn(notes, found.name) ? '<p class="note">' + noteOn(found.name) + '</p>' : '') + drawMentions('Set by', found.writes) + drawMentions('Checked by', found.tests) + drawMentions('Used by', found.reads)
       || drawNone('No script uses it.');
   $('reading').scrollTop = 0;
   if (!dialog.open) dialog.showModal();
@@ -593,6 +599,7 @@ $('close').onclick = () => $('script').close();
 $('script').onclose = () => document.activeElement?.blur();
 $('restart').onclick = () => { if (confirm('Start the game again? This clears the history.')) send({ do: 'restart' }) };
 
+request('/notes').then(JSON.parse).then(found => { notes = found });
 request('/groups').then(JSON.parse).then(groups => {
   scripts = groups;
   $('groups').innerHTML = groups.map(group => '<option value="0x' + group.id.toString(16) + ' ' + escape(group.name) + '"></option>').join('');

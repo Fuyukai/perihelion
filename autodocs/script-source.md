@@ -6,6 +6,8 @@ can be read, annotated, and changed, and turns those into a script file again:
 ```
 perihelion-tool --rom ROM decompile DIRECTORY [--replace]
 perihelion-tool --rom ROM compile DIRECTORY [--output FILE]
+perihelion-tool --rom ROM rename DIRECTORY NAME NEW [--value N]
+perihelion-tool --rom ROM tidy DIRECTORY
 ```
 
 `compile` says whether the result is the file of the game, or where the first difference is.
@@ -18,11 +20,33 @@ The files are extracted game data. They belong into a repository of their own, w
 
 - `scripts/KIND/NAME-NUMBER.txt`: one script each. Only the number in the file's first line counts;
   files can be renamed and moved inside of `scripts/`.
-- `variables.txt`: number, kind, name, and first value of each variable. To rename a variable, add
-  the developers' label in quotes at the end of its line, and replace the name in all scripts.
+- `variables.txt`: number, kind, name, and first value of each variable. See below.
 - `cutscenes.txt`, `characters.txt`, `sounds.txt`, `music.txt`: the developers' notes.
 
 `//` starts a comment anywhere. The compiler ignores comments, empty lines, and indentation.
+
+## Names
+
+Own names replace those of the developers everywhere in the source. An entry of `variables.txt` can say:
+
+```
+// Whether a blueprint can be bought, or is owned already.
+418  constant BLUEPRINT = 32 was ISB_HOLD
+     1 = InStock
+     2 = Owned
+```
+
+- `was` keeps the developers' name, which the script file contains. Labels have full-width letters there;
+  the source has normal ones. `VB_COM_SP` mixes both, so its exact label is in quotes.
+- The comment right above is the description. The lines below name values, and scripts can use those names wherever
+  a value is compared with the variable or written to it. For a constant that is a column, that means the cells.
+- Names start with a capital letter. No two variables share one, and no value is called like a variable.
+- `rename . ISB_HOLD BLUEPRINT` and `rename . BLUEPRINT Owned --value 2` change `variables.txt`, all scripts, and the names
+  in comments. After changes to `variables.txt` by hand, `tidy .` does the same for the scripts: they may still use the
+  developers' names and plain numbers. Both refuse to write anything if the script file would differ.
+
+The debugger shows names, descriptions, and values from `--scripts DIRECTORY` (or `PERIHELION_SCRIPTS`), and without it
+from `script-source` in the current directory. It reads them when it starts.
 
 ## Notation
 
@@ -51,7 +75,7 @@ A segment goes on at what stands after it, so moving a segment changes where oth
 The crate is `crates/decomp`. `file.rs` holds the contents of a script file without its layout, which
 can be derived: texts and conditions follow each other in the order of their use, and the last
 segment is an empty one that marks the end. `notation.rs` has one list of commands for both
-directions. `writer.rs` puts the segments into blocks with `structure` of the script crate, and
+directions. `variables.rs` reads and writes `variables.txt`, and `rename.rs` respells the scripts. `writer.rs` puts the segments into blocks with `structure` of the script crate, and
 `resolve.rs` finds the branches from the blocks again.
 
 The number at 0x28 of the header is always written as 0x7e, as its purpose is unknown.
@@ -61,5 +85,6 @@ The number at 0x28 of the header is always written as 0x7e, as its purpose is un
 - The file of the game comes back byte for byte, all 5,676,921 of them.
 - So do 24 variants of it in which 5%, 30%, or all of the branches lead to random segments
   (`tools/source_variants.py`).
+- Renaming variables and values, `ISB_HOLD` in 40 files among them, leaves the script file as it is.
 
 Changed scripts have not been run in the original yet.

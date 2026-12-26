@@ -158,8 +158,8 @@ The owner wants the scripts as files to annotate and compile again, and to fix s
 game's text stays as it is, apart from typos. Agreed on 2026-12-26, in this order:
 
 1. **Exact round trip.** Done. See [script-source.md](script-source.md).
-2. **Annotations.** Own names for variables, and names for their values, such as 2 for "owned" in `ISB_HOLD`. The
-   debugger should show them, and comments, too.
+2. **Annotations.** Own names and descriptions for variables, and names for their values, are done, and the debugger
+   shows them. Open: comments from the scripts beside the program in the debugger, and drafts of names for the owner to confirm.
 3. **Changes.** Run changed scripts in our engine and in the original. New segments come last, as saves
    and the program might refer to segments by number.
 

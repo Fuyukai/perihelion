@@ -55,6 +55,14 @@ pub fn without_comment(line: &str) -> &str {
     line.trim()
 }
 
+/// Returns the comment of a line, without its sign.
+pub fn comment(line: &str) -> Option<&str> {
+    let content = without_comment(line);
+    let start = line.len() - line.trim_start().len();
+    let rest = line[start + content.len()..].trim_start();
+    rest.strip_prefix("//").map(str::trim)
+}
+
 /// Splits a line into what is between quotation marks and what is not, which takes turns.
 pub fn quoted(line: &str) -> Vec<&str> {
     line.split('"').map(str::trim).collect()

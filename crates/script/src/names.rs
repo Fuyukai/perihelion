@@ -1,5 +1,7 @@
 use std::collections::{BTreeMap, HashMap};
 
+use serde::{Deserialize, Serialize};
+
 use crate::{Command, Operand, Script, Table, VariableKind};
 
 /// The developers' names for script variables, as shipped in the ROM.
@@ -38,6 +40,33 @@ impl VariableNames {
             .iter()
             .find(|(_, candidate)| *candidate == name)
             .map(|(id, _)| *id)
+    }
+}
+
+/// What the reader of the scripts knows about variables, by their numbers.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Annotations {
+    /// The variables that something is known about.
+    pub variables: BTreeMap<u16, Annotation>,
+}
+
+/// What the reader of the scripts knows about a variable.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Annotation {
+    /// The reader's name for it, which can be that of the developers.
+    pub name: String,
+    /// What it is for.
+    pub about: String,
+    /// Names for its values.
+    pub values: BTreeMap<u16, String>,
+}
+
+impl Annotations {
+    /// Returns the reader's name for a value of a variable.
+    pub fn value(&self, variable: u16, value: i32) -> Option<&str> {
+        let values = &self.variables.get(&variable)?.values;
+        values.get(&u16::try_from(value).ok()?).map(String::as_str)
     }
 }
 
@@ -96,7 +125,7 @@ pub fn read_name(codes: &[u8]) -> String {
 /// Scripts keep the number of each column in a constant variable, whose name says what it holds.
 #[derive(Debug, Clone, Default)]
 pub struct ColumnNames {
-    names: HashMap<Table, BTreeMap<i32, String>>,
+    names: HashMap<Table, BTreeMap<i32, (u16, String)>>,
 }
 
 impl ColumnNames {
@@ -110,7 +139,8 @@ impl ColumnNames {
         let constant = |id: u16| {
             let variable = script.variables().get(usize::from(id))?;
             let name = variables.get(id)?;
-            (variable.kind == VariableKind::Constant).then(|| (i32::from(variable.value), name))
+            let column = i32::from(variable.value);
+            (variable.kind == VariableKind::Constant).then_some((id, column, name))
         };
 
         let (columns, table) = PROGRAM;
@@ -129,7 +159,7 @@ impl ColumnNames {
             let Operand::Variable(id) = column else {
                 continue;
             };
-            if let Some((_, name)) = constant(*id) {
+            if let Some((_, _, name)) = constant(*id) {
                 *uses
                     .entry(family(name))
                     .or_default()
@@ -138,14 +168,16 @@ impl ColumnNames {
             }
         }
 
-        let mut names: HashMap<Table, BTreeMap<i32, String>> = HashMap::new();
+        let mut names: HashMap<Table, BTreeMap<i32, (u16, String)>> = HashMap::new();
         let count = u16::try_from(script.variables().len()).unwrap_or(u16::MAX);
-        for (column, name) in (0..count).filter_map(constant) {
+        for (id, column, name) in (0..count).filter_map(constant) {
             let tables = uses.get(family(name));
             let table = tables.and_then(|tables| tables.iter().max_by_key(|(_, count)| *count));
             if let Some((table, _)) = table {
                 let columns = names.entry(*table).or_default();
-                columns.entry(column).or_insert_with(|| name.to_owned());
+                columns
+                    .entry(column)
+                    .or_insert_with(|| (id, name.to_owned()));
             }
         }
 
@@ -154,7 +186,14 @@ impl ColumnNames {
 
     /// Returns the name of a column, if it has one.
     pub fn get(&self, table: Table, column: i32) -> Option<&str> {
-        self.names.get(&table)?.get(&column).map(String::as_str)
+        let (_, name) = self.names.get(&table)?.get(&column)?;
+        Some(name)
+    }
+
+    /// Returns the constant variable that stands for a column, if there is one.
+    pub fn variable(&self, table: Table, column: i32) -> Option<u16> {
+        let (id, _) = self.names.get(&table)?.get(&column)?;
+        Some(*id)
     }
 }
 

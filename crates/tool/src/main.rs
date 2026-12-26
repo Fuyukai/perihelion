@@ -146,22 +146,8 @@ enum Action {
         /// Numbers of the segments with the choices, or none for all of them.
         segments: Vec<usize>,
     },
-    /// Writes the source of all scripts into files.
-    Decompile {
-        /// Directory that receives the files.
-        directory: PathBuf,
-        /// Writes over files that are there already.
-        #[arg(long)]
-        replace: bool,
-    },
-    /// Makes a script file from its source, and compares it with the original.
-    Compile {
-        /// Directory with the files.
-        directory: PathBuf,
-        /// File that receives the script file.
-        #[arg(long)]
-        output: Option<PathBuf>,
-    },
+    #[command(flatten)]
+    Source(source::Action),
     /// Prints where scripts set, test, and read variables, with one place on each line.
     Uses {
         /// Names of the variables, or none for all of them.
@@ -311,13 +297,9 @@ fn main() -> Result<(), Box<dyn Error>> {
                 }
             }
         }
-        Action::Decompile { directory, replace } => {
+        Action::Source(action) => {
             let phrasing = phrasing(&rom, &script, names)?;
-            let file = rom.file(SCRIPT)?;
-            source::write(file, &script, &phrasing, &directory, replace)?;
-        }
-        Action::Compile { directory, output } => {
-            source::build(rom.file(SCRIPT)?, &directory, output.as_deref())?;
+            action.run(rom.file(SCRIPT)?, &script, &phrasing)?;
         }
         Action::Uses { names: wanted } => print_uses(&script, &names, &wanted),
         Action::Dialogue {

@@ -1,7 +1,7 @@
 use std::{cell::RefCell, collections::HashMap, mem, sync::Arc};
 
 use perihelion_game::{Card, Choice, Game, GameData, Input, Pending, PlayTime, TextSpeed};
-use perihelion_script::{Index, Phrasing, ScriptFault};
+use perihelion_script::{Annotations, Index, Phrasing, ScriptFault};
 use perihelion_sound::Request as SoundRequest;
 use serde::{Deserialize, Serialize};
 
@@ -118,6 +118,8 @@ pub(crate) struct Progress {
 pub struct Session {
     pub(crate) data: Arc<GameData>,
     pub(crate) phrasing: Phrasing,
+    /// The same with the names of the developers only, which our own lists refer to.
+    pub(crate) original: Phrasing,
     pub(crate) index: Index,
     /// The ways to segments that were asked for, since finding them takes long.
     pub(crate) approaches: RefCell<HashMap<usize, Approach>>,
@@ -152,6 +154,7 @@ impl Session {
 
         Self {
             data,
+            original: phrasing.clone().annotated(Annotations::default()),
             phrasing,
             index,
             approaches: RefCell::default(),

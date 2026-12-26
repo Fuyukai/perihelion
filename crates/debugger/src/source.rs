@@ -1,6 +1,6 @@
 //! How the player gets the blueprints of ships and what goes into them.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use perihelion_game::Game;
 use perihelion_script::{
@@ -325,19 +325,27 @@ impl Session {
     ///
     /// Working variables are replaced by the table cell that the segment has read into them.
     fn condition_text(&self, owner: usize, condition: &Condition) -> String {
-        let mut text = self.phrasing.condition(condition);
-
+        let mut cells = HashMap::new();
         for part in self.parts(owner) {
-            let TextPart::Command(command @ Command::ReadTable { .. }) = part else {
+            let TextPart::Command(command) = part else {
                 continue;
             };
-            let assignment = self.phrasing.command(&command);
-            if let Some((name, cell)) = assignment.split_once(" = ")
-                && name.starts_with(SCRATCH)
+            if let Command::ReadTable { target, column, .. } = command
+                && let Operand::Variable(id) = target
+                && self.is_working(id)
+                && let Some((_, cell)) = self.phrasing.command(&command).split_once(" = ")
             {
-                text = text.replace(&format!("{name} "), &format!("{cell} "));
+                cells.insert(target, (cell.to_owned(), column));
             }
         }
+
+        let mut text = condition.describe(|operand, other| {
+            if let Some((cell, _)) = cells.get(&operand) {
+                return cell.clone();
+            }
+            let owner = cells.get(&other).map_or(other, |(_, column)| *column);
+            self.phrasing.value(operand, owner)
+        });
 
         let names: Vec<_> = condition
             .comparisons

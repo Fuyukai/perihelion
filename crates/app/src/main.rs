@@ -1,5 +1,6 @@
 //! Runs the game in a window, with its debugger on a local web page, or all of it in the page.
 
+mod annotations;
 #[cfg(feature = "browser")]
 mod browser;
 mod files;
@@ -36,6 +37,10 @@ struct Arguments {
     /// File with the saves, as emulators keep it. There is one for the current user by default.
     #[arg(long, env = "PERIHELION_SAVE")]
     save: Option<PathBuf>,
+    /// Directory with the source of the scripts, whose names the debugger shows. Without it,
+    /// `script-source` in the current directory is used if it is there.
+    #[arg(long, env = "PERIHELION_SCRIPTS")]
+    scripts: Option<PathBuf>,
     /// Starts at the title screen, without the logos before it.
     #[arg(long)]
     title: bool,
@@ -75,6 +80,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let start = Start {
         settings: files.settings.settings().clone(),
         at_title: arguments.title,
+        annotations: annotations::read(arguments.scripts)?,
     };
 
     #[cfg(feature = "browser")]

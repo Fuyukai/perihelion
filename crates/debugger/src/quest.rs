@@ -154,7 +154,7 @@ impl Session {
             .parts(segment)
             .into_iter()
             .find_map(|part| match part {
-                TextPart::Command(command) if self.phrasing.command(&command) == text => {
+                TextPart::Command(command) if self.original.command(&command) == text => {
                     Some(command)
                 }
                 _ => None,

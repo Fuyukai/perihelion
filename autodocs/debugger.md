@@ -1,7 +1,7 @@
 # Debugger
 
 `perihelion [--rom ROM] [--address HOST:PORT] [--save FILE] [--title] [--headless | --browser]`
-opens the window, and serves one page. With `--headless` there is only the page, and nothing plays or is saved.
+opens the window, and serves one page. `--scripts DIR` names the source of the scripts, for the owner's names (see [The names](#the-names)). With `--headless` there is only the page, and nothing plays or is saved.
 With `--browser` the game is on the page too. See [browser.md](browser.md).
 Without `--rom`, the first `.nds` file in the current directory is used whose header has the title `INFIN. SPACE` and
 whose region is not Japan (`find_rom`). Only the USA version has been tried.
@@ -27,6 +27,7 @@ tools compare the original's behaviour.
 | `GET /groups` | Numbers and names of all script groups |
 | `GET /group/N` | Listing of a group, by decimal number, and what calls it |
 | `GET /variable/N` | Where scripts set, check, and use a variable |
+| `GET /notes` | The owner's names of variables, with the developers' names, descriptions, and names of values |
 
 ## The state of the game
 
@@ -156,6 +157,11 @@ in the history. Every segment ended in the same way, and no variable differed wh
 dialogue scene was left.
 
 ## The names
+
+Variables and their values can have names of the owner's, from `variables.txt` in the source of the scripts
+([script-source.md](script-source.md)). They replace the developers' names on the page. Resting the pointer on one shows the
+developers' name, the description, and the values, and the search for variables finds all of these. The quest file keeps the
+developers' names (`Session::original`), so it does not depend on that source.
 
 `crates/script/names` has one JSON file for each kind of thing, from its number to its name. They are part of the
 program, and `Translations` reads them, so the page, the browser version, and `perihelion-tool` show the same names.

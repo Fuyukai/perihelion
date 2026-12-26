@@ -2,7 +2,7 @@ use std::{error::Error, sync::Arc};
 
 use perihelion_debugger::Session;
 use perihelion_game::{Card, Dice, Game, GameData};
-use perihelion_script::Phrasing;
+use perihelion_script::{Annotations, Phrasing};
 use serde::{Deserialize, Serialize};
 
 use crate::Settings;
@@ -14,6 +14,8 @@ pub struct Start {
     pub settings: Settings,
     /// Whether it starts at the title screen in any case, without the logos before it.
     pub at_title: bool,
+    /// What the reader of the scripts knows about variables, for the debugger.
+    pub annotations: Annotations,
 }
 
 impl Start {
@@ -24,7 +26,8 @@ impl Start {
         card: Arc<Card>,
         dice: Dice,
     ) -> Result<Session, Box<dyn Error>> {
-        let phrasing = Phrasing::new(&data.script, data.variables.clone(), data.speakers.clone())?;
+        let phrasing = Phrasing::new(&data.script, data.variables.clone(), data.speakers.clone())?
+            .annotated(self.annotations.clone());
 
         let start = if self.at_title || self.settings.skips_logos {
             Game::at_title

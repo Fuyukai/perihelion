@@ -5,14 +5,16 @@ use crate::{
     notation::Notation,
     resolve::{Arm, Item, Part, Resolver},
     tokens,
+    variables::read_variables,
 };
 
-const SCRIPTS: &str = "scripts/";
+/// The directory with the scripts.
+pub const SCRIPTS: &str = "scripts/";
 
 /// Turns source files into a script file.
 pub fn compile(sources: &Sources) -> Result<Vec<u8>, DecompError> {
-    let variables = labels::read_variables(sources)?;
-    let notation = Notation::new(&variables);
+    let definitions = read_variables(sources)?;
+    let notation = Notation::new(&definitions);
 
     let mut groups: Vec<Option<Group>> = Vec::new();
     for (path, text) in sources.iter().filter(|(path, _)| path.starts_with(SCRIPTS)) {
@@ -38,7 +40,10 @@ pub fn compile(sources: &Sources) -> Result<Vec<u8>, DecompError> {
     });
     let file = ScriptFile {
         groups: groups.collect::<Result<_, _>>()?,
-        variables,
+        variables: definitions
+            .into_iter()
+            .map(|definition| definition.variable)
+            .collect(),
         labels: labels::read_labels(sources)?,
     };
     file.encode()
@@ -337,7 +342,7 @@ fn add_code(text: &mut Vec<u8>, code: &[u8]) {
 }
 
 /// Reads a line that names who speaks. Only the numbers count, not the name.
-fn speaker(line: &str) -> Option<String> {
+pub fn speaker(line: &str) -> Option<String> {
     let (_, numbers) = line.strip_suffix("):")?.rsplit_once('(')?;
     let (slot, character) = numbers.split_once(", ")?;
     let slot: u8 = slot.parse().ok().filter(|slot| *slot < 3)?;
@@ -350,7 +355,7 @@ fn is_decision(line: &str) -> bool {
 }
 
 /// Reads a line that only says where the script goes on.
-fn jump(line: &str) -> Option<Result<Part, String>> {
+pub fn jump(line: &str) -> Option<Result<Part, String>> {
     let part = match line {
         "break" => Part::Break,
         "continue" => Part::Continue,

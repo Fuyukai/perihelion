@@ -73,9 +73,7 @@ pub struct Branch {
 /// A variable of the scripts.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Variable {
-    /// The name that the source uses for it.
-    pub name: String,
-    /// The developers' name for it, as the script file has it.
+    /// The developers' name for it, in the wide letters of the script file.
     pub label: String,
     /// How it behaves.
     pub kind: VariableKind,
@@ -90,13 +88,6 @@ pub struct Label {
     pub name: String,
     /// Numbers that belong to it.
     pub value: String,
-}
-
-impl Variable {
-    /// Returns the label that developers would have given a variable with a certain name.
-    pub fn usual_label(name: &str) -> String {
-        name.chars().map(widen).collect()
-    }
 }
 
 impl ScriptFile {
@@ -141,10 +132,8 @@ impl ScriptFile {
         let variables = (0..reader.count(0x14)?)
             .map(|id| {
                 let record = reader.bytes(variables_at + id * 4, 4)?;
-                let label = reader.label(names_at + id * 2 * LABEL_SIZE + LABEL_SIZE)?;
                 Ok(Variable {
-                    name: label.chars().map(narrow).collect(),
-                    label,
+                    label: reader.label(names_at + id * 2 * LABEL_SIZE + LABEL_SIZE)?,
                     kind: VariableKind::from(u16_at(record, 0)),
                     value: u16_at(record, 2),
                 })
@@ -374,20 +363,22 @@ fn encode_label(text: &str) -> Result<[u8; LABEL_SIZE], DecompError> {
     Ok(field)
 }
 
-/// Turns a full-width Latin character into a common one.
-fn narrow(character: char) -> char {
-    match character {
+/// Turns the wide letters of a label into common ones.
+pub fn narrow(label: &str) -> String {
+    let letters = label.chars().map(|character| match character {
         '\u{ff01}'..='\u{ff5e}' => {
             char::from_u32(u32::from(character) - 0xfee0).unwrap_or(character)
         }
         _ => character,
-    }
+    });
+    letters.collect()
 }
 
-/// Turns a Latin character into a full-width one.
-fn widen(character: char) -> char {
-    match character {
+/// Turns common letters into the wide ones that labels have.
+pub fn widen(name: &str) -> String {
+    let letters = name.chars().map(|character| match character {
         '!'..='~' => char::from_u32(u32::from(character) + 0xfee0).unwrap_or(character),
         _ => character,
-    }
+    });
+    letters.collect()
 }
