@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Session,
+    quest::{CHAPTERS, Quest},
     source::{Blueprint, KINDS},
     view::{Describer, Link},
 };
@@ -91,7 +92,7 @@ pub struct Question {
     find: String,
     /// Number of the table to show.
     table: usize,
-    /// Number of the kind of blueprints to show.
+    /// Number of the kind of blueprints or quests to show.
     kind: usize,
     /// The row to show in full.
     row: usize,
@@ -109,6 +110,7 @@ enum Part {
     Variables,
     Tables,
     Blueprints,
+    Quests,
 }
 
 /// An earlier moment.
@@ -152,6 +154,11 @@ enum Body {
         kinds: Vec<&'static str>,
         kind: usize,
         blueprints: Vec<Blueprint>,
+    },
+    Quests {
+        kinds: Vec<&'static str>,
+        kind: usize,
+        quests: Vec<Quest>,
     },
     Tables {
         tables: Vec<String>,
@@ -265,6 +272,7 @@ impl State {
                 Part::Variables => teller.variables(),
                 Part::Tables => teller.tables(question),
                 Part::Blueprints => teller.blueprints(question.kind),
+                Part::Quests => teller.quests(question.kind),
             },
         }
     }
@@ -555,6 +563,29 @@ impl Teller<'_, '_> {
             kinds: KINDS.map(|(name, _)| name).to_vec(),
             kind,
             blueprints,
+        }
+    }
+
+    // Quests
+
+    /// Shows the quests of one kind, or all of them for the first kind.
+    fn quests(&self, kind: usize) -> Body {
+        let kind = kind.min(CHAPTERS.len());
+        let names = CHAPTERS.iter().map(|chapter| chapter.kind.as_str());
+        let shown = match kind {
+            0 => &CHAPTERS[..],
+            _ => &CHAPTERS[kind - 1..kind],
+        };
+
+        Body::Quests {
+            kinds: ["All"].into_iter().chain(names).collect(),
+            kind,
+            quests: shown
+                .iter()
+                .flat_map(|chapter| &chapter.quests)
+                .filter(|quest| quest.texts().any(|text| self.matches(text)))
+                .map(|quest| self.describer.session.quest(quest, self.now))
+                .collect(),
         }
     }
 

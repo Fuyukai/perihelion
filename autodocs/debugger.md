@@ -30,7 +30,7 @@ tools compare the original's behaviour.
 
 ## The state of the game
 
-Next to Script, the page has the tabs Changes, Player, Variables, Tables, Blueprints, and All scripts. V switches between
+Next to Script, the page has the tabs Changes, Player, Variables, Tables, Blueprints, Quests, and All scripts. V switches between
 Script and the last of them. All scripts lists every script group by the first part of its name, and a click opens it. The others only show the state; nothing can be changed there. `state.rs` works out what they show.
 
 - Like the script lines, they show the game after the step.
@@ -73,6 +73,21 @@ shop sell it, and what has to hold on the way. `source.rs` works this out from t
 - Rows that no script gives or sells are marked so. The program could still give them, which has not been looked at.
 - On 2026-12-26 it found a source for 117 of 196 ships, all 28 fighters, 234 of 236 modules, and 78 of 128 weapons. The conditions for the ship
   Freedom were compared with the listing by hand. The rest has not been compared with the original.
+
+## Quests
+
+The tab Quests lists side content: jobs, crew, favours, side stories, dungeons, rankings, and the gates of Extra mode. Unlike the blueprints, the list is
+written by hand, in `crates/debugger/quests.json`. `quest.rs` compares it with the game.
+
+- A quest has a title, a summary, and stages. A stage has a text and the places in the scripts where it happens, as a group and a position in it.
+  `"or": true` marks a stage that happens instead of the one before.
+- `sets` is the command there that records the stage, exactly as listings show it. A stage counts as done if the value is there now, or a higher
+  one that a later stage sets. Where that leaves open which of several ways was taken, nothing is marked. So an unmarked stage may still have happened.
+- What a stage needs is worked out from the script, as for blueprints. The page folds it and says how many conditions do not hold now.
+- The texts were written from the listings, and each was read next to its script on 2026-12-26. None of it was tried in the original.
+- [tools/quest_check.py](tools/quest_check.py) checks every place and command against the ROM. It also lists blueprints that events hand over and
+  crew that no quest mentions. On 2026-12-26 the only ones left were 8 people who join as part of the main story. It does not look for side content that gives neither.
+- The list was made with the American ROM. In another version, places that do not exist are left out, and commands that differ mark nothing.
 
 ## What choices change
 

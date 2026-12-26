@@ -67,6 +67,8 @@ body.state { grid-template-columns: 320px minmax(0, 1fr) 0 } body.state aside { 
 .cards { columns: 360px; column-gap: 12px }
 .card { break-inside: avoid; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--pane); padding: 8px 10px } .card .fact { grid-template-columns: 120px minmax(0, 1fr) } .card .fact:last-child { border: 0 }
 .card h3 { font-size: 15px; font-weight: 600; margin: 0 6px 6px }
+.card p { margin: 0 6px 8px; color: var(--dim) } .card p:empty { display: none }
+.stage { margin: 0 6px 8px } .stage details { margin-left: 14px; font-size: 14px; overflow-wrap: anywhere } .stage summary { cursor: pointer } .stage details[open] { padding-bottom: 6px } .stage details > :not(summary) { margin-left: 14px }
 .scripts { columns: 270px; column-gap: 16px } .scripts .entry { overflow-wrap: anywhere }
 .table { height: 100%; display: grid; grid-template-columns: minmax(200px, 1fr) minmax(0, 2fr); gap: 16px }
 .table > div { overflow: auto; min-height: 0 }
@@ -110,6 +112,7 @@ dialog pre span { display: block } dialog mark { background: var(--gobg); color:
     <button data-tab="variables">Variables</button>
     <button data-tab="tables">Tables</button>
     <button data-tab="blueprints">Blueprints</button>
+    <button data-tab="quests">Quests</button>
     <button data-tab="scripts">All scripts</button>
   </div>
   <div id="top"></div>
@@ -147,6 +150,10 @@ const link = (at, text) => at === null ? escape(text) : '<a data-go="' + at + '"
 let view, looked = null, busy = false, queued = null, rest = 0;
 let tab = 'script', lastTab = 'player', mark = null, asked = 0, scripts = [];
 const question = { find: '', table: 0, row: 0, column: null, kind: 0 };
+/* The kind that was picked last in each tab that has kinds. */
+const kinds = { blueprints: 0, quests: 0 };
+/* The places whose conditions are shown. */
+const unfolded = new Set();
 
 /* Asks the game that runs in this page, or else the program that has sent the page. */
 async function request(path, question) {
@@ -310,16 +317,40 @@ function drawNeed(need) {
   return '<div><code>' + escape(need.text) + '</code>' + mark + '</div>';
 }
 
+/* A place in the scripts, with what it takes to get there. */
+const drawPlace = (place, before) => '<div class="after"><div>' + before + '<a data-read="' + place.group + '" data-at="' + place.offset + '">' + escape(place.name) + ' +' + place.offset + '</a></div>' + drawConditions(place) + '</div>';
+
+const drawConditions = place => place.needs.map(drawNeed).join('') + (place.is_reached ? '' : '<div class="dim">Its script does not lead here from its start, so there may be more to it</div>') + (place.callers > 1 ? '<div class="dim">' + plural(place.callers, 'place') + ' lead there</div>' : '');
+
+const drawKinds = state => put($('kind'), state.kinds.map((name, number) => '<option value="' + number + '"' + (number === state.kind ? ' selected' : '') + '>' + name + '</option>').join(''));
+
 function drawBlueprint(blueprint) {
   const hold = ['', ' <span class="value">in stock</span>', ' <span class="yes">owned</span>'][blueprint.hold] ?? '';
-  const ways = blueprint.ways.map(way => '<div class="after"><div>' + (way.is_sold ? 'Sold' : 'Given') + ' in <a data-read="' + way.group + '" data-at="' + way.offset + '">' + escape(way.name) + ' +' + way.offset + '</a></div>'
-    + way.needs.map(drawNeed).join('') + (way.is_reached ? '' : '<div class="dim">Its script does not lead here from its start, so there may be more to it</div>') + (way.callers > 1 ? '<div class="dim">' + plural(way.callers, 'place') + ' lead there</div>' : '') + '</div>').join('');
+  const ways = blueprint.ways.map(way => drawPlace(way, (way.is_sold ? 'Sold' : 'Given') + ' in ')).join('');
   return '<div class="card"><h3>' + escape(blueprint.name) + ' <span class="dim">' + blueprint.row + '</span>' + hold + '</h3>' + (ways || drawNone('No script gives or sells it.')) + '</div>';
 }
 
 function drawBlueprints(state) {
-  put($('kind'), state.kinds.map((name, number) => '<option value="' + number + '"' + (number === state.kind ? ' selected' : '') + '>' + name + '</option>').join(''));
+  drawKinds(state);
   return state.blueprints.length ? '<div class="cards">' + state.blueprints.map(drawBlueprint).join('') + '</div>' : drawNone('Nothing has such a name.');
+}
+
+/* Like drawPlace, but the conditions are folded. Places stay open while the game goes on. */
+function drawFolded(place) {
+  const key = place.group + '+' + place.offset, missing = place.needs.filter(need => need.holds === false).length;
+  const mark = missing ? '<span class="bad">' + plural(missing, 'condition') + ' not met now</span>' : '<span class="dim">conditions</span>';
+  return '<details data-place="' + key + '"' + (unfolded.has(key) ? ' open' : '') + '><summary><a data-read="' + place.group + '" data-at="' + place.offset + '">' + escape(place.name) + ' +' + place.offset + '</a> ' + mark + '</summary>' + drawConditions(place) + '</details>';
+}
+
+function drawQuest(quest) {
+  const stages = quest.stages.map(stage => '<div class="stage"><div>' + (stage.is_alternative ? '<span class="dim">or</span> ' : '') + escape(stage.text) + (stage.is_done ? ' <span class="yes">done</span>' : '') + '</div>'
+    + stage.places.map(drawFolded).join('') + '</div>').join('');
+  return '<div class="card"><h3>' + escape(quest.title) + '</h3><p>' + escape(quest.summary) + '</p>' + stages + '</div>';
+}
+
+function drawQuests(state) {
+  drawKinds(state);
+  return state.quests.length ? '<div class="cards">' + state.quests.map(drawQuest).join('') + '</div>' : drawNone('No quest mentions that.');
 }
 
 /* All script groups by their kind, which is the first part of their name. */
@@ -352,6 +383,7 @@ function drawState(state) {
       + drawMore(state.variables.length, state.total) || drawNone('No variable has such a name.'),
     tables: () => drawTable(state),
     blueprints: () => drawBlueprints(state),
+    quests: () => drawQuests(state),
   }[state.part]());
   document.querySelectorAll('#found, .table > div').forEach((part, number) => part.scrollTop = scroll[number] || 0);
 }
@@ -364,8 +396,9 @@ function show(name) {
   $('state').hidden = tab === 'script';
   document.body.classList.toggle('state', tab !== 'script');
   $('table').hidden = tab !== 'tables';
-  $('kind').hidden = tab !== 'blueprints';
-  $('comparing').hidden = $('mark').hidden = $('compared').hidden = tab === 'scripts';
+  $('kind').hidden = !Object.hasOwn(kinds, tab);
+  question.kind = kinds[tab] ?? 0;
+  $('comparing').hidden = $('mark').hidden = $('compared').hidden = tab === 'scripts' || Object.hasOwn(kinds, tab);
   for (const button of document.querySelectorAll('[data-tab]')) button.classList.toggle('on', button.dataset.tab === tab);
   ask();
 }
@@ -462,8 +495,13 @@ addEventListener('click', event => {
   else if (action) send({ do: action });
   else if (go) send({ do: 'go', to: +go });
   else if (choose) send({ do: 'choose', choice: +choose });
-  else if (group) look({ group: +group, at: at === undefined ? null : +at });
+  else if (group) { event.preventDefault(); look({ group: +group, at: at === undefined ? null : +at }) }
 });
+
+addEventListener('toggle', event => {
+  const key = event.target.dataset?.place;
+  if (key) unfolded[event.target.open ? 'add' : 'delete'](key);
+}, true);
 
 addEventListener('keydown', event => {
   if (event.target.matches('input, select') || $('script').open || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -487,7 +525,7 @@ $('find').onchange = event => {
 $('search').oninput = event => { question.find = event.target.value; ask() };
 $('since').onchange = event => { event.target.blur(); ask() };
 $('table').onchange = event => { Object.assign(question, { table: +event.target.value, row: 0, column: null }); event.target.blur(); ask() };
-$('kind').onchange = event => { question.kind = +event.target.value; event.target.blur(); ask() };
+$('kind').onchange = event => { question.kind = kinds[tab] = +event.target.value; event.target.blur(); ask() };
 $('mark').onclick = event => {
   mark = view.position;
   $('since').options[3].disabled = false;

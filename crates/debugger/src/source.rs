@@ -22,7 +22,7 @@ pub(crate) const KINDS: [(&str, Table); 4] = [
 /// End of the name of the column that says whether the player has something.
 const HOLD: &str = "_HOLD";
 
-/// Callers that are followed back from where a blueprint comes from.
+/// Callers that are followed back from a place.
 const MAX_CALLERS: usize = 8;
 
 /// Something that can be built, and where it comes from.
@@ -38,10 +38,17 @@ pub(crate) struct Blueprint {
 /// A place in the scripts that gives something, or lets a shop sell it.
 #[derive(Debug, Serialize)]
 pub(crate) struct Origin {
+    is_sold: bool,
+    #[serde(flatten)]
+    place: Place,
+}
+
+/// A place in the scripts, and what has to be the case on the way there.
+#[derive(Debug, Serialize)]
+pub(crate) struct Place {
     group: u16,
     offset: usize,
     name: String,
-    is_sold: bool,
     needs: Vec<Need>,
     /// Whether the scripts that were looked at lead there from their start.
     is_reached: bool,
@@ -99,7 +106,10 @@ impl Session {
                 hold: column.map_or(0, |column| cells.get(row, column)),
                 ways: sites
                     .into_iter()
-                    .map(|(site, is_sold)| self.origin(site, is_sold, game))
+                    .map(|(site, is_sold)| Origin {
+                        is_sold,
+                        place: self.place(site.segment, game),
+                    })
                     .collect(),
             })
         })
@@ -119,8 +129,9 @@ impl Session {
         }
     }
 
-    fn origin(&self, site: Site, is_sold: bool, game: &Game) -> Origin {
-        let mut segment = site.segment;
+    /// Describes a segment, and the conditions that lead to it.
+    pub(crate) fn place(&self, target: usize, game: &Game) -> Place {
+        let mut segment = target;
         let mut required = Vec::new();
         let mut callers = 0;
         let mut is_reached = true;
@@ -141,12 +152,11 @@ impl Session {
             segment = caller.segment;
         }
 
-        let group = self.segment(site.segment).group;
-        Origin {
+        let group = self.segment(target).group;
+        Place {
             group,
-            offset: self.offset(site.segment),
+            offset: self.offset(target),
             name: self.group_name(group),
-            is_sold,
             needs: self.needs(&required, game),
             is_reached,
             callers,

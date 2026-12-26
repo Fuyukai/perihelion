@@ -1,0 +1,1226 @@
+[
+  {
+    "kind": "Jobs",
+    "quests": [
+      {
+        "title": "Cargo from Hapsal to Bagut",
+        "summary": "Radimir pays 300 G through the bartender on Bagut.",
+        "stages": [
+          { "text": "Accept the cargo from Radimir in the tavern on Hapsal.", "at": [[457, 8]], "sets": "SF_MISSION_1 = 1" },
+          { "text": "Give it to the bartender on Bagut.", "at": [[416, 10]], "sets": "SF_MISSION_1 = 2" }
+        ]
+      },
+      {
+        "title": "Cargo from Toropets to Bagut",
+        "summary": "250 G.",
+        "stages": [
+          { "text": "Accept the cargo in the tavern on Toropets.", "at": [[510, 8]], "sets": "SF_MISSION_2 = 1" },
+          { "text": "Give it to the bartender on Bagut.", "at": [[416, 9]], "sets": "SF_MISSION_2 = 2" }
+        ]
+      },
+      {
+        "title": "Collecting debts",
+        "summary": "1,000 G for three debts.",
+        "stages": [
+          { "text": "Accept the job in the tavern on Ketrzyn.", "at": [[520, 7]], "sets": "SF_MISSION_3 = 1" },
+          { "text": "Collect the debt on Ruza.", "at": [[377, 7]], "sets": "SF_MISSION_3_R = 1" },
+          { "text": "Collect the debt on Popash.", "at": [[422, 4]], "sets": "SF_MISSION_3_P = 1" },
+          { "text": "Collect the debt on Lutsk.", "at": [[426, 15]], "sets": "SF_MISSION_3_L = 1" },
+          { "text": "Bring the money back to Ketrzyn.", "at": [[520, 17]], "sets": "SF_MISSION_3 = 5" }
+        ]
+      },
+      {
+        "title": "Components from Perekop to Nezhatin",
+        "summary": "Any battle on the way ruins them. 700 G if they arrive whole.",
+        "stages": [
+          { "text": "Hear about the job from Efimov on Perekop.", "at": [[539, 1]], "sets": "SF_MISSION_4 = 1" },
+          { "text": "Take the components.", "at": [[539, 11]], "sets": "SF_MISSION_4 = 2" },
+          { "text": "Deliver them on Nezhatin without having fought.", "at": [[848, 19]], "sets": "SF_MISSION_4 = 4" },
+          { "text": "Arrive after a battle: the components are broken.", "at": [[848, 16]], "sets": "SF_MISSION_4 = 3", "or": true },
+          { "text": "Refuse to pay the 500 G for the damage, and lose 80 Fame.", "at": [[848, 18]] }
+        ]
+      },
+      {
+        "title": "Salvage near Ostrog",
+        "summary": "1,100 G.",
+        "stages": [
+          { "text": "Accept the job from Zarub.", "at": [[481, 14]], "sets": "SF_MISSION_5 = 1" },
+          { "text": "Find the salvage near Ostrog.", "at": [[163, 24]], "sets": "SF_MISSION_5 = 2" },
+          { "text": "Bring it back.", "at": [[481, 20]], "sets": "SF_MISSION_5 = 3" }
+        ]
+      },
+      {
+        "title": "Cargo from Chios to the Jezelmite mine",
+        "summary": "To the mine on Dodecanese. 500 G as the first mine, 600 G as the second. Both mines are needed for Barberis.",
+        "stages": [
+          { "text": "Accept the cargo in the tavern on Chios.", "at": [[60, 9]], "sets": "SF_MISSION_6 = 1" },
+          { "text": "Deliver it to the mine on Dodecanese, before the other mine.", "at": [[779, 11]], "sets": "SF_MISSION_6 = 2" },
+          { "text": "Deliver it as the second of the two mines.", "at": [[779, 14]], "sets": "SF_MISSION_6 = 2", "or": true }
+        ]
+      },
+      {
+        "title": "Cargo from Volos to the Jezelmite mine",
+        "summary": "To the mine on Zante. 500 G as the first mine, 600 G as the second. Both mines are needed for Barberis.",
+        "stages": [
+          { "text": "Accept the cargo in the tavern on Volos.", "at": [[908, 9]], "sets": "SF_MISSION_7 = 1" },
+          { "text": "Deliver it to the mine on Zante, before the other mine.", "at": [[779, 12]], "sets": "SF_MISSION_7 = 2" },
+          { "text": "Deliver it as the second of the two mines.", "at": [[779, 14]], "sets": "SF_MISSION_7 = 2", "or": true }
+        ]
+      },
+      {
+        "title": "A trunk from Volos to Nerekhta",
+        "summary": "1,200 G.",
+        "stages": [
+          { "text": "Accept the trunk in the tavern on Volos.", "at": [[908, 11]], "sets": "SF_MISSION_8 = 1" },
+          { "text": "Deliver it on Nerekhta.", "at": [[417, 1]], "sets": "SF_MISSION_8 = 2" }
+        ]
+      },
+      {
+        "title": "Hostage rescue on Garlen",
+        "summary": "5,500 G.",
+        "stages": [
+          { "text": "Accept the job in the tavern on Garlen.", "at": [[504, 9]], "sets": "SF_MISSION_9 = 1" },
+          { "text": "Free the hostages.", "at": [[873, 12]], "sets": "SF_MISSION_9 = 2" },
+          { "text": "Report on Garlen.", "at": [[504, 17]], "sets": "SF_MISSION_9 = 3" }
+        ]
+      },
+      {
+        "title": "Pirates near the gate to the Xeos Belt",
+        "summary": "2,000 G.",
+        "stages": [
+          { "text": "Accept the job in the tavern on Ischlausen.", "at": [[884, 12]], "sets": "SF_MISSION_10 = 1" },
+          { "text": "Beat the pirates near the void gate.", "at": [[163, 6], [562, 1]], "sets": "SF_MISSION_10 = 2" },
+          { "text": "Report on Ischlausen.", "at": [[884, 18]], "sets": "SF_MISSION_10 = 3" }
+        ]
+      },
+      {
+        "title": "Clothes for Ischlausen",
+        "summary": "After the pirates near the gate. 2,300 G.",
+        "stages": [
+          { "text": "Accept the job in the tavern on Ischlausen.", "at": [[884, 23]], "sets": "SF_MISSION_11 = 1" },
+          { "text": "Pick up the clothes from Pipra at the bazaar.", "at": [[360, 14], [360, 19]], "sets": "SF_MISSION_11 = 2" },
+          { "text": "Bring them to Ischlausen.", "at": [[884, 24]], "sets": "SF_MISSION_11 = 3" }
+        ]
+      },
+      {
+        "title": "Cargo from Zeippern to Mindesfelde",
+        "summary": "1,800 G.",
+        "stages": [
+          { "text": "Accept the cargo in the tavern on Zeippern.", "at": [[883, 13]], "sets": "SF_MISSION_12 = 1" },
+          { "text": "Deliver it on Mindesfelde.", "at": [[886, 18]], "sets": "SF_MISSION_12 = 2" }
+        ]
+      },
+      {
+        "title": "The Fioros flower",
+        "summary": "After the cargo to Mindesfelde. 3,000 G, and Anastasia Andreas can join.",
+        "stages": [
+          { "text": "Accept the job in the tavern on Zeippern.", "at": [[883, 6]], "sets": "SF_MISSION_13 = 1" },
+          { "text": "Find the flower in the forest of Daiano.", "at": [[6, 2]], "sets": "SF_MISSION_13 = 2" },
+          { "text": "Bring it to Zeippern.", "at": [[883, 23], [883, 24]], "sets": "SF_MISSION_13 = 3" },
+          { "text": "Come back later.", "at": [[883, 22]], "sets": "SF_MISSION_13 = 4" },
+          { "text": "Let Anastasia Andreas join.", "at": [[883, 25], [883, 26]], "sets": "Character[104][ICR_APPER] = 1" }
+        ]
+      },
+      {
+        "title": "Photos of the fleet headquarters",
+        "summary": "3,500 G.",
+        "stages": [
+          { "text": "Accept the job in the tavern on Mondschutz.", "at": [[888, 11]], "sets": "SF_MISSION_14 = 1" },
+          { "text": "Take a photo in the headquarters of the Alpha Fleet.", "at": [[573, 30]], "sets": "SF_SYASHIN_A = 1" },
+          { "text": "Take a photo in the headquarters of the Armored Fleet.", "at": [[591, 16]], "sets": "SF_SYASHIN_B = 1" },
+          { "text": "Bring the photos to Mondschutz.", "at": [[888, 19]], "sets": "SF_MISSION_14 = 2" }
+        ]
+      },
+      {
+        "title": "Cargo from Mondschutz to Noldau",
+        "summary": "After the photos. 1,500 G.",
+        "stages": [
+          { "text": "Accept the cargo in the tavern on Mondschutz.", "at": [[888, 6]], "sets": "SF_MISSION_15 = 1" },
+          { "text": "Deliver it on Noldau.", "at": [[887, 19]], "sets": "SF_MISSION_15 = 2" }
+        ]
+      },
+      {
+        "title": "Cargo from Doleway to Wahlstatt",
+        "summary": "3,000 G.",
+        "stages": [
+          { "text": "Accept the cargo in the tavern on Doleway.", "at": [[790, 10]], "sets": "SF_MISSION_16 = 1" },
+          { "text": "Deliver it on Wahlstatt.", "at": [[897, 10]], "sets": "SF_MISSION_16 = 2" }
+        ]
+      },
+      {
+        "title": "Pirates near Doleway",
+        "summary": "After the cargo to Wahlstatt. 4,000 G.",
+        "stages": [
+          { "text": "Accept the job in the tavern on Doleway.", "at": [[790, 16]], "sets": "SF_MISSION_17 = 1" },
+          { "text": "Beat the pirates.", "at": [[163, 12]], "sets": "SF_MISSION_17 = 2" },
+          { "text": "Report on Doleway.", "at": [[790, 19]], "sets": "SF_MISSION_17 = 3" }
+        ]
+      },
+      {
+        "title": "Pirates between Nerekhta and Ostrog",
+        "summary": "850 G.",
+        "stages": [
+          { "text": "Accept the job from Driutesk.", "at": [[567, 15]], "sets": "SF_MISSION_18 = 1" },
+          { "text": "Beat the pirates between Nerekhta and Ostrog.", "at": [[163, 14]], "sets": "SF_MISSION_18 = 2" },
+          { "text": "Report back.", "at": [[567, 21]], "sets": "SF_MISSION_18 = 3" }
+        ]
+      },
+      {
+        "title": "A package from Driutesk to Paozero",
+        "summary": "After the pirates between Nerekhta and Ostrog. 450 G.",
+        "stages": [
+          { "text": "Accept the package.", "at": [[567, 11]], "sets": "SF_MISSION_19 = 1" },
+          { "text": "Deliver it on Paozero.", "at": [[846, 4]], "sets": "SF_MISSION_19 = 2" }
+        ]
+      }
+    ]
+  },
+  {
+    "kind": "Favours and finds",
+    "quests": [
+      {
+        "title": "The forgotten briefcase",
+        "summary": "Blueprints for Accntng Off Lv.4.",
+        "stages": [
+          { "text": "Hear about the briefcase in the tavern on Baranietz.", "at": [[886, 7]], "sets": "SF_WASUREMONO = 1" },
+          { "text": "Find it on Nizia.", "at": [[529, 7]], "sets": "SF_WASUREMONO = 2" },
+          { "text": "Bring it back to Baranietz.", "at": [[886, 10]], "sets": "SF_WASUREMONO = 3" }
+        ]
+      },
+      {
+        "title": "Autographed photos of Roth",
+        "summary": "Blueprints for Training Rm Lv.2 and Shop Lv.3.",
+        "stages": [
+          { "text": "Hear about the photos on Merylgild.", "at": [[282, 8]], "sets": "SF_BROMAIDO = 1" },
+          { "text": "Buy them on Ambach for 100 G.", "at": [[887, 8]], "sets": "SF_BROMAIDO = 2" },
+          { "text": "Bring them to Merylgild.", "at": [[282, 10]], "sets": "SF_BROMAIDO = 3" }
+        ]
+      },
+      {
+        "title": "Medicine for a daughter",
+        "summary": "Blueprints for Novik and Gnevny.",
+        "stages": [
+          { "text": "Hear about the sick daughter in the tavern of Chernesk, Medyn, or Paozero.", "at": [[846, 16]], "sets": "SF_DRAG = 1" },
+          { "text": "Get the medicine at the military hospital for 150 G.", "at": [[401, 9]], "sets": "SF_DRAG = 2" },
+          { "text": "Bring it back to the tavern.", "at": [[846, 19]], "sets": "SF_DRAG = 3" }
+        ]
+      },
+      {
+        "title": "The strange medallion",
+        "summary": "Blueprints for ZNTO Bridge Lv.2, ReferenceRm Lv.3, and Studio Lv.2. Larissa Kuchin has to be aboard.",
+        "stages": [
+          { "text": "Help the wealthy man on Satiada, and take the medallion.", "at": [[851, 14]], "sets": "SF_T_MEDAL = 1" },
+          { "text": "Take 5,000 G instead. This ends the quest.", "at": [[851, 13]], "sets": "SF_T_MEDAL = 3", "or": true },
+          { "text": "Larissa finds the hole that the medallion fits, in the dungeon on Nemetona.", "at": [[386, 3]], "sets": "SF_CUURU_DAN = 1" },
+          { "text": "Find the blueprints behind it.", "at": [[386, 7]], "sets": "SF_T_MEDAL = 2" }
+        ]
+      },
+      {
+        "title": "Duncan and Millie",
+        "summary": "Chapter 6. Blueprints for ENMZ Bridge Lv.2.",
+        "stages": [
+          { "text": "Duncan, on Boulog, looks for his girlfriend.", "at": [[924, 26]], "sets": "SF_DANKAN = 1" },
+          { "text": "Find Millie on Annon, and take her along.", "at": [[924, 10]], "sets": "SF_DANKAN = 2" },
+          { "text": "Bring her to Duncan.", "at": [[924, 21]], "sets": "SF_DANKAN = 3" }
+        ]
+      },
+      {
+        "title": "Two old pots",
+        "summary": "One is a fake. The archaeologist on Cino pays 8,000 G for the real one and 100 G for the fake.",
+        "stages": [
+          { "text": "Buy the pot on Presidio for 1,000 G. It is the fake.", "at": [[876, 12]], "sets": "SF_NISEMONO = 1" },
+          { "text": "Buy the pot on Arraigado for 500 G. It is the real one.", "at": [[876, 26]], "sets": "SF_HONMONO = 1" },
+          { "text": "Sell the real pot on Cino.", "at": [[871, 13]] },
+          { "text": "Sell the fake pot on Cino.", "at": [[871, 12]] }
+        ]
+      },
+      {
+        "title": "Phermeon ore",
+        "summary": "5,000 G, but 500 Fame less.",
+        "stages": [
+          { "text": "Find the ore in the abandoned mine.", "at": [[860, 1]], "sets": "SF_FELMEON = 1" },
+          { "text": "Take some.", "at": [[860, 4]], "sets": "SF_FELMEON = 2" },
+          { "text": "Sell it to the dangerous-looking man in the tavern.", "at": [[167, 13]], "sets": "SF_FELMEON = 3" }
+        ]
+      },
+      {
+        "title": "The Orsino Foundation",
+        "summary": "1,000 G, blueprints for ControlUnit Lv.2, and Siro Beltrone joins.",
+        "stages": [
+          { "text": "Search the offices, and find 1,000 G.", "at": [[911, 21]], "sets": "SF_OZ_GET = 1" },
+          { "text": "Search on, and find an ID card.", "at": [[911, 22]], "sets": "SF_OZ_GET = 2" },
+          { "text": "Use the card, and find the blueprints in an engineer's desk.", "at": [[911, 19]], "sets": "SF_OZ_GET = 3" },
+          { "text": "Siro Beltrone joins, as part of the story there.", "at": [[911, 1]], "sets": "Character[115][ICR_APPER] = 1" }
+        ]
+      },
+      {
+        "title": "The card game on Zevio",
+        "summary": "500 G a hand. The prize is a hint that opens more at the module design company.",
+        "stages": [
+          { "text": "The bartender offers the game.", "at": [[901, 5]], "sets": "SF_UNDAMESI = 1" },
+          { "text": "Guess the right one of three cards.", "at": [[901, 18]], "sets": "SF_UNDAMESI = 2" }
+        ]
+      },
+      {
+        "title": "The Orsino employee on Claviere",
+        "summary": "Asks for 1,000 G. Refusing costs 100 Fame.",
+        "stages": [
+          { "text": "Lend 1,000 G.", "at": [[903, 11]], "sets": "SF_SAGISI = 1" },
+          { "text": "Refuse, and lose 100 Fame.", "at": [[903, 10]], "sets": "SF_SAGISI = 1", "or": true }
+        ]
+      },
+      {
+        "title": "Donations for the medics",
+        "summary": "500 G each time. Blueprints for Sick Bay Lv.2 and ShldGenratr Lv.2.",
+        "stages": [
+          { "text": "Donate once, and give the treatment kit to Nia, Kira, or Tatiana.", "at": [[560, 15]], "sets": "SF_MEDICK_KIFU = 1" },
+          { "text": "Donate again.", "at": [[560, 14]], "sets": "SF_MEDICK_KIFU = 2" },
+          { "text": "Donate a third time for the blueprints.", "at": [[560, 16]], "sets": "SF_MEDICK_KIFU = 3" }
+        ]
+      },
+      {
+        "title": "The gift from Queen Safira",
+        "summary": "Minas wants to take it apart. Blueprints for ControlUnit Lv.4 or ControlUnit Lv.5.",
+        "stages": [
+          { "text": "Minas asks for permission, after Zenito.", "at": [[894, 13]] },
+          { "text": "“I don't think so.”", "at": [[894, 14]], "sets": "SF_JERO_BUNKAI = 1" },
+          { "text": "“Go for it.” The first outcome.", "at": [[894, 16]], "sets": "SF_JERO_BUNKAI = 2", "or": true },
+          { "text": "“Go for it.” The second outcome.", "at": [[894, 17]], "sets": "SF_JERO_BUNKAI = 3", "or": true },
+          { "text": "Minas brings the lesser blueprints.", "at": [[894, 21]], "sets": "Module[219][IMD_HOLD] = 2" },
+          { "text": "Minas has succeeded.", "at": [[894, 18]], "sets": "Module[220][IMD_HOLD] = 2", "or": true }
+        ]
+      },
+      {
+        "title": "The basement of Sensorium Tower",
+        "summary": "Blueprints for Antiair Con Lv.4 and Analysis Rm Lv.3.",
+        "stages": [
+          { "text": "Search the basement.", "at": [[15, 15]], "sets": "Module[64][IMD_HOLD] = 2" }
+        ]
+      },
+      {
+        "title": "HELP",
+        "summary": "An android. Joins the crew.",
+        "stages": [
+          { "text": "Smoke comes from HELP's cabin, and HELP stops working.", "at": [[563, 10]], "sets": "SF_C_HELPGIRL = 1" },
+          { "text": "Wait until Minas has repaired HELP.", "at": [[546, 11]], "sets": "SF_C_HELPGIRL = 2" },
+          { "text": "Minas introduces HELP, who joins.", "at": [[546, 6], [546, 10], [546, 14]], "sets": "Character[133][ICR_APPER] = 1" }
+        ]
+      },
+      {
+        "title": "Radimir's dish",
+        "summary": "Blueprints for Messhall Lv.6.",
+        "stages": [
+          { "text": "Radimir and Rufina come to the bridge.", "at": [[163, 22]], "sets": "SF_RASYOU_PLAN = 1" }
+        ]
+      },
+      {
+        "title": "Zografos' homecoming",
+        "summary": "Blueprints for Security Rm Lv.7.",
+        "stages": [
+          { "text": "Zografos finds the old home and brings blueprints to the tavern.", "at": [[909, 31]], "sets": "SF_RODO_MIYAGE = 1" }
+        ]
+      },
+      {
+        "title": "Pavlou's plan",
+        "summary": "Blueprints for Nav Bridge Lv.10 and Engine Room Lv.11.",
+        "stages": [
+          { "text": "Meet Pavlou, who is drunk, in the tavern.", "at": [[874, 6]], "sets": "SF_YUDEEN_PLAN = 1" }
+        ]
+      },
+      {
+        "title": "Kallas & Company",
+        "summary": "Training for 1,000, 4,000, or 8,000 G on Hydrus and Noldau. Blueprints for War Room Lv.4 and NavSim Room Lv.3.",
+        "stages": [
+          { "text": "Save Gus Kallas, in chapter 5 at the latest.", "at": [[9, 20]], "sets": "SF_C_BADACK = 1" },
+          { "text": "Buy a membership card for 5,000 G instead.", "at": [[538, 14]], "sets": "SF_MEMBERCARD = 1", "or": true },
+          { "text": "After seven trainings, Phyllis French joins.", "at": [[321, 1], [321, 2]], "sets": "Character[78][ICR_APPER] = 1" },
+          { "text": "Meet Kallas again at the company, for the blueprints.", "at": [[38, 13]], "sets": "SF_C_BADACK = 2" },
+          { "text": "Poplo has an offer from the company.", "at": [[826, 23]], "sets": "SF_PUPURO_RIDAT = 1" },
+          { "text": "Tell Poplo to stay aboard.", "at": [[826, 24]] },
+          { "text": "Leave the decision to Poplo, who then leaves the crew.", "at": [[826, 25]], "or": true }
+        ]
+      },
+      {
+        "title": "The second bridge",
+        "summary": "Blueprints for 2nd Bridge Lv.1.",
+        "stages": [
+          { "text": "Search the wreckage that Valantin left.", "at": [[546, 7]], "sets": "Module[32][IMD_HOLD] = 2" }
+        ]
+      },
+      {
+        "title": "The base on Balik",
+        "summary": "Blueprints for Nav Bridge Lv.1.",
+        "stages": [
+          { "text": "Find the data in the computer of the base. The party has to turn around after it.", "at": [[474, 6]], "sets": "Module[36][IMD_HOLD] = 2" }
+        ]
+      },
+      {
+        "title": "The bin at the Desmond institute",
+        "summary": "Blueprints for Analysis Rm Lv.2.",
+        "stages": [
+          { "text": "Search the building before the story leads on.", "at": [[921, 3], [921, 20]], "sets": "Module[164][IMD_HOLD] = 2" }
+        ]
+      },
+      {
+        "title": "The rental lab",
+        "summary": "Minas has an idea for a new unit. Blueprints for ShieldFrame Lv.4 or ShieldFrame Lv.6. The price goes up from 1,000 to 3,000 and 5,000 G.",
+        "stages": [
+          { "text": "Look at the lab.", "at": [[29, 1]], "sets": "SF_TSTLAB = 1" },
+          { "text": "Pay for it, and Minas has the idea.", "at": [[29, 11]], "sets": "SF_TSTLAB = 2" },
+          { "text": "“Go for it.” Research on ships stops until the unit is done.", "at": [[29, 13]], "sets": "SF_TSTLAB = 3" },
+          { "text": "With the refining method for vocanoid, the result is ShieldFrame Lv.6.", "at": [[284, 22]], "sets": "Module[207][IMD_HOLD] = 2" },
+          { "text": "Without it, the result is ShieldFrame Lv.4.", "at": [[284, 23]], "sets": "Module[205][IMD_HOLD] = 2", "or": true }
+        ]
+      },
+      {
+        "title": "Galactic Yuri",
+        "summary": "500 Fame, and later 1,000 more.",
+        "stages": [
+          { "text": "Meet the people behind “Galactic Yuri”. Anchjo Luzerno joins.", "at": [[163, 9]], "sets": "Character[123][ICR_APPER] = 1" },
+          { "text": "Anchjo asks for time off.", "at": [[163, 16]], "sets": "SF_PINO_ANIME = 1" },
+          { "text": "Say yes, and there will be an animation series.", "at": [[163, 17]] },
+          { "text": "Say no.", "at": [[163, 18]], "or": true }
+        ]
+      },
+      {
+        "title": "Supplies for Dr. Kuchin",
+        "summary": "500 G for 100 Fame.",
+        "stages": [
+          { "text": "Pay for the supplies.", "at": [[841, 8]] }
+        ]
+      },
+      {
+        "title": "The arms dealer",
+        "summary": "Small maser blasters for 500 G, or 900 G for two, and a sharper blade for 3,000 G.",
+        "stages": [
+          { "text": "Meet the merchant at the bazaar.", "at": [[589, 3]], "sets": "SF_WEP_SYOUNIN = 1" },
+          { "text": "Buy one for Franny.", "at": [[589, 9]], "sets": "SF_FRA_BUY_WEP = 1" },
+          { "text": "Buy one for Alik.", "at": [[589, 10]], "sets": "SF_WOLU_BUY_WEP = 1" },
+          { "text": "Buy both.", "at": [[589, 11]], "sets": "SF_FRA_BUY_WEP = 1" },
+          { "text": "Have the plasmic blade sharpened.", "at": [[589, 15]], "sets": "SF_WEP_SYOUNIN = 2" }
+        ]
+      },
+      {
+        "title": "Luxury transports",
+        "summary": "1,150 G in the end.",
+        "stages": [
+          { "text": "Go after the transport that the bartender talked about.", "at": [[489, 13]], "sets": "SF_ROUZ_KAIZOKU = 1" },
+          { "text": "It gets away.", "at": [[546, 9]], "sets": "SF_ROUZ_KAIZOKU = 2" },
+          { "text": "Try again.", "at": [[546, 15]], "sets": "SF_ROUZ_KAIZOKU = 3" }
+        ]
+      },
+      {
+        "title": "The White Bazaar",
+        "summary": "One purchase of each kind teaches Yuri something.",
+        "stages": [
+          { "text": "Cleaning products, 500 G.", "at": [[675, 1]], "sets": "SF_BAZAR_NITIYO = 1" },
+          { "text": "Creophen, 800 G.", "at": [[676, 10]], "sets": "SF_BAZAR_KUSURI = 1" },
+          { "text": "Boxer shorts, 50 G.", "at": [[677, 1]], "sets": "SF_BAZAR_FUKU = 1" },
+          { "text": "A party dress, 1,200 G.", "at": [[677, 9]], "sets": "SF_W_DORESS = 1" }
+        ]
+      },
+      {
+        "title": "The Red Bazaar",
+        "summary": "The more Fame, the more there is to buy. The steps are 1,001 and 2,001.",
+        "stages": [
+          { "text": "Show the pass from Pipra.", "at": [[650, 3]], "sets": "SF_W_REDBAZAR = 1" },
+          { "text": "See all the ship blueprints.", "at": [[650, 16]], "sets": "SF_W_REDBAZAR = 4" }
+        ]
+      },
+      {
+        "title": "A letter for the fighter design company",
+        "summary": "Opens the shop for fighters on Thira.",
+        "stages": [
+          { "text": "Talk to Valso at the garrison.", "at": [[827, 12]], "sets": "SF_W_WARENPUS = 1" },
+          { "text": "Get the letter.", "at": [[827, 10]], "sets": "SF_W_WARENPUS = 2" },
+          { "text": "Hand it over at the reception.", "at": [[797, 12]], "sets": "SF_SEKKEI_LILIE = 2" }
+        ]
+      },
+      {
+        "title": "The biosphere",
+        "summary": "1,000 G for the entrance. Science goes up by 1.",
+        "stages": [
+          { "text": "Go in.", "at": [[683, 6]], "sets": "SF_BIOSPHERE = 1" },
+          { "text": "See the growth chamber.", "at": [[683, 9]], "sets": "SF_BIOSPHERE_1 = 1" },
+          { "text": "See the atmosphere control room.", "at": [[683, 10]], "sets": "SF_BIOSPHERE_2 = 1" },
+          { "text": "See the water quality control room.", "at": [[683, 11]], "sets": "SF_BIOSPHERE_3 = 1" },
+          { "text": "Leave after all three.", "at": [[683, 3]] }
+        ]
+      },
+      {
+        "title": "The hidden planet",
+        "summary": "Not on the map.",
+        "stages": [
+          { "text": "Kira finds the planet toward Z-224.", "at": [[255, 10]] }
+        ]
+      },
+      {
+        "title": "Lessons and small events",
+        "summary": "Each trains someone aboard.",
+        "stages": [
+          { "text": "Pay Yesfir 300 G on Ketrzyn.", "at": [[408, 19]], "sets": "SF_W_SISYOU = 1" },
+          { "text": "Soneto teaches Yuri, Torlo, or Ian.", "at": [[308, 1]], "sets": "SF_YUMA_SIDOU = 1" },
+          { "text": "Palmo studies in the tavern.", "at": [[197, 5], [603, 1]], "sets": "SF_PATAMU_STUDY = 1" },
+          { "text": "Pay 500 G for Sceptro on CL-665, for 50 Fame.", "at": [[180, 16]], "sets": "SF_HOAN_STUDY = 2" },
+          { "text": "An old friend of Barberis on Orion teaches one skill.", "at": [[338, 10]], "sets": "SF_RAUDO_OREI = 1" },
+          { "text": "Agree with the bartender on Suronzon, for the first officer.", "at": [[157, 10]], "sets": "SF_NELUU_2BAN = 1" },
+          { "text": "A zero-G dog trains the gunners.", "at": [[145, 22]], "sets": "SF_ZARABU_SIDOU = 1" },
+          { "text": "Luko against Naturo on Esranto.", "at": [[518, 6]], "sets": "SF_TOKA_VS_FERO = 1" },
+          { "text": "Try the simulator of SEGA on Esranto.", "at": [[518, 9]], "sets": "SF_SEGA = 1" },
+          { "text": "Phyllis against Luko.", "at": [[897, 18]], "sets": "SF_FIL_VS_FEROM = 1" },
+          { "text": "Hector Balis meets an old man.", "at": [[897, 9]], "sets": "SF_YABU = 1" },
+          { "text": "Do the accounts for a merchant on Dorado.", "at": [[877, 24]], "sets": "SF_INFULE_HELP = 1" },
+          { "text": "Beltrone and HELP eat on Lenoi.", "at": [[910, 6]], "sets": "SF_ZUBIN_HELP = 1" },
+          { "text": "Andreas meets a former patient.", "at": [[729, 22]], "sets": "SF_ANNU_ONGAESI = 1" }
+        ]
+      }
+    ]
+  },
+  {
+    "kind": "Crew",
+    "quests": [
+      {
+        "title": "Radimir and Rufina",
+        "summary": "Both can join.",
+        "stages": [
+          { "text": "Listen to Radimir in the tavern on Hapsal.", "at": [[457, 6], [457, 25]], "sets": "SF_C_RASYOU = 2" },
+          { "text": "Radimir sighs. Come back until then.", "at": [[457, 16]], "sets": "SF_C_RASYOU = 3" },
+          { "text": "Ask why.", "at": [[457, 20]], "sets": "SF_C_RASYOU = 4" },
+          { "text": "Rufina talks about the ex-husband.", "at": [[527, 6]], "sets": "SF_C_ROZURIN = 1" },
+          { "text": "Give Radimir money, in return for joining.", "at": [[457, 17], [208, 11]], "sets": "Character[53][ICR_APPER] = 1" },
+          { "text": "Radimir leaves to look after Rufina.", "at": [[535, 26]], "sets": "SF_RASHYOU_B = 1" },
+          { "text": "Both join as adults.", "at": [[914, 13]], "sets": "Character[52][ICR_APPER] = 1" }
+        ]
+      },
+      {
+        "title": "Karlo Efimov",
+        "summary": "Joins with blueprints for ShieldFrame Lv.1.",
+        "stages": [
+          { "text": "A guard turns the party away at Efimov, Incorporated.", "at": [[344, 5]], "sets": "SF_C_KARIO = 1" },
+          { "text": "Go on asking.", "at": [[534, 9]], "sets": "SF_C_KARIO = 2" },
+          { "text": "The bartender says where the former president lives.", "at": [[472, 16]], "sets": "SF_C_KARIO = 3" },
+          { "text": "Visit Karlo on Edge Street.", "at": [[316, 4]], "sets": "SF_C_KARIO = 4" },
+          { "text": "Karlo asks for help against the Novgorod Pirates.", "at": [[316, 10]], "sets": "SF_C_KARIO = 5" },
+          { "text": "Say yes.", "at": [[316, 12]], "sets": "SF_C_KARIO = 6" }
+        ]
+      },
+      {
+        "title": "Tatiana Agarkov",
+        "summary": "Joins at first for a while.",
+        "stages": [
+          { "text": "Meet Rufina in the tavern.", "at": [[527, 3]], "sets": "SF_C_TEATA = 1" },
+          { "text": "Rufina introduces Tatiana.", "at": [[527, 4]], "sets": "SF_C_TEATA = 2" },
+          { "text": "Talk about how Torlo knows Tatiana.", "at": [[531, 4]], "sets": "SF_C_TEATA = 3" },
+          { "text": "Hear about the missing brother.", "at": [[531, 3]], "sets": "SF_C_TEATA = 4" },
+          { "text": "Go and ask Vladykin together.", "at": [[531, 6]], "sets": "SF_C_TEATA = 5" }
+        ]
+      },
+      {
+        "title": "Gen's lesson",
+        "summary": "Fleet Leader level 2, which means two ships in the fleet.",
+        "stages": [
+          { "text": "Meet Gen and Alik in the tavern.", "at": [[350, 8]], "sets": "SF_C_RUU = 1" },
+          { "text": "Talk to Gen again for the lesson.", "at": [[350, 3]], "sets": "SF_C_RUU = 3" }
+        ]
+      },
+      {
+        "title": "Johano Sceptro",
+        "summary": "1,200 G.",
+        "stages": [
+          { "text": "Sceptro wants a drink.", "at": [[641, 3]], "sets": "SF_C_HOAN = 1" },
+          { "text": "Pay 100 G for it.", "at": [[641, 11]], "sets": "SF_C_HOAN = 2" },
+          { "text": "Come back with more Fame.", "at": [[641, 18]], "sets": "SF_C_HOAN = 4" },
+          { "text": "Hire Sceptro.", "at": [[641, 1]], "sets": "Character[19][ICR_APPER] = 1" }
+        ]
+      },
+      {
+        "title": "Nichjo Lotuso",
+        "summary": "1,000 G.",
+        "stages": [
+          { "text": "Lotuso offers a lesson for 100 G.", "at": [[642, 2]], "sets": "SF_C_FOO = 1" },
+          { "text": "Come back with more Fame.", "at": [[642, 17]], "sets": "SF_C_FOO = 4" },
+          { "text": "Hire Lotuso.", "at": [[642, 24]], "sets": "SF_C_FOO = 5" }
+        ]
+      },
+      {
+        "title": "Loukas Barberis",
+        "summary": "Needs both cargo jobs to the Jezelmite mines.",
+        "stages": [
+          { "text": "Meet Loukas, the foreman, at the first mine.", "at": [[779, 10]], "sets": "SF_C_RAUDO = 1" },
+          { "text": "Meet Loukas again at the second mine.", "at": [[779, 14]], "sets": "SF_C_RAUDO = 2" },
+          { "text": "Meet Loukas in a tavern, and ask.", "at": [[763, 17], [765, 3], [766, 12], [769, 5]], "sets": "SF_C_RAUDO = 3" }
+        ]
+      },
+      {
+        "title": "Pachjo Palmo",
+        "summary": "800 G at first, then 1,000 or 1,500 G.",
+        "stages": [
+          { "text": "Show Palmo the phenomena log.", "at": [[767, 2]], "sets": "SF_C_PATAMU = 1" },
+          { "text": "Hire Palmo for 800 G.", "at": [[767, 17]], "sets": "Character[116][ICR_APPER] = 1" },
+          { "text": "Hire Palmo for 1,000 G.", "at": [[767, 16]], "sets": "Character[116][ICR_APPER] = 1", "or": true },
+          { "text": "Hire Palmo for 1,500 G.", "at": [[767, 15]], "sets": "Character[116][ICR_APPER] = 1", "or": true }
+        ]
+      },
+      {
+        "title": "Brava Soneto",
+        "summary": "600 G.",
+        "stages": [
+          { "text": "Show Soneto the phenomena log.", "at": [[406, 2]], "sets": "SF_C_YUMA = 1" },
+          { "text": "Hire Soneto.", "at": [[406, 4]], "sets": "SF_C_YUMA = 3" }
+        ]
+      },
+      {
+        "title": "Gadina",
+        "summary": "300 G.",
+        "stages": [
+          { "text": "Hire Gadina with enough Fame.", "at": [[370, 5], [370, 10], [444, 5], [444, 10]], "sets": "Character[109][ICR_APPER] = 1" },
+          { "text": "Gadina wins 500 G in a fight on Volos.", "at": [[769, 6]], "sets": "SF_GAZAN_FIGHT = 1" }
+        ]
+      },
+      {
+        "title": "Poplo",
+        "summary": "500 G.",
+        "stages": [
+          { "text": "Hire Poplo with enough Fame.", "at": [[753, 5], [753, 10], [405, 5], [405, 10]], "sets": "Character[108][ICR_APPER] = 1" }
+        ]
+      },
+      {
+        "title": "Ratai Faustov",
+        "summary": "Joins. Blueprints for Observ Room Lv.1.",
+        "stages": [
+          { "text": "An old farmer takes Yuri for Ratai.", "at": [[435, 8]], "sets": "SF_C_RATORE = 1" },
+          { "text": "Meet Ratai.", "at": [[563, 3]], "sets": "SF_C_RATORE = 2" },
+          { "text": "Let Ratai join.", "at": [[563, 4]], "sets": "SF_C_RATORE = 4" },
+          { "text": "Do not. Ratai stays at the tavern.", "at": [[563, 5]], "sets": "SF_C_RATORE = 3", "or": true },
+          { "text": "Ask again at the tavern.", "at": [[442, 10]], "sets": "Character[119][ICR_APPER] = 1" },
+          { "text": "Return to the farmer with Ratai.", "at": [[435, 13]], "sets": "SF_C_RATORE = 5" }
+        ]
+      },
+      {
+        "title": "Nadja Musin",
+        "summary": "Joins. Blueprints for Analysis Rm Lv.1.",
+        "stages": [
+          { "text": "The bartender has a request, and gives a rare metal fragment.", "at": [[537, 14]], "sets": "SF_C_NAAJA = 1" },
+          { "text": "Nadja, at the lab, wants benocyte first.", "at": [[555, 2]], "sets": "SF_C_NAAJA = 2" },
+          { "text": "Take the mineral with the magnetic field.", "at": [[563, 20]], "sets": "SF_C_NAAJA = 4" },
+          { "text": "Take the wrong mineral.", "at": [[563, 19], [563, 21]], "sets": "SF_C_NAAJA = 3", "or": true },
+          { "text": "Bring the benocyte.", "at": [[555, 8]], "sets": "SF_C_NAAJA = 5" },
+          { "text": "Nadja shoots up the tavern, and asks to join.", "at": [[537, 20]], "sets": "SF_C_NAAJA = 6" },
+          { "text": "Let Nadja join.", "at": [[537, 22], [537, 7]], "sets": "SF_C_NAAJA = 8" },
+          { "text": "Do not, and later ask about Nadja at the lab.", "at": [[555, 11]], "sets": "SF_C_NAAJA = 7", "or": true },
+          { "text": "Fetch the research material with Nadja.", "at": [[555, 15]], "sets": "SF_C_NAAJA = 9" }
+        ]
+      },
+      {
+        "title": "Nerissa Roubis",
+        "summary": "Joins.",
+        "stages": [
+          { "text": "The engine fails, and Nerissa repairs it.", "at": [[563, 12]], "sets": "SF_C_RUUBE = 1" },
+          { "text": "Meet Nerissa again.", "at": [[768, 8]], "sets": "SF_C_RUUBE = 2" },
+          { "text": "Torlo and Nerissa fight in the tavern.", "at": [[357, 6]], "sets": "SF_C_RUUBE = 3" }
+        ]
+      },
+      {
+        "title": "Feodor and Larissa Kuchin",
+        "summary": "Both join.",
+        "stages": [
+          { "text": "They save Yuri, as part of the story.", "at": [[454, 16]], "sets": "SF_C_RUN = 1" },
+          { "text": "Thank them at the Medic Organization.", "at": [[560, 4]], "sets": "SF_C_RUN = 2" },
+          { "text": "Hear about their ship on the news.", "at": [[356, 22]], "sets": "SF_C_RUN = 3" },
+          { "text": "Find the ship in dock 71.", "at": [[563, 22]], "sets": "SF_C_RUN = 4" },
+          { "text": "Meet them in the tavern.", "at": [[380, 15]], "sets": "SF_C_RUN = 5" }
+        ]
+      },
+      {
+        "title": "Rhea Loizou and Leo Folias",
+        "summary": "Both join. Blueprints for Antiair Con Lv.2.",
+        "stages": [
+          { "text": "Answer a distress signal.", "at": [[764, 4]], "sets": "SF_C_RIA = 1" },
+          { "text": "Rhea joins.", "at": [[764, 5]], "sets": "SF_C_RIA = 2" },
+          { "text": "Ask Rhea about the search for Leo, before the story has gone too far.", "at": [[829, 1]], "sets": "SF_C_RIA = 3" },
+          { "text": "Find Leo in a strange room.", "at": [[772, 7]], "sets": "SF_C_RIA = 4" },
+          { "text": "Leo has a dirty data chip.", "at": [[830, 1]], "sets": "SF_C_RAI = 1" }
+        ]
+      },
+      {
+        "title": "Paulo Marjeno",
+        "summary": "Joins. Brings a discount at the bazaar, and on the flowers for Katida.",
+        "stages": [
+          { "text": "Help the man against the gang.", "at": [[828, 1]], "sets": "SF_C_PARYUEN = 1" },
+          { "text": "Marjeno offers 100 G.", "at": [[760, 3]], "sets": "SF_C_PARYUEN = 2" },
+          { "text": "Refuse it twice.", "at": [[760, 6]], "sets": "SF_C_PARYUEN = 3" },
+          { "text": "Meet Marjeno at the flower shop.", "at": [[635, 14]], "sets": "SF_C_PARYUEN = 4" }
+        ]
+      },
+      {
+        "title": "Digo",
+        "summary": "Joins.",
+        "stages": [
+          { "text": "A guard stops Yuri at the mine.", "at": [[779, 5]], "sets": "SF_C_DIGO = 1" },
+          { "text": "Galkin is back.", "at": [[779, 6]], "sets": "SF_C_DIGO = 2" }
+        ]
+      },
+      {
+        "title": "Zakhar Agarkov",
+        "summary": "Joins as an adult, with Tatiana.",
+        "stages": [
+          { "text": "Choose the direct route to the pirate base.", "at": [[396, 7], [409, 5]], "sets": "SF_C_ZAKKASU = 1" },
+          { "text": "Visit Zakhar at the hospital.", "at": [[401, 3]], "sets": "SF_C_ZAKKASU = 2" },
+          { "text": "Meet Zakhar behind Tatiana in the tavern.", "at": [[916, 4], [915, 11]], "sets": "SF_C_ZAKKASU = 3" },
+          { "text": "Zakhar joins.", "at": [[914, 7]], "sets": "Character[50][ICR_APPER] = 1" }
+        ]
+      },
+      {
+        "title": "Mateo Beleko",
+        "summary": "Joins.",
+        "stages": [
+          { "text": "Help Beleko, whose escorts are lost.", "at": [[797, 6]], "sets": "SF_C_BURUGO = 1" },
+          { "text": "Beleko joins.", "at": [[745, 13], [839, 7]], "sets": "Character[141][ICR_APPER] = 1" }
+        ]
+      },
+      {
+        "title": "Terzi",
+        "summary": "Joins. The detection of the ship matters.",
+        "stages": [
+          { "text": "Kira picks up a battle.", "at": [[280, 13]], "sets": "SF_C_DATARATTI = 1" },
+          { "text": "With enough detection, the survivor gives a trail.", "at": [[280, 14], [280, 19]], "sets": "SF_C_DATARATTI = 3" },
+          { "text": "Without it, the survivor dies.", "at": [[280, 20]], "sets": "SF_C_DATARATTI = 2", "or": true },
+          { "text": "Come across Terzi in battle.", "at": [[280, 12]], "sets": "SF_C_DATARATTI = 4" },
+          { "text": "Win.", "at": [[281, 15]], "sets": "SF_C_DATARATTI = 5" },
+          { "text": "Terzi has come to the evacuation shelter.", "at": [[597, 7]], "sets": "SF_C_DATARATTI = 6" },
+          { "text": "Meet Terzi as an adult.", "at": [[915, 6], [917, 9]], "sets": "SF_C_DATARATTI = 7" },
+          { "text": "Terzi joins.", "at": [[914, 5]], "sets": "Character[132][ICR_APPER] = 1" }
+        ]
+      },
+      {
+        "title": "Belen Pappas",
+        "summary": "Joins.",
+        "stages": [
+          { "text": "Pappas waits at the spaceport and joins for a while.", "at": [[280, 3], [281, 18]], "sets": "SF_C_BARIO = 1" },
+          { "text": "Talk to Pappas, who then stays.", "at": [[458, 25]], "sets": "SF_C_BARIO = 2" }
+        ]
+      },
+      {
+        "title": "Koralo Villo",
+        "summary": "Joins.",
+        "stages": [
+          { "text": "Delis questions the captain of the maintenance ship.", "at": [[281, 5]], "sets": "SF_C_JEIDI = 1" },
+          { "text": "Stop Delis.", "at": [[281, 6]], "sets": "SF_JEDI_KOUKAN = 1" },
+          { "text": "Take Villo along.", "at": [[592, 10]], "sets": "Character[23][ICR_APPER] = 1" }
+        ]
+      },
+      {
+        "title": "Antono Letero and Merita Tajloro",
+        "summary": "Both join.",
+        "stages": [
+          { "text": "Look for survivors with Torlo.", "at": [[587, 6]], "sets": "Character[24][ICR_APPER] = 1" }
+        ]
+      },
+      {
+        "title": "Yianni Pavlou",
+        "summary": "Joins with enough Fame. Blueprints for Messhall Lv.2 and Deflector Lv.4.",
+        "stages": [
+          { "text": "Meet Pavlou at the base on Universala.", "at": [[622, 8]], "sets": "SF_W_YUDEEN = 1" },
+          { "text": "Pavlou overtakes.", "at": [[617, 18]], "sets": "SF_W_YUDEEN = 2" },
+          { "text": "Wonder where Pavlou is. The detection of the ship matters.", "at": [[617, 12]], "sets": "SF_W_YUDEEN = 3" },
+          { "text": "Kira finds the trail.", "at": [[617, 13], [617, 15]], "sets": "SF_W_YUDEEN = 4" },
+          { "text": "Answer the distress signal.", "at": [[617, 20]], "sets": "SF_W_YUDEEN = 5" },
+          { "text": "Win.", "at": [[617, 23]], "sets": "SF_W_YUDEEN = 6" },
+          { "text": "Take Pavlou along.", "at": [[617, 21]], "sets": "Character[40][ICR_APPER] = 1" },
+          { "text": "Torlo found blueprints in the transport.", "at": [[617, 19]], "sets": "Module[121][IMD_HOLD] = 2" }
+        ]
+      },
+      {
+        "title": "Emiliano Colaci",
+        "summary": "3,000 G for the refining method for vocanoid. Later joins.",
+        "stages": [
+          { "text": "Emiliano offers information.", "at": [[879, 16]], "sets": "SF_C_METS = 1" },
+          { "text": "Buy it.", "at": [[879, 18]], "sets": "SF_C_METS = 2" },
+          { "text": "Meet Emiliano again.", "at": [[292, 3], [292, 28]], "sets": "SF_C_METS = 3" }
+        ]
+      },
+      {
+        "title": "Mariana Errigo",
+        "summary": "Joins.",
+        "stages": [
+          { "text": "The bartender of Daiano, Acerenza, or Labico wonders where Mariana went.", "at": [[870, 18]], "sets": "SF_C_MEROI = 1" },
+          { "text": "Ask Pipra.", "at": [[360, 16], [360, 20]], "sets": "SF_C_MEROI = 2" },
+          { "text": "Meet Mariana in the tavern.", "at": [[885, 6], [885, 7]], "sets": "SF_C_MEROI = 3" }
+        ]
+      },
+      {
+        "title": "Alechjo Rapiro",
+        "summary": "Joins.",
+        "stages": [
+          { "text": "Answer the questions of the tall man in uniform.", "at": [[50, 17], [50, 18], [50, 21]], "sets": "Character[107][ICR_APPER] = 1" },
+          { "text": "Settle the quarrel with Xenakis about borrowed money.", "at": [[886, 20]], "sets": "SF_MINDEL_KENKA = 1" }
+        ]
+      },
+      {
+        "title": "Linus Zografos",
+        "summary": "1,500 G.",
+        "stages": [
+          { "text": "Pay.", "at": [[218, 1]], "sets": "Character[121][ICR_APPER] = 1" }
+        ]
+      },
+      {
+        "title": "Rudak Fomich",
+        "summary": "Joins.",
+        "stages": [
+          { "text": "See what became of the Sector Security Agency.", "at": [[921, 10]], "sets": "SF_LUCANAN = 1" },
+          { "text": "A soldier points out a former member.", "at": [[217, 5]], "sets": "SF_LUCANAN = 2" },
+          { "text": "Talk to them.", "at": [[217, 15]], "sets": "SF_LUCANAN = 3" },
+          { "text": "Say that the name is Yuri, not Valantin.", "at": [[217, 4]], "sets": "Character[129][ICR_APPER] = 1" }
+        ]
+      },
+      {
+        "title": "Matthew Barron",
+        "summary": "Chapter 6.",
+        "stages": [
+          { "text": "Help Barbero in the tavern.", "at": [[874, 3]], "sets": "Character[86][ICR_APPER] = 1" }
+        ]
+      },
+      {
+        "title": "Hanno, Galatas, Marsho, and Festono",
+        "summary": "For hire, with enough Fame.",
+        "stages": [
+          { "text": "Balthasar Hanno, 4,000 G.", "at": [[706, 9]], "sets": "Character[143][ICR_APPER] = 1" },
+          { "text": "Theodore Galatas, 8,000 G.", "at": [[706, 17]], "sets": "Character[71][ICR_APPER] = 1" },
+          { "text": "Aleksandro Marsho, 6,000 G.", "at": [[880, 9]], "sets": "Character[70][ICR_APPER] = 1" },
+          { "text": "Mihijo Festono, 9,000 G. Refusing makes it 7,000 G, and 2,000 G after the third time.", "at": [[880, 17]], "sets": "Character[72][ICR_APPER] = 1" }
+        ]
+      },
+      {
+        "title": "Escondido's prisoners",
+        "summary": "Two people from the side that lost join.",
+        "stages": [
+          { "text": "Talk to Ochoa in the tavern.", "at": [[877, 3]], "sets": "SF_C_AGURISU = 1" },
+          { "text": "Two people from the rebels' side.", "at": [[227, 19]], "sets": "Character[93][ICR_APPER] = 1" },
+          { "text": "Hear that Basadre is worn out.", "at": [[855, 9]], "sets": "SF_C_OBOZU = 1" },
+          { "text": "Talk to Basadre behind the headquarters.", "at": [[206, 28]], "sets": "SF_C_OBOZU = 2" },
+          { "text": "Two people from the government's side.", "at": [[411, 18]], "sets": "Character[95][ICR_APPER] = 1" }
+        ]
+      },
+      {
+        "title": "Garni or Nobelo",
+        "summary": "One of them joins, comes back, and comes back again as an adult.",
+        "stages": [
+          { "text": "Nikolao Garni joins.", "at": [[781, 20]], "sets": "Character[130][ICR_APPER] = 1" },
+          { "text": "Adorinda Nobelo joins.", "at": [[781, 18]], "sets": "Character[140][ICR_APPER] = 1", "or": true },
+          { "text": "Garni comes back as an adult.", "at": [[145, 9]], "sets": "Character[130][ICR_APPER] = 1" },
+          { "text": "Nobelo comes back as an adult.", "at": [[145, 8]], "sets": "Character[140][ICR_APPER] = 1", "or": true }
+        ]
+      },
+      {
+        "title": "Mistika and Minas",
+        "summary": "Join as part of the story.",
+        "stages": [
+          { "text": "Find them on the top floor.", "at": [[927, 17]], "sets": "Character[68][ICR_APPER] = 1" }
+        ]
+      },
+      {
+        "title": "The Garner Twins",
+        "summary": "Join for a while. Blueprints for Study Hall Lv.3.",
+        "stages": [
+          { "text": "See the twins in the tavern on Rastaban.", "at": [[358, 1]], "sets": "SF_C_GUMI = 1" },
+          { "text": "Turn them down.", "at": [[358, 16]], "sets": "SF_C_GUMI = 2" },
+          { "text": "They board the ship.", "at": [[358, 3], [358, 17]], "sets": "SF_C_GUMI = 3", "or": true },
+          { "text": "Bring them back.", "at": [[166, 22]], "sets": "SF_C_GUMI = 4" },
+          { "text": "They leave their management, and join.", "at": [[41, 13]], "sets": "SF_C_GUMI = 5" },
+          { "text": "Let them sing for the sad customers: 2,000 G.", "at": [[320, 10]], "sets": "SF_GUMI_OOEN = 1" },
+          { "text": "Give them back to the management for the blueprints.", "at": [[41, 14]], "sets": "SF_C_GUMI = 6" }
+        ]
+      },
+      {
+        "title": "Vilhelmo Sincera",
+        "summary": "Joins, after the hostage rescue on Garlen.",
+        "stages": [
+          { "text": "Michjo Kompaso has reason to trust the captain.", "at": [[4, 5], [4, 7]], "sets": "SF_C_BOLTEAD = 1" },
+          { "text": "Kompaso sends in Sincera.", "at": [[4, 9]], "sets": "SF_C_BOLTEAD = 2" },
+          { "text": "Ask Sincera outside.", "at": [[4, 14]], "sets": "SF_C_BOLTEAD = 3" },
+          { "text": "Give Kompaso the data of the ZR, which opens more in the shop.", "at": [[4, 19]] },
+          { "text": "Refuse, for 300 Fame.", "at": [[4, 18]], "or": true }
+        ]
+      },
+      {
+        "title": "Aria Serreno",
+        "summary": "Joins. Blueprints for Impero.",
+        "stages": [
+          { "text": "Send Serreno, not Schneizer, so that Schneizer comes along against the ZR 2.", "at": [[446, 12]], "sets": "SF_C_CITAELLA = 1" },
+          { "text": "Meet Serreno at the embassy.", "at": [[223, 12]], "sets": "SF_C_CITAELLA = 2" },
+          { "text": "Get the blueprints from Adolfo.", "at": [[223, 5]], "sets": "Ship[38][ISB_HOLD] = 2" },
+          { "text": "Serreno explains a recipe to Kira.", "at": [[790, 21]], "sets": "SF_CHEL_COOK = 1" }
+        ]
+      },
+      {
+        "title": "Teodoro, the Bloody Prince",
+        "summary": "Joins. Blueprints for Pola and Enemonzo.",
+        "stages": [
+          { "text": "Hear about Teodoro after Usellus.", "at": [[918, 4]], "sets": "SF_C_TORITORO = 1" },
+          { "text": "Win against the boarders.", "at": [[889, 25]], "sets": "SF_C_TORITORO = 2" },
+          { "text": "Teodoro comes to.", "at": [[862, 6]], "sets": "SF_C_TORITORO = 3" },
+          { "text": "Ettore thanks the captain with 10,000 G.", "at": [[106, 21]], "sets": "SF_ELULU_KANE = 1" }
+        ]
+      },
+      {
+        "title": "Georgo Zinko",
+        "summary": "Stays if trusted.",
+        "stages": [
+          { "text": "Tell Baum to trust Georgo.", "at": [[904, 14]], "sets": "SF_C_GEEJIE = 1" },
+          { "text": "Georgo stays.", "at": [[907, 5]], "sets": "Character[49][ICR_APPER] = 1" }
+        ]
+      },
+      {
+        "title": "Jochjo Shildo or Glorinda Falko",
+        "summary": "Only one of them joins.",
+        "stages": [
+          { "text": "Falko asks whether there is someone special.", "at": [[90, 4]], "sets": "SF_C_KUNTU = 1" },
+          { "text": "Choose Jochjo Shildo.", "at": [[90, 9], [90, 12]], "sets": "Character[135][ICR_APPER] = 1" },
+          { "text": "Choose Glorinda Falko.", "at": [[90, 10]], "sets": "SF_C_KUNTU = 4", "or": true },
+          { "text": "In a second playthrough, Glorinda brings blueprints for Lanterno.", "at": [[90, 22]], "sets": "Cv[28][ICV_CV_HOLD] = 2" },
+          { "text": "Otherwise Glorinda just joins.", "at": [[90, 23]], "sets": "Character[134][ICR_APPER] = 1", "or": true }
+        ]
+      },
+      {
+        "title": "Hoffmann's prototype",
+        "summary": "Blueprints for Spohr.",
+        "stages": [
+          { "text": "Visit Sankt, if Lieutenant Commander Hoffmann was rescued.", "at": [[296, 21]], "sets": "Ship[86][ISB_HOLD] = 2" }
+        ]
+      }
+    ]
+  },
+  {
+    "kind": "Side stories",
+    "quests": [
+      {
+        "title": "Katida's cure",
+        "summary": "All three points are needed.",
+        "stages": [
+          { "text": "Side with Nova Nacio at the hotel.", "at": [[172, 9]], "sets": "SF_CN_KYARO_KOU = SF_CN_KYARO_KOU + 1" },
+          { "text": "Side with Kalymnos. The point is lost.", "at": [[172, 11]], "sets": "SF_SENSOU_SYOU = 1", "or": true },
+          { "text": "Yell at Katida at the hospital.", "at": [[633, 3]], "sets": "SF_CN_KYARO_KOU = SF_CN_KYARO_KOU + 1" },
+          { "text": "Buy the real flowers, for 300 G, or for 150 G with Marjeno's discount.", "at": [[635, 5], [635, 12]], "sets": "SF_HANA = 1" },
+          { "text": "Katida joins as an adult, with all three points.", "at": [[927, 12]], "sets": "Character[34][ICR_APPER] = 1" }
+        ]
+      },
+      {
+        "title": "CL-665",
+        "summary": "For Kalymnos, in chapter 7. 5,000 G.",
+        "stages": [
+          { "text": "Meet the counselor in the strategy room.", "at": [[477, 2]], "sets": "SF_W_CL665 = 1" },
+          { "text": "Verga takes command.", "at": [[477, 6]], "sets": "SF_W_CL665 = 2" },
+          { "text": "Get the order.", "at": [[477, 13]], "sets": "SF_W_CL665 = 3" },
+          { "text": "Join the battle above CL-665.", "at": [[280, 8]], "sets": "SF_W_CL665 = 4" },
+          { "text": "Win.", "at": [[280, 10]], "sets": "SF_W_CL665 = 5" },
+          { "text": "Collect the reward on Chalkis.", "at": [[477, 9]], "sets": "SF_W_CL665 = 6" }
+        ]
+      },
+      {
+        "title": "Transport escort from Lesvos",
+        "summary": "For Kalymnos, in chapter 7. 3,000 G and blueprints for Thalia.",
+        "stages": [
+          { "text": "Meet Terzi at the base on Lesvos.", "at": [[211, 2]], "sets": "SF_W_YUSOUKAN = 1" },
+          { "text": "Hear why Terzi is there.", "at": [[211, 6]], "sets": "SF_W_YUSOUKAN = 2" },
+          { "text": "Get the order.", "at": [[211, 13]], "sets": "SF_W_YUSOUKAN = 3" },
+          { "text": "Take the transport ship into the fleet.", "at": [[211, 16]], "sets": "SF_W_YUSOUKAN = 4" },
+          { "text": "Unload the cargo at the spaceport.", "at": [[280, 5]], "sets": "SF_W_YUSOUKAN = 5" },
+          { "text": "Minas looks at the cargo.", "at": [[281, 9], [281, 19]], "sets": "Ship[18][ISB_HOLD] = 2" },
+          { "text": "Bring the transport ship back.", "at": [[280, 16]], "sets": "SF_W_YUSOUKAN = 6" },
+          { "text": "Collect the reward.", "at": [[211, 25]], "sets": "SF_W_YUSOUKAN = 7" }
+        ]
+      },
+      {
+        "title": "Raids on transports",
+        "summary": "For Nova Nacio, in chapter 7. 2,000 G.",
+        "stages": [
+          { "text": "Meet Pavlou at the base on Universala.", "at": [[622, 14]], "sets": "SF_W_SYUUGEKI = 1" },
+          { "text": "Get the order: four transport ships.", "at": [[622, 12]], "sets": "SF_W_SYUUGEKI = 2" },
+          { "text": "Attack the first.", "at": [[617, 5]], "sets": "SF_W_SYUUGEKI = 3" },
+          { "text": "One is done, three to go.", "at": [[617, 7]], "sets": "SF_W_SYUUGEKI = 4" },
+          { "text": "The fourth is done.", "at": [[617, 10]], "sets": "SF_W_SYUUGEKI = 5" },
+          { "text": "Collect the reward.", "at": [[622, 18]], "sets": "SF_W_SYUUGEKI = 6" }
+        ]
+      },
+      {
+        "title": "The new battleships",
+        "summary": "For Nova Nacio, in chapter 7. 3,000 G.",
+        "stages": [
+          { "text": "Arrive on Najbaro.", "at": [[617, 3]], "sets": "SF_W_HAKAI = 1" },
+          { "text": "Look around the base.", "at": [[623, 16]], "sets": "SF_W_HAKAI = 2" },
+          { "text": "Get the order from Merita Tajloro.", "at": [[623, 14]], "sets": "SF_W_HAKAI = 3" },
+          { "text": "Attack the first battleship.", "at": [[257, 3]], "sets": "SF_W_HAKAI = 4" },
+          { "text": "One is done, two to go.", "at": [[257, 5]], "sets": "SF_W_HAKAI = 5" },
+          { "text": "Attack the big one.", "at": [[257, 8]], "sets": "SF_W_HAKAI = 6" },
+          { "text": "Another ship joins the battle.", "at": [[257, 10]], "sets": "SF_W_HAKAI = 7" },
+          { "text": "Abato gets away. Follow, or do not.", "at": [[257, 12]], "sets": "SF_W_HAKAI = 8" },
+          { "text": "Report to Merita.", "at": [[623, 22]], "sets": "SF_W_HAKAI = 9" }
+        ]
+      },
+      {
+        "title": "Orders, Kitson, and Larson",
+        "summary": "The first answer decides who joins. Blueprints for Freedom and Independence.",
+        "stages": [
+          { "text": "Let Bernard come along against the malcontents.", "at": [[36, 10]], "sets": "SF_KIERA_TOUBAT = 1" },
+          { "text": "Say no.", "at": [[36, 11]], "sets": "SF_KIERA_TOUBAT = 2", "or": true },
+          { "text": "Carl Kitson joins, after the second answer.", "at": [[166, 15]], "sets": "Character[111][ICR_APPER] = 1" },
+          { "text": "Visit the headquarters of Orders with Kitson.", "at": [[37, 5], [37, 7]], "sets": "SF_KIERA_WAKAI = 1" },
+          { "text": "Visit it without Kitson, and meet Larson.", "at": [[37, 8]], "sets": "SF_C_GUURU = 1", "or": true },
+          { "text": "Kyle Larson joins at the Libertasian embassy.", "at": [[36, 20]], "sets": "SF_C_GUURU = 2" }
+        ]
+      },
+      {
+        "title": "Reinforcements from Baecker",
+        "summary": "The answer to Roth decides who comes.",
+        "stages": [
+          { "text": "Say that you never noticed.", "at": [[162, 23]], "sets": "SF_ROEN_WAVE = 1" },
+          { "text": "Agree with Roth.", "at": [[162, 3]], "sets": "SF_ROEN_WAVE = 2", "or": true },
+          { "text": "Volo Naturo joins after the first answer.", "at": [[8, 3]], "sets": "Character[113][ICR_APPER] = 1" },
+          { "text": "Marajha Sombra joins after the second answer.", "at": [[8, 4]], "sets": "Character[136][ICR_APPER] = 1", "or": true },
+          { "text": "In a second playthrough, ask for the blueprints instead: Manovro and Kometo.", "at": [[8, 8]], "sets": "Cv[20][ICV_CV_HOLD] = 2", "or": true }
+        ]
+      },
+      {
+        "title": "The DNA test",
+        "summary": "About Yuri and Kira.",
+        "stages": [
+          { "text": "Celebrate with Torlo.", "at": [[141, 8]], "sets": "SF_JISYOUSENI = 1" },
+          { "text": "Ask Minas for the test.", "at": [[141, 11]], "sets": "SF_JISYOUSENI = 2" },
+          { "text": "Hear the result.", "at": [[149, 1]], "sets": "SF_JISYOUSENI = 3" }
+        ]
+      },
+      {
+        "title": "Roth's new ship",
+        "summary": "Blueprints for Mayr.",
+        "stages": [
+          { "text": "Roth shows off a new ship at the spaceport.", "at": [[141, 13]], "sets": "SF_LOEN_NEWSHIP = 1" },
+          { "text": "Get the blueprints, unless Roth has something better in mind.", "at": [[141, 15]], "sets": "Ship[97][ISB_HOLD] = 2" }
+        ]
+      },
+      {
+        "title": "Gran Kaiasu",
+        "summary": "Blueprints for Evstafi.",
+        "stages": [
+          { "text": "Bernard tells of a new ship.", "at": [[45, 15], [151, 22]], "sets": "SF_GURANKAIASU = 1" },
+          { "text": "Meet Roth with a Fame above that of rank 38.", "at": [[141, 14]], "sets": "SF_GURANKAIASU = 2" },
+          { "text": "Brian brings the blueprints.", "at": [[141, 18]], "sets": "SF_GURANKAIASU = 3" }
+        ]
+      },
+      {
+        "title": "Schneizer's hostages",
+        "summary": "Keeping them brings crew. Sending them home brings blueprints.",
+        "stages": [
+          { "text": "Accept Abrahamo Etoso, who joins.", "at": [[34, 3]], "sets": "Character[146][ICR_APPER] = 1" },
+          { "text": "Say that no hostages are needed.", "at": [[34, 4]], "or": true },
+          { "text": "Accept Adolfo Visani, who joins.", "at": [[34, 14]], "sets": "Character[87][ICR_APPER] = 1" },
+          { "text": "Say that no hostages are needed, for 50 Fame.", "at": [[34, 13]], "or": true },
+          { "text": "Get blueprints for EOF-006 and EIT-2000 as thanks for sending someone home.", "at": [[44, 17]], "sets": "Cv[23][ICV_CV_HOLD] = 2" },
+          { "text": "Get blueprints for Lepanto and Minerva from Ulgiati.", "at": [[34, 27]], "sets": "Ship[44][ISB_HOLD] = 2" },
+          { "text": "Get blueprints for BattleSimRm Lv.2 and Observ Room Lv.2 from Schneizer.", "at": [[34, 26]], "sets": "Module[148][IMD_HOLD] = 2" },
+          { "text": "Ettore thanks the captain with 10,000 G if Adolfo is aboard.", "at": [[106, 19]], "sets": "SF_ELULU_KANE = 1" }
+        ]
+      },
+      {
+        "title": "Pirate television on Zuudnutag",
+        "summary": "Fajra Atlaso joins. Blueprints for Lugshih.",
+        "stages": [
+          { "text": "Get a map from the man in the tavern.", "at": [[70, 12]], "sets": "SF_CHIKAHOUSOU = 1" },
+          { "text": "Someone asks for the password.", "at": [[193, 17]], "sets": "SF_CHIKAHOUSOU = 2" },
+          { "text": "“Dochin sent us.”", "at": [[193, 18]], "sets": "SF_CHIKAHOUSOU = 3" },
+          { "text": "Fajra Atlaso joins.", "at": [[193, 21]], "sets": "Character[122][ICR_APPER] = 1" },
+          { "text": "Get the blueprints from Fajra.", "at": [[193, 25]], "sets": "Ship[79][ISB_HOLD] = 2" }
+        ]
+      },
+      {
+        "title": "Rescue Nikitas",
+        "summary": "Chapter 3. Blueprints for Erebos, and someone joins.",
+        "stages": [
+          { "text": "Tell Celina that Nikitas comes first.", "at": [[823, 7]], "sets": "SF_GATY_HELP = 1" },
+          { "text": "Attack the Lugovalian fleet.", "at": [[521, 16]], "sets": "SF_GATY_HELP = 2" },
+          { "text": "Go on.", "at": [[912, 13]], "sets": "SF_GATY_HELP = 3" },
+          { "text": "Win against a familiar ship.", "at": [[823, 12], [823, 22]], "sets": "SF_GATY_HELP = 4" },
+          { "text": "Go on to Fort Cadmus.", "at": [[912, 3]], "sets": "SF_GATY_HELP = 5" },
+          { "text": "Semias finds blueprints on the first floor.", "at": [[925, 5]], "sets": "SF_SIRO_1F = 1" },
+          { "text": "Mihhaelo Luko on the second floor, with Nova Nacio.", "at": [[925, 9], [925, 21]], "sets": "Character[66][ICR_APPER] = 1" },
+          { "text": "Leandro Xenakis on the second floor, with Kalymnos.", "at": [[925, 11], [925, 19]], "sets": "Character[102][ICR_APPER] = 1", "or": true },
+          { "text": "Find Nikitas, and leave the fortress.", "at": [[925, 2]], "sets": "SF_GATY_HELP = 6" },
+          { "text": "Bring Nikitas to Celina.", "at": [[521, 25]], "sets": "SF_GATY_HELP = 7" }
+        ]
+      },
+      {
+        "title": "Saverio Zanetti",
+        "summary": "Joins. Blueprints for Zanetti.",
+        "stages": [
+          { "text": "Beat Zanetti's ship.", "at": [[153, 21]], "sets": "Ship[40][ISB_HOLD] = 2" },
+          { "text": "Talk to Ettore afterwards.", "at": [[106, 23]], "sets": "SF_C_DOLTO = 2" }
+        ]
+      },
+      {
+        "title": "Blueprints from Torlo's friend",
+        "summary": "Chapter 3. The ship depends on the side taken in the war.",
+        "stages": [
+          { "text": "With Nova Nacio, Paradizo.", "at": [[22, 9], [22, 16]], "sets": "Ship[112][ISB_HOLD] = 2" },
+          { "text": "With Kalymnos, Adrasteia.", "at": [[22, 2], [22, 7]], "sets": "Ship[15][ISB_HOLD] = 2", "or": true }
+        ]
+      },
+      {
+        "title": "The Hierarchs of Adis",
+        "summary": "Taking them prisoner brings ships and, later, crew.",
+        "stages": [
+          { "text": "Take Vanbeleg prisoner.", "at": [[57, 19]], "sets": "SF_C_KABARAZY = 1" },
+          { "text": "Take Zaazhad prisoner, in the starburst sector. Blueprints for Tsahih.", "at": [[43, 10]], "sets": "SF_C_NAHASHITA = 1" },
+          { "text": "Take Batdarga prisoner, in the normal sector. Blueprints for Dalbaa.", "at": [[139, 19]], "sets": "SF_C_SHIDDATA = 1", "or": true },
+          { "text": "Release them to Myagmar.", "at": [[191, 8]], "sets": "Ship[67][ISB_HOLD] = 2" },
+          { "text": "Release Vanbeleg and one more.", "at": [[191, 9]], "sets": "Ship[78][ISB_HOLD] = 2" },
+          { "text": "Myagmar joins.", "at": [[741, 8], [741, 9]], "sets": "Character[41][ICR_APPER] = 1" },
+          { "text": "Batdarga joins.", "at": [[741, 10]], "sets": "Character[43][ICR_APPER] = 1" },
+          { "text": "Vanbeleg joins.", "at": [[741, 12]], "sets": "Character[42][ICR_APPER] = 1" },
+          { "text": "Zaazhad joins.", "at": [[741, 14]], "sets": "Character[44][ICR_APPER] = 1" },
+          { "text": "Get blueprints for Haruul from Myagmar.", "at": [[741, 7]], "sets": "Ship[71][ISB_HOLD] = 2" }
+        ]
+      },
+      {
+        "title": "Vocanoid from Escondido",
+        "summary": "Blueprints for Castilla. Needs the refining method that Emiliano sells.",
+        "stages": [
+          { "text": "Schneizer has a blueprint plate.", "at": [[207, 1]], "sets": "SF_W_BORCANOID = 2" },
+          { "text": "It is for Castilla.", "at": [[207, 5]], "sets": "Ship[147][ISB_HOLD] = 2" }
+        ]
+      },
+      {
+        "title": "Fleet Leader level 3",
+        "summary": "Three ships in the fleet, and blueprints for Borodino.",
+        "stages": [
+          { "text": "Bring the voyage recorder of the Epitaph probe to Vladykin.", "at": [[361, 1]], "sets": "SF_W_TANSASEN = 5" },
+          { "text": "Let Vladykin teach you.", "at": [[361, 5], [376, 5]], "sets": "Ship[120][ISB_HOLD] = 2" }
+        ]
+      },
+      {
+        "title": "Queen Safira's ship",
+        "summary": "Blueprints for Absoluta.",
+        "stages": [
+          { "text": "Visit the queen at the end of the events on Zenito.", "at": [[577, 27]], "sets": "Ship[1][ISB_HOLD] = 2" }
+        ]
+      },
+      {
+        "title": "Pirate hunting for the Security Agency",
+        "summary": "Blueprints for Hangar Lv.1, Maint. Room Lv.1, Volos, and Selene, and 5,000 G.",
+        "stages": [
+          { "text": "Report what Terzi said about Kreios.", "at": [[838, 9]], "sets": "Module[98][IMD_HOLD] = 2" },
+          { "text": "Return after Skantzoura.", "at": [[838, 10]], "sets": "Ship[26][ISB_HOLD] = 2" }
+        ]
+      },
+      {
+        "title": "Vladykin's ships",
+        "summary": "Blueprints for Orfey or Derzky, and Rurik, as part of the story.",
+        "stages": [
+          { "text": "The first possible ship from Vladykin on Lutsk.", "at": [[384, 6]], "sets": "Ship[124][ISB_HOLD] = 2" },
+          { "text": "The second possible ship.", "at": [[384, 8]], "sets": "Ship[125][ISB_HOLD] = 2", "or": true },
+          { "text": "Return after the pirate base.", "at": [[396, 19]], "sets": "Ship[127][ISB_HOLD] = 2" }
+        ]
+      },
+      {
+        "title": "Refugees from Najbaro",
+        "summary": "Blueprints for Capt'sCabin Lv.2.",
+        "stages": [
+          { "text": "Visit the evacuation shelter.", "at": [[597, 2]], "sets": "SF_W_HINANJYO = 1" }
+        ]
+      },
+      {
+        "title": "The end of the war on Escondido",
+        "summary": "Blueprints for Alfonso or Navarra.",
+        "stages": [
+          { "text": "With the government.", "at": [[855, 13]], "sets": "Ship[148][ISB_HOLD] = 2" },
+          { "text": "With the rebels, once Gen is well again.", "at": [[621, 20]], "sets": "Ship[146][ISB_HOLD] = 2", "or": true }
+        ]
+      }
+    ]
+  },
+  {
+    "kind": "Dungeons and rankings",
+    "quests": [
+      {
+        "title": "The dungeon on Ischlausen",
+        "summary": "1,300 G, and blueprints for Nav Bridge Lv.8 and Lookout Lv.2.",
+        "stages": [
+          { "text": "Find the money.", "at": [[10, 7]], "sets": "SF_EZALL_DAN1 = 1" },
+          { "text": "Find the blueprints.", "at": [[10, 9]], "sets": "Module[43][IMD_HOLD] = 2" }
+        ]
+      },
+      {
+        "title": "The dungeon on Annon",
+        "summary": "3,000 G, and blueprints for Capt'sCabin Lv.3 and BattleSimRm Lv.3.",
+        "stages": [
+          { "text": "Find the money.", "at": [[48, 13]], "sets": "SF_ANNON_DAN1 = 1" },
+          { "text": "Find the blueprints.", "at": [[48, 14]], "sets": "SF_ANNON_DAN1 = 2" }
+        ]
+      },
+      {
+        "title": "The dungeon on Harmonio",
+        "summary": "2,500 G, and blueprints for Crepuscolo and Nahab.",
+        "stages": [
+          { "text": "Find a currency card.", "at": [[17, 4]], "sets": "SF_HALDORA_GETT = 1" },
+          { "text": "Meet the dangerous-looking men.", "at": [[17, 16]], "sets": "SF_HALDORA_GOGO = 1" },
+          { "text": "Believe them for the blueprints.", "at": [[17, 18]], "sets": "SF_HALDORA_GOGO = 2" }
+        ]
+      },
+      {
+        "title": "The dungeon on Mondschutz",
+        "summary": "Blueprints for RGNL Bridge Lv.1, Lookout Lv.3, and ReferenceRm Lv.2.",
+        "stages": [
+          { "text": "Buy the hint for 100 G.", "at": [[887, 22]], "sets": "SF_MONFO_DAN1 = 1" },
+          { "text": "Go straight ahead when in doubt.", "at": [[843, 4]], "sets": "SF_MONFO_DAN1 = 2" }
+        ]
+      },
+      {
+        "title": "The dungeon on Treumark",
+        "summary": "550 G.",
+        "stages": [
+          { "text": "Find 500 G.", "at": [[821, 9]], "sets": "SF_TOMAK_DAN1 = 2" },
+          { "text": "Find 50 G.", "at": [[821, 10]], "sets": "SF_TOMAK_DAN1 = 3" }
+        ]
+      },
+      {
+        "title": "Rewards for the ranking",
+        "summary": "Better ranks bring modules and ships.",
+        "stages": [
+          { "text": "Rank 100: Xeos Bridge, Nav Bridge Lv.5, Security Rm Lv.4.", "at": [[49, 2]], "sets": "SF_RANK100 = 2" },
+          { "text": "Rank 90: Maint. Room Lv.4, Briefing Rm Lv.3, Gym Lv.2.", "at": [[49, 4]], "sets": "SF_RANK90 = 2" },
+          { "text": "Rank 80: Radar Room Lv.7, Shop Lv.4, ThrusterCon Lv.5.", "at": [[49, 6]], "sets": "SF_RANK80 = 2" },
+          { "text": "Rank 70: RGNL Bridge Lv.2, Nav Bridge Lv.9, Sick Bay Lv.6.", "at": [[49, 8]], "sets": "SF_RANK70 = 2" },
+          { "text": "Rank 60: RGNL Bridge Lv.3, Nav Bridge Lv.15, Engine Room Lv.14.", "at": [[49, 10]], "sets": "SF_RANK60 = 2" },
+          { "text": "Rank 50: RGNL Bridge Lv.4, Deflector Lv.9, ControlUnit Lv.3.", "at": [[49, 12]], "sets": "SF_RANK50 = 2" },
+          { "text": "Rank 40: Kreusser, ShieldFrame Lv.8, ThrusterCon Lv.9.", "at": [[49, 14]], "sets": "SF_RANK40 = 2" },
+          { "text": "Rank 30: Lykourgos, Deflector Lv.10, ShldGenratr Lv.6.", "at": [[49, 16]], "sets": "SF_RANK30 = 2" },
+          { "text": "Rank 20: Eleganta, ThrusterCon Lv.10, Amplifier Lv.6.", "at": [[49, 17]], "sets": "SF_RANK20 = 2" },
+          { "text": "Rank 10: Picaroon.", "at": [[49, 18]], "sets": "SF_RANK10 = 2" },
+          { "text": "Rank 1: Corsair.", "at": [[49, 19]], "sets": "Ship[64][ISB_HOLD] = 2" }
+        ]
+      }
+    ]
+  },
+  {
+    "kind": "Extra mode",
+    "quests": [
+      {
+        "title": "Gates and crew",
+        "summary": "Each gate brings someone.",
+        "stages": [
+          { "text": "Start with a new crew.", "at": [[542, 3]], "sets": "Ship[169][ISB_HOLD] = 2" },
+          { "text": "Narevin, Balik, and Panfilov.", "at": [[542, 6]] },
+          { "text": "Saburov, Vladykin, Novikov, and Mudakov.", "at": [[542, 9]] },
+          { "text": "Pavlis.", "at": [[542, 10]] },
+          { "text": "Martiro and Lanco.", "at": [[542, 12]] },
+          { "text": "Ettore the 235th.", "at": [[542, 15]] },
+          { "text": "Queen Safira and Rubriko.", "at": [[542, 16]] },
+          { "text": "Evans and Zanetti.", "at": [[542, 18]] },
+          { "text": "Patriarch Bogd.", "at": [[542, 19]] },
+          { "text": "Norton and Lennox.", "at": [[542, 21]] },
+          { "text": "Roth and Sankt.", "at": [[542, 22]] },
+          { "text": "Eremon, Merril, Macklin, and Desmond. Blueprints for Druantia, Murigen, and Bandua.", "at": [[542, 24]] },
+          { "text": "Valantin, Zachman, Celina Sioufas, and Lugus. Blueprints for Korekta.", "at": [[542, 25]] }
+        ]
+      }
+    ]
+  }
+]

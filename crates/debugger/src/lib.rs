@@ -6,6 +6,7 @@
 mod answer;
 mod consequence;
 mod history;
+mod quest;
 mod reference;
 mod session;
 mod source;

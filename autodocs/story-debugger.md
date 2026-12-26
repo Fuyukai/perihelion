@@ -1,6 +1,6 @@
 # The next phase: a debugger that explains the story
 
-Planned on 2026-12-25. Steps 1 to 4 were done on 2026-12-26, and so were the blueprints of step 5. The file with quests is next. It builds on the notes in `perihelion-docs/reveng/script-research`.
+Planned on 2026-12-25. Steps 1 to 5 were done on 2026-12-26. The readable source of step 6 is next. It builds on the notes in `perihelion-docs/reveng/script-research`.
 
 ## What it is for
 
@@ -54,6 +54,8 @@ Scripts lead to blueprints in two ways, always with a fixed row, apart from scri
   `0x23b`, `0x163`, `0x398`, and `0x3a0`.
 
 The tab Blueprints is made from this. See [debugger.md](debugger.md#where-blueprints-come-from).
+
+The quests are in `crates/debugger/quests.json`. See [debugger.md](debugger.md#quests).
 
 That something is missed for good is hard to prove from scripts alone. Say so only where the evidence is complete, and
 "unknown" otherwise.
