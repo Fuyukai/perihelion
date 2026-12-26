@@ -12,7 +12,7 @@ use serde::Serialize;
 use crate::{
     Playback, Record, Session,
     consequence::{Consequences, Remedies},
-    session::Showing,
+    session::{Halt, Showing},
     state::post_name,
     tree::{Row, outline},
 };
@@ -477,8 +477,14 @@ impl<'session> Describer<'session> {
     fn notices(&self) -> Vec<String> {
         let mut notices = Vec::new();
 
-        if self.session.gave_up {
-            notices.push("Stopped looking after 200,000 segments.".to_owned());
+        if let Some(halt) = self.session.halt {
+            notices.push(
+                match halt {
+                    Halt::Circle => "The script goes round in circles here, and never ends.",
+                    Halt::Limit => "Stopped looking after 50,000 segments.",
+                }
+                .to_owned(),
+            );
         }
 
         match self.before.pending(&self.session.data) {

@@ -1,7 +1,7 @@
 use std::{mem, sync::Arc};
 
 use perihelion_game::{Card, Choice, Game, GameData, Input, Pending, PlayTime, TextSpeed};
-use perihelion_script::{Index, Phrasing};
+use perihelion_script::{Index, Phrasing, ScriptFault};
 use perihelion_sound::Request as SoundRequest;
 use serde::{Deserialize, Serialize};
 
@@ -12,7 +12,7 @@ use crate::{
 };
 
 /// Segments after which a single request gives up.
-const LIMIT: usize = 200_000;
+const LIMIT: usize = ScriptFault::LONGEST_RUN;
 
 /// Passes after which a picture of a paused moment is taken as it is.
 const STILL_LIMIT: usize = 1_200;
@@ -76,6 +76,15 @@ pub enum Playback {
     Running,
 }
 
+/// Why a request stopped before it got to where it was going.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Halt {
+    /// The script repeats itself, and never gets anywhere else.
+    Circle,
+    /// The script went on for too long.
+    Limit,
+}
+
 /// How the game that is shown relates to the moment being looked at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Showing {
@@ -103,7 +112,7 @@ pub struct Session {
     pub(crate) index: Index,
     pub(crate) history: History,
     pub(crate) position: usize,
-    pub(crate) gave_up: bool,
+    pub(crate) halt: Option<Halt>,
     /// How fast text appears while the game runs.
     pub text_speed: TextSpeed,
     /// Whether buttons light up in any case when they are pressed.
@@ -136,7 +145,7 @@ impl Session {
             index,
             history,
             position: 0,
-            gave_up: false,
+            halt: None,
             text_speed: TextSpeed::Original,
             lights_buttons: false,
             widens_touch: false,
@@ -236,16 +245,27 @@ impl Session {
         self.sounds.extend(world.sounds.take());
         self.music = world.sounds.music(&self.shown.script);
 
+        let pending = self.shown.pending(&self.data);
+        let is_endless = matches!(pending, Pending::Fault(ScriptFault::Endless(_)));
         for event in &events {
             match event.choice {
                 Some(choice) => self.choose(choice),
+                None if is_endless => break,
                 None => {
                     self.onward();
                 }
             }
         }
 
-        let failed = matches!(self.shown.pending(&self.data), Pending::Fault(_));
+        if is_endless {
+            // One round says as much as all of them.
+            self.onward_until(|_| false);
+            self.playback = Playback::Paused;
+            self.outdate();
+            return &[];
+        }
+
+        let failed = matches!(pending, Pending::Fault(_));
         if failed {
             self.onward();
         }
@@ -304,7 +324,7 @@ impl Session {
         let visit = self.history.records()[start].visit;
         self.onward_until(|session| session.history.records()[session.position].visit != visit);
 
-        if self.gave_up {
+        if self.halt.is_some() {
             self.playback = Playback::Paused;
         } else {
             let records = &self.history.records()[start..self.position];
@@ -352,7 +372,7 @@ impl Session {
 
     /// Carries out a request.
     pub fn handle(&mut self, request: Request) {
-        self.gave_up = false;
+        self.halt = None;
         let start = self.position;
         let visit = self.history.records()[start].visit;
         let depth = self.history.records()[start].calls.len();
@@ -489,14 +509,33 @@ impl Session {
         (self.showing == Showing::Live).then_some(self.shown.world.played)
     }
 
+    /// Moves onward until it has arrived, something is pending, or there is no way to get there.
     fn onward_until(&mut self, arrived: impl Fn(&Self) -> bool) {
-        for _ in 0..LIMIT {
+        let mut earlier: Option<Game> = None;
+
+        for count in 1..=LIMIT {
             if !self.onward() || arrived(self) {
                 return;
             }
+
+            // The past is known to end.
+            if self.position < self.history.now() {
+                continue;
+            }
+
+            let latest = self.history.latest();
+            if earlier.as_ref().is_some_and(|game| latest.repeats(game)) {
+                self.halt = Some(Halt::Circle);
+                return;
+            }
+
+            // Longer and longer waits find circles of any length.
+            if count.is_power_of_two() || earlier.is_none() {
+                earlier = Some(latest.clone());
+            }
         }
 
-        self.gave_up = true;
+        self.halt = Some(Halt::Limit);
     }
 
     fn back_to(&self, arrived: impl Fn(&Self, usize) -> bool) -> usize {

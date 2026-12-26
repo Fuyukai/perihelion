@@ -698,6 +698,14 @@ impl Game {
         }
     }
 
+    /// Returns whether the script does the same again from here as from an earlier moment.
+    pub fn repeats(&self, earlier: &Self) -> bool {
+        self.script == earlier.script
+            && self.scene == earlier.scene
+            && self.activity == earlier.activity
+            && self.world == earlier.world
+    }
+
     /// Continues with a choice, or by itself if nothing is pending.
     ///
     /// Without a choice, a game that needs one stays as it is.

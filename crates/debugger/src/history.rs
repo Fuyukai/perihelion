@@ -142,6 +142,11 @@ impl History {
         self.records.len() - 1
     }
 
+    /// Returns the game as it is before the record that is still to happen.
+    pub const fn latest(&self) -> &Game {
+        &self.now
+    }
+
     /// Recreates the game as it was before a record.
     pub fn game_at(&self, data: &GameData, position: usize) -> Game {
         if position >= self.now() {
