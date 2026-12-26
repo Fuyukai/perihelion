@@ -1,282 +1,455 @@
-# Bugs in the original
+# Bugs in the original Infinite Space
 
-What we found wrong, unfinished, or odd in the original game (USA version) while rebuilding it. It
-is meant to be read by people, as material for an article. Add to it whenever something turns up.
+A carrier in the second fleet slot can launch fighters faster than the same ship in the
+first. A bartender takes your money and tells you that you lost Fame too, but your
+reputation is safe. And a military official who claims to have checked your battle
+records can pay you for pirates you fought five chapters ago.
 
-Each entry says how sure we are:
+These findings come from rebuilding the US version of the game. **Story spoilers follow.**
 
-- **Recorded**: seen in the original running in melonDS, usually because our version only matched
-  once it did the same.
-- **Read**: found in the program, a script, or a file, but not watched as it happens.
+- [Fighters and carriers](#fighters-and-carriers)
+- [Training and recruitment](#training-and-recruitment)
+- [Story, Fame and rewards](#story-fame-and-rewards)
+- [Controls and menus](#controls-and-menus)
+- [Ships, maps and animation](#ships-maps-and-animation)
+- [Cutscenes and sound](#cutscenes-and-sound)
+- [Scripts and saves](#scripts-and-saves)
+- [Traces of development](#traces-of-development)
+- [Things that looked like bugs](#things-that-looked-like-bugs)
 
-Whether something was a mistake or a choice is our judgement. Unless an entry says otherwise, our
-version does the same as the original.
+## How we checked
 
-## Players can notice
+**Recorded** means we saw it in the original game running in melonDS.
+**Interpreter** means we ran the original ARM script interpreter with
+[the CPU emulator](tools/script_oracle.py), supplying the relevant game state and
+choices. These tests isolate what the script does. A suggested route can still need
+a full playthrough to establish whether a player can reach that state.
+**Read** means we found it in code or data by inspection.
 
-### Models are lit from the wrong direction
+Script groups are in hexadecimal and segment numbers in decimal. The port generally
+follows the original, including its quirks. We mention known differences below.
+Some of the behaviour may have been deliberate.
 
-*Voyage (NAVI) and space port (SPACEPORT). Recorded.*
+## Fighters and carriers
 
-The DS turns the direction of a light by the matrix that is loaded when the light is set. Both
-scenes set their light at the start of a picture, before they load a matrix of their own. So the
-light is turned by the last matrix of the picture before, which belongs to the *other* screen.
-Ships and stations are lit depending on what the other screen has just drawn.
+### Only the flagship takes time to launch fighters
 
-The star map sets its light once, on entry, and is not affected. Details: [voyage.md](voyage.md).
+**Interpreter.** Try putting a loaded carrier in the second slot and leaving the
+flagship without fighters. On the first launch update the whole squadron goes
+straight to flight. It also skips the landing delay on return. The fighters still
+have to fly to the enemy and back.
 
-### Menu buttons light up only half of the time
+The launch order prepares all five ships. The next script processes the flagship,
+advances to ship two, then asks whether it has reached ship five. It only continues
+if the answer is yes. The enemy script keeps going while the index is **at or below**
+ship five. Compare group `0x2ee`, segment 11886, with `0x243`, segment 9252.
 
-*Space port. Recorded.*
+We gave each side two Elegantas carrying 50 fighters apiece. Each ship could launch
+16 fighters per update. After one update the sortie counters looked like this.
 
-The scene draws the two screens in turn. A button of the menu (System, Battle Sim, and so on) only
-lights up if the touch falls on a pass for the lower screen, which is about every second one. Depart
-shows its lit picture for one picture at most. The labels of the panel (Save, Load, and so on)
-always light up, which suggests that all of them were meant to.
+| Fleet | First ship | Second ship |
+|---|---:|---:|
+| Player | 16 | 0 |
+| Enemy | 16 | 16 |
 
-Ours has a switch, "Lit buttons", that makes them light up every time.
+With fighters on the second ship alone, the fleet switched to flight while the ship
+still reported its fighters as stowed. That explains why the [battle](battle.md)
+also skips landing time. The landing loop checks all five ships but only waits for
+those marked as having launched. We checked timing and state changes. We didn’t test
+damage or count the fighters drawn.
+
+### Enemy fighters use an old speed on the way home
+
+**Interpreter.** Outbound, the enemy squadron takes the speed of its slowest active
+fighters. On the way back, group `0xee` recalculates the *player’s* speed and moves
+the enemy by its last known speed.
+
+We set the player’s speed to 20, the enemy’s to 40 and the enemy’s previous speed to
+12. Segment 3910 called the player calculation and the enemy moved from 1000 to 988.
+The enemy calculation alone gave 40. One place to look for a visible difference is
+a sortie where the slowest enemy carrier sinks before the fighters return.
+
+### The fighter shop sells more fighters than fit
+
+**Recorded.** When a ship runs out of room, the plus button looks disabled but still
+takes your money. You can keep buying up to the editor’s limit of 60 spaces.
+Only the fighters that fit count in battle.
+
+### Finish can remove fighters you already own
+
+**Recorded.** If the ship carries a type you lack blueprints for, the
+[fighter editor](fighters.md) shows an empty hangar. Choosing Finish clears the
+fighter type and leaves the old count in the ship’s record.
+
+## Training and recruitment
+
+### Noldau will train you for your last few credits
+
+**Interpreter.** At Kallas & Company on Noldau, choose Training Room and pick a
+staffed Artillery or Radar Squad. You can take the first lesson with **0 G**.
+After that, you need one credit for each lesson already taken at this office.
+
+The receptionist quotes the right fee. The script checks your balance against
+the **lesson count**, then awards the points and tries to deduct the full fee.
+Subtraction stops at zero. If you can afford the lesson, you pay full price.
+
+| Previous lessons | Quoted fee | Balance before | Balance after | Artillery |
+|---:|---:|---:|---:|---:|
+| 0 | 1,000 G | 0 G | 0 G | 20 → 22 |
+| 1 | 1,000 G | 0 G | 0 G | 20 → 20 |
+| 1 | 1,000 G | 1 G | 0 G | 20 → 22 |
+| 6 | 4,000 G | 6 G | 0 G | 20 → 22 |
+| 8 | 8,000 G | 7 G | 7 G | 20 → 20 |
+| 8 | 8,000 G | 8 G | 0 G | 20 → 22 |
+| 8 | 8,000 G | 8,500 G | 500 G | 20 → 22 |
+
+In group `0x33a`, segment 13089 checks `SF_NOIL_TRANING` where the price is
+`SF_NOIL_TRANI_G`. The Hydrus office checks the price correctly at segment 729.
+
+### Selecting the fourth pilot trains the third
+
+**Interpreter.** At Kallas & Company on Hydrus, fill all four Pilot Squad posts
+and choose the fourth name in the Training Room. The announcement names the fourth
+pilot. The third gets the two points. If the third pilot is already at 99, the
+lesson is wasted. It still counts and you still pay.
+
+We started with Piloting scores of 20, 21, 22 and 23. Choosing either of the last
+two names gave 20, 21, 24 and 23, and cost 1,000 G. Group `0x1b7`, segment 7047
+prints the name from `VT_GP_3` but reads and writes the skill through `VT_GP_2`.
+Even the message about reaching the maximum follows the third pilot’s score.
+
+### One extra lesson can cost you Phyllis French
+
+**Interpreter.** After **seven lessons**, cancel back to the facility menu and
+select Training Room again. If you buy an eighth lesson first, you miss the
+invitation at that office. The other Kallas office keeps a separate count.
+
+Both offices check for exactly seven lessons when you enter training. Buying a
+lesson takes you straight back to squad selection, bypassing the check. We tried
+both entrances (738 and 13098) with Phyllis absent. At seven she joined. At eight
+we went straight to training. Neither counter has a scripted reset. Whether the
+window was meant to be this narrow is unclear.
+
+### The Acerenza guild can change Franny Porolo’s crew status
+
+**Interpreter.** On a first visit to the guild in Adult Chapter 4 or later, the
+game chooses whether Franny or Thomas comments on the clientele. In the process
+it writes a temporary value into Franny’s crew record. The assignment appears
+to run backwards.
+
+We entered the guild with Franny aboard and supplied 0, then 6, in `VT_GP_0`.
+Each time segment 989 copied that value into her membership field. The crew
+screen lists her only when it holds 1. Supplying 1 with Franny absent restored
+her flag. A first visit in Chapter 3 and a repeat visit in Chapter 4 both left
+her alone.
+
+The open question is which values normal play leaves in that temporary before
+the visit. We have yet to establish a reliable way to lose or regain Franny here.
+
+## Story, Fame and rewards
+
+### Chapter 2 pirates can count as Chapter 7 transports
+
+**Interpreter.** Letero announces that you’ve destroyed four transports. Back on
+Universala, an official says he verified the records and pays you 2,000 G.
+The four battles he counted can all predate the mission by five chapters.
+
+Here’s the route to try in Boyhood. We tested the individual events with staged
+inputs and have yet to play the whole route in melonDS.
+
+1. Early in Chapter 2, win exactly four random pirate battles before asking a
+   bartender for information about Balik.
+2. Get the information and trigger Digo without another qualifying battle.
+3. In Chapter 7, support Nova Nacio. Win an ordinary battle before accepting the
+   transport mission. Watch for Letero’s announcement.
+4. Visit the base on Universala when the mission becomes available (story step 15).
+
+Both chapters use `SF_CN_BT_NUM` (1401). At Chapter 2 steps 0 and 1, group
+`0x306` counts a battle against enemy 19, 20, 21 or 23 if any enemy slot from
+5 to 7 has zero HP. Digo requires at least two qualifying battles and leaves
+the count intact. No intervening script clears it.
+
+The transport mission normally resets the count at segment 11255. Before that
+happens, the Chapter 7 post-battle check at 3543 can already see **exactly four**
+and request event 76. It never checks whether you took the job.
+
+We ran the post-battle script once per pirate ID, then supplied Chapter 7 step 1,
+an untouched mission and enemy 60. Four earlier battles triggered the completion
+scene. Three returned us to navigation. At step 15 the base raised our balance
+from 140 G to 2,140 G. The bartender subroutine wrote step 1 but hit the test
+limit when run without its caller.
+
+### Three conversations misreport Fame
+
+**Interpreter.** We started each choice with 500 Fame. The last column shows
+the change to the value the game uses for Fame checks.
+
+| Conversation | Choice | Message | Actual change |
+|---|---|---:|---:|
+| Soneto, Boyhood Chapter 5 | Oh, I'm sorry to hear that. | +5 | +20 |
+| Soneto | I guess that's a fact of life. | −10 | −50 |
+| Delis interrogating Villo, Boyhood Chapter 7 | Do nothing. | −20 | −50 |
+| Arenberg bartender, looking for Director Lennox | Pay him 100 G. | −50 | 0 |
+
+- **Soneto.** Talk to friends in a tavern with Soneto aboard early in Chapter 5
+  (`SF_W_SHINKOU` 44–46). The conversation comes up on roll 3 of 0–4 and only
+  plays once. Segments 10604 and 10605 apply the changes.
+- **Delis.** In event 101, stopping him gives the promised 20. Doing nothing
+  subtracts 50 at segment 4508.
+- **Arenberg.** Ask the bartender at step 17. Paying takes 100 G. Segment 11597
+  announces the Fame loss but never deducts it. Roughing him up really does cost
+  50 Fame. Both answers open the smugglers’ hideout on Wahlstatt.
+
+Soneto and the bartender leave the display copy (`PC_FAP_DISP`) alone. The status
+screen can lag behind the actual value (`PC_FAP`) until an update such as battle
+results at segment 4053. Delis changes both values immediately.
+
+### Thomas finds one ship’s plans and the database learns about two others
+
+**Interpreter.** After Hierarch Zaazhad’s capture in Adult Chapter 7, Thomas
+hands over the Tsahih battleship plans. You get the right blueprint. The
+database registers **Roma and Scheidt**.
+
+We started all three ship records empty. Segment 831 set blueprint ownership for
+Tsahih (74) and the database field for ships 41 and 92. Those numbers match the
+two *characters* the script registers immediately beforehand. The scene leaves
+Tsahih’s database field untouched. Prior encounters can hide the discrepancy.
+
+### First place marks the top 90 prize as collected
+
+**Interpreter.** The Corsair reward works, but the game leaves first place
+marked as pending. Segment 979 checks `SF_RANK1` and segment 976 writes the
+collected value to `SF_RANK90`. We saw the latter go from 0 to 2 while first
+place stayed at 1.
+
+Usually you’ve already collected the top 90 prize. The [ranking](ranking.md)
+check at 14784 only queues first place when its flag is zero, so this alone
+doesn’t give you a second ceremony.
+
+### Linus has a homecoming scene you can never see
+
+**Interpreter.** In the Heraklion tavern, Linus Zografos tells Yuri about
+finding his childhood home. There are two versions with slightly different
+wording and pauses. Both give you the Security 7 blueprint.
+
+Segment 14698 checks that Linus is aboard and the gift is unclaimed. The next
+branch asks for the same things plus a chapter other than 3. The first branch
+always wins. We tried chapters 3 and 8. Both selected 14718, leaving 14717
+unreachable.
+
+## Controls and menus
+
+### Spaceport buttons light up on alternate passes
+
+**Recorded.** The game draws the two screens in turn. Tap System or Battle Sim
+while it’s drawing the lower screen and the button lights up. Tap during the
+upper screen’s turn and you get no highlight. Depart lights up for one picture
+at most. The panel labels, including Save and Load, respond every time.
+
+The port’s **Lit buttons** option makes the menu respond every time too.
 
 ### Dialogue choices have a flash that never plays
 
-*Dialogue (TEXT). Recorded.*
+**Recorded.** Animation 3 in `T000OBJ.obd` flashes the selected answer.
+The [dialogue](dialogue.md) scene never plays it. **Lit buttons** enables it
+in the port.
 
-The sprites of the dialogue scene (`T000OBJ.obd`) include a choice box that flashes when it is
-chosen, as animation 3. The program never shows it. "Lit buttons" turns it on in ours.
+### Aim low when assigning crew
 
-### Grown-up crew members have no voice
+**Recorded.** In Edit Crew, tap from the middle of a post’s name to just below
+it. Only 16 pixels of the 24-pixel row respond. Tapping the portrait or the
+upper half of the name does nothing. The touch areas in `ASCR000.hit` appear
+to sit a few pixels too low. The port’s **Large touch areas** option makes
+the whole row respond.
 
-*Cutscenes in battles. Recorded.*
+### The melee camera is stuck looking up
 
-The name of a voice recording depends on whether the speaker is a man or a woman, and a child or an
-adult. The program looks at the sex both times, and never at the age. So the adult voices, whose names
-start with `MX` and `LX`, are on the cartridge but never play for ordinary crew members. The
-main characters have voices of their own, and are not affected.
+**Recorded.** Left and Right turn the camera by up to about five degrees
+either way. Up and Down have no effect. The vertical limits are both +1,000
+angle units. A missing minus sign on the lower limit pins the camera to the
+top of its range.
 
-Ours plays the same voices as the original. Details: [sound.md](sound.md).
+### The weapons editor leaves a letter behind
 
-### The fifth ship switches off a display
+**Recorded.** Empty a slot that held a weapon with a long name and the last
+letter can stay on screen.
 
-*Voyage. Recorded.*
+## Ships, maps and animation
 
-The number of fighters on the fifth ship uses the same animation slot (`0x53`) as one of the small
-moving displays of the cockpit. With five ships in the fleet, that display is missing.
+### One screen lights the ships on the other
 
-### A place borrows the looks of another
+**Recorded.** During a [voyage](voyage.md) and in [port](space-port.md),
+the lighting on ships and stations depends on what the other screen just drew.
+The DS transforms a light’s direction by the matrix loaded when the game sets
+the light. Both scenes set it before loading their own matrix, so they inherit
+the last one from the other screen. The star map sets its light once on entry
+and escapes the problem.
 
-*Star map (MAP3). Read.*
+### The title ship only shines after a trip to the menu
 
-The file `SP271.dat`, which says how place 271 looks, does not exist. The program does not notice, and
-uses what it read for the place before. How place 271 looks therefore depends on its neighbours.
+**Recorded.** On a cold start the highlight colours are black. The title
+screen never sets them, so the ship looks matte. Return from the title menu
+and the ship shines in the colours of whichever region the menu last showed.
 
-### The first ship does not shine
+### A fifth ship switches off a cockpit display
 
-*Title screen (TITLE). Recorded.*
+**Recorded.** During a voyage, the fifth ship’s fighter count takes animation
+slot `0x53`. One of the small moving cockpit displays uses that same slot
+and disappears.
 
-The title screen never chooses the colours of highlights. After the console was switched on they are
-all black, so the ship has none. Back from the title menu it shines, in the colours of the region
-that the menu showed, and not in those of its own.
+### Place 271 borrows its neighbour’s model
 
-### The camera of a melee cannot look up or down
+**Read.** The [star map](star-map.md) tries to load `SP271.dat`, which is
+missing. It reuses the data for the last place it loaded. The appearance of
+place 271 therefore depends on the order in which the map loads its neighbours.
 
-*Battle (GAME), in a melee. Recorded.*
+### Crowded maps speed up the fleet marker’s animation
 
-Up and down are meant to tilt the camera, by up to 1,000 units (about five degrees) either way. The program limits the
-angle to between 1,000 and 1,000: the lower limit lacks its minus sign. So the camera always goes to the
-highest angle, and both buttons do nothing. Left and right have the same limits, with the sign, and work.
+**Recorded.** The star map draws the fleet marker once per place, always at
+the same position. Each draw advances the animation.
 
-### Posts are hard to touch
+### The enemy chooses both crews’ uniforms
 
-*Edit Crew (CHREDIT). Recorded.*
+**Read.** In a melee the enemy leader determines the texture for both crews.
+It includes separate colours for each side, but your crew’s appearance changes
+with the opponent. Sharing a texture may have saved memory.
 
-Touches on a post only count from the middle of its name to a little below it, 16 pixels of the 24 that a
-post takes. The upper half of the name and the picture of the person do nothing. The file with the areas
-(`ASCR000.hit`) seems to be a few pixels too low for the chart. Ours has a switch, "Large touch areas", that makes
-the whole row count.
+### Parts of the picture arrive late
 
-### Everybody wears the enemy's uniform
+**Recorded.** A pass draws one screen. Several scenes update parts of the
+display on different passes, sometimes leaving two states visible together.
 
-*Battle, in a melee. Read.*
+| Scene | What lags behind |
+|---|---|
+| Title | Distant scenery turns one pass after the ship. |
+| Title menu | In one capture a brightness change came two scanlines late. The top two lines kept the old brightness. |
+| Star map | The national emblem changes one picture late. Buttons can too. Each layer is copied only on one screen’s turn. |
+| Voyage | The colours pulsing on ships trail by one picture. |
+| Database | Buttons and signs trail by one pass. |
+| Battle results | The list, its buttons and the panels above it trail by one pass. |
+| Module editor | The module name follows the rest of its description one pass later. |
+| Weapon and fighter editors | The old model briefly wears the next model’s texture. The port avoids this texture mix-up. |
 
-Both crews are drawn with one texture, which is chosen by the enemy's leader. It has colours for both sides, but the
-look of the player's crew depends on whom they fight. This may be a choice, to save memory.
+### Shortening a route leaves the old destinations in memory
 
-## Hardly visible
+**Recorded.** Undo the end of a route and the game moves the end marker.
+Entries beyond it survive. Scripts can still read them, so the port keeps
+them too.
 
-### Sounds from the wrong place
+## Cutscenes and sound
 
-*Battle. Recorded.*
+### Adult crew voices sit unused on the cartridge
 
-The loudness of a sound depends on the distance from the camera. While the small view shows the target in the corner of the upper
-screen, the program leaves the target's position at that of its little stage. Sounds and effects of the target
-in that moment come from there, and not from where the ship is.
+**Recorded.** To choose a generic battle voice, the game needs the speaker’s
+sex and age. It reads sex twice. Ordinary crew members never get the adult
+recordings whose names begin with `MX` or `LX`. Main characters have their
+own recordings. The port follows the original [voice selection](sound.md).
 
-### The brightness changes in the middle of the picture
+### The target’s sound follows its close-up
 
-*Title menu (TITMENU). Recorded.*
+**Recorded.** In battle the upper screen sometimes shows a small view of the
+target in one corner. While that view is active, the game leaves the target
+at the position used to stage the close-up. Its effects originate there too.
+Since sound volume depends on distance from the camera, the move can change
+how loud the ship sounds.
 
-In one of the pictures compared, the brightness of the screens changes two lines too late, so the
-top two lines still have the old one.
+### The upper screen can make a model below move twice as fast
 
-### Pictures that are late
+**Recorded.** Each screen has its own cast. The game reads the motion list
+for the screen it’s drawing but always advances the lower screen’s models.
+A lower model can advance twice if its counterpart above also has a motion.
+The upper models never advance. See [cutscenes](cutscenes.md).
 
-*Several scenes. Recorded.*
+### A stationary camera drifts past the end of its file
 
-- The emblem of a nation on the star map changes one picture late, and its buttons can too. Each plane
-  is copied to the screen only on the passes of one of the screens.
-- The colours that pulse on ships during a voyage are one picture late.
-- Buttons and signs in the database (LIBRARY) show one pass late.
-- The list with its buttons after a battle (RESULT) shows one pass late, and so do the panels above it.
-- On the screen for modules (SHIPEDIT), the name of the chosen module is one pass behind the rest of its description.
-- On the screen for weapons (WEPEDIT), an old model is drawn once with the texture of the next one. Ours does not copy this.
-- On the same screen, the last letter of a long name stays after the slot is emptied.
-- On the screen for fighters (CVEDIT), plus still works when it looks off because the ship has no room. The player pays for
-  fighters that never take part in a battle.
-- On the same screen, a ship whose fighters the player has no blueprint of seems to have none, and Finish removes them.
-- On the same screen, an old model is drawn once with the texture of the next one, too. Ours does not copy this.
-- What is far away on the title screen (TITLE) turns one pass later than the ship.
+**Recorded.** Thirty-five camera files, including `CAM29029`, contain one
+entry with no time. The game reads beyond the file looking for the next entry
+and slowly steers towards whatever it finds in memory. The drift shows up in
+script segments 20 and 189. The port holds the camera still.
 
-### Turning forwards falls one step short
+### A forward turn falls one unit short
 
-*Cutscenes. Recorded.*
+**Recorded.** When the camera picks the shorter path between angles, the
+forward calculation subtracts from `0xffff` instead of `0x10000`. It loses
+one unit in a full turn of 65,536. Backward turns are accurate.
 
-To turn a camera from one angle to another, the program looks for the shorter way. Backwards it is
-right. Forwards it is one unit short, of 65,536 in a full turn. It subtracts from `0xffff` where
-`0x10000` is right.
+### Simultaneous events and missing particles
 
-### Models move because of the wrong cast
+**Read.** When several cutscene events share a time, only the first fires.
+A separate problem can cut an effect short. Some effects refer to a shape
+that doesn’t exist. The search for a free particle slot fails and the rest
+of the effect disappears with it.
 
-*Cutscenes. Recorded.*
+### A single gate selection can request five sounds
 
-Each screen has a cutscene with its own cast. Whichever screen is drawn, the program advances the models
-of the *lower* one. It takes the list of which ones move from the screen that it draws. A model of
-the lower screen therefore moves at double speed if the model with the same number above has a
-motion, and those above never move.
+**Recorded.** Choose a system on the [galaxy map](void-gates.md) and the
+game requests the same sound once per list row, up to five times in one picture.
 
-### Cameras that read past the end of their file
+### A discarded fade and four silent effects
 
-*Cutscenes. Recorded.*
+**Read.** A script can specify a fade when it starts a recording. The game
+passes the value along but never uses it. Sound effects 25–28 have a separate
+restriction. Their collection is loaded only during battles, so requests
+elsewhere fall silent.
 
-35 camera files, such as `CAM29029`, have only one entry, without a time. The program looks for the next
-one, reads past the end of the file, and drifts slowly towards whatever is in memory there. It
-shows in segments 20 and 189 of the script.
+## Scripts and saves
 
-Ours holds the camera still instead.
+### A missing number blocks the rest of a page’s commands
 
-### Only one thing can happen at a time
+**Read and recorded.** In segments 53 and 54, the command `\c,8` lacks a
+required number. The program never advances past it. Later commands on that
+page have no effect.
 
-*Cutscenes. Read.*
+### The letter “i” can hide a command
 
-If a cutscene has several events for the same moment, only the first happens.
+**Interpreter.** Commands start with `[`. The [script engine](script-engine.md)
+looks for that byte in text where each character occupies two bytes. The second
+byte of “i” happens to match `[`. If a command immediately follows the letter,
+the scanner can miss it.
 
-### Particles that never start
+### Six script segments give the wrong number of choices
 
-*Effects of cutscenes. Read.*
+**Read.** Six segments declare the wrong number of options. The game counts
+the options itself, so the discrepancy does no harm.
 
-Some effects name a shape that does not exist. The program then searches for a free place for the
-particle in vain, and the rest of the effect does not appear either.
+### A damaged save can pass the checksum
 
-### The fleet is drawn many times
+**Read.** The [save format](saving.md) reserves 32 bits for a checksum that
+uses only eight. Random damage has roughly a one-in-256 chance of passing
+the check. The game then trusts the contents.
 
-*Star map. Recorded.*
+### Settings wait for the next save
 
-The sign for the player's fleet is drawn once for each place on the map, always at the same spot. Its
-animation also advances each time.
+**Read.** Done closes the settings screen without writing to the card. Switch
+off before saving the game and the changes are gone. This may be deliberate.
 
-### Choosing a gate is heard several times
+## Traces of development
 
-*Map of the galaxy. Recorded.*
+- The cartridge includes the names of all 2,096 script variables in
+  `SpaceShip.h`. Those names helped us interpret the scripts.
+- After the last string in the script file come the Japanese names of all
+  945 groups and labels for cutscenes, characters, sound effects and music.
+- Cutscene event 3 can start music. No cutscene uses it. The script engine
+  also supports conditional menu options that no script uses.
+- The game fades 16 colours for portraits that never appear.
+- Ships of the same type each load a separate copy of the same texture.
+- The encounter screen prepares 100 specks of dust and never draws them.
+  It also reads the direction keys and discards the result.
 
-Choosing a star system asks for the same sound effect once for each line of the list, all in the same picture. Up to five are
-asked for at once.
+## Things that looked like bugs
 
-### A fade that does nothing
-
-*Sound. Read.*
-
-Scripts can start a recording with a fade. The number is passed on, and nothing uses it.
-
-### Four silent effects
-
-*Sound. Read.*
-
-Sound effects 25 to 28 are in a collection that is only in memory during battles. Anywhere else,
-asking for them does nothing.
-
-## Mistakes in the scripts and files
-
-### A code without its number
-
-*Segments 53 and 54. Read, and the behaviour of the code was recorded.*
-
-The code `\c,8` stands there without the number that it needs. The program never moves past it, so the
-later codes of that page do not act.
-
-### The letter "i" can hide a command
-
-*All scripts. Read, and checked by running the original interpreter.*
-
-Commands start with `[`. The program looks for that byte, but a character of text has two bytes, and
-the second one of "i" happens to be the same as `[`. If a command follows an "i" directly, the
-program can miss it.
-
-### Choices that are counted wrong
-
-*Six segments. Read.*
-
-The script says how many choices follow, and in six segments the number is wrong. It does no harm,
-because the program counts for itself.
-
-### Leftovers in the route
-
-*Star map. Recorded.*
-
-When the player takes back the end of a route, the entries behind the new end stay in the list. Scripts can
-still read them, so ours keeps them too.
-
-## Saving
-
-### One damaged save in 256 passes as intact
-
-*Read.*
-
-Saves are protected by a checksum of only eight bits, stored in 32. Damage at random therefore goes
-unnoticed once in 256 times, and the program then trusts everything in the file.
-
-### Settings are lost without a save
-
-*Read.*
-
-Done in the settings does not write anything to the card. The settings go there with the next save, and are gone
-if the console is switched off before that. This may be deliberate.
-
-## Left behind by the developers
-
-These are no bugs, but good material.
-
-- The names of all 2,096 script variables are on the cartridge, in `SpaceShip.h`. Much of what we know
-  comes from them.
-- After the last string of the script file come the Japanese names of all 945 script groups, and labels
-  for cutscenes, characters, sound effects, and music.
-- Cutscenes can start music with event 3, but none does.
-- A choice can have a condition for being offered, but no script uses that.
-- The original fades 16 colours for portraits that nothing shows.
-- Ships of the same type each load their own copy of the same texture.
-- The screen before a battle prepares 100 specks of dust and never draws them. It also listens to the direction keys, but
-  nothing uses the result.
-
-## Looked like bugs, but are not
-
-- **Colours that alternate.** Each picture is shown twice: as the 3D hardware draws it, and as a copy
-  with fewer colours. The background of the star map alternates between 12 and 8 of 255 in blue.
-  This comes from showing 3D on both screens, for which the DS has only one 3D engine.
-- **Thin lines on the star map.** The classic OpenGL renderer of melonDS draws them thinner than the DS rules
-  for edges ask for. See [rendering.md](rendering.md).
-- **A white screen forever after loading.** Loading a finished game from a space port hangs in TEXT. We only
-  got there by changing the memory. A real save of a finished game is at place `0x1cf`, and
-  the list refuses to load that one from a port. The developers seem to have known.
-- **A white screen with five different ships.** The voyage did not load with such a fleet. It was made by
-  changing a save state, with a ship taken from an enemy, so this may never happen in the game. Not
-  looked into.
-- **A silent space port after loading.** A save remembers the number of the music. The original always stores it.
-  Ours did not before it had sound, so those saves stay silent until the space port opens, in the
-  original as well.
+- **Alternating colours.** The DS has one 3D engine for two screens. Each
+  picture appears twice, first as drawn and then as a copy with fewer colours.
+  The star map background alternates between blue values of 12 and 8 out of 255.
+- **Thin lines on the star map.** The classic OpenGL renderer in melonDS
+  draws them thinner than the DS edge rules specify. See [rendering](rendering.md).
+- **A white screen after loading a completed game.** We forced this by changing
+  memory. Loading from a spaceport hung in dialogue. A real completed save
+  places the fleet at `0x1cf`, which the original spaceport load menu rejects.
+- **A white screen with five different ships.** A voyage failed to load with
+  a fleet assembled by editing a save state to include an enemy ship. We
+  haven’t established whether a legal fleet can reproduce it.
+- **A silent spaceport after loading.** The original stores the music number
+  in every save. Early versions of the port, before sound support, omitted
+  it. Load one of those saves in either version and the music stays silent
+  until the spaceport opens.
