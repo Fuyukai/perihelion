@@ -155,6 +155,7 @@ put into a script as well. It loads again when files have changed meanwhile, unl
   panel of a variable, "set" and "checked" lead to the first of those places.
 - **unfold** behind a `call` shows the called script below it, and **unfold chain** does so for all scripts of the
   folder that follow, once each. Comments and labels can be written there, too.
+  Each one stands in a box of its own colour, with a line at its end that says which script goes on.
 - **Text** searches everything: what the player reads, commands, comments, and the files beside the scripts. The filter narrows
   it to one of the first three. Words are found as they stand, in capitals or not, also where a sentence or a comment goes on in
   the next line. Between slashes, they are a pattern: `/vladykin.s (forces|men)/`. Colours and `▼` do not count as text.
