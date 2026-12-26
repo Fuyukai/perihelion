@@ -25,6 +25,7 @@ nav { display: flex; flex-direction: column; min-height: 0; border-right: 1px so
 
 main { overflow: auto; padding: 0 0 40vh; background: var(--pane) }
 main h1 { font-size: 17px; margin: 0; padding: 10px 20px; position: sticky; top: 0; background: var(--pane); border-bottom: 1px solid var(--line); z-index: 1 }
+main h1 { display: flex; align-items: baseline; gap: 10px; white-space: nowrap } main h1 .fold { margin: 0 } main h1 > :first-child { overflow: hidden; text-overflow: ellipsis }
 .line { display: grid; grid-template-columns: 58px minmax(0, 1fr); font: 13.5px/1.55 ui-monospace, "DejaVu Sans Mono", monospace }
 .line > a { color: var(--dim); text-align: right; padding-right: 12px; user-select: none } .line > a:hover { color: var(--go) }
 .line > span { white-space: pre-wrap; overflow-wrap: anywhere } .line:hover { background: var(--bg) } .line.on { background: var(--gobg) }
@@ -123,6 +124,7 @@ function readScripts() {
     const id = lines.map(line => line.match(/^script (\w+)/)).find(Boolean)?.[1];
     if (!id) continue;
     const title = lines[0].startsWith('//') ? lines[0].slice(2).trim() : path.slice(8, -4);
+    const about = above(lines, startOf(lines)).text;
     /* The segments by number, and the numbers by label. */
     const segments = new Map(), labels = new Map(), calls = [], branches = [], open = [];
     lines.forEach((line, at) => {
@@ -137,7 +139,7 @@ function readScripts() {
       segments.set(+start[2], { line: at + 1, label: start[3] });
       if (start[3]) labels.set(start[3], +start[2]);
     });
-    scripts.set(+id, { id: +id, number: id, path, title, lines, segments, labels, calls, branches, callers: new Map(), group: path.split('/')[1] });
+    scripts.set(+id, { id: +id, number: id, path, title, about, lines, segments, labels, calls, branches, callers: new Map(), group: path.split('/')[1] });
     lines.forEach((line, at) => {
       if (!/[A-Z]/.test(line)) return;
       const [content] = split(line);
@@ -250,14 +252,14 @@ async function load() {
 /* The list on the left. */
 const FILTERS = {
   variables: { all: ['All variables', () => true], guess: ['Guesses', known => known.about.startsWith(GUESS)], named: ['Named or described', known => known.name !== known.original || known.about], unnamed: ['Without a name of yours, in use', known => known.name === known.original && known.uses.length] },
-  scripts: { all: ['All scripts', () => true], mine: ['With comments of yours', known => known.lines.some((line, at) => at && /^\s*\/\//.test(line))] },
+  scripts: { all: ['All scripts', () => true], described: ['With a description', known => known.about], bare: ['Without a description', known => !known.about], mine: ['With comments of yours', known => known.lines.some((line, at) => at && /^\s*\/\//.test(line))] },
 };
 
 function entries() {
   const words = $('search').value.toLowerCase().split(/\s+/).filter(Boolean);
   const passes = FILTERS[shown][$('filter').value]?.[1] ?? (() => true);
   const has = text => words.every(word => text.toLowerCase().includes(word));
-  if (shown === 'scripts') return [...scripts.values()].filter(known => passes(known) && has(known.title + ' ' + known.number)).sort((one, other) => one.title.localeCompare(other.title));
+  if (shown === 'scripts') return [...scripts.values()].filter(known => passes(known) && has(known.title + ' ' + known.number + ' ' + known.about)).sort((one, other) => one.title.localeCompare(other.title));
   return variables.filter(known => passes(known) && has(known.name + ' ' + known.original + ' ' + known.about)).sort((one, other) => other.uses.length - one.uses.length);
 }
 
@@ -268,7 +270,7 @@ function drawList() {
   $('search').placeholder = 'Search  ( / )';
   const found = entries();
   $('list').innerHTML = found.slice(0, 600).map(known => shown === 'scripts'
-    ? '<button class="entry' + (known.id === script ? ' on' : '') + '" data-script="' + known.id + '" title="' + escape(known.path) + '">' + escape(known.title) + '<small>' + known.number + '</small></button>'
+    ? '<button class="entry' + (known.id === script ? ' on' : '') + '" data-script="' + known.id + '" title="' + escape(known.path) + '">' + escape(known.title) + '<small>' + known.number + (known.about ? ' · ' + escape(known.about) : '') + '</small></button>'
     : '<button class="entry' + (known.name === variable ? ' on' : '') + '" data-variable="' + known.name + '"><code' + (known.about.startsWith(GUESS) ? ' class="guess"' : '') + '>' + known.name + '</code><small>' + plural(known.uses.length, 'use') + (known.about ? ' · ' + escape(known.about) : '') + '</small></button>').join('')
     + '<p class="dim">' + (found.length > 600 ? 'The first 600 of ' + found.length : found.length + ' found') + '</p>';
 }
@@ -286,9 +288,9 @@ function drawChain() {
   const row = ({ known, depth, sign, isOther }) => {
     const found = key && !isOther ? tested(known, key) : [];
     const hit = isValue && found.find(([from, to]) => +wanted >= from && +wanted <= to);
-    const isOff = wanted && !(isValue ? hit : (known.title + ' ' + known.number).toLowerCase().includes(wanted));
+    const isOff = wanted && !(isValue ? hit : (known.title + ' ' + known.number + ' ' + known.about).toLowerCase().includes(wanted));
     const values = found.length ? key + ' ' + ranges(found) : '';
-    return '<button class="entry' + (known.id === script ? ' on' : '') + (isOff ? ' off' : '') + '" style="padding-left:' + (8 + depth * 14) + 'px" data-script="' + known.id + '" data-chain="1"' + (hit ? ' data-at="' + hit[2] + '"' : '') + ' title="' + escape(known.path + (values && '\n' + values)) + '"><span class="dim">' + sign + '</span> ' + (isOther ? '<span class="dim">' + escape(known.title) + '</span>' : escape(depth && known.title.startsWith(prefix) ? known.title.slice(prefix.length) : known.title)) + (values && '<small>' + escape(values) + '</small>') + '</button>';
+    return '<button class="entry' + (known.id === script ? ' on' : '') + (isOff ? ' off' : '') + '" style="padding-left:' + (8 + depth * 14) + 'px" data-script="' + known.id + '" data-chain="1"' + (hit ? ' data-at="' + hit[2] + '"' : '') + ' title="' + escape([known.path, known.about, values].filter(Boolean).join('\n')) + '"><span class="dim">' + sign + '</span> ' + (isOther ? '<span class="dim">' + escape(known.title) + '</span>' : escape(depth && known.title.startsWith(prefix) ? known.title.slice(prefix.length) : known.title)) + (values && '<small>' + escape(values) + '</small>') + (known.about && '<small>' + escape(known.about) + '</small>') + '</button>';
   };
   $('list').innerHTML = [...first.callers].map(([id, line]) => link(scripts.get(id), line)).join('') + (first.callers.size ? '<h2>calls</h2>' : '')
     + rows.map(row).join('')
@@ -399,10 +401,12 @@ function below(lines, number) {
   return number;
 }
 
-/* The comment right above a line, and the number of its first line. */
+const startOf = lines => lines.findIndex(line => line.startsWith('script ')) + 1;
+
+/* The comment right above a line, and the number of its first line. The title of a script is not a part of it. */
 function above(lines, number) {
   let first = number;
-  while (first > 1 && /^\s*\/\//.test(lines[first - 2])) first--;
+  while (first > 2 && /^\s*\/\//.test(lines[first - 2])) first--;
   return { first, text: lines.slice(first - 1, number - 1).map(line => line.trim().slice(2).trim()).join('\n') };
 }
 
@@ -412,10 +416,11 @@ function drawScript(at, path = '') {
   if (!known) return;
   const place = main.scrollTop;
   const isOpen = [...unfolded].some(path => path.startsWith(script + '.'));
-  main.innerHTML = '<h1>' + escape(known.title) + ' <span class="dim code">' + known.number + '</span>'
-    + (next(known).length ? ' <a class="fold" data-all="unfold" title="Shows the scripts of this group below the calls that lead to them">unfold the chain</a>' : '')
+  main.innerHTML = '<h1><span title="' + escape(known.title) + '">' + escape(known.title) + '</span> <span class="dim code">' + known.number + '</span>'
+    + ' <a class="fold" data-describe="1">' + (known.about ? 'change description' : '+ description') + '</a>'
+    + (next(known).length ? ' <a class="fold" data-all="unfold" title="Shows the scripts of this group below the calls that lead to them">unfold chain</a>' : '')
     + (isOpen ? ' <a class="fold" data-all="fold">fold all</a>' : '')
-    + (known.branches.length || isOpen ? ' <a class="fold" data-all="close" title="Hides what is inside of each if, else, and loop. Branches with an unfolded script stay open">collapse branches</a> <a class="fold" data-all="open">expand branches</a>' : '') + '</h1>' + drawBlock(known, '');
+    + (known.branches.length || isOpen ? ' <a class="fold" data-all="close" title="Hides what is inside of each if, else, and loop. Branches with an unfolded script stay open">collapse</a> <a class="fold" data-all="open" title="Opens all branches">expand</a>' : '') + '</h1>' + drawBlock(known, '');
   main.querySelectorAll('.block').forEach(hideClosed);
   main.scrollTop = place;
   if (at) goTo(path, at);
@@ -549,10 +554,11 @@ function drawLine(known, number, path) {
   const isMine = !content.trim() && comment && number > 1;
   const text = isMine ? content + '<span class="mine" data-write="' + number + '">' + escape(comment.slice(2).trim()) + '</span>' : drawContent(content, known) + '<span class="dim">' + escape(comment) + '</span>' + (call < 0 || unfolded.has(within(path, known, call)) ? '' : '<a class="fold" data-fold="' + within(path, known, call) + '" title="Show the script below this line">unfold</a>');
   const start = content.match(SEGMENT), help = helpOn(content);
-  const tools = !line.trim() || isMine || number === 1 || line.startsWith('script ') ? '' : '<div class="tools">'
+  const word = line.startsWith('script ') ? 'description' : 'comment';
+  const tools = !line.trim() || isMine || number === 1 ? '' : '<div class="tools">'
     + (start ? '<button data-name="' + number + '">' + (start[3] ? 'Change label' : '+ label') + '</button>' : '')
-    + '<button data-write="' + number + '">' + (above(known.lines, number).text ? 'Change comment' : '+ comment') + '</button></div>';
-  return '<div class="line" data-line="' + number + '"><a data-write="' + number + '" title="Write a comment above this line">' + number + '</a>' + (hides ? '<a class="branch" data-branch="' + number + '" title="Collapse or expand this branch. With Shift, all inside of it follow"></a>' : '') + '<span' + (help ? ' title="' + escape(help) + '"' : '') + '>' + text + (hides ? '<a class="more" data-branch="' + number + '">… ' + plural(hides, 'line') + '</a>' : '') + '</span>' + tools + '</div>';
+    + '<button data-write="' + number + '">' + (above(known.lines, number).text ? 'Change ' : '+ ') + word + '</button></div>';
+  return '<div class="line" data-line="' + number + '"><a data-write="' + number + '" title="' + (number <= startOf(known.lines) ? 'Describe this script' : 'Write a comment above this line') + '">' + number + '</a>' + (hides ? '<a class="branch" data-branch="' + number + '" title="Collapse or expand this branch. With Shift, all inside of it follow"></a>' : '') + '<span' + (help ? ' title="' + escape(help) + '"' : '') + '>' + text + (hides ? '<a class="more" data-branch="' + number + '">… ' + plural(hides, 'line') + '</a>' : '') + '</span>' + tools + '</div>';
 }
 
 function drawNaming(line, number) {
@@ -561,7 +567,7 @@ function drawNaming(line, number) {
 }
 
 function drawWriting(lines, number) {
-  return '<div class="write" data-by="' + number + '"><textarea id="words" rows="2" placeholder="A comment above this line. Ctrl+Enter saves, Escape leaves it.">' + escape(above(lines, number).text) + '</textarea><div><button class="main" id="keep">Save</button><button id="leave">Cancel</button></div></div>';
+  return '<div class="write" data-by="' + number + '"><textarea id="words" rows="2" placeholder="' + (number === startOf(lines) ? 'What this script is for.' : 'A comment above this line.') + ' Ctrl+Enter saves, Escape leaves it.">' + escape(above(lines, number).text) + '</textarea><div><button class="main" id="keep">Save</button><button id="leave">Cancel</button></div></div>';
 }
 
 /* The variable on the right. */
@@ -664,7 +670,8 @@ async function saveVariable(how) {
 
 async function saveComment() {
   const { of, line } = writing, known = scripts.get(of);
-  const isDone = await run([{ comment: { script: known.number, line, text: $('words').value, expect: known.lines[line - 1].trim() } }]);
+  const text = $('words').value;
+  const isDone = await run([line === startOf(known.lines) ? { describe: { name: known.number, about: text } } : { comment: { script: known.number, line, text, expect: known.lines[line - 1].trim() } }]);
   if (!isDone) return;
   writing = null;
   await load();
@@ -697,7 +704,7 @@ function write(place) {
   if (!mayLeave(['script'])) return;
   const { lines } = scripts.get(place.of);
   const at = below(lines, place.line);
-  if (at > lines.length || lines[at - 1].startsWith('script ')) return;
+  if (at > lines.length) return;
   writing = { ...place, line: at };
   naming = null;
   drawScript();
@@ -753,7 +760,7 @@ function restore() {
 }
 
 addEventListener('click', event => {
-  const target = event.target.closest('[data-show], [data-variable], [data-script], [data-write], [data-name], [data-jump], [data-fold], [data-branch], [data-all], [data-save], #keep, #keep-label, #leave, #label_exits, #tidy, #compile');
+  const target = event.target.closest('[data-show], [data-variable], [data-script], [data-write], [data-describe], [data-name], [data-jump], [data-fold], [data-branch], [data-all], [data-save], #keep, #keep-label, #leave, #label_exits, #tidy, #compile');
   if (!target || busy) return;
   const { show: kind, variable: wanted, script: id, at, write: number, name: named, jump: goal, fold: key, branch, all, save } = target.dataset;
   const block = target.closest('[data-of]')?.dataset;
@@ -763,6 +770,7 @@ addEventListener('click', event => {
   else if (id && target.dataset.chain) follow(+id, at && +at);
   else if (id) openScript(+id, at && +at);
   else if (number) write(place(number));
+  else if (target.dataset.describe) { write({ path: '', of: script, line: startOf(scripts.get(script).lines) }); main.scrollTop = 0 }
   else if (named) name(place(named));
   else if (goal) jump(place(target.closest('.line').dataset.line), place(goal));
   else if (key) fold(key);

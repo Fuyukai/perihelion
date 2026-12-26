@@ -27,6 +27,26 @@ pub fn describe(sources: &mut Sources, name: &str, about: &str) -> Result<(), De
     Ok(())
 }
 
+/// Says what a script is for, below its title. An empty text removes the description.
+pub fn describe_script(sources: &mut Sources, script: u16, about: &str) -> Result<(), DecompError> {
+    let (path, source) = find_script(sources, script)?;
+    let lines: Vec<&str> = source.lines().collect();
+    let start = lines.iter().position(|line| line.starts_with("script "));
+    let start = start.ok_or_else(|| DecompError::Incomplete(format!("{path} has no start")))?;
+
+    // The title is the first line, and has to stay.
+    let title = lines[..start]
+        .first()
+        .map_or(0, |line| usize::from(line.starts_with("//")));
+    let (title, rest) = lines.split_at(title);
+    let title: String = title.iter().map(|line| format!("{line}\n")).collect();
+
+    let path = path.to_owned();
+    let changed = title.clone() + &with_comment(rest, start - title.lines().count(), about);
+    sources.insert(path, changed);
+    Ok(())
+}
+
 /// Writes a comment above a line of a script, in place of the one that is there. An empty text
 /// removes it.
 ///
@@ -120,6 +140,18 @@ mod tests {
         describe(&mut sources, "SF_B", "").unwrap();
         assert!(sources[VARIABLES].ends_with("= 0\n1 number SF_B = 3\n"));
         assert!(describe(&mut sources, "SF_C", "").is_err());
+    }
+
+    #[test]
+    fn descriptions_of_scripts_leave_the_title() {
+        let mut sources = sources();
+        describe_script(&mut sources, 0x10, "One.\nTwo.").unwrap();
+        describe_script(&mut sources, 0x10, "Three.\nFour.").unwrap();
+        let start = "// Name\n// Three.\n// Four.\nscript 0x010 \"a\"\n\n+0:\n";
+        assert!(sources["scripts/a.txt"].starts_with(start));
+
+        describe_script(&mut sources, 0x10, "").unwrap();
+        assert!(sources["scripts/a.txt"].starts_with("// Name\nscript "));
     }
 
     #[test]

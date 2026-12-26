@@ -6,8 +6,8 @@ use std::{
 
 use clap::Subcommand;
 use perihelion_decomp::{
-    DecompError, Sources, compile, decompile, describe, label_exits, read_sources, rename,
-    rename_value, tidy, write_comment, write_label,
+    DecompError, Sources, compile, decompile, describe, describe_script, label_exits, read_sources,
+    rename, rename_value, tidy, write_comment, write_label,
 };
 use perihelion_script::{Phrasing, Script};
 
@@ -43,11 +43,11 @@ pub enum Action {
         #[arg(long)]
         value: Option<u16>,
     },
-    /// Says what a variable is for.
+    /// Says what a variable or a script is for.
     Describe {
         /// Directory with the files.
         directory: PathBuf,
-        /// Name of the variable.
+        /// Name of the variable, or number of the script.
         name: String,
         /// The description. Without it, there is none afterwards.
         #[arg(default_value = "", allow_hyphen_values = true)]
@@ -115,7 +115,11 @@ impl Action {
                 name,
                 about,
             } => change(original, &directory, |sources| {
-                describe(sources, &name, &about)
+                // Names of variables do not start with a digit.
+                match crate::parse_group(&name) {
+                    Ok(script) => describe_script(sources, script, &about),
+                    Err(_) => describe(sources, &name, &about),
+                }
             }),
             Self::Comment {
                 directory,

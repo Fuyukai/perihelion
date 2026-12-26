@@ -18,7 +18,7 @@ mod tokens;
 mod variables;
 mod writer;
 
-pub use annotate::{describe, write_comment};
+pub use annotate::{describe, describe_script, write_comment};
 pub use comments::comments;
 pub use error::DecompError;
 pub use file::{Branch, Exit, Group, Label, ScriptFile, Segment, Variable};

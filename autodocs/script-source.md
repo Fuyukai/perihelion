@@ -65,6 +65,9 @@ a comment on its own line, and the same one for a comment at the end of a line. 
 about the first segment inside. What the decompiler itself writes at the ends of lines is left out (`comments.rs` writes
 the scripts again to know it), so a comment there with exactly such a text is not shown.
 
+Comments between the title of a script, its first line, and `script` say what the whole script is for. The debugger shows
+them above its first segment. `describe . 0x0d7 "Text"` writes them, and removes them without a text.
+
 `comment . 0x0d7 8 "Text"` writes a comment above line 8 of a script, in place of the one that stands there. Without a
 text it removes that one. `--expect` has the line as the caller knows it: if the file has changed since, nothing is written.
 
@@ -95,9 +98,10 @@ put into a script as well. It loads again when files have changed meanwhile, unl
   the end of the script before it, `↳` is a branch, and `·` is a script of another folder. Where one variable chooses
   between the scripts, such as `FORCED_EVENT`, the list says which values each one tests for, and a number in the search
   finds the test for it.
-- **unfold** behind a `call` shows the called script below it, and **unfold the chain** does so for all scripts of the
+- **+ description** beside the title says what a script is for. The lists show and search it, and a filter finds scripts without one.
+- **unfold** behind a `call` shows the called script below it, and **unfold chain** does so for all scripts of the
   folder that follow, once each. Comments and labels can be written there, too.
-- The arrow beside an `if`, `else`, or `loop` collapses it. With Shift, everything inside follows. **collapse branches** does
+- The arrow beside an `if`, `else`, or `loop` collapses it. With Shift, everything inside follows. **collapse** does
   it for the whole page, except around unfolded scripts. Going to a line opens what it is in.
 
 The page is `crates/tool/src/edit.html`, and `edit.rs` serves it. The page reads the notation on its own, but only to show it.
