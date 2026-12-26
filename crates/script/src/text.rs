@@ -132,6 +132,32 @@ impl TextPart {
         parts
     }
 
+    /// Returns the variable that the element sets.
+    pub const fn target(&self) -> Option<Operand> {
+        match self {
+            Self::ChoiceStart { result, .. } => Some(*result),
+            Self::Command(command) => command.target(),
+            _ => None,
+        }
+    }
+
+    /// Returns the values that the element uses.
+    pub fn sources(&self) -> Vec<Operand> {
+        match self {
+            Self::Number(value)
+            | Self::CharacterName(value)
+            | Self::ShipName(value)
+            | Self::Window(value)
+            | Self::Shake(value)
+            | Self::ChoiceStart { count: value, .. }
+            | Self::Pause { steps: value, .. } => vec![*value],
+            Self::Pictures(values) => values.to_vec(),
+            Self::RecordedMusic { ends, recording } => vec![*ends, *recording],
+            Self::Command(command) => command.sources(),
+            _ => Vec::new(),
+        }
+    }
+
     /// Parses one bracketed code, brackets included.
     pub fn from_code(body: &[u8]) -> Option<Self> {
         let mut arguments = Arguments::new(body);

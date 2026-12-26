@@ -283,6 +283,42 @@ impl Command {
         }
     }
 
+    /// Returns the values that the command uses.
+    pub fn sources(&self) -> Vec<Operand> {
+        match *self {
+            Self::Assign { value, .. }
+            | Self::PlayMusicFrom(value)
+            | Self::SetParameter { value, .. }
+            | Self::PrepareEnemies(value) => vec![value],
+            Self::Compute { left, right, .. } => vec![left, right],
+            Self::ReadTable { row, column, .. } => vec![row, column],
+            Self::WriteTable {
+                value, row, column, ..
+            } => vec![value, row, column],
+            Self::CopyPartyRow { from, to } => vec![from, to],
+            Self::QueueBattleEffect(values) => values.to_vec(),
+            Self::LoadArea { selector, area } => vec![selector, area],
+            Self::ReadNative {
+                selector, index, ..
+            } => vec![selector, index],
+            Self::WriteNative {
+                selector,
+                first,
+                second,
+                record,
+            } => [selector, first, second]
+                .into_iter()
+                .chain(record)
+                .collect(),
+            Self::UpdateUnlocks([category, _, value, unused]) => vec![category, value, unused],
+            Self::PlayMusic(_)
+            | Self::StopMusic { .. }
+            | Self::PlayRecording(_)
+            | Self::StopRecording
+            | Self::Ignored(_) => Vec::new(),
+        }
+    }
+
     /// Parses one bracketed command.
     pub(crate) fn parse(body: &[u8]) -> Option<Self> {
         let kind = *body.get(2)?;

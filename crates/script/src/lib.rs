@@ -7,6 +7,7 @@
 
 mod command;
 mod engine;
+mod index;
 mod labels;
 mod listing;
 mod names;
@@ -18,6 +19,7 @@ mod text;
 
 pub use command::{BinaryOp, Command, NativeField, Operand, Table};
 pub use engine::{Effect, Engine, Next, ScriptFault, ScriptHost, Step, StepReason};
+pub use index::{Cell, Index, Site, SitePart, Uses};
 pub use labels::{Character, CutsceneFiles, Labels};
 pub use listing::Listing;
 pub use names::{ColumnNames, RowNames, SpeakerNames, VariableNames, read_name, table_behind};

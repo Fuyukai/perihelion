@@ -47,6 +47,7 @@
 | [tools/upgrade_state.py](tools/upgrade_state.py) | Converts old save states for melonDS 1.1 |
 | [tools/drive_page.py](tools/drive_page.py) | Tries the debugger page in a browser |
 | [tools/melon](tools/melon/README.md) | Runs the original in melonDS from a script: screenshots, memory, traces |
+| [tools/index_check.py](tools/index_check.py) | Compares the index of the scripts with a text search of their listings |
 | [tools/script_oracle.py](tools/script_oracle.py) | Runs the original interpreter for comparison |
 | [tools/battle_trace.py](tools/battle_trace.py) | Condenses a trace of the original's battle |
 | [tools/config_trace.py](tools/config_trace.py) | Condenses a trace of the original's settings |

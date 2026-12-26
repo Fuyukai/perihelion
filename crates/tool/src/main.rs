@@ -43,7 +43,7 @@ use perihelion_game::GameData;
 use perihelion_rom::Rom;
 use perihelion_savestate::Memory;
 use perihelion_script::{
-    Engine, Listing, Next, Phrasing, Scene, Script, SpeakerNames, VariableNames,
+    Engine, Index, Listing, Next, Phrasing, Scene, Script, SpeakerNames, VariableNames,
 };
 
 use crate::emulated::EmulatedHost;
@@ -133,6 +133,11 @@ enum Action {
         /// Group numbers, in decimal or prefixed hexadecimal.
         #[arg(required = true, value_parser = parse_group)]
         groups: Vec<u16>,
+    },
+    /// Prints where scripts set, test, and read variables, with one place on each line.
+    Uses {
+        /// Names of the variables, or none for all of them.
+        names: Vec<String>,
     },
     /// Replays a trace of the original's dialogue scene, for comparison.
     Dialogue {
@@ -275,6 +280,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 println!("{}", Listing::new(&script, &phrasing, group));
             }
         }
+        Action::Uses { names: wanted } => print_uses(&script, &names, &wanted),
         Action::Dialogue {
             trace,
             segment,
@@ -335,6 +341,34 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
 
     Ok(())
+}
+
+/// Prints the uses of the wanted variables, or of all if none are named.
+fn print_uses(script: &Script, names: &VariableNames, wanted: &[String]) {
+    let index = Index::new(script);
+    let count = u16::try_from(script.variables().len()).unwrap_or(u16::MAX);
+
+    for id in 0..count {
+        let name = names.get(id).unwrap_or_default();
+        let Some(uses) = index.variable(id) else {
+            continue;
+        };
+        if !wanted.is_empty() && !wanted.iter().any(|wanted| wanted == name) {
+            continue;
+        }
+
+        let lists = [
+            ("set", &uses.writes),
+            ("tested", &uses.tests),
+            ("read", &uses.reads),
+        ];
+        for (kind, sites) in lists {
+            for site in sites {
+                let group = script.segments()[site.segment].group;
+                println!("{id} {name} {kind} {group:#x} {}", site.segment);
+            }
+        }
+    }
 }
 
 /// Decodes every picture of a film, and its sound.

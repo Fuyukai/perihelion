@@ -117,6 +117,13 @@ pub enum Transfer {
     },
 }
 
+impl Transfer {
+    /// Tells whether the segment's own branches decide what follows.
+    pub const fn reaches_branches(self) -> bool {
+        matches!(self, Self::None | Self::Call(_))
+    }
+}
+
 /// A unit of script execution.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Segment {
