@@ -81,6 +81,15 @@ dialog { width: min(900px, 90vw); height: 84vh; border: 1px solid var(--line); b
 dialog[open] { display: flex; flex-direction: column }
 dialog .bar { display: flex; gap: 8px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line) } dialog .bar b { margin-right: auto; overflow-wrap: anywhere }
 #reading { overflow: auto; flex: 1; padding: 0 16px 16px }
+dialog.sides { width: min(1700px, 96vw) } dialog.sides.narrow { width: min(1100px, 96vw) }
+.sides #reading { min-height: 0; overflow: hidden; display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); padding: 0 }
+.sides.narrow #reading { grid-template-columns: minmax(0, 1fr) } .narrow .segments { display: none }
+.side { overflow: auto; padding: 0 16px 16px } .side + .side { border-left: 1px solid var(--line) }
+.source { font: 13.5px/1.5 ui-monospace, "DejaVu Sans Mono", monospace }
+.line { display: grid; grid-template-columns: 40px minmax(0, 1fr); overflow-wrap: anywhere } .line > div { white-space: pre-wrap; padding-left: 20px; text-indent: -20px }
+.is-flow > div { font-weight: 600 } .is-flow .dim { font-weight: 400 } .is-speaker { color: var(--change) } .is-text > div { padding-left: 36px; font-family: system-ui, sans-serif } .is-remark { color: var(--dim) }
+.line.now { background: var(--gobg) } .source .asked { box-shadow: inset 3px 0 var(--change) }
+.source a { color: inherit; text-decoration: underline dotted var(--dim) } .source a:hover { color: var(--link) } #reading .number { color: var(--dim); text-decoration: none; padding-left: 6px } #reading .number:hover { color: var(--link) }
 dialog pre { margin: 0; font: 13.5px/1.5 ui-monospace, "DejaVu Sans Mono", monospace; white-space: pre-wrap }
 dialog pre a { color: inherit; text-decoration: underline dotted var(--dim) } dialog pre a:hover { color: var(--link) }
 dialog pre span { display: block } dialog mark { background: var(--gobg); color: inherit; display: block } dialog .asked { box-shadow: inset 3px 0 var(--change); margin-left: -10px; padding-left: 10px }
@@ -137,7 +146,7 @@ dialog pre span { display: block } dialog mark { background: var(--gobg); color:
 </main>
 <aside id="side"></aside>
 <dialog id="script">
-  <div class="bar"><button id="return" title="What was read before">←</button><b></b><button id="run">Run from here</button><button id="close">Close</button></div>
+  <div class="bar"><button id="return" title="What was read before">←</button><b></b><button id="segments" title="The segments as they are, beside the program made from them"></button><button id="run">Run from here</button><button id="close">Close</button></div>
   <div id="reading"></div>
 </dialog>
 
@@ -460,13 +469,36 @@ let trail = [];
 const drawMentions = (title, mentions) => mentions.length ? '<h2>' + title + ' · ' + mentions.length + '</h2>' + mentions.map(place =>
   '<button class="mention" data-read="' + place.group + '" data-at="' + place.offset + '"><span>' + escape(place.name) + ' <span class="dim">+' + place.offset + '</span></span><code>' + escape(place.text) + '</code></button>').join('') : '';
 
-function drawListing(script, group, at) {
-  const names = text => escape(text).replace(/\b[A-Za-z_]\w*/g, name => Object.hasOwn(script.variables, name) ? '<a data-uses="' + script.variables[name] + '">' + name + '</a>' : name);
+/* Links the variables in a piece of a script. */
+const drawNames = (script, text) => escape(text).replace(/\b[A-Za-z_]\w*/g, name => Object.hasOwn(script.variables, name) ? '<a data-uses="' + script.variables[name] + '">' + name + '</a>' : name);
+
+const drawSegment = (offset, text) => '<a class="number" data-segment="' + offset + '" title="Show this segment on both sides">' + text + '</a>';
+
+function drawSourceLine(script, line, group) {
+  const isNow = view.group === group && view.offset === line.offset && line.offset !== null;
+  const goal = line.group !== null ? 'data-read="' + line.group + '"' : line.target !== null ? 'data-segment="' + line.target + '"' : '';
+  const text = goal ? '<a ' + goal + '>' + escape(line.text) + '</a>' : drawNames(script, line.text);
+  return '<div class="line is-' + line.kind + (isNow ? ' now' : '') + '"' + (line.offset === null ? '' : ' data-part="' + line.offset + '"') + '><span>' + (line.is_start ? drawSegment(line.offset, '+' + line.offset) : '')
+    + '</span><div style="margin-left:' + line.depth * 20 + 'px">' + text + (line.note ? ' <span class="dim">' + escape(line.note) + '</span>' : '') + '</div></div>';
+}
+
+function drawListing(script, group) {
   const [, ...rest] = script.listing.trimEnd().split('\n');
   return rest.join('\n').split(/\n(?=\+)/).map((part, offset) => {
     const tag = view.group === group && view.offset === offset ? 'mark' : 'span';
-    return '<' + tag + (at === offset ? ' class="asked"' : '') + '>' + names(part) + '</' + tag + '>';
+    const [first, ...lines] = part.split('\n');
+    return '<' + tag + ' data-part="' + offset + '">' + drawSegment(offset, first) + '\n' + drawNames(script, lines.join('\n')) + '</' + tag + '>';
   }).join('');
+}
+
+/* Marks a segment in the source and in the listing beside it, and scrolls to it in both. */
+function point(offset) {
+  for (const part of document.querySelectorAll('#reading .asked')) part.classList.remove('asked');
+  for (const side of document.querySelectorAll('#reading .side')) {
+    const parts = side.querySelectorAll('[data-part="' + offset + '"]');
+    parts.forEach(part => part.classList.add('asked'));
+    parts[0]?.scrollIntoView({ block: 'start' });
+  }
 }
 
 /* Shows the last entry of the trail: a script, or where a variable is used. */
@@ -476,16 +508,25 @@ async function open() {
   const found = JSON.parse(await request(isScript ? '/group/' + group : '/variable/' + variable));
   const dialog = $('script');
   dialog.querySelector('b').textContent = isScript ? found.title : found.name;
-  $('run').hidden = !isScript;
+  $('run').hidden = $('segments').hidden = !isScript;
+  dialog.classList.toggle('sides', isScript);
   $('return').hidden = trail.length < 2;
   $('reading').innerHTML = isScript
-    ? drawMentions('Called from', found.callers) + '<h2>Script ' + group + '</h2><pre>' + drawListing(found, group, at) + '</pre>'
+    ? '<div class="side">' + drawMentions('Called from', found.callers) + '<h2>Script ' + group + '</h2><div class="source">' + found.source.map(line => drawSourceLine(found, line, group)).join('') + '</div></div>'
+      + '<div class="side segments"><h2>Segments</h2><pre>' + drawListing(found, group) + '</pre></div>'
     : drawMentions('Set by', found.writes) + drawMentions('Checked by', found.tests) + drawMentions('Used by', found.reads)
       || drawNone('No script uses it.');
   $('reading').scrollTop = 0;
   if (!dialog.open) dialog.showModal();
-  dialog.querySelector('.asked, mark')?.scrollIntoView({ block: 'start' });
+  const place = at ?? (isScript && view.group === group ? view.offset : null);
+  if (place !== null) point(place);
+  if (at === null) document.querySelectorAll('#reading .asked').forEach(part => part.classList.remove('asked'));
 }
+
+/* The listing can be hidden, which leaves more room for the source. */
+const drawSides = () => { $('segments').textContent = $('script').classList.contains('narrow') ? 'Show segments' : 'Hide segments' };
+$('script').classList.toggle('narrow', localStorage.segments === 'no');
+drawSides();
 
 function look(entry) {
   trail = $('script').open ? [...trail, entry] : [entry];
@@ -493,10 +534,11 @@ function look(entry) {
 }
 
 addEventListener('click', event => {
-  const target = event.target.closest('[data-do], [data-go], [data-choose], [data-read], [data-tab], [data-row], [data-column], [data-uses]');
+  const target = event.target.closest('[data-do], [data-go], [data-choose], [data-read], [data-tab], [data-row], [data-column], [data-uses], [data-segment]');
   if (!target) return;
-  const { do: action, go, choose, read: group, at, tab: name, row, column, uses } = target.dataset;
-  if (name) { target.blur(); show(name) }
+  const { do: action, go, choose, read: group, at, tab: name, row, column, uses, segment } = target.dataset;
+  if (segment) point(segment);
+  else if (name) { target.blur(); show(name) }
   else if (row) { question.row = +row; ask() }
   else if (column !== undefined) { question.column = column === '' ? null : +column; ask() }
   else if (uses) look({ variable: +uses })
@@ -543,6 +585,10 @@ $('mark').onclick = event => {
 };
 $('run').onclick = () => { const { group } = trail.at(-1); $('script').close(); send({ do: 'run', group }) };
 $('return').onclick = () => { trail.pop(); open() };
+$('segments').onclick = () => {
+  localStorage.segments = $('script').classList.toggle('narrow') ? 'no' : 'yes';
+  drawSides();
+};
 $('close').onclick = () => $('script').close();
 $('script').onclose = () => document.activeElement?.blur();
 $('restart').onclick = () => { if (confirm('Start the game again? This clears the history.')) send({ do: 'restart' }) };

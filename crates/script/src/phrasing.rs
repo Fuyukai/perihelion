@@ -2,7 +2,7 @@ use std::fmt::Display;
 
 use crate::{
     BinaryOp, ColumnNames, Command, Condition, Destination, Join, Labels, Operand, Relation,
-    Script, SpeakerNames, Table, TextPart, Translations, VariableNames,
+    Script, SpeakerNames, Table, TextPart, Translations, VariableNames, table_behind,
 };
 
 /// A readable line that describes part of a segment.
@@ -202,11 +202,63 @@ impl Phrasing {
         labelled(format_args!("scene {route}"), destination.as_deref())
     }
 
+    /// Returns the name of what a value stands for in a certain variable, such as a person or a place.
+    pub fn value_name(&self, script: &Script, variable: Operand, value: Operand) -> Option<&str> {
+        let Operand::Variable(id) = variable else {
+            return None;
+        };
+        let table = table_behind(self.variables.get(id)?)?;
+        self.row(table, script.fixed_value(value)?)
+    }
+
+    /// Returns the names of what a command refers to by numbers.
+    pub(crate) fn names_in(&self, script: &Script, command: &Command) -> Option<String> {
+        let names = match *command {
+            Command::Assign { target, value } => [self.value_name(script, target, value), None],
+            Command::ReadTable { table, row, .. } => {
+                [self.row(table, script.fixed_value(row)?), None]
+            }
+            Command::WriteTable {
+                value,
+                table,
+                row,
+                column,
+            } => {
+                let named = script.fixed_value(row).and_then(|row| self.row(table, row));
+                [named, self.value_name(script, column, value)]
+            }
+            _ => return None,
+        };
+
+        let names: Vec<_> = names.into_iter().flatten().collect();
+        (!names.is_empty()).then(|| names.join(", "))
+    }
+
+    /// Describes a line in one line of text.
+    pub(crate) fn describe(&self, line: &Line) -> String {
+        match line {
+            Line::Speaker(name) => format!("{name}:"),
+            Line::Choose(result) => format!("choose {result}:"),
+            Line::Text(text) | Line::Choice(text) | Line::Direction(text) => text.clone(),
+            Line::Cutscene { layer, id, wait } => {
+                let wait = if *wait { "" } else { ", without waiting" };
+                format!("cutscene {layer} = {}{wait}", self.cutscene(*id))
+            }
+            Line::Command(command) => self.command(command),
+        }
+    }
+
     /// Describes a condition.
+    ///
+    /// Each comparison can decide it at once, so whatever follows an "and" belongs together.
     pub fn condition(&self, condition: &Condition) -> String {
         let mut text = String::new();
+        let mut open = 0;
 
-        for comparison in &condition.comparisons {
+        for (position, comparison) in condition.comparisons.iter().enumerate() {
+            let after = condition.comparisons.get(position + 1);
+            let groups =
+                comparison.join == Join::And && after.is_some_and(|next| next.join == Join::Or);
             text.push_str(&format!(
                 "{} {} {}",
                 self.operand(comparison.left),
@@ -219,8 +271,13 @@ impl Phrasing {
                 Join::And => " && ",
                 Join::Discard => " (ignored), ",
             });
+            if groups {
+                text.push('(');
+                open += 1;
+            }
         }
 
+        text.push_str(&")".repeat(open));
         text
     }
 
@@ -236,14 +293,7 @@ impl Phrasing {
                 op,
                 right,
             } => {
-                let op = match op {
-                    BinaryOp::Add => "+",
-                    BinaryOp::Subtract => "-",
-                    BinaryOp::Multiply => "*",
-                    BinaryOp::Divide => "/",
-                    BinaryOp::Remainder => "%",
-                    BinaryOp::Percent => "percent",
-                };
+                let op = op.symbol();
                 format!(
                     "{} = {} {op} {}",
                     self.operand(*target),
@@ -347,6 +397,20 @@ impl Phrasing {
                 .variables
                 .get(id)
                 .map_or_else(|| format!("variable_{id}"), str::to_owned),
+        }
+    }
+}
+
+impl BinaryOp {
+    /// Returns the operator as it is usually written.
+    pub const fn symbol(self) -> &'static str {
+        match self {
+            Self::Add => "+",
+            Self::Subtract => "-",
+            Self::Multiply => "*",
+            Self::Divide => "/",
+            Self::Remainder => "%",
+            Self::Percent => "percent",
         }
     }
 }

@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use perihelion_script::{
-    Line, Listing, Operand, Segment, Site, SitePart, TextPart, Transfer, VariableKind,
+    Line, Listing, Operand, Segment, Site, SitePart, Source, TextPart, Transfer, VariableKind,
 };
 use serde::Serialize;
 
@@ -14,6 +14,9 @@ use crate::Session;
 pub struct Script {
     title: String,
     callers: Vec<Mention>,
+    /// The group as a program.
+    source: Source,
+    /// The group as it is, segment by segment.
     listing: String,
     /// The variables in it that can change, by name.
     variables: BTreeMap<String, u16>,
@@ -42,10 +45,8 @@ impl Session {
     /// Describes a script group and what leads to it.
     pub fn script(&self, group: u16) -> Option<Script> {
         let script = &self.data.script;
-        let start = script.group_start(group)?;
-        let variables = script.segments()[start..]
+        let variables = script.segments()[script.group(group)?]
             .iter()
-            .take_while(|segment| segment.group == group)
             .flat_map(|segment| self.variables_in(segment))
             .filter_map(|id| Some((self.phrasing.variables.get(id)?.to_owned(), id)))
             .collect();
@@ -53,6 +54,7 @@ impl Session {
         Some(Script {
             title: self.group_name(group),
             callers: self.mentions(self.index.callers(group)),
+            source: Source::new(script, &self.phrasing, group)?,
             listing: Listing::new(script, &self.phrasing, group).to_string(),
             variables,
         })

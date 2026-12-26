@@ -3,7 +3,7 @@
 | Document | Contents |
 |---|---|
 | [next.md](next.md) | Where to continue, and what is open |
-| [story-debugger.md](story-debugger.md) | The next phase: a debugger that explains choices and side content |
+| [story-debugger.md](story-debugger.md) | The debugger that explains choices and side content: the plan, what is known, and what could come later |
 | [script-engine.md](script-engine.md) | How scripts work, and how our interpreter was checked |
 | [dialogue.md](dialogue.md) | How the dialogue scene works, and how ours was checked |
 | [star-map.md](star-map.md) | How the star map works, and how ours was checked |
@@ -48,6 +48,7 @@
 | [tools/drive_page.py](tools/drive_page.py) | Tries the debugger page in a browser |
 | [tools/melon](tools/melon/README.md) | Runs the original in melonDS from a script: screenshots, memory, traces |
 | [tools/index_check.py](tools/index_check.py) | Compares the index of the scripts with a text search of their listings |
+| [tools/source_check.py](tools/source_check.py) | Compares the scripts in the form of programs with their listings |
 | [tools/quest_check.py](tools/quest_check.py) | Checks the list of quests against the scripts, and finds blueprints and crew that it leaves out |
 | [tools/outlook_check.py](tools/outlook_check.py) | Compares what options are said to change with what then runs |
 | [tools/script_oracle.py](tools/script_oracle.py) | Runs the original interpreter for comparison |

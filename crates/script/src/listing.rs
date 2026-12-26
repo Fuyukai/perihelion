@@ -66,21 +66,14 @@ impl<'script> Listing<'script> {
         let mut choice = 0;
 
         for line in self.phrasing.lines(parts) {
+            let text = self.phrasing.describe(&line);
             match line {
-                Line::Speaker(name) => writeln!(f, "    {name}:")?,
-                Line::Text(text) => writeln!(f, "      {text}")?,
-                Line::Choose(result) => writeln!(f, "    choose {result}:")?,
-                Line::Choice(text) => {
+                Line::Text(_) => writeln!(f, "      {text}")?,
+                Line::Choice(_) => {
                     writeln!(f, "      {choice}: {text}")?;
                     choice += 1;
                 }
-                Line::Cutscene { layer, id, wait } => {
-                    let wait = if wait { "" } else { ", without waiting" };
-                    let cutscene = self.phrasing.cutscene(id);
-                    writeln!(f, "    cutscene {layer} = {cutscene}{wait}")?;
-                }
-                Line::Command(command) => writeln!(f, "    {}", self.phrasing.command(&command))?,
-                Line::Direction(text) => writeln!(f, "    {text}")?,
+                _ => writeln!(f, "    {text}")?,
             }
         }
 
@@ -90,19 +83,15 @@ impl<'script> Listing<'script> {
 
 impl Display for Listing<'_> {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        let Some(start) = self.script.group_start(self.group) else {
+        let Some(range) = self.script.group(self.group) else {
             return writeln!(f, "group {:#x} does not exist", self.group);
         };
 
         writeln!(f, "group {}", self.phrasing.group(self.group))?;
-        let segments = self.script.segments()[start..]
-            .iter()
-            .take_while(|segment| segment.group == self.group)
-            .enumerate();
 
-        for (offset, segment) in segments {
-            writeln!(f, "+{offset} (segment {})", start + offset)?;
-            self.write_segment(f, segment)?;
+        for (offset, id) in range.enumerate() {
+            writeln!(f, "+{offset} (segment {id})")?;
+            self.write_segment(f, &self.script.segments()[id])?;
         }
 
         Ok(())

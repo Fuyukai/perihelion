@@ -1,6 +1,6 @@
 # The next phase: a debugger that explains the story
 
-Planned on 2026-12-25. Steps 1 to 5 were done on 2026-12-26. The readable source of step 6 is next. It builds on the notes in `perihelion-docs/reveng/script-research`.
+Planned on 2026-12-25. All six steps were done on 2026-12-26. It builds on the notes in `perihelion-docs/reveng/script-research`.
 
 ## What it is for
 
@@ -63,6 +63,7 @@ That something is missed for good is hard to prove from scripts alone. Say so on
 ## Checks
 
 - The index agrees with a text search of all listings, for every variable. Done, with [tools/index_check.py](tools/index_check.py).
+- Every group as a program does the same as its listing. Done, with [tools/source_check.py](tools/source_check.py).
 - All three choices that count for Katida are found, at segments 2941, 10040, 10064, and 10079. Done.
 - Playing the choices at the hotel, the hospital, and the flower shop gives 3 or 2 at segment 15035. One of these runs is
   recorded in melonDS as well.

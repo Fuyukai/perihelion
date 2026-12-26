@@ -6,8 +6,8 @@ MAP4, SPACEPORT, SAVE, CONFIG, LIBRARY, ENCOUNTER, GAME, RESULT, SHIPMENU, FORMA
 
 ## The next phase
 
-A debugger that explains the story: what choices change, and how to get side content. Steps 1 to 5 are
-done. Go on with the readable source in step 6 of [story-debugger.md](story-debugger.md).
+A debugger that explains the story: what choices change, and how to get side content. All six steps of
+[story-debugger.md](story-debugger.md) are done. What could come later is listed there.
 
 ## TEXT scene
 

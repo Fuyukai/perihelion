@@ -93,6 +93,22 @@ written by hand, in `crates/debugger/quests.json`. `quest.rs` compares it with t
   crew that no quest mentions. On 2026-12-26 the only ones left were 8 people who join as part of the main story. It does not look for side content that gives neither.
 - The list was made with the American ROM. In another version, places that do not exist are left out, and commands that differ mark nothing.
 
+## Reading a script
+
+A script opens in two halves. On the left is the group as a program (`Source` in `crates/script/src/source.rs`), and on the right are its segments as they
+are (`Listing`). A click on a number shows that segment on both sides. "Hide segments" leaves only the program. `perihelion-tool show --source` prints it too.
+
+- `structure.rs` finds the decisions and loops from the segments that every way to a segment passes. A segment stands where the only way to it starts, or after
+  the block in which all ways to it meet.
+- What no block can express is `go to +N`. That is 508 times in 151 of the 945 groups.
+- Segments that only end the script, such as a lone `return`, are repeated wherever something leads to them. All others are there once.
+- `stop` ends the script until the scene runs it again, and `return` goes back to the caller.
+- Segments that nothing in the group leads to come at the end. The program may enter them.
+- Conditions can be turned around, so that whatever ends early comes first. "makes no difference" marks checks whose outcome changes nothing.
+- An "and" in a condition applies to all that follows it. Five conditions have an "or" after it, and now have brackets that say so.
+- [tools/source_check.py](tools/source_check.py) reads every program back and compares it with the listing: what each segment does, and where it goes for 60 random sets of
+  values. On 2026-12-26 all 945 groups agreed. The listing itself is only as right as our reading of the script file.
+
 ## What choices change
 
 Below each option of a choice stands what it changes and other options do not, until the next choice or the end of the

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use perihelion_game::Game;
 use perihelion_script::{
     Command, Comparison, Condition, Join, Line, Operand, Relation, Requirement, Site, SitePart,
-    Table, TextPart, table_behind,
+    Table, TextPart,
 };
 use serde::Serialize;
 
@@ -342,21 +342,16 @@ impl Session {
         let names: Vec<_> = condition
             .comparisons
             .iter()
-            .filter_map(|comparison| self.compared_name(comparison))
+            .filter_map(|comparison| {
+                let script = &self.data.script;
+                self.phrasing
+                    .value_name(script, comparison.left, comparison.right)
+            })
             .collect();
         if !names.is_empty() {
             text.push_str(&format!(" ({})", names.join(", ")));
         }
         text
-    }
-
-    fn compared_name(&self, comparison: &Comparison) -> Option<&str> {
-        let Operand::Variable(id) = comparison.left else {
-            return None;
-        };
-        let table = table_behind(self.phrasing.variables.get(id)?)?;
-        let row = self.data.script.fixed_value(comparison.right)?;
-        self.phrasing.row(table, row)
     }
 
     fn options_text(&self, segment: usize, options: &[usize]) -> String {

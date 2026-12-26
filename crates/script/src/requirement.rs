@@ -24,12 +24,9 @@ impl Script {
     /// Returns nothing if the start of the group does not lead there.
     pub fn requirements(&self, segment: usize) -> Option<Vec<Requirement>> {
         let group = self.segments().get(segment)?.group;
-        let start = self.group_start(group)?;
-        let length = self.segments()[start..]
-            .iter()
-            .take_while(|segment| segment.group == group)
-            .count();
-        let edges = self.edges(start..start + length);
+        let range = self.group(group)?;
+        let start = range.start;
+        let edges = self.edges(range);
 
         let order = reach(&edges, start, None);
         if !order.contains(&segment) {

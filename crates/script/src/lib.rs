@@ -16,7 +16,9 @@ mod phrasing;
 mod requirement;
 mod route;
 mod script;
+mod source;
 mod state;
+mod structure;
 mod text;
 mod translations;
 
@@ -33,6 +35,7 @@ pub use route::{Destination, Scene};
 pub use script::{
     Branch, Comparison, Condition, Join, Relation, Script, ScriptError, Segment, Transfer, Verdict,
 };
+pub use source::{LineKind, Source, SourceLine};
 pub use state::{Random, ScriptState, Variable, VariableKind};
 pub use text::TextPart;
 pub use translations::Translations;

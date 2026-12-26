@@ -247,6 +247,16 @@ impl Script {
         self.groups.get(usize::from(group)).copied()
     }
 
+    /// Returns the numbers of all segments in a group.
+    pub fn group(&self, group: u16) -> Option<Range<usize>> {
+        let start = self.group_start(group)?;
+        let segments = self.segments[start..].iter();
+        let length = segments
+            .take_while(|segment| segment.group == group)
+            .count();
+        Some(start..start + length)
+    }
+
     /// Returns what the developers noted about cutscenes and characters.
     pub fn labels(&self) -> &Labels {
         &self.labels
@@ -354,6 +364,29 @@ impl Relation {
 }
 
 impl Condition {
+    /// Returns the condition that holds whenever this one fails, if a single comparison can say it.
+    pub fn opposite(&self) -> Option<Self> {
+        let [comparison] = self.comparisons.as_slice() else {
+            return None;
+        };
+        let relation = match comparison.relation {
+            Relation::Equal => Relation::NotEqual,
+            Relation::NotEqual => Relation::Equal,
+            Relation::AtLeast => Relation::Less,
+            Relation::Less => Relation::AtLeast,
+            Relation::AtMost => Relation::Greater,
+            Relation::Greater => Relation::AtMost,
+            Relation::Never => return None,
+        };
+
+        Some(Self {
+            comparisons: vec![Comparison {
+                relation,
+                ..*comparison
+            }],
+        })
+    }
+
     /// Decides whether the condition holds.
     pub fn judge(&self, state: &ScriptState) -> Result<Verdict, ScriptFault> {
         let mut comparisons = vec![None; self.comparisons.len()];

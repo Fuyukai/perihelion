@@ -43,7 +43,7 @@ use perihelion_game::GameData;
 use perihelion_rom::Rom;
 use perihelion_savestate::Memory;
 use perihelion_script::{
-    Engine, Index, Listing, Next, Phrasing, Scene, Script, SpeakerNames, VariableNames,
+    Engine, Index, Listing, Next, Phrasing, Scene, Script, Source, SpeakerNames, VariableNames,
 };
 
 use crate::emulated::EmulatedHost;
@@ -133,6 +133,9 @@ enum Action {
         /// Group numbers, in decimal or prefixed hexadecimal.
         #[arg(required = true, value_parser = parse_group)]
         groups: Vec<u16>,
+        /// Writes them as programs, with blocks in place of most jumps.
+        #[arg(long)]
+        source: bool,
     },
     /// Prints what the options of choices change until their scene ends.
     Choices {
@@ -278,11 +281,14 @@ fn main() -> Result<(), Box<dyn Error>> {
         Action::Choices { segments } => {
             print_choices(&script, &phrasing(&rom, &script, names)?, &segments);
         }
-        Action::Show { groups } => {
+        Action::Show { groups, source } => {
             let phrasing = phrasing(&rom, &script, names)?;
 
             for group in groups {
-                println!("{}", Listing::new(&script, &phrasing, group));
+                match Source::new(&script, &phrasing, group).filter(|_| source) {
+                    Some(source) => println!("group {}\n{source}", phrasing.group(group)),
+                    None => println!("{}", Listing::new(&script, &phrasing, group)),
+                }
             }
         }
         Action::Uses { names: wanted } => print_uses(&script, &names, &wanted),
