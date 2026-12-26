@@ -593,6 +593,10 @@ function changes(confirms) {
     const value = +input.dataset.value, name = input.value.trim();
     if (name !== (known.values.get(value) ?? '')) found.push({ rename: { name: known.name, value, new: name || null } });
   }
+  /* No two values can have one name, so names that move from value to value are free first. */
+  const taken = new Set(found.map(({ rename }) => rename.new));
+  const moving = found.filter(({ rename }) => taken.has(known.values.get(rename.value)));
+  found.unshift(...moving.map(({ rename }) => ({ rename: { ...rename, new: null } })));
   const text = $('about').value.trim().replace(/\s*\n\s*/g, ' ');
   const isGuess = known.about.startsWith(GUESS) && !confirms;
   const about = isGuess ? (GUESS + ' ' + text).trim() : text;
@@ -632,7 +636,7 @@ async function run(commands) {
     lines.push(String(problem.message));
   }
   $('log').textContent = lines.join('\n');
-  $('log').className = 'code ' + (isDone ? 'dim' : 'bad');
+  $('log').className = 'code ' + (isDone && !lines.some(line => line.includes('Warning:')) ? 'dim' : 'bad');
   document.querySelectorAll('footer button, [data-save], #keep, #keep-label').forEach(button => button.disabled = false);
   document.body.style.cursor = '';
   busy = false;

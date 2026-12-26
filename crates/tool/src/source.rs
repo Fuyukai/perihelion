@@ -96,17 +96,16 @@ pub enum Action {
 impl Action {
     /// Does it, given the scripts of the game.
     pub fn run(self, script: &Script, phrasing: &Phrasing) -> Result<(), Box<dyn Error>> {
+        let original = script.data();
         match self {
             Self::Decompile { directory, replace } => write(script, phrasing, &directory, replace),
-            Self::Compile { directory, output } => {
-                build(script.data(), &directory, output.as_deref())
-            }
+            Self::Compile { directory, output } => build(original, &directory, output.as_deref()),
             Self::Rename {
                 directory,
                 name,
                 new,
                 value,
-            } => change(&directory, |sources| match (value, new) {
+            } => change(original, &directory, |sources| match (value, new) {
                 (Some(value), new) => rename_value(sources, &name, value, new.as_deref()),
                 (None, Some(new)) => rename(sources, &name, &new),
                 (None, None) => Ok(()),
@@ -115,14 +114,16 @@ impl Action {
                 directory,
                 name,
                 about,
-            } => change(&directory, |sources| describe(sources, &name, &about)),
+            } => change(original, &directory, |sources| {
+                describe(sources, &name, &about)
+            }),
             Self::Comment {
                 directory,
                 script,
                 line,
                 text,
                 expect,
-            } => change(&directory, |sources| {
+            } => change(original, &directory, |sources| {
                 write_comment(sources, script, line, &text, expect.as_deref())
             }),
             Self::Label {
@@ -130,11 +131,11 @@ impl Action {
                 script,
                 segment,
                 label,
-            } => change(&directory, |sources| {
+            } => change(original, &directory, |sources| {
                 write_label(sources, script, segment, label.as_deref())
             }),
-            Self::LabelExits { directory } => change(&directory, label_exits),
-            Self::Tidy { directory } => change(&directory, tidy),
+            Self::LabelExits { directory } => change(original, &directory, label_exits),
+            Self::Tidy { directory } => change(original, &directory, tidy),
         }
     }
 }
@@ -169,25 +170,29 @@ fn build(original: &[u8], directory: &Path, output: Option<&Path>) -> Result<(),
         fs::write(output, &file)?;
     }
 
-    let first = original
-        .iter()
-        .zip(&file)
-        .position(|(one, other)| one != other);
-    if original == file {
-        println!("the same as the original, {} bytes", file.len());
-    } else {
-        let first = first.unwrap_or(original.len().min(file.len()));
+    if let Some(first) = first_difference(original, &file) {
         println!(
             "{} bytes, the original has {}; the first difference is at {first:#x}",
             file.len(),
             original.len()
         );
+    } else {
+        println!("the same as the original, {} bytes", file.len());
     }
     Ok(())
 }
 
+/// Returns where two files are different.
+fn first_difference(one: &[u8], other: &[u8]) -> Option<usize> {
+    let first = one.iter().zip(other).position(|(one, other)| one != other);
+    first.or_else(|| (one.len() != other.len()).then(|| one.len().min(other.len())))
+}
+
 /// Changes the source in a directory, and writes the files that are different then.
+///
+/// Says so if the scripts are not those of the game, as a change by hand may have been a mistake.
 fn change(
+    original: &[u8],
     directory: &Path,
     change: impl FnOnce(&mut Sources) -> Result<(), DecompError>,
 ) -> Result<(), Box<dyn Error>> {
@@ -205,5 +210,10 @@ fn change(
     }
     let files = if count == 1 { "file" } else { "files" };
     println!("{count} {files} changed, and the script file stays the same");
+
+    let file = compile(&sources)?;
+    if let Some(first) = first_difference(original, &file) {
+        println!("Warning: it is not the one of the game. The first difference is at {first:#x}");
+    }
     Ok(())
 }

@@ -15,7 +15,9 @@ perihelion-tool --rom ROM tidy DIRECTORY
 perihelion-tool --rom ROM edit DIRECTORY [--address 127.0.0.1:7271]
 ```
 
-`compile` says whether the result is the file of the game, or where the first difference is.
+`compile` says whether the result is the file of the game, or where the first difference is. The commands that change the
+source warn of a difference, too. Renaming a value by hand in `variables.txt` causes one where scripts still use its
+earlier name, above all if that name is now another value's: use `rename --value` or the editor for that.
 `decompile` compiles what it wrote before it writes any file, and fails if a byte differs.
 
 The files are extracted game data. They belong into a repository of their own, without a remote:
