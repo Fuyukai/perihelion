@@ -21,7 +21,7 @@ impl Default for TextureMemory {
 
 /// A texture as commands describe it.
 #[derive(Debug, Clone, Copy)]
-pub(super) struct Texture<'memory> {
+pub(crate) struct Texture<'memory> {
     memory: &'memory TextureMemory,
     word: u32,
     palette: usize,

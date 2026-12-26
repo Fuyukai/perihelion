@@ -280,6 +280,21 @@ impl Cutscene {
         scene
     }
 
+    /// Returns the names of the models in a cutscene, as its file has them.
+    pub fn cast(data: &GameData, files: CutsceneFiles) -> Vec<String> {
+        let path = |id: i32| format!("/data/Cg/Scene/MPOS{id:05}.pos");
+        let file = files.cast.and_then(|id| data.file(&path(id)).ok());
+
+        file.unwrap_or_default()
+            .as_chunks::<PLACE_SIZE>()
+            .0
+            .iter()
+            .take_while(|record| numbers::<1>(*record).is_some_and(|[time]| time != 0))
+            .take(PLACE_LIMIT)
+            .map(|record| name(record).to_owned())
+            .collect()
+    }
+
     /// Loads the path of the camera around a flagship before a battle.
     pub(crate) fn preview(data: &GameData, ship: i32) -> Self {
         const FIRST_FILE: i32 = 40_500;

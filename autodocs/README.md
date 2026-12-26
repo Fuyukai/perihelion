@@ -37,7 +37,7 @@
 | [sharpness.md](sharpness.md) | How scenes are drawn by the graphics card in the size of the window |
 | [smoothness.md](smoothness.md) | How pictures are drawn between the steps of the original, at any refresh rate |
 | [scenes.md](scenes.md) | Which scenes run, how they start their scripts, and what is missing |
-| [debugger.md](debugger.md) | How the game is played in the window, how the debugger keeps history, and what it shows of the state |
+| [debugger.md](debugger.md) | How the game is played in the window, how the debugger keeps history, and what it shows of the state and of the models and pictures in the ROM |
 | [browser.md](browser.md) | How the game runs in a browser, next to the debugger |
 | [save-states.md](save-states.md) | Reading melonDS save states as reference data |
 | [tools/digest](tools/digest/compare.sh) | Tells whether a change alters any scene, by comparing with an earlier commit. Also measures smoothness and speed |

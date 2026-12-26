@@ -2105,7 +2105,9 @@ dependencies = [
 name = "perihelion-debugger"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "perihelion-game",
+ "perihelion-graphics",
  "perihelion-script",
  "perihelion-sound",
  "serde",

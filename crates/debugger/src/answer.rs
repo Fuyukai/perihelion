@@ -64,11 +64,28 @@ impl Answer {
 }
 
 impl Session {
+    /// Shows a model or a picture from the ROM, by its kind and the name of its file.
+    fn show(&self, path: &str) -> Answer {
+        let words: Vec<_> = path.split('/').skip(1).collect();
+        match words[..] {
+            ["model", file] => Answer::found(self.exhibit(file)),
+            ["motion", file, motion] => {
+                let motion = motion.parse().ok();
+                Answer::found(motion.and_then(|motion| self.performance(file, motion)))
+            }
+            ["texture", file] => Answer::found(self.sheet(file)),
+            ["sprites", file] => Answer::found(self.sprites(file)),
+            ["background", file] => Answer::found(self.background(file)),
+            _ => Answer::unknown(),
+        }
+    }
+
     /// Tells the page what it asks for by a path. Some paths need a question in JSON.
     pub fn answer(&mut self, path: &str, question: Option<&str>) -> Answer {
         match (path, question) {
             ("/groups", None) => Answer::json(&self.groups().collect::<Vec<_>>()),
             ("/notes", None) => Answer::json(&self.notes()),
+            ("/gallery", None) => Answer::json(&self.gallery()),
             ("/progress", None) => Answer::json(&self.progress()),
             ("/do", Some(question)) => Answer::to(question, |request| {
                 self.handle(request);
@@ -88,7 +105,7 @@ impl Session {
                 } else if let Some(variable) = numbered("/variable/") {
                     Answer::found(self.uses(variable))
                 } else {
-                    Answer::unknown()
+                    self.show(path)
                 }
             }
             _ => Answer::unknown(),

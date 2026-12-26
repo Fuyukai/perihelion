@@ -239,7 +239,7 @@ fn distance(at: usize, start: i32, extent: usize, span: i32) -> Option<usize> {
 }
 
 /// Reads a pixel of a tile with 16 colours. Tiles that do not exist are transparent.
-fn texel(tiles: &[u8], tile: usize, x: usize, y: usize) -> u8 {
+pub(crate) fn texel(tiles: &[u8], tile: usize, x: usize, y: usize) -> u8 {
     let pair = tiles
         .get(tile * TILE_SIZE + y * 4 + x / 2)
         .copied()

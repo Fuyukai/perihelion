@@ -55,7 +55,7 @@ button.way.not_taken:hover { opacity: 1 }
 #tabs button { white-space: nowrap; border: 0; background: none; border-bottom: 2px solid transparent; border-radius: 0; color: var(--dim) }
 #tabs button.on { border-color: var(--go); color: var(--ink); font-weight: 600 }
 #state { flex: 1; min-height: 0; display: flex; flex-direction: column }
-#top[hidden], #body[hidden], #state[hidden], #ask [hidden] { display: none }
+#top[hidden], #body[hidden], #state[hidden], #found[hidden], #ask [hidden] { display: none }
 body.state { grid-template-columns: 320px minmax(0, 1fr) 0 } body.state aside { display: none }
 #ask { flex: none; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 20px; font-size: 14px }
 #ask input, #ask select { font: inherit; padding: 4px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit }
@@ -127,6 +127,7 @@ dialog pre span { display: block } dialog mark { background: var(--gobg); color:
     <button data-tab="blueprints">Blueprints</button>
     <button data-tab="quests">Quests</button>
     <button data-tab="scripts">All scripts</button>
+    <button data-tab="gallery" title="Models, textures, and pictures of the game">Gallery</button>
   </div>
   <div id="top"></div>
   <div id="body"></div>
@@ -172,7 +173,7 @@ let view, looked = null, busy = false, queued = null, rest = 0, seen = 0;
 let tab = 'script', lastTab = 'player', mark = null, asked = 0, scripts = [];
 const question = { find: '', table: 0, row: 0, column: null, kind: 0 };
 /* The kind that was picked last in each tab that has kinds. */
-const kinds = { blueprints: 0, quests: 0 };
+const kinds = { blueprints: 0, quests: 0, gallery: 0 };
 /* The places whose conditions are shown. */
 const unfolded = new Set();
 
@@ -306,6 +307,7 @@ async function ask() {
   if (tab === 'script') return;
   const number = ++asked;
   if (tab === 'scripts') { put($('found'), drawScripts()); return }
+  if (tab === 'gallery') { drawGallery(); return }
   const since = $('since').value === 'mark' ? { moment: mark } : $('since').value;
   try {
     const state = JSON.parse(await request('/state', { ...question, part: tab, since }));
@@ -427,6 +429,8 @@ function show(name) {
   $('state').hidden = tab === 'script';
   document.body.classList.toggle('state', tab !== 'script');
   $('table').hidden = tab !== 'tables';
+  $('found').hidden = tab === 'gallery';
+  $('gallery').hidden = tab !== 'gallery';
   $('kind').hidden = !Object.hasOwn(kinds, tab);
   question.kind = kinds[tab] ?? 0;
   $('comparing').hidden = $('mark').hidden = $('compared').hidden = tab === 'scripts' || Object.hasOwn(kinds, tab);
@@ -626,6 +630,8 @@ addEventListener('keydown', event => {
   if (event.target.matches('input, select') || document.querySelector('dialog[open]') || event.ctrlKey || event.metaKey || event.altKey) return;
   if (event.key === ' ' && view.playback !== 'unavailable') { event.preventDefault(); play(); return }
   if (event.key === 'v') { show(tab === 'script' ? lastTab : 'script'); return }
+  // Nothing here shows what the game does.
+  if (tab === 'gallery') return;
   const action = { ArrowRight: 'step', ArrowLeft: 'back', d: 'next_decision', D: 'last_decision', s: 'next_scene', S: 'last_scene', o: 'leave', O: 'caller', End: 'now' }[event.key];
   if (action) { event.preventDefault(); document.querySelector('[data-do=' + action + ']').click(); return }
   const way = view.ways[event.key - 1];
@@ -668,7 +674,6 @@ request('/groups').then(JSON.parse).then(groups => {
   $('groups').innerHTML = groups.map(group => '<option value="0x' + group.id.toString(16) + ' ' + escape(group.name) + '"></option>').join('');
   if (tab === 'scripts') ask();
 });
-show(tab);
 send({ do: 'look' });
 
 /* Looks again whenever something is new, but not all the time where that takes long.
@@ -684,4 +689,3 @@ setInterval(async () => {
   } catch { }
 }, 250);
 </script>
-</html>

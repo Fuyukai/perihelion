@@ -109,6 +109,14 @@ impl GameData {
         self.rom.file(path)
     }
 
+    /// Iterates over the names of the files in a directory, without their ending, in order.
+    pub fn names(&self, directory: &str, ending: &str) -> impl Iterator<Item = String> {
+        self.rom.paths().filter_map(move |path| {
+            let name = path.strip_prefix(directory)?.strip_prefix('/')?;
+            Some(name.strip_suffix(ending)?.to_uppercase())
+        })
+    }
+
     /// Loads a numbered set of enemy ships.
     pub(crate) fn enemies(&self, id: i32) -> Option<DataTable> {
         let path = format!("/data/enemytbl/enemy_{id:03}.bin");

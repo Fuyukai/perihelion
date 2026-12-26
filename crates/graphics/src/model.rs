@@ -2,6 +2,7 @@ use crate::{
     Command, Matrix, MatrixMode, TextureMemory,
     bytes::{half, halves, word},
     rig::{Camera, Frame3},
+    space::Texels,
 };
 
 const MATERIAL_SIZE: usize = 0x58;
@@ -57,13 +58,13 @@ struct Node {
 
 /// How a surface looks.
 #[derive(Debug, Clone, Copy)]
-struct Material {
-    diffuse_ambient: u32,
-    specular_emission: u32,
-    attributes: u32,
-    is_textured: bool,
+pub(crate) struct Material {
+    pub diffuse_ambient: u32,
+    pub specular_emission: u32,
+    pub attributes: u32,
+    pub is_textured: bool,
     has_palette: bool,
-    wrapping: u32,
+    pub wrapping: u32,
 }
 
 impl Material {
@@ -239,7 +240,7 @@ impl Model {
             .collect::<Option<_>>()?;
 
         Some(Self {
-            skin: word(file, 0x18)?,
+            skin: Self::skin_of(file)?,
             rest,
             nodes,
             materials: materials
@@ -254,6 +255,11 @@ impl Model {
                 .collect::<Option<_>>()?,
             doublings: word(file, 0x1c)?,
         })
+    }
+
+    /// Returns the number of the texture of a model, without reading the rest of the file.
+    pub fn skin_of(file: &[u8]) -> Option<usize> {
+        word(file, 0x18)
     }
 
     /// Adds the commands that draw the model.
@@ -355,7 +361,7 @@ impl Model {
     }
 
     /// Prepares the matrices of a part, and of those that belong to it or follow it.
-    fn place(
+    pub(crate) fn place(
         &self,
         index: usize,
         poses: &[Pose],
@@ -406,6 +412,24 @@ impl Model {
 
         if let Some(sibling) = node.sibling {
             self.place(sibling, poses, camera, outer, commands);
+        }
+    }
+
+    /// Passes on the visible surfaces of a part, and of those that belong to it or follow it.
+    pub(crate) fn each_surface(&self, index: usize, visit: &mut impl FnMut(&Material, &[Command])) {
+        let Some(node) = self.nodes.get(index) else {
+            return;
+        };
+
+        for [material, list] in &node.surfaces {
+            let surface = self.materials.get(*material).zip(self.lists.get(*list));
+            if let Some((material, list)) = surface.filter(|(look, _)| look.is_visible()) {
+                visit(material, list);
+            }
+        }
+
+        for next in [node.child, node.sibling].into_iter().flatten() {
+            self.each_surface(next, visit);
         }
     }
 
@@ -503,6 +527,12 @@ impl MotionSet {
         })
     }
 
+    /// Returns the number of steps of each motion, and whether it starts again after them.
+    pub fn lengths(&self) -> impl Iterator<Item = (usize, bool)> {
+        let motions = self.motions.iter();
+        motions.map(|motion| (motion.last + 1, motion.repeats))
+    }
+
     /// Moves the parts of a model to where a motion has them after a number of steps.
     pub fn apply(&self, motion: usize, age: u32, poses: &mut [Pose]) {
         let Some(motion) = self.motions.get(motion) else {
@@ -592,6 +622,26 @@ impl Texture {
             size: [0, 1].map(|axis| (size[axis] >> 3).checked_ilog2().unwrap_or(7).min(7)),
             is_opaque: word(file, 0x1c)? != 0,
         })
+    }
+
+    /// Returns its width and height.
+    pub fn size(&self) -> [usize; 2] {
+        self.size.map(|power| 8 << power)
+    }
+
+    /// Returns the colour of every texel, with its alpha from 0 to 31.
+    pub fn colours(&self) -> Vec<(u16, u8)> {
+        let mut memory = TextureMemory::default();
+        let skin = self.load(&mut memory, 0, 0);
+        let [width, height] = self.size();
+        let Some(texture) = Texels::new(&memory, skin.texture, skin.palette) else {
+            return vec![(0, 0); width * height];
+        };
+
+        let points = (0..height).flat_map(|y| (0..width).map(move |x| [x, y]));
+        points
+            .map(|point| texture.texel(point.map(|at| (at as i32) << 4)))
+            .collect()
     }
 
     /// Copies the texture and its palette to places in memory.

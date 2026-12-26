@@ -5,7 +5,8 @@ use crate::Matrix;
 /// Rows of a matrix without its last column, where 4096 stands for one.
 pub type Rows = [[i32; 3]; 4];
 
-const UNIT: Rows = [[ONE, 0, 0], [0, ONE, 0], [0, 0, ONE], [0; 3]];
+/// The matrix that changes nothing.
+pub(crate) const UNIT: Rows = [[ONE, 0, 0], [0, ONE, 0], [0, 0, ONE], [0; 3]];
 
 /// Applies a change to the space that a matrix describes.
 fn nest(outer: &Rows, inner: &Rows) -> Rows {

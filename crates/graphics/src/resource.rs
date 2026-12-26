@@ -4,7 +4,7 @@ use crate::{
 };
 
 /// Tiles in a row of a background.
-const ROW: i32 = 32;
+pub(crate) const ROW: i32 = 32;
 
 /// A moment at which an animation changes its picture.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -86,11 +86,11 @@ pub struct Backdrop {
     pub palette: Vec<u16>,
     /// Its animations.
     pub animations: Vec<Animation>,
-    tiles: Vec<u8>,
-    map: Vec<u16>,
+    pub(crate) tiles: Vec<u8>,
+    pub(crate) map: Vec<u16>,
     /// Tiles in a row of the map.
-    columns: usize,
-    pictures: Vec<Vec<[u16; 2]>>,
+    pub(crate) columns: usize,
+    pub(crate) pictures: Vec<Vec<[u16; 2]>>,
 }
 
 impl Backdrop {
@@ -177,7 +177,7 @@ pub struct SpriteSheet {
     pub tiles: Vec<u8>,
     /// Its animations.
     pub animations: Vec<Animation>,
-    pictures: Vec<Vec<Object>>,
+    pub(crate) pictures: Vec<Vec<Object>>,
 }
 
 impl SpriteSheet {

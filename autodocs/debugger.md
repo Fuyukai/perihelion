@@ -31,8 +31,8 @@ tools compare the original's behaviour.
 
 ## The state of the game
 
-Next to Script, the page has the tabs Changes, Player, Variables, Tables, Blueprints, Quests, and All scripts. V switches between
-Script and the last of them. All scripts lists every script group by the first part of its name, and a click opens it. `state.rs` works out what the others show. Their numbers can be changed, see below.
+Next to Script, the page has the tabs Changes, Player, Variables, Tables, Blueprints, Quests, All scripts, and Gallery. V switches between
+Script and the last of them. All scripts lists every script group by the first part of its name, and a click opens it. `state.rs` works out what the others show, except for the [Gallery](#gallery). Their numbers can be changed, see below.
 
 - Like the script lines, they show the game after the step.
 - "Compared with" picks the earlier moment: before this step, the start of the scene, the start of
@@ -79,6 +79,35 @@ what can be changed (`Target`): variables, cells of tables, posts, and the money
 
 On 2026-12-26, changes at five places in the history, two of them checkpoints, were followed by 70 steps each. Going back through these
 showed the same state every time, and undoing the changes brought back the state from before.
+
+## Gallery
+
+The tab Gallery shows what is in the ROM, whatever the game is doing: 3939 models, 1310 textures, 22 sheets of sprites, and 463
+backgrounds. `gallery.rs` reads the files, and `gallery.html`, which is added to the end of the page, draws them.
+`sculpture.rs` and `cutout.rs` in `crates/graphics` turn the formats of the game into triangles and pictures.
+
+| Request | Answer |
+|---|---|
+| `GET /gallery` | All files, with names where the scripts or tables have one |
+| `GET /model/FILE` | Its surfaces as triangles, its motions, its textures, and the cutscenes that show it |
+| `GET /motion/FILE/N` | The matrices of every step of a motion |
+| `GET /texture/FILE` | Its picture, its colours, and the models that use it |
+| `GET /sprites/FILE`, `GET /background/FILE` | Its pictures, animations, tiles, and colours |
+
+- Models: drag to turn, drag with the right button to move, the wheel to come closer, a double click to reset. Skies are seen
+  from inside. A motion can be paused and moved through. "Save picture" saves the model with a transparent background. All
+  other pictures can be saved with the browser's own menu.
+- Models are drawn by WebGL, not by the renderer of the game. The light comes from a fixed direction, and there are no highlights, fog, or
+  outlines. So it shows what is in a file, and not exactly what the DS shows.
+- The number in front of a motion is its place in the file. All play at 30 steps per second, but a scene can choose otherwise.
+- Models `A` and `D` get their textures from the scene, so there is a choice of them. Ten models have no texture file.
+- Faces and plans of ships are backgrounds of a single tile. The scene lays out their tiles itself, so they are under "Tiles", with
+  a choice of the tiles in a row.
+- Transparent pixels show the checks behind them. Pictures of a background that have them clear what was there.
+- The up and down arrows go through the list. Other keys that move through the game do nothing here, except the space bar and V.
+
+On 2026-12-26 every file was opened. None failed, and no triangle used a matrix that does not exist. The pictures were looked at for
+about 15 files, and not compared with the original.
 
 ## Where blueprints come from
 

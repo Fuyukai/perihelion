@@ -1,0 +1,520 @@
+<style>
+#gallery { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); gap: 16px; padding: 0 20px 14px }
+#gallery[hidden] { display: none }
+#items, #pictures { overflow: auto; min-height: 0 } #show { display: flex; flex-direction: column; min-height: 0; min-width: 0 }
+#show h2 { font-size: 16px; color: var(--ink); margin: 0 0 6px } #show h2 span { font-weight: 400 } #pictures h2 { font-size: 13px; color: var(--dim); margin: 14px 0 6px }
+#controls { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 14px; margin-bottom: 8px } #controls:empty { margin: 0 }
+#controls select { font: inherit; padding: 3px 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit; max-width: 300px } #controls input[type=range] { width: 180px; vertical-align: middle }
+#model { flex: 1; min-height: 0; width: 100%; border: 1px solid var(--line); border-radius: 8px; background: #20242c; cursor: grab; touch-action: none } #model:active { cursor: grabbing } #model[hidden], #pictures[hidden] { display: none }
+#about { font-size: 13px; color: var(--dim); max-height: 110px; overflow: auto; margin-top: 8px }
+.sheet { image-rendering: pixelated; vertical-align: top; background: repeating-conic-gradient(#8a8d94 0 25%, #a5a8af 0 50%) 0 0 / 16px 16px }
+.strip { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start } .strip figure { margin: 0 } .strip figcaption { font-size: 12px; color: var(--dim) }
+.colours { display: grid; grid-template-columns: repeat(16, 18px); gap: 2px } .colours i { height: 18px; border-radius: 3px; border: 1px solid var(--line) }
+</style>
+<template id="gallery-parts">
+  <div id="gallery" hidden>
+    <div id="items"></div>
+    <div id="show">
+      <h2 id="shown"></h2>
+      <div id="controls"></div>
+      <canvas id="model" title="Drag to turn it, drag with the right button to move it, and use the wheel to come closer. A double click resets the view."></canvas>
+      <div id="pictures" hidden></div>
+      <div id="about"></div>
+    </div>
+  </div>
+</template>
+<script>
+/* Models, textures, and pictures from the ROM. They have nothing to do with the state of the game. */
+$('state').append($('gallery-parts').content);
+
+/* Steps of a motion or an animation in a second. */
+const PACE = 30;
+/* Tiles that a row can have. */
+const WIDTHS = [1, 2, 4, 8, 16, 32];
+/* Entries of the list that are drawn at once. */
+const ITEMS = 500;
+
+/* All files by their sections, and what is open: its section, its file, and what the program said about it. */
+let sections = null, piece = null, zoom = 2;
+
+const bytesOf = text => Uint8Array.from(atob(text), letter => letter.charCodeAt(0));
+
+async function loadGallery() {
+  const { models, textures, sprites, backgrounds } = JSON.parse(await request('/gallery'));
+  const families = (title, path, items) => [...new Set(items.map(item => item.family))].sort()
+    .map(family => ({ title: title + ' · ' + family, path, items: items.filter(item => item.family === family) }));
+  sections = [
+    ...families('Models', 'model', models),
+    { title: 'Textures', path: 'texture', items: textures },
+    { title: 'Sprite sheets', path: 'sprites', items: sprites },
+    ...families('Backgrounds', 'background', backgrounds),
+  ];
+}
+
+/* Draws the list of files. */
+async function drawGallery() {
+  if (!sections) {
+    $('items').innerHTML = drawNone('Loading…');
+    await loadGallery();
+    kinds.gallery = question.kind = 1 + sections.findIndex(section => section.title === 'Models · Ships');
+  }
+  if (tab !== 'gallery') return;
+
+  put($('kind'), ['Everything', ...sections.map(section => section.title)].map((title, number) => '<option value="' + number + '"' + (number === question.kind ? ' selected' : '') + '>' + title + '</option>').join(''));
+  $('kind').value = question.kind;
+  const words = question.find.toLowerCase().split(/\s+/);
+  const shown = question.kind ? [sections[question.kind - 1]] : sections;
+  let room = ITEMS, left = 0;
+  put($('items'), shown.map(({ title, path, items }) => {
+    const found = items.filter(item => words.every(word => (item.file + ' ' + item.name + ' ' + title).toLowerCase().includes(word)));
+    const drawn = found.slice(0, room);
+    room -= drawn.length;
+    left += found.length - drawn.length;
+    return drawn.length ? '<h2>' + escape(title) + ' · ' + found.length + '</h2>' + drawn.map(item => drawItem(path, item)).join('') : '';
+  }).join('') + (left ? '<p class="dim">' + left + ' more. A search narrows them down.</p>' : '') || drawNone('Nothing has such a name.'));
+  markItem();
+
+  if (!piece) { const first = shown[0].items.find(item => item.name) ?? shown[0].items[0]; await openPiece(shown[0].path, first.file) }
+  isStale = true;
+}
+
+const drawItem = (path, { file, name }) => '<button class="entry" data-piece="' + path + '/' + file + '"><span>' + escape(name || file) + '</span><span class="dim">' + (name ? escape(file) : '') + '</span></button>';
+
+function markItem() {
+  for (const entry of document.querySelectorAll('#items .entry')) entry.classList.toggle('on', !!piece && entry.dataset.piece === piece.path + '/' + piece.file);
+}
+
+/* Opens a file. Only the latest one counts. */
+async function openPiece(path, file) {
+  const next = piece = { path, file, step: 0, plays: true };
+  markItem();
+  const item = sections.filter(section => section.path === path).flatMap(section => section.items).find(item => item.file === file);
+  $('shown').innerHTML = escape(item?.name || file) + (item?.name ? ' <span class="dim">' + escape(file) + '</span>' : '');
+  $('controls').innerHTML = $('about').innerHTML = '';
+
+  try {
+    const content = JSON.parse(await request('/' + path + '/' + file));
+    if (piece !== next) return;
+    piece.content = content;
+    $('model').hidden = path !== 'model';
+    $('pictures').hidden = path === 'model';
+    if (path === 'model') await openModel(next);
+    else if (path === 'texture') drawTexture(content);
+    else drawAlbum(content);
+  } catch (problem) {
+    if (piece !== next) return;
+    $('model').hidden = $('pictures').hidden = true;
+    $('about').textContent = 'This cannot be shown: ' + problem.message;
+  }
+}
+
+const pieceLink = (path, file, text = file) => '<a data-piece="' + path + '/' + file + '">' + escape(text) + '</a>';
+
+/* Pictures */
+
+const drawPalette = palette => '<h2>Colours · ' + palette.length + '</h2><div class="colours">' + palette.map((colour, number) => {
+  const text = '#' + colour.map(part => part.toString(16).padStart(2, '0')).join('');
+  return '<i style="background:' + text + '" title="' + number + ': ' + text + '"></i>';
+}).join('') + '</div>';
+
+/* A new canvas for a picture of some size. */
+function sheet([width, height]) {
+  const canvas = document.createElement('canvas');
+  canvas.className = 'sheet';
+  canvas.width = Math.max(width, 1);
+  canvas.height = Math.max(height, 1);
+  canvas.style.width = canvas.width * zoom + 'px';
+  return canvas;
+}
+
+function drawZoom() {
+  $('controls').insertAdjacentHTML('beforeend', '<label>Zoom <input id="zoom" type="range" min="1" max="8" value="' + zoom + '"></label>');
+  $('zoom').oninput = event => {
+    zoom = +event.target.value;
+    for (const canvas of document.querySelectorAll('.sheet')) canvas.style.width = canvas.width * zoom + 'px';
+  };
+}
+
+function drawTexture(texture) {
+  drawZoom();
+  const canvas = sheet(texture.size);
+  canvas.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(bytesOf(texture.pixels)), ...texture.size), 0, 0);
+  $('pictures').replaceChildren(canvas);
+  $('pictures').insertAdjacentHTML('beforeend', texture.palette.length ? drawPalette(texture.palette) : '');
+  $('about').innerHTML = texture.size.join(' × ') + (texture.models.length
+    ? ' · used by ' + texture.models.map(({ file, name }) => pieceLink('model', file, name ? file + ' ' + name : file)).join(', ') : ' · no model names it as its own');
+}
+
+/* Returns a picture with numbers of colours as an image, with other colours for the first ones if asked. */
+function develop(print, palette, bank = 0) {
+  const from = bytesOf(print.pixels), image = new ImageData(...print.size.map(side => Math.max(side, 1)));
+  for (let at = 0; at < from.length / 2; at++) {
+    const index = from[at * 2];
+    if (!from[at * 2 + 1] || index % 16 === 0) continue;
+    image.data.set([...(palette[index + bank * 16] ?? [255, 0, 255]), 255], at * 4);
+  }
+  return image;
+}
+
+/* Puts a picture on a canvas whose upper left corner is at some point. Where it is transparent, it clears what was there if it covers it. */
+function stamp(canvas, print, palette, [left, top]) {
+  if (!print.size[0] || !print.size[1]) return;
+  print.image ??= develop(print, palette);
+  canvas.getContext('2d').putImageData(print.image, print.corner[0] - left, print.corner[1] - top);
+}
+
+function drawAlbum(album) {
+  const { palette, whole, pictures, animations, tiles } = album;
+  drawZoom();
+  $('pictures').replaceChildren();
+
+  const section = (title, canvases) => {
+    if (!canvases.length) return;
+    $('pictures').insertAdjacentHTML('beforeend', '<h2>' + title + '</h2><div class="strip"></div>');
+    canvases.forEach(([canvas, text]) => {
+      const figure = document.createElement('figure'), caption = document.createElement('figcaption');
+      caption.textContent = text;
+      figure.append(canvas, caption);
+      $('pictures').lastElementChild.append(figure);
+    });
+  };
+  const still = print => { const canvas = sheet(print.size); stamp(canvas, print, palette, print.corner); return canvas };
+
+  if (whole?.size[0]) section('The whole background', [[still(whole), whole.size.join(' × ')]]);
+  piece.films = animations.map(({ repeats, keys }) => {
+    const used = keys.map(([, picture]) => pictures[picture]).filter(print => print?.size[0]);
+    const corner = [0, 1].map(axis => Math.min(...used.map(print => print.corner[axis])));
+    const end = [0, 1].map(axis => Math.max(...used.map(print => print.corner[axis] + print.size[axis])));
+    const canvas = sheet(used.length ? [0, 1].map(axis => end[axis] - corner[axis]) : [1, 1]);
+    return { canvas, corner, keys, repeats, steps: (keys.at(-1)?.[0] ?? 0) + 1, last: null };
+  });
+  section('Animations · ' + animations.length, piece.films.map((film, number) => [film.canvas, number + (film.keys.length > 1 ? ' · ' + plural(film.steps, 'step') + (film.repeats ? ', repeats' : '') : '')]));
+  section('Pictures · ' + pictures.length, pictures.map((print, number) => [still(print), number + ' · ' + print.size.join(' × ')]));
+
+  const canvas = sheet(tiles.size), banks = Math.max(Math.ceil(palette.length / 16), 1);
+  const count = tiles.size[0] * tiles.size[1] / 64;
+  // Faces are squares.
+  const usual = count === 64 ? 8 : 32;
+  const paint = () => {
+    const width = +$('tile-width').value, image = develop(tiles, palette, +$('bank').value);
+    canvas.width = width * 8;
+    canvas.height = Math.max(Math.ceil(count / width) * 8, 1);
+    canvas.style.width = canvas.width * zoom + 'px';
+    for (let tile = 0; tile < count; tile++) {
+      const from = [tile % (tiles.size[0] / 8) * 8, Math.floor(tile / (tiles.size[0] / 8)) * 8];
+      canvas.getContext('2d').putImageData(image, tile % width * 8 - from[0], Math.floor(tile / width) * 8 - from[1], ...from, 8, 8);
+    }
+  };
+  section('Tiles · ' + count, [[canvas, '']]);
+  $('controls').insertAdjacentHTML('beforeend', '<label>Colours of the tiles <select id="bank">' + Array.from({ length: banks }, (_, bank) => '<option value="' + bank + '">' + bank * 16 + ' to ' + (bank * 16 + 15) + '</option>').join('') + '</select></label>'
+    + '<label>Tiles in a row <select id="tile-width">' + WIDTHS.map(width => '<option' + (width === usual ? ' selected' : '') + '>' + width + '</option>').join('') + '</select></label>');
+  paint();
+  for (const id of ['bank', 'tile-width']) $(id).onchange = event => { paint(); event.target.blur() };
+  $('pictures').insertAdjacentHTML('beforeend', drawPalette(palette));
+  $('pictures').scrollTop = 0;
+}
+
+/* Shows the pictures that the animations have reached. */
+function moveFilms(time) {
+  const { palette, pictures, adds_up: addsUp } = piece.content;
+  for (const film of piece.films) {
+    const age = Math.floor(time / 1000 * PACE) % (film.repeats ? film.steps : film.steps + PACE);
+    const reached = film.keys.findLastIndex(([step]) => step <= age);
+    if (reached < 0 || reached === film.last) continue;
+    if (!addsUp || reached < (film.last ?? 0)) film.canvas.getContext('2d').clearRect(0, 0, film.canvas.width, film.canvas.height);
+    const first = !addsUp ? reached : reached > (film.last ?? -1) ? (film.last ?? -1) + 1 : 0;
+    for (const [, picture] of film.keys.slice(first, reached + 1)) if (pictures[picture]) stamp(film.canvas, pictures[picture], palette, film.corner);
+    film.last = reached;
+  }
+}
+
+/* Models */
+
+const VERTEX = `#version 300 es
+precision highp float;
+layout(location = 0) in vec3 place;
+layout(location = 1) in float isLit;
+layout(location = 2) in vec3 tint;
+layout(location = 3) in vec2 point;
+layout(location = 4) in float slot;
+uniform vec3 matrices[128];
+uniform mat3 turn;
+uniform vec3 centre, shift, diffuse, ambient, emission;
+uniform vec4 lens;
+uniform vec2 extent;
+uniform bool shines;
+out vec3 shade;
+out vec2 texel;
+void main() {
+  int at = int(slot) * 4;
+  mat3 part = mat3(matrices[at], matrices[at + 1], matrices[at + 2]);
+  vec3 seen = turn * (part * (place / 4096.0) + matrices[at + 3] - centre) + shift;
+  gl_Position = vec4(seen.xy * lens.xy, seen.z * lens.z + lens.w, -seen.z);
+  vec3 normal = turn * (part * tint);
+  float facing = length(normal) > 0.0 ? max(dot(normalize(normal), normalize(vec3(-0.4, 0.5, 0.8))), 0.0) : 0.0;
+  shade = isLit < 0.5 ? tint / 255.0 : shines ? min(emission + ambient + diffuse * facing, 1.0) : vec3(1.0);
+  texel = point / 16.0 / extent;
+}`;
+const FRAGMENT = `#version 300 es
+precision highp float;
+in vec3 shade;
+in vec2 texel;
+uniform sampler2D picture;
+uniform bool hasPicture, isDecal, isWire;
+uniform float alpha;
+out vec4 colour;
+void main() {
+  if (isWire) { colour = vec4(0.45, 0.85, 1.0, 1.0); return; }
+  vec4 texture0 = hasPicture ? texture(picture, texel) : vec4(1.0);
+  colour = isDecal ? vec4(mix(shade, texture0.rgb, texture0.a), alpha) : vec4(shade * texture0.rgb, texture0.a * alpha);
+  if (colour.a < 0.02) discard;
+}`;
+
+let gl = null, uniforms, isStale = true;
+/* From where the model is seen: angles, distance in sizes of the model, and how far it is moved. */
+const START = { yaw: 0.6, pitch: 0.35, distance: 2.6, x: 0, y: 0 };
+let eye = { ...START };
+const look3d = { light: true, smooth: false, wires: false };
+
+function openContext() {
+  gl = $('model').getContext('webgl2', { antialias: true, preserveDrawingBuffer: true });
+  if (!gl) throw new Error('this browser has no WebGL 2');
+  const program = gl.createProgram();
+  for (const [kind, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]]) {
+    const shader = gl.createShader(kind);
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
+    gl.attachShader(program, shader);
+  }
+  gl.linkProgram(program);
+  gl.useProgram(program);
+  uniforms = Object.fromEntries(['matrices', 'turn', 'centre', 'shift', 'diffuse', 'ambient', 'emission', 'lens', 'extent', 'shines', 'hasPicture', 'isDecal', 'isWire', 'alpha'].map(name => [name, gl.getUniformLocation(program, name)]));
+}
+
+/* Gives back the memory of what was drawn before. */
+let scene = null;
+function clearScene() {
+  if (!scene) return;
+  for (const { corners, wires, array } of scene.surfaces) { gl.deleteBuffer(corners); gl.deleteBuffer(wires); gl.deleteVertexArray(array) }
+  gl.deleteTexture(scene.picture);
+  scene = null;
+}
+
+async function openModel(next) {
+  const { surfaces, others, rest, motions, texture, cutscenes } = next.content;
+  if (!gl) openContext();
+  clearScene();
+
+  scene = { rest: rest.map(flatten).flat(), picture: gl.createTexture(), size: null, frames: null, surfaces: surfaces.map(upload) };
+  Object.assign(scene, measure(surfaces, rest));
+  scene.view = { ...START, ...scene.isFlat && { yaw: 0, pitch: 0 }, ...next.file.startsWith('P') && { distance: 0.02, pitch: 0 } };
+  eye = { ...scene.view };
+  // What covers other things comes after them.
+  scene.surfaces.sort((one, other) => (one.alpha < 31) - (other.alpha < 31));
+
+  const triangles = surfaces.reduce((sum, { corners }) => sum + corners.length / 30, 0);
+  $('controls').innerHTML = (motions.length ? '<label>Motion <select id="motion"><option value="">none</option>' + motions.map(({ steps, repeats }, number) => '<option value="' + number + '">' + number + ' · ' + plural(steps, 'step') + (repeats ? ', repeats' : '') + '</option>').join('') + '</select></label><button id="run-motion">Pause</button><input id="step-motion" type="range" min="0" value="0"> <span id="step-number" class="dim"></span>' : '')
+    + (others.length ? '<label>Texture <select id="skin">' + others.map(name => '<option>' + name + '</option>').join('') + '</select></label>' : '')
+    + [['light', 'Light'], ['smooth', 'Smooth texture'], ['wires', 'Wires']].map(([key, text]) => '<label><input type="checkbox" data-look="' + key + '"' + (look3d[key] ? ' checked' : '') + '> ' + text + '</label>').join('')
+    + '<button id="save-model">Save picture</button>';
+  $('about').innerHTML = plural(triangles, 'triangle') + ' · ' + plural(surfaces.length, 'surface') + ' · ' + plural(rest.length, 'moving part') + ' · texture <span id="skin-link"></span>'
+    + (cutscenes.length ? '<br>In the cutscenes ' + cutscenes.map(({ name, group, offset }) => '<a data-read="' + group + '" data-at="' + offset + '" title="Read the script">' + escape(name) + '</a>').join(', ') : '');
+
+  for (const box of document.querySelectorAll('[data-look]')) box.onchange = () => { look3d[box.dataset.look] = box.checked; isStale = true; box.blur() };
+  $('save-model').onclick = event => {
+    event.target.blur();
+    const link = document.createElement('a');
+    link.download = next.file + '.png';
+    link.href = $('model').toDataURL();
+    link.click();
+  };
+  if (others.length) $('skin').onchange = event => { loadSkin(next, event.target.value); event.target.blur() };
+  if (motions.length) {
+    $('motion').onchange = event => { chooseMotion(next, event.target.value); event.target.blur() };
+    $('run-motion').onclick = event => { next.plays = !next.plays; event.target.textContent = next.plays ? 'Pause' : 'Play'; event.target.blur() };
+    $('step-motion').oninput = event => { next.plays = false; $('run-motion').textContent = 'Play'; next.step = +event.target.value; isStale = true };
+  }
+
+  isStale = true;
+  await loadSkin(next, others[0] ?? texture);
+  if (motions.length && piece === next) { $('motion').value = 0; await chooseMotion(next, '0') }
+}
+
+/* The rows of a matrix, with whole numbers for the size. */
+const flatten = matrix => matrix.map(part => part / 4096);
+
+async function loadSkin(next, name) {
+  let found = null;
+  try { found = JSON.parse(await request('/texture/' + name)) } catch { }
+  if (piece !== next) return;
+  $('skin-link').innerHTML = found ? pieceLink('texture', name) + ' ' + found.size.join(' × ') : escape(name) + ', which does not exist';
+  scene.size = found?.size;
+  if (found) {
+    gl.bindTexture(gl.TEXTURE_2D, scene.picture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, ...found.size, 0, gl.RGBA, gl.UNSIGNED_BYTE, bytesOf(found.pixels));
+  }
+  isStale = true;
+}
+
+async function chooseMotion(next, number) {
+  scene.frames = null;
+  next.step = 0;
+  isStale = true;
+  if (number === '') { Object.assign(scene, measure(next.content.surfaces, next.content.rest)); $('step-motion').value = 0; $('step-number').textContent = ''; return }
+  const frames = JSON.parse(await request('/motion/' + next.file + '/' + number));
+  if (piece !== next || $('motion').value !== number) return;
+  scene.frames = frames;
+  Object.assign(scene, measure(next.content.surfaces, frames[0]));
+  $('step-motion').max = frames.length - 1;
+  isStale = true;
+}
+
+/* Hands triangles to the graphics card. */
+function upload(surface) {
+  const data = new Int16Array(surface.corners), count = data.length / 10;
+  const array = gl.createVertexArray(), corners = gl.createBuffer(), wires = gl.createBuffer();
+  gl.bindVertexArray(array);
+  gl.bindBuffer(gl.ARRAY_BUFFER, corners);
+  gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+  [[3, 0], [1, 6], [3, 8], [2, 14], [1, 18]].forEach(([size, start], place) => {
+    gl.enableVertexAttribArray(place);
+    gl.vertexAttribPointer(place, size, gl.SHORT, false, 20, start);
+  });
+  const lines = new Uint32Array(count * 2);
+  for (let at = 0; at < count; at += 3) lines.set([at, at + 1, at + 1, at + 2, at + 2, at], at * 2);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, wires);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, lines, gl.STATIC_DRAW);
+  gl.bindVertexArray(null);
+  return { ...surface, corners, wires, array, count };
+}
+
+/* Finds the middle and the size of a model. */
+function measure(surfaces, matrices) {
+  const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
+  for (const { corners } of surfaces) {
+    for (let at = 0; at < corners.length; at += 10) {
+      const matrix = matrices[corners[at + 9]];
+      if (!matrix) continue;
+      for (let axis = 0; axis < 3; axis++) {
+        const place = (corners[at] * matrix[axis] + corners[at + 1] * matrix[3 + axis] + corners[at + 2] * matrix[6 + axis]) / 4096 + matrix[9 + axis];
+        low[axis] = Math.min(low[axis], place / 4096);
+        high[axis] = Math.max(high[axis], place / 4096);
+      }
+    }
+  }
+  if (low[0] > high[0]) return { centre: [0, 0, 0], radius: 1, isFlat: false };
+  const radius = Math.hypot(...low.map((part, axis) => high[axis] - part)) / 2 || 1;
+  return { centre: low.map((part, axis) => (part + high[axis]) / 2), radius, isFlat: high[2] - low[2] < radius / 50 };
+}
+
+function drawModel() {
+  const canvas = $('model'), sharpness = devicePixelRatio || 1;
+  const [width, height] = [canvas.clientWidth, canvas.clientHeight].map(side => Math.max(Math.round(side * sharpness), 1));
+  if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height }
+  gl.viewport(0, 0, width, height);
+  gl.clearColor(0, 0, 0, 0);
+  gl.depthMask(true);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST);
+  gl.depthFunc(gl.LEQUAL);
+  gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+
+  const { centre, radius } = scene, distance = eye.distance * radius;
+  const [near, far] = [Math.max(distance - radius * 4, radius / 200), distance + radius * 4];
+  const zoomed = 2.4, narrow = Math.min(width / height, 1);
+  const [sy, cy, sp, cp] = [Math.sin(eye.yaw), Math.cos(eye.yaw), Math.sin(eye.pitch), Math.cos(eye.pitch)];
+  gl.uniformMatrix3fv(uniforms.turn, false, [cy, sp * sy, -cp * sy, 0, cp, sp, sy, -sp * cy, cp * cy]);
+  gl.uniform3fv(uniforms.centre, centre);
+  gl.uniform3f(uniforms.shift, eye.x * radius, eye.y * radius, -distance);
+  gl.uniform4f(uniforms.lens, zoomed * narrow * height / width, zoomed * narrow, -(far + near) / (far - near), -2 * far * near / (far - near));
+  const matrices = scene.frames ? scene.frames[Math.min(piece.step, scene.frames.length - 1)].map(flatten).flat() : scene.rest;
+  if (matrices.length) gl.uniform3fv(uniforms.matrices, matrices);
+  gl.uniform1i(uniforms.shines, look3d.light);
+  gl.uniform2fv(uniforms.extent, scene.size ?? [1, 1]);
+  gl.bindTexture(gl.TEXTURE_2D, scene.picture);
+  for (const kind of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, kind, look3d.smooth ? gl.LINEAR : gl.NEAREST);
+
+  for (const surface of scene.surfaces) {
+    const { wrapping, shows_front: front, shows_back: back } = surface;
+    for (const kind of ['diffuse', 'ambient', 'emission']) gl.uniform3fv(uniforms[kind], surface[kind].map(part => part / 255));
+    gl.uniform1i(uniforms.hasPicture, !!wrapping && !!scene.size);
+    gl.uniform1i(uniforms.isDecal, surface.is_decal);
+    gl.uniform1i(uniforms.isWire, false);
+    gl.uniform1f(uniforms.alpha, surface.alpha / 31);
+    if (wrapping) [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach((axis, at) => gl.texParameteri(gl.TEXTURE_2D, axis, !wrapping[at] ? gl.CLAMP_TO_EDGE : wrapping[at + 2] ? gl.MIRRORED_REPEAT : gl.REPEAT));
+    gl[front && back ? 'disable' : 'enable'](gl.CULL_FACE);
+    gl.cullFace(front ? gl.BACK : gl.FRONT);
+    gl.enable(gl.BLEND);
+    gl.depthMask(surface.alpha === 31 || surface.sets_depth);
+    gl.bindVertexArray(surface.array);
+    gl.drawArrays(gl.TRIANGLES, 0, surface.count);
+    if (!look3d.wires) continue;
+    gl.uniform1i(uniforms.isWire, true);
+    gl.drawElements(gl.LINES, surface.count * 2, gl.UNSIGNED_INT, 0);
+  }
+}
+
+const canvas3d = $('model');
+canvas3d.onpointerdown = event => canvas3d.setPointerCapture(event.pointerId);
+canvas3d.onpointermove = event => {
+  if (!event.buttons) return;
+  if (event.buttons & 1) {
+    eye.yaw += event.movementX / 150;
+    eye.pitch = Math.min(Math.max(eye.pitch + event.movementY / 150, -1.57), 1.57);
+  } else {
+    const scale = eye.distance / 1.2 / canvas3d.clientHeight;
+    eye.x += event.movementX * scale;
+    eye.y -= event.movementY * scale;
+  }
+  isStale = true;
+};
+canvas3d.addEventListener('wheel', event => { event.preventDefault(); eye.distance = Math.min(Math.max(eye.distance * Math.exp(event.deltaY / 600), 0.02), 30); isStale = true }, { passive: false });
+canvas3d.oncontextmenu = event => event.preventDefault();
+canvas3d.ondblclick = () => { eye = { ...scene?.view ?? START }; isStale = true };
+new ResizeObserver(() => { isStale = true }).observe(canvas3d);
+
+/* Moves what is open, and draws it if it changed. */
+let drawnAt = 0, carried = 0;
+function moveGallery(time) {
+  requestAnimationFrame(moveGallery);
+  const passed = Math.min(time - drawnAt, 200);
+  drawnAt = time;
+  if (tab !== 'gallery' || !piece?.content) return;
+  if (piece.films) { moveFilms(time); return }
+  if (piece.path !== 'model' || !scene) return;
+
+  if (scene.frames && piece.plays) {
+    carried += passed / 1000 * PACE;
+    const steps = Math.floor(carried);
+    carried -= steps;
+    if (steps) { piece.step = (piece.step + steps) % scene.frames.length; isStale = true }
+  }
+  if (!isStale) return;
+  isStale = false;
+  if (scene.frames) { $('step-motion').value = piece.step; $('step-number').textContent = piece.step + ' of ' + (scene.frames.length - 1) }
+  drawModel();
+}
+requestAnimationFrame(moveGallery);
+show(tab);
+
+$('gallery').addEventListener('click', event => {
+  const target = event.target.closest('[data-piece]');
+  if (!target) return;
+  target.blur();
+  openPiece(...target.dataset.piece.split('/'));
+});
+
+/* The up and down arrows go through the list. */
+addEventListener('keydown', event => {
+  const way = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+  if (!way || tab !== 'gallery' || event.target.matches('input, select') || document.querySelector('dialog[open]')) return;
+  event.preventDefault();
+  const entries = [...document.querySelectorAll('#items .entry')];
+  const next = entries[entries.findIndex(entry => entry.classList.contains('on')) + way];
+  if (!next) return;
+  next.scrollIntoView({ block: 'nearest' });
+  next.click();
+});
+</script>
+</html>

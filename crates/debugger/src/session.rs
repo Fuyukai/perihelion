@@ -1,4 +1,9 @@
-use std::{cell::RefCell, collections::HashMap, mem, sync::Arc};
+use std::{
+    cell::{OnceCell, RefCell},
+    collections::HashMap,
+    mem,
+    sync::Arc,
+};
 
 use perihelion_game::{Card, Choice, Game, GameData, Input, Pending, PlayTime, TextSpeed};
 use perihelion_script::{Annotations, Index, Phrasing, ScriptFault};
@@ -8,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     History,
     edit::{Target, edits},
+    gallery::Casts,
     source::Approach,
     state::{Question, State},
     view::{Options, View},
@@ -131,6 +137,8 @@ pub struct Session {
     pub(crate) index: Index,
     /// The ways to segments that were asked for, since finding them takes long.
     pub(crate) approaches: RefCell<HashMap<usize, Approach>>,
+    /// The cutscenes, which take a while to find.
+    pub(crate) casts: OnceCell<Casts>,
     pub(crate) history: History,
     pub(crate) position: usize,
     pub(crate) halt: Option<Halt>,
@@ -166,6 +174,7 @@ impl Session {
             phrasing,
             index,
             approaches: RefCell::default(),
+            casts: OnceCell::new(),
             history,
             position: 0,
             halt: None,
