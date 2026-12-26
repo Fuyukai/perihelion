@@ -639,11 +639,13 @@ function drawLine(known, number, path) {
   const isMine = !content.trim() && comment && number > 1;
   const text = isMine ? content + '<span class="mine" data-write="' + number + '">' + drawNote(comment.slice(2).trim()) + '</span>' : drawContent(content, known) + '<span class="dim">' + (comment.includes('0x') ? drawNote(comment) : escape(comment)) + '</span>' + (call < 0 || unfolded.has(within(path, known, call)) ? '' : '<a class="fold" data-fold="' + within(path, known, call) + '" title="Show the script below this line">unfold</a>');
   const start = content.match(SEGMENT), help = helpOn(content);
+  // What wraps stays under its own line: a comment right below its first word, anything else a little further in.
+  const hang = content.match(/^\s*/)[0].length + (isMine ? 0 : 2);
   const word = line.startsWith('script ') ? 'description' : 'comment';
   const tools = !line.trim() || isMine || number === 1 ? '' : '<div class="tools">'
     + (start ? '<button data-copy="' + known.number + ' +' + start[2] + '" title="Copies what a comment needs to link to this segment">Copy link</button><button data-name="' + number + '">' + (start[3] ? 'Change label' : '+ label') + '</button>' : '')
     + '<button data-write="' + number + '">' + (above(known.lines, number).text ? 'Change ' : '+ ') + word + '</button></div>';
-  return '<div class="line" data-line="' + number + '"><a data-write="' + number + '" title="' + (number <= startOf(known.lines) ? 'Describe this script' : 'Write a comment above this line') + '">' + number + '</a>' + (hides ? '<a class="branch" data-branch="' + number + '" title="Collapse or expand this branch. With Shift, all inside of it follow"></a>' : '') + '<span' + (help ? ' title="' + escape(help) + '"' : '') + '>' + text + (hides ? '<a class="more" data-branch="' + number + '">… ' + plural(hides, 'line') + '</a>' : '') + '</span>' + tools + '</div>';
+  return '<div class="line" data-line="' + number + '"><a data-write="' + number + '" title="' + (number <= startOf(known.lines) ? 'Describe this script' : 'Write a comment above this line') + '">' + number + '</a>' + (hides ? '<a class="branch" data-branch="' + number + '" title="Collapse or expand this branch. With Shift, all inside of it follow"></a>' : '') + '<span style="padding-left:' + hang + 'ch;text-indent:-' + hang + 'ch"' + (help ? ' title="' + escape(help) + '"' : '') + '>' + text + (hides ? '<a class="more" data-branch="' + number + '">… ' + plural(hides, 'line') + '</a>' : '') + '</span>' + tools + '</div>';
 }
 
 function drawNaming(line, number) {
