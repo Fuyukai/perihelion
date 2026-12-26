@@ -1,6 +1,10 @@
-use std::{collections::BTreeMap, sync::Arc};
+use std::{
+    collections::BTreeMap,
+    hash::{DefaultHasher, Hash, Hasher},
+    sync::Arc,
+};
 
-use perihelion_game::{Area, Button, Face, Game, GameData, GateMap, GateSymbol, World};
+use perihelion_game::{Area, Button, Face, Game, GameData, GateMap, GateSign, GateSymbol, World};
 use perihelion_graphics::{
     Backdrop, Backing, Camera, Command, Fade, Geometry, Lens, Picture, Plane, Pose, TextureMemory,
 };
@@ -149,6 +153,7 @@ impl Cast {
                 continue;
             };
             let poses = stand(prop, age.map(|age| (0, age)), sign.position, 0);
+            commands.push(Command::Name(name(sign)));
             prop.model
                 .draw(&poses, &camera, prop.skin, None, &mut commands);
         }
@@ -292,6 +297,16 @@ impl GateMapView {
             [0, LOWER_ROW],
         );
     }
+}
+
+/// Returns a name for a sign, as many look the same.
+///
+/// A choice adds signs in the middle of the list, so their order does not tell them apart.
+fn name(sign: &GateSign) -> u64 {
+    let mut name = DefaultHasher::new();
+    std::mem::discriminant(&sign.symbol).hash(&mut name);
+    sign.place.hash(&mut name);
+    name.finish()
 }
 
 /// Draws a model with its root in a pose.

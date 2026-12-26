@@ -29,6 +29,10 @@ A new scene only has to return shots. Things that start again after some distanc
   `EffectView::restarts` gives them a name (`Command::Name`) from their effect and where they are. Without it, dots
   slid to their neighbours whenever the light that travels along a line took or left a place.
 
+- The signs on the map of the galaxy look alike, and a choice adds a ring and a second copy of a sign to the middle of
+  the list. `gate_map.rs` names each by its kind and its place on the map. Without that, signs flew to other star
+  systems for one step after each choice. They are too close to each other for `is_leap`.
+
 The `smooth` tool does not notice such mistakes when the rest of the screen moves.
 
 ## What keeps the original's steps

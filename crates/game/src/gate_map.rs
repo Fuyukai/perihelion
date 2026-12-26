@@ -59,6 +59,8 @@ pub enum GateSymbol {
 pub struct GateSign {
     /// What it stands for.
     pub symbol: GateSymbol,
+    /// Place on the map, which stays the same while the map moves.
+    pub place: [i32; 2],
     /// Position in space.
     pub position: [i32; 3],
 }
@@ -238,6 +240,7 @@ impl GateMap {
         let [x, y] = self.shift;
         self.signs.push(GateSign {
             symbol: GateSymbol::Galaxy,
+            place: [0; 2],
             position: [x, y, GALAXY_DEPTH],
         });
     }
@@ -254,6 +257,7 @@ impl GateMap {
 
         Some(GateSign {
             symbol,
+            place: system.position,
             position: self.position(system),
         })
     }
@@ -268,6 +272,7 @@ impl GateMap {
                 kind: system.kind,
                 age: *age,
             },
+            place: system.position,
             position: self.position(system),
         });
     }
