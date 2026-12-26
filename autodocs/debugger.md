@@ -1,6 +1,6 @@
 # Debugger
 
-`perihelion [--rom ROM] [--address HOST:PORT] [--save FILE] [--title] [--headless | --browser]`
+`perihelion [--rom ROM] [--address HOST:PORT] [--save FILE] [--screenshots DIR] [--title] [--headless | --browser]`
 opens the window, and serves one page. `--scripts DIR` names the source of the scripts, for the owner's names (see [The names](#the-names)). With `--headless` there is only the page, and nothing plays or is saved.
 With `--browser` the game is on the page too. See [browser.md](browser.md).
 Without `--rom`, the first `.nds` file in the current directory is used whose header has the title `INFIN. SPACE` and
@@ -198,6 +198,10 @@ hand from a new game, so branches that need a later state were rarely reached.
   the ranking, the star map, the plan of a ship, and the camera in battle have their own code for it. A row of the wheel
   is one notch. `xdotool click 5` counts as two, since winit reports a synthetic button when it goes down and up.
   A click on the lower screen is a touch. While the player [names a ship](shipyard.md#typing-a-name), keys type instead.
+- F2 or "Screenshot" saves what the screens show, without the bar or menus (`Camera` in `crates/window`). `Painter::expose`
+  copies the sharp pictures back from the graphics card, which takes a frame or more, so `Exposure::develop` is asked in every frame.
+  The `Keeper` puts the file in its place (`Album` in `crates/app`). On 2026-12-26 a picture taken while the game was paused was the
+  same as the window, pixel by pixel. Scenes that are not drawn have no pictures.
 
 On 2026-12-24, four runs with random input from New Game were compared with the replay
 in the history. Every segment ended in the same way, and no variable differed when a

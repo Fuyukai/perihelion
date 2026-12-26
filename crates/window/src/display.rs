@@ -1,4 +1,4 @@
-use std::borrow::Cow;
+use std::{borrow::Cow, sync::Arc};
 
 use eframe::{
     CreationContext,
@@ -10,12 +10,14 @@ use perihelion_gpu::{Painter, Screen};
 use perihelion_graphics::{Frame, HEIGHT, Share, WIDTH};
 use perihelion_view::GameView;
 
+use crate::camera::Shot;
+
 /// The pictures of the lower and the upper screen.
 pub struct Display {
     render: RenderState,
     painter: Painter,
-    /// Pictures in the size of the original.
-    plain: [TextureHandle; 2],
+    /// Pictures in the size of the original, and what they show.
+    plain: [(TextureHandle, Arc<ColorImage>); 2],
     /// Pictures in the size of the window, and their names in it.
     sharp: [(Screen, TextureId); 2],
     /// Whether scenes in three dimensions are as sharp as the window can show them.
@@ -29,10 +31,11 @@ impl Display {
         let render = render.ok_or("There is nothing to draw with")?;
         let painter = Painter::new(render.device.clone(), render.queue.clone());
 
-        let black = ColorImage::filled([WIDTH, HEIGHT], Color32::BLACK);
+        let black = Arc::new(ColorImage::filled([WIDTH, HEIGHT], Color32::BLACK));
         let plain = ["lower", "upper"].map(|name| {
             let context = &creation.egui_ctx;
-            context.load_texture(name, black.clone(), TextureOptions::NEAREST)
+            let texture = context.load_texture(name, Arc::clone(&black), TextureOptions::NEAREST);
+            (texture, Arc::clone(&black))
         });
         let sharp = [(); 2].map(|()| {
             let screen = Screen::new(&painter, 1);
@@ -86,13 +89,14 @@ impl Display {
 
         let frames = view.between(shares);
         let mut moves = false;
-        for (screen, frame) in self.plain.iter_mut().zip(frames) {
+        for ((texture, shown), frame) in self.plain.iter_mut().zip(frames) {
             let Some(frame) = frame else {
                 continue;
             };
 
             moves |= matches!(frame, Cow::Owned(_));
-            screen.set(image(&frame), TextureOptions::NEAREST);
+            *shown = Arc::new(image(&frame));
+            texture.set(Arc::clone(shown), TextureOptions::NEAREST);
         }
 
         moves
@@ -113,12 +117,23 @@ impl Display {
         moves
     }
 
+    /// Takes a picture of both screens as they are now, with the upper one on top.
+    pub fn shoot(&self) -> Shot {
+        if self.is_sharp {
+            let [lower, upper] = &self.sharp;
+            Shot::Sharp(self.painter.expose(&[&upper.0, &lower.0]))
+        } else {
+            let [lower, upper] = &self.plain;
+            Shot::Plain([Arc::clone(&upper.1), Arc::clone(&lower.1)])
+        }
+    }
+
     /// Returns the name of the picture of a screen.
     pub fn picture(&self, layer: usize) -> TextureId {
         if self.is_sharp {
             self.sharp[layer].1
         } else {
-            self.plain[layer].id()
+            self.plain[layer].0.id()
         }
     }
 }

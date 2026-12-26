@@ -8,8 +8,8 @@ use std::{
 use eframe::{
     CreationContext,
     egui::{
-        self, Align2, CentralPanel, Color32, InputState, Key, MouseWheelUnit, Panel, PointerButton,
-        Popup, PopupCloseBehavior, Pos2, Rect, Slider, Ui, Vec2,
+        self, Align2, Button, CentralPanel, Color32, InputState, Key, MouseWheelUnit, Panel,
+        PointerButton, Popup, PopupCloseBehavior, Pos2, Rect, Slider, Ui, Vec2,
         containers::menu::{MenuButton, MenuConfig},
         vec2,
     },
@@ -19,7 +19,7 @@ use perihelion_game::{Buttons, GameData, Input, TextSpeed, Typed};
 use perihelion_graphics::{HEIGHT, Share, WIDTH};
 use perihelion_view::GameView;
 
-use crate::{Audio, Keeper, Settings, display::Display};
+use crate::{Audio, Keeper, Settings, camera::Camera, display::Display};
 
 /// Frames that the DS shows in a second.
 const FRAME_RATE: f64 = 59.8261;
@@ -44,6 +44,8 @@ const KEYS: [(Key, Buttons); 11] = [
     (Key::ArrowLeft, Buttons::LEFT),
     (Key::ArrowRight, Buttons::RIGHT),
 ];
+/// The key that saves a picture of the screens.
+const PHOTO_KEY: Key = Key::F2;
 /// Frames that a touch lasts at least, so that both screens have had their turn.
 const TOUCH_FRAMES: u32 = 2;
 
@@ -73,6 +75,7 @@ pub struct Window {
     data: Arc<GameData>,
     view: Box<GameView>,
     display: Display,
+    camera: Camera,
     /// Times at which the last steps of the screens were due.
     stepped: [f64; 2],
     /// Whether the screens already show the end of their last steps.
@@ -141,6 +144,11 @@ impl eframe::App for Window {
         }
         let moves = self.show_moment(now);
 
+        if context.input(|input| goes_down(input, PHOTO_KEY)) {
+            self.take_photo();
+        }
+        self.camera.go_on(&mut *self.keeper, now);
+
         let card = Arc::clone(lock(&self.session).card());
         self.card_problem = self
             .keeper
@@ -172,7 +180,7 @@ impl eframe::App for Window {
             (session.playback(), session.shown().is_live())
         };
 
-        Panel::bottom("controls").show(ui, |ui| self.controls(ui, playback));
+        Panel::bottom("controls").show(ui, |ui| self.controls(ui, playback, draws));
 
         let background = egui::Frame::new().fill(Color32::BLACK);
         CentralPanel::default().frame(background).show(ui, |ui| {
@@ -189,6 +197,8 @@ impl eframe::App for Window {
             } else {
                 self.show_options(ui, upper.union(lower));
             }
+            self.camera
+                .show(ui.ctx(), ui.max_rect().center_top(), ui.max_rect().width());
         });
     }
 }
@@ -221,6 +231,7 @@ impl Window {
             data,
             view,
             display,
+            camera: Camera::new(),
             stepped: [0.0; 2],
             is_settled: true,
             options,
@@ -292,7 +303,19 @@ impl Window {
         moves
     }
 
-    fn controls(&mut self, ui: &mut Ui, playback: Playback) {
+    /// Saves a picture of the screens, if the scene is drawn.
+    fn take_photo(&mut self) {
+        let scene = {
+            let session = lock(&self.session);
+            let game = session.shown();
+            game.is_live().then(|| game.scene().to_string())
+        };
+        if let Some(scene) = scene {
+            self.camera.take(scene, || self.display.shoot());
+        }
+    }
+
+    fn controls(&mut self, ui: &mut Ui, playback: Playback, draws: bool) {
         ui.horizontal_centered(|ui| {
             let (label, request) = match playback {
                 Playback::Running => ("Pause", Request::Pause),
@@ -308,6 +331,14 @@ impl Window {
                 .ui(ui, |ui| self.settings_menu(ui));
             apply(&self.settings, &mut lock(&self.session));
 
+            let photo = ui.add_enabled(draws, Button::new("Screenshot"));
+            if photo
+                .on_hover_text("Saves a picture of both screens (F2)")
+                .clicked()
+            {
+                self.take_photo();
+            }
+
             match &self.audio {
                 Ok(audio) => {
                     ui.label("Sound");
@@ -322,7 +353,7 @@ impl Window {
             }
 
             ui.weak("Keys")
-                .on_hover_text("Z: A\nB: B\nEnter: Start\nQ: L\nW or X: R\nArrows: Up, Down, Left, Right\nWheel: scrolls, or moves the view\nA ship's name can be typed");
+                .on_hover_text("Z: A\nB: B\nEnter: Start\nQ: L\nW or X: R\nArrows: Up, Down, Left, Right\nF2: Saves a screenshot\nWheel: scrolls, or moves the view\nA ship's name can be typed");
             for problem in [&self.card_problem, &self.settings_problem]
                 .into_iter()
                 .flatten()

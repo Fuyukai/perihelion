@@ -2254,6 +2254,7 @@ dependencies = [
  "perihelion-script",
  "perihelion-sound",
  "perihelion-view",
+ "png",
  "serde",
 ]
 

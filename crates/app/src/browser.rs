@@ -10,7 +10,7 @@ use tiny_http::{Method, Request};
 
 use crate::{
     files::Files,
-    server::{HTML, JSON, Reply, error, listen, read, reply},
+    server::{HTML, JSON, Reply, TEXT, error, listen, read, reply},
 };
 
 /// What the debugger's page needs to show the game beside it.
@@ -25,6 +25,9 @@ const PROGRAM: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/player_bg.wasm"
 const JAVASCRIPT: &str = "text/javascript; charset=utf-8";
 const WEBASSEMBLY: &str = "application/wasm";
 const BYTES: &str = "application/octet-stream";
+
+/// Start of the paths of screenshots, before the name of the scene.
+const SCREENSHOTS: &str = "/screenshot/";
 
 /// Serves the page with the game, and keeps what it sends back, until the process ends.
 pub fn serve(address: SocketAddr, rom: &Rom, mut files: Files, mut start: Start) -> io::Result<()> {
@@ -49,6 +52,13 @@ pub fn serve(address: SocketAddr, rom: &Rom, mut files: Files, mut start: Start)
                 Ok(settings) => kept(keep_settings(&settings, &mut files, &mut start)),
                 Err(reply) => reply,
             },
+            (Method::Put, path) if path.starts_with(SCREENSHOTS) => {
+                let scene = path[SCREENSHOTS.len()..].to_owned();
+                match add_photo(&scene, request, &files) {
+                    Ok(place) => reply(TEXT, place),
+                    Err(problem) => error(500, &problem),
+                }
+            }
             _ => error(404, "not found"),
         }
     })
@@ -70,6 +80,23 @@ fn keep_card(request: &mut Request, files: &mut Files) -> Result<(), String> {
     }
 
     files.keep_card(&Arc::new(Card::from_bytes(&contents)))
+}
+
+/// Adds a screenshot to the others, and returns where it is.
+fn add_photo(scene: &str, request: &mut Request, files: &Files) -> Result<String, String> {
+    // It becomes a part of the name of a file.
+    if !scene.bytes().all(|letter| letter.is_ascii_alphanumeric()) {
+        return Err("this is not the name of a scene".to_owned());
+    }
+
+    let mut file = Vec::new();
+    let read = request.as_reader().read_to_end(&mut file);
+    read.map_err(|problem| problem.to_string())?;
+
+    let added = files.album.add(scene, &file);
+    added
+        .map(|path| path.display().to_string())
+        .map_err(|problem| problem.to_string())
 }
 
 fn keep_settings(settings: &str, files: &mut Files, start: &mut Start) -> Result<(), String> {

@@ -11,7 +11,7 @@ use tiny_http::{Header, Method, Request, Response, Server};
 
 pub const HTML: &str = "text/html; charset=utf-8";
 pub const JSON: &str = "application/json";
-const TEXT: &str = "text/plain; charset=utf-8";
+pub const TEXT: &str = "text/plain; charset=utf-8";
 
 pub type Reply = Response<io::Cursor<Vec<u8>>>;
 

@@ -1,8 +1,12 @@
-use std::{cell::RefCell, rc::Rc, sync::Arc};
+use std::{
+    cell::RefCell,
+    rc::Rc,
+    sync::{Arc, mpsc::Sender},
+};
 
 use js_sys::{Date, Function, Promise, Uint8Array};
 use perihelion_game::Card;
-use perihelion_window::{Keeper, Settings};
+use perihelion_window::{Keeper, Photo, Settings};
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::{JsFuture, spawn_local};
 
@@ -40,6 +44,25 @@ impl Keeper for PageKeeper {
             let text = serde_json::to_string(settings).map_err(|problem| problem.to_string())?;
             Ok(text.into())
         })
+    }
+
+    fn keep_photo(&mut self, photo: Photo, report: Sender<Result<String, String>>) {
+        let path = format!("/screenshot/{}", photo.scene);
+        let file = Uint8Array::from(photo.file.as_slice());
+        let called = self
+            .keep
+            .call2(&JsValue::NULL, &path.into(), &file.into())
+            .map(JsCast::unchecked_into::<Promise>);
+
+        spawn_local(async move {
+            let outcome = match called {
+                Ok(promise) => JsFuture::from(promise).await,
+                Err(problem) => Err(problem),
+            };
+            let place = outcome.map(|place| place.as_string().unwrap_or_default());
+            // Without a window nobody asks.
+            let _ = report.send(place.map_err(describe));
+        });
     }
 }
 

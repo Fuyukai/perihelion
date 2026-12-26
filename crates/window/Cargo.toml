@@ -15,6 +15,7 @@ perihelion-script.workspace = true
 perihelion-sound.workspace = true
 perihelion-view.workspace = true
 eframe.workspace = true
+png.workspace = true
 serde.workspace = true
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]

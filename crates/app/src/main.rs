@@ -1,5 +1,6 @@
 //! Runs the game in a window, with its debugger on a local web page, or all of it in the page.
 
+mod album;
 mod annotations;
 #[cfg(feature = "browser")]
 mod browser;
@@ -23,7 +24,7 @@ use perihelion_game::{Dice, GameData};
 use perihelion_rom::{Rom, find_rom};
 use perihelion_window::{Audio, SIZE, Setup, Start, Window};
 
-use crate::{files::Files, settings::SettingsFile, storage::Storage};
+use crate::{album::Album, files::Files, settings::SettingsFile, storage::Storage};
 
 #[derive(Debug, Parser)]
 #[command(about)]
@@ -37,6 +38,9 @@ struct Arguments {
     /// File with the saves, as emulators keep it. There is one for the current user by default.
     #[arg(long, env = "PERIHELION_SAVE")]
     save: Option<PathBuf>,
+    /// Directory for screenshots. By default, it is `Pictures/Perihelion` of the current user.
+    #[arg(long, env = "PERIHELION_SCREENSHOTS")]
+    screenshots: Option<PathBuf>,
     /// Directory with the source of the scripts, whose names and comments the debugger shows. Without it,
     /// `script-source` in the current directory is used if it is there.
     #[arg(long, env = "PERIHELION_SCRIPTS")]
@@ -73,9 +77,14 @@ fn main() -> Result<(), Box<dyn Error>> {
         Storage::open(path).map_err(|problem| format!("The saves cannot be read: {problem}"))?;
     println!("Saves are in {}", storage.path().display());
 
+    let directory = arguments
+        .screenshots
+        .or_else(album::default_directory)
+        .ok_or("there is no place for screenshots, so --screenshots has to give one")?;
     let files = Files {
         storage,
         settings: SettingsFile::open(),
+        album: Album { directory },
     };
     let data = Arc::new(GameData::load(Arc::clone(&rom))?);
     let start = Start {

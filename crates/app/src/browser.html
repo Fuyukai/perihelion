@@ -82,7 +82,9 @@ body.left #divider { inset: 0 auto 0 var(--game) }
     const kind = typeof body === 'string' ? 'application/json' : 'application/octet-stream';
     const reply = await fetch(path, { method: 'PUT', headers: { 'Content-Type': kind }, body }).catch(() => null);
     if (!reply) throw new Error('perihelion does not answer. Is it still running?');
-    if (!reply.ok) throw new Error(await reply.text());
+    const answer = await reply.text();
+    if (!reply.ok) throw new Error(answer);
+    return answer;
   };
   const bytes = async path => new Uint8Array(await (await get(path)).arrayBuffer());
 
