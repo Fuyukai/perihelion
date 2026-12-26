@@ -83,6 +83,33 @@ post, and three digits.
 
 Event 3 (music) exists in the code, but no file has it.
 
+### Which words
+
+A clip belongs to an event of the battle: a row of `BattleEvent`, whose event file (`EVEFF`) says who speaks, when, and
+which three digits. The scripts in the category Battle event choose the row by what happens, add a random camera, and
+choose one of the files that follow each other. The state of the ships, the enemy, or what was said before play no part.
+
+| What happens | First file | How one is chosen | Lines |
+|---|---|---|---|
+| The player's barrage | 0 | 1 of 10 at random | Captain, operator, and gunner |
+| The player's normal fire, and special weapons that fire like it | 3600 | 1 of 10 at random | Captain and gunner |
+| The enemy's barrage or normal fire | 1800, 5400 | 1 of 10 at random. Both have the same lines | Operator and captain |
+| The player dodges a barrage | 7800 | 1 of 10 at random | Operator, captain, and engineer |
+| A ship of the player sinks | 12600 | Its place in the fleet, times 5, and 1 of 5 at random | Operator, twice |
+| A ship of the enemy sinks | 13500 | The same | Operator, twice |
+| Two to five sink together | 14400, 15300 | By their number | Operator |
+| The player flees, and gets away | 16200 | 1 of 2 at random | Captain and operator |
+| The player fails to flee | 16800 | 1 of 4 at random | Operator |
+| The enemy flees | 16500 | 1 of 2 at random | Operator |
+
+- Lines for fire and dodging are only in the long scenes. Those play if Launch Scenes is on, and all shots together could
+  sink the target (group `0x055`): their damage, three times that for a barrage, is at least its durability.
+- With character 45 as captain, `VB_VT_FG` limits the choice to the five files for which that voice has a clip.
+- The lines for dodging never play. Their scene needs `VB_GN_FG_CAN == 1` and Launch Scenes off (group `0x073`), but group
+  `0x25d` sets the first to 0 for each attack if Launch Scenes is off. They are the only ones of the engineer.
+- File 12601 repeats 12602. By the pattern of the others, it should have line 197 and not 198.
+- A voice without a clip for a post stays silent. Only voices `YY`, `YA`, `TY`, and `VY` have any for the captain.
+
 ## How this was checked
 
 Record with `sound PREFIX` and `call` in [tools/melon](tools/melon/README.md), and play the

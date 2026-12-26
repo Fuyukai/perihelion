@@ -423,6 +423,12 @@ sex and age. It reads sex twice. Ordinary crew members never get the adult
 recordings whose names begin with `MX` or `LX`. Main characters have their
 own recordings. The port follows the original [voice selection](sound.md).
 
+### Nobody speaks while the fleet dodges, and the engineer never does
+
+**From the scripts.** Ten scenes for a barrage that the fleet dodges have lines for the operator, the captain, and the
+engineer. They need Launch Scenes to be off, and an attack that qualifies for a long scene. But with
+Launch Scenes off, no attack qualifies. No other scene has lines for the engineer, so none of those recordings play.
+
 ### The target’s sound follows its close-up
 
 **Recorded.** In battle the upper screen sometimes shows a small view of the
