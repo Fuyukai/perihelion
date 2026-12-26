@@ -316,7 +316,7 @@ function drawBlueprint(blueprint) {
 
 function drawBlueprints(state) {
   put($('kind'), state.kinds.map((name, number) => '<option value="' + number + '"' + (number === state.kind ? ' selected' : '') + '>' + name + '</option>').join(''));
-  return '<div class="cards">' + state.blueprints.map(drawBlueprint).join('') + '</div>' || drawNone('Nothing has such a name.');
+  return state.blueprints.length ? '<div class="cards">' + state.blueprints.map(drawBlueprint).join('') + '</div>' : drawNone('Nothing has such a name.');
 }
 
 function drawState(state) {

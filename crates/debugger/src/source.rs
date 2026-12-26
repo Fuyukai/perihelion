@@ -58,7 +58,7 @@ struct Need {
 }
 
 impl Session {
-    /// Lists everything of one kind that has a name, with all places that it comes from.
+    /// Lists everything of one kind that has a name or a source, with all places that it comes from.
     pub(crate) fn blueprints(&self, table: Table, game: &Game) -> Vec<Blueprint> {
         let mut origins: BTreeMap<i32, Vec<(Site, bool)>> = BTreeMap::new();
         let mut column = None;
@@ -84,9 +84,14 @@ impl Session {
         let cells = game.world.table(table);
         let rows = (1..cells.rows()).filter_map(|row| i32::try_from(row).ok());
         rows.filter_map(|row| {
-            let name = self.phrasing.row(table, row)?.to_owned();
             let mut sites = origins.remove(&row).unwrap_or_default();
             sites.sort_unstable();
+            // Without names, rows that nothing leads to cannot be told from unused ones.
+            let name = match self.phrasing.row(table, row) {
+                Some(name) => name.to_owned(),
+                None if sites.is_empty() => return None,
+                None => format!("{table:?} {row}"),
+            };
 
             Some(Blueprint {
                 row,
