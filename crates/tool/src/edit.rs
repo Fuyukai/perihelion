@@ -15,6 +15,7 @@ use std::{
 
 use clap::Args;
 use perihelion_decomp::read_sources;
+use perihelion_rom::Rom;
 use serde::{Deserialize, Serialize};
 use tiny_http::{Header, Method, Request, Response, Server};
 
@@ -32,6 +33,12 @@ pub struct Edit {
     /// Address at which the page can be opened.
     #[arg(long, default_value = "127.0.0.1:7271")]
     address: SocketAddr,
+}
+
+/// How the page's commands are run.
+struct Runner {
+    program: PathBuf,
+    rom: PathBuf,
 }
 
 /// A change that the page asks for, which is one of the commands.
@@ -100,12 +107,19 @@ impl Edit {
     /// Serves the page until the process ends.
     pub fn serve(self, rom: &Path) -> Result<(), Box<dyn Error>> {
         read_sources(&self.directory)?;
+        Rom::open(rom).map_err(|problem| format!("{}: {problem}", rom.display()))?;
+
+        // Commands run in another directory, and the program can be built again meanwhile.
+        let runner = Runner {
+            program: env::current_exe()?,
+            rom: rom.canonicalize()?,
+        };
         let server = Server::http(self.address).map_err(io::Error::other)?;
         println!("The editor is at http://{}/", self.address);
 
         for mut request in server.incoming_requests() {
             let reply = self
-                .answer(&mut request, rom)
+                .answer(&mut request, &runner)
                 .unwrap_or_else(|problem| reply(JSON, problem.to_string()).with_status_code(400));
             // The page may have gone away, which does not matter.
             let _ = request.respond(reply);
@@ -113,7 +127,7 @@ impl Edit {
         Ok(())
     }
 
-    fn answer(&self, request: &mut Request, rom: &Path) -> Result<Reply, Box<dyn Error>> {
+    fn answer(&self, request: &mut Request, runner: &Runner) -> Result<Reply, Box<dyn Error>> {
         // Another site could give its own name to this address, but not change what the browser asks for.
         let host = header(request, "Host").unwrap_or_default();
         let known = [
@@ -139,7 +153,7 @@ impl Edit {
             (Method::Post, "/run") if header(request, "Content-Type").as_deref() == Some(JSON) => {
                 let mut body = String::new();
                 request.as_reader().read_to_string(&mut body)?;
-                let outcome = self.run(serde_json::from_str(&body)?, rom)?;
+                let outcome = self.run(serde_json::from_str(&body)?, runner)?;
                 Ok(reply(JSON, serde_json::to_vec(&outcome)?))
             }
             _ => Ok(reply(HTML, "There is no such page.").with_status_code(404)),
@@ -147,15 +161,14 @@ impl Edit {
     }
 
     /// Runs a command of this program.
-    fn run(&self, change: Change, rom: &Path) -> Result<Outcome, Box<dyn Error>> {
+    fn run(&self, change: Change, runner: &Runner) -> Result<Outcome, Box<dyn Error>> {
         let words = change.words(".");
         let shown: Vec<_> = words.iter().map(|word| quote(word)).collect();
-        let rom = rom.canonicalize()?;
 
-        let output = Command::new(env::current_exe()?)
+        let output = Command::new(&runner.program)
             .current_dir(&self.directory)
             .arg("--rom")
-            .arg(rom)
+            .arg(&runner.rom)
             .args(&words)
             .output()?;
         let text = [output.stdout, output.stderr].concat();
