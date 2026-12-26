@@ -45,7 +45,7 @@ main h1 { display: flex; align-items: baseline; gap: 10px; white-space: nowrap }
 
 aside { overflow: auto; border-left: 1px solid var(--line); padding: 12px 16px 30px }
 aside > input { width: 100%; font: 600 15px ui-monospace, "DejaVu Sans Mono", monospace }
-.value { display: grid; grid-template-columns: 44px minmax(0, 1fr) 96px; gap: 8px; align-items: center; margin-bottom: 4px } .value code { text-align: right } .value input { width: 100% }
+.value { display: grid; grid-template-columns: 44px minmax(0, 1fr) 96px; gap: 8px; align-items: center; margin-bottom: 4px } .value code { text-align: right } .value input { width: 100% } .value input:disabled { opacity: .55 }
 #save { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px }
 .use { display: block; border: 0; background: none; padding: 2px 4px; width: 100%; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px } .use:hover { background: var(--line) }
 
@@ -114,6 +114,11 @@ function readVariables(text) {
     }
     const value = content.match(/^\s*(\d+) = (\w+)\s*$/), entry = content.match(/^\s*(\d+)\s+(\w+)\s+(\w+) = (-?\d+)(?: was "?([^"\s]+))?/);
     if (value) variables.at(-1).values.set(+value[1], value[2]);
+    if (content.trim() === 'boolean') {
+      const known = variables.at(-1);
+      known.isBoolean = true;
+      known.values.set(0, 'false').set(1, 'true');
+    }
     if (entry) {
       if (comment) about.push(comment.slice(2).trim());
       variables.push({ id: +entry[1], kind: entry[2], name: entry[3], start: entry[4], original: entry[5] ?? entry[3], about: about.join(' ').trim(), values: new Map(), uses: [], worth: new Map(), testsIn: new Map() });
@@ -121,6 +126,12 @@ function readVariables(text) {
     about = [];
   }
   byName = new Map(variables.map(known => [known.name, known]));
+}
+
+/* A line in which every test has two sides: booleans stand alone in the source, as in "if A && !B {". */
+function spelledOut(content) {
+  if (!/^\s*(\} else )?(if|unless|check) |^\s*ignored branch /.test(content)) return content;
+  return content.replace(/(?<![=<>] )(!?)(?<![\w[])([A-Z]\w*)\b(?! ?[=<>!])/g, (written, not, name) => byName.get(name)?.isBoolean ? name + ' == ' + !not : written);
 }
 
 function readScripts() {
@@ -153,7 +164,7 @@ function readScripts() {
       for (const name of new Set(namesIn(content))) byName.get(name)?.uses.push([+id, at + 1]);
       if (isShown(content)) return;
       /* Cells belong to their column: Ship[2][BLUEPRINT] = Owned. In Post[CAPTAIN] = 1, the 1 is nobody's value. */
-      for (const [, column, name, sign, worth] of content.matchAll(/(?:\]\[([A-Z]\w*)\]|(?<![\w[])([A-Z]\w*)) (=|==|!=|<=|>=|<|>) (-?\w+)/g)) {
+      for (const [, column, name, sign, worth] of spelledOut(content).matchAll(/(?:\]\[([A-Z]\w*)\]|(?<![\w[])([A-Z]\w*)) (=|==|!=|<=|>=|<|>) (-?\w+)/g)) {
         const owner = byName.get(column ?? name);
         if (!owner) continue;
         const number = /^\d+$/.test(worth) ? +worth : [...owner.values].find(([, known]) => known === worth)?.[0];
@@ -218,7 +229,7 @@ function tested(known, name) {
   const number = worth => /^\d+$/.test(worth) ? +worth : [...byName.get(name).values].find(([, value]) => value === worth)?.[0];
   known.lines.forEach((line, at) => {
     if (!/^\s*(\} else )?(if|unless|check) /.test(line) || !line.includes(name)) return;
-    const rest = split(line)[0].replace(new RegExp('(?<![\\w[])' + name + ' >= (\\w+) && ' + name + ' <= (\\w+)', 'g'), (_, from, to) => {
+    const rest = spelledOut(split(line)[0]).replace(new RegExp('(?<![\\w[])' + name + ' >= (\\w+) && ' + name + ' <= (\\w+)', 'g'), (_, from, to) => {
       found.push([number(from), number(to), at + 1]);
       return '';
     });
@@ -534,6 +545,7 @@ function drawWords(text) {
     if (word.length > 1 && word[0] === '"') return paint('string', word);
     if (/^[A-Z]/.test(word)) return drawName(word);
     if (word === 'or') return paint('flow', word);
+    if (word === 'true' || word === 'false') return paint('worth', word);
     if (/^[a-z_]/.test(word)) return paint('verb', word);
     return /^\d/.test(word) ? paint('number', word) : paint('sign', word);
   });
@@ -749,10 +761,11 @@ function drawVariable() {
     + '<div class="dim" style="margin:4px 0 10px">' + (known.name === known.original ? '' : 'was <code>' + escape(known.original) + '</code> · ') + known.kind + ' ' + known.id + ', ' + known.start + ' at first</div>'
     + '<textarea id="about" rows="3" placeholder="What it is for">' + escape(isGuess ? known.about.slice(GUESS.length).trim() : known.about) + '</textarea>'
     + (links && '<div class="note">' + links + '</div>')
+    + '<label title="0 and 1 are false and true, and tests say A or !A"><input type="checkbox" id="boolean"' + (known.isBoolean ? ' checked' : '') + '> Only true or false</label>'
     + (isGuess ? '<div class="guess">A guess, until you confirm it.</div>' : '')
     + '<h2>Values</h2>' + worth.slice(0, 500).map(value => {
       const found = known.worth.get(value);
-      return '<div class="value"><code>' + value + '</code><input data-value="' + value + '" spellcheck="false" value="' + (known.values.get(value) ?? '') + '"' + ' aria-label="Name of ' + value + '">' + '<span class="dim" style="font-size:12px">' + (found ? uses(found, value) : 'not used') + '</span>' + '</div>';
+      return '<div class="value"><code>' + value + '</code><input data-value="' + value + '" spellcheck="false" value="' + (known.values.get(value) ?? '') + '"' + (known.isBoolean && value < 2 ? ' disabled' : '') + ' aria-label="Name of ' + value + '">' + '<span class="dim" style="font-size:12px">' + (found ? uses(found, value) : 'not used') + '</span>' + '</div>';
     }).join('') + (worth.length ? '' : '<div class="dim">Scripts do not compare it with numbers.</div>')
     + '<div id="save">' + (isGuess ? '<button class="main" data-save="confirm">Confirm</button><button class="main" data-save="next">Confirm, next guess</button>' : '') + '<button' + (isGuess ? '' : ' class="main"') + ' data-save="keep">Save</button></div>'
     + '<h2>' + plural(known.uses.length, 'use') + '</h2>' + known.uses.slice(0, 300).map(([id, line]) => '<button class="use" data-script="' + id + '" data-at="' + line + '"><span class="dim">' + escape(scripts.get(id).title) + '</span><br><code>' + escape(split(scripts.get(id).lines[line - 1])[0].trim()) + '</code></button>').join('')
@@ -763,15 +776,17 @@ function drawVariable() {
 function changes(confirms) {
   const known = byName.get(variable);
   if (!known || !$('name')) return [];
-  const found = [];
+  const found = [], isBoolean = $('boolean').checked;
   for (const input of panel.querySelectorAll('[data-value]')) {
     const value = +input.dataset.value, name = input.value.trim();
+    if (value < 2 && (isBoolean || known.isBoolean)) continue;
     if (name !== (known.values.get(value) ?? '')) found.push({ rename: { name: known.name, value, new: name || null } });
   }
   /* No two values can have one name, so names that move from value to value are free first. */
   const taken = new Set(found.map(({ rename }) => rename.new));
   const moving = found.filter(({ rename }) => taken.has(known.values.get(rename.value)));
   found.unshift(...moving.map(({ rename }) => ({ rename: { ...rename, new: null } })));
+  if (isBoolean !== !!known.isBoolean) found.push({ boolean: { name: known.name, is_boolean: isBoolean } });
   const text = $('about').value.trim().replace(/\s*\n\s*/g, ' ');
   const isGuess = known.about.startsWith(GUESS) && !confirms;
   const about = isGuess ? (GUESS + ' ' + text).trim() : text;

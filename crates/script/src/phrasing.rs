@@ -5,6 +5,11 @@ use crate::{
     Relation, Script, SpeakerNames, Table, TextPart, Translations, VariableNames, table_behind,
 };
 
+/// Name of the value 1 of a variable that is only true or false.
+pub const TRUE: &str = "true";
+/// Name of the value 0 of a variable that is only true or false.
+pub const FALSE: &str = "false";
+
 /// A readable line that describes part of a segment.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Line {
@@ -482,7 +487,8 @@ impl Phrasing {
 impl Condition {
     /// Describes the condition, with a name for each operand, given the one that it is compared with.
     ///
-    /// Each comparison can decide it at once, so whatever follows an "and" belongs together.
+    /// Each comparison can decide it at once, so whatever follows an "and" belongs together. If a value is
+    /// called [`TRUE`] or [`FALSE`], a test for it is written in short: `A` or `!A`.
     pub fn describe(&self, name: impl Fn(Operand, Operand) -> String) -> String {
         let mut text = String::new();
         let mut open = 0;
@@ -491,12 +497,13 @@ impl Condition {
             let after = self.comparisons.get(position + 1);
             let groups =
                 comparison.join == Join::And && after.is_some_and(|next| next.join == Join::Or);
-            text.push_str(&format!(
-                "{} {} {}",
-                name(comparison.left, comparison.right),
-                comparison.relation.symbol(),
-                name(comparison.right, comparison.left)
-            ));
+            let left = name(comparison.left, comparison.right);
+            let right = name(comparison.right, comparison.left);
+            text.push_str(&match (comparison.relation, right.as_str()) {
+                (Relation::Equal, TRUE) => left,
+                (Relation::Equal, FALSE) => format!("!{left}"),
+                (relation, _) => format!("{left} {} {right}", relation.symbol()),
+            });
             text.push_str(match comparison.join {
                 Join::Last => "",
                 Join::Or => " || ",

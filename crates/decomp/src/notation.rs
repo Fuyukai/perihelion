@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, HashMap};
 
-use perihelion_script::{BinaryOp, Comparison, Condition, Join, Operand, Relation, Table};
+use perihelion_script::{BinaryOp, Comparison, Condition, Join, Operand, Relation, TRUE, Table};
 
 use crate::{
     tokens::{number, tokens},
@@ -432,24 +432,13 @@ impl Notation {
             .collect();
 
         let mut comparisons = Vec::new();
-        for part in plain.chunks(4) {
-            let (Some([left, relation, right]), join) = (part.first_chunk(), part.get(3)) else {
-                return Err("this test is incomplete".to_owned());
+        for part in plain.split_inclusive(|word| is_join(word)) {
+            let (words, join) = match part {
+                [words @ .., "||"] => (words, Join::Or),
+                [words @ .., "&&"] => (words, Join::And),
+                words => (words, Join::Last),
             };
-            let known = RELATIONS
-                .into_iter()
-                .find(|known| known.symbol() == *relation);
-            comparisons.push(Comparison {
-                left: self.operand(left, Some(right))?,
-                relation: known.ok_or_else(|| format!("{relation} does not compare anything"))?,
-                right: self.operand(right, Some(left))?,
-                join: match join {
-                    None => Join::Last,
-                    Some(&"||") => Join::Or,
-                    Some(&"&&") => Join::And,
-                    Some(other) => return Err(format!("{other} does not join two tests")),
-                },
-            });
+            comparisons.push(self.read_comparison(words, join)?);
         }
         if !matches!(comparisons.last(), Some(last) if last.join == Join::Last) {
             return Err("this test is incomplete".to_owned());
@@ -470,15 +459,68 @@ impl Notation {
         }
         Err(format!("the game can only test this as {meant}"))
     }
+
+    /// Reads one comparison. A boolean can stand alone, or after an exclamation mark.
+    fn read_comparison(&self, words: &[&str], join: Join) -> Result<Comparison, String> {
+        let (left, relation, right) = match *words {
+            [name] | ["!", name] => {
+                let value = i32::from(words.len() == 1);
+                (
+                    self.boolean(name)?,
+                    Relation::Equal,
+                    Operand::Literal(value),
+                )
+            }
+            [left, relation, right] => {
+                let known = RELATIONS
+                    .into_iter()
+                    .find(|known| known.symbol() == relation);
+                (
+                    self.operand(left, Some(right))?,
+                    known.ok_or_else(|| format!("{relation} does not compare anything"))?,
+                    self.operand(right, Some(left))?,
+                )
+            }
+            [_, _, _, other, ..] => return Err(format!("{other} does not join two tests")),
+            _ => return Err("this test is incomplete".to_owned()),
+        };
+        Ok(Comparison {
+            left,
+            relation,
+            right,
+            join,
+        })
+    }
+
+    /// Reads the name of a variable that is only true or false.
+    fn boolean(&self, name: &str) -> Result<Operand, String> {
+        let id = self.ids.get(name);
+        let id = *id.ok_or_else(|| format!("there is no variable {name}"))?;
+        let is_boolean = self.values[usize::from(id)]
+            .get(&1)
+            .is_some_and(|name| name == TRUE);
+        if !is_boolean {
+            return Err(format!(
+                "{name} is not a boolean, so compare it with a value"
+            ));
+        }
+        Ok(Operand::Variable(id))
+    }
 }
 
-/// Returns the brackets of a condition, with a sign for everything else.
+/// Returns the brackets and the joins of a condition, with one sign for each comparison.
 fn shape<'word>(words: &[&'word str]) -> Vec<&'word str> {
-    let is_bracket = |word: &str| matches!(word, "(" | ")");
+    let is_kept = |word: &str| matches!(word, "(" | ")") || is_join(word);
     let parts = words.iter();
-    parts
-        .map(|word| if is_bracket(word) { word } else { "_" })
-        .collect()
+    let mut shape: Vec<_> = parts
+        .map(|word| if is_kept(word) { word } else { "_" })
+        .collect();
+    shape.dedup_by(|next, last| *next == "_" && *last == "_");
+    shape
+}
+
+fn is_join(word: &str) -> bool {
+    matches!(word, "||" | "&&")
 }
 
 /// Reads a number that is written in the shortest way.
@@ -560,6 +602,52 @@ mod tests {
         assert!(notation.read_command("B = Done").is_err());
         assert!(notation.read_conditions("JOB != Done").is_ok());
         assert!(notation.read_conditions("B != Done").is_err());
+    }
+
+    #[test]
+    fn booleans_stand_alone_in_tests() {
+        let mut definitions = ["A", "B"].map(|name| {
+            Definition::new(Variable {
+                label: name.to_owned(),
+                kind: VariableKind::Number,
+                value: 0,
+            })
+        });
+        definitions[0].values = [(0, "false"), (1, "true")]
+            .map(|(value, name)| (value, name.to_owned()))
+            .into();
+        let notation = Notation::new(&definitions);
+
+        for (long, short) in [
+            ("A == 1", "A"),
+            ("A == 0", "!A"),
+            ("A != 1", "A != true"),
+            ("A == 2", "A == 2"),
+            ("A == B", "A == B"),
+            ("B == 1", "B == 1"),
+            ("A == 1 && (B == 1 || A == 0)", "A && (B == 1 || !A)"),
+            ("(A == 0 && B == 1) or A == 1", "(!A && B == 1) or A"),
+        ] {
+            let conditions = notation.read_conditions(long).unwrap();
+            assert_eq!(notation.read_conditions(short).unwrap(), conditions);
+            let conditions: Vec<_> = conditions.iter().collect();
+            assert_eq!(notation.conditions(&conditions), short);
+        }
+        for mistake in [
+            "B",
+            "!B",
+            "!(A && B == 1)",
+            "!A == 1",
+            "A B",
+            "A &&",
+            "B == true",
+        ] {
+            assert!(notation.read_conditions(mistake).is_err(), "{mistake}");
+        }
+
+        assert_eq!(notation.command(b"w,0,=,-2"), "A = true");
+        assert_eq!(notation.command(b"e,18,-1,1,0"), "Ship[B][A] = false");
+        assert_eq!(notation.read_command("A = false").unwrap(), b"w,0,=,-1");
     }
 
     #[test]

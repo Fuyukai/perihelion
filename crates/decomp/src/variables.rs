@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, HashMap};
 
-use perihelion_script::{Annotation, Annotations, VariableKind};
+use perihelion_script::{Annotation, Annotations, FALSE, TRUE, VariableKind};
 
 use crate::{
     DecompError, Sources, Variable,
@@ -12,6 +12,9 @@ use crate::{
 /// The file with the variables.
 pub const VARIABLES: &str = "variables.txt";
 
+/// The line below a variable that is only true or false. It names the values 0 and 1.
+pub const BOOLEAN: &str = "boolean";
+
 const HEADER: &str = "\
 // Number, kind, name, and value at the start of the game. The developers' name comes after \"was\" if
 // it is another one. Comments right above a variable say what it is for, and the lines below it name
@@ -20,6 +23,8 @@ const HEADER: &str = "\
 //   // How far the job is.
 //   9999 number   JOB = 0 was SF_JOB
 //        1 = Accepted
+//
+// The line \"boolean\" says that 0 and 1 are false and true.
 
 ";
 
@@ -105,11 +110,19 @@ pub fn read_variables(sources: &Sources) -> Result<Vec<Definition>, DecompError>
             continue;
         }
 
-        if let Some((value, name)) = value_line(content) {
+        let named = match value_line(content) {
+            _ if content == BOOLEAN => vec![(0, FALSE), (1, TRUE)],
+            Some((_, name)) if !is_name(name) => return Err(mistake(number, bad_name(name))),
+            Some(named) => vec![named],
+            None => Vec::new(),
+        };
+        if !named.is_empty() {
             let last = definitions.last_mut();
             let last = last.ok_or_else(|| mistake(number, "no variable is above".to_owned()))?;
-            if last.values.insert(value, name.to_owned()).is_some() {
-                return Err(mistake(number, format!("value {value} has a name already")));
+            for (value, name) in named {
+                if last.values.insert(value, name.to_owned()).is_some() {
+                    return Err(mistake(number, format!("value {value} has a name already")));
+                }
             }
             about.clear();
             continue;
@@ -216,12 +229,8 @@ fn check(definitions: &[Definition]) -> Result<(), (usize, String)> {
     }
 
     for (id, definition) in definitions.iter().enumerate() {
-        let names = [&definition.name]
-            .into_iter()
-            .chain(definition.values.values());
-        if let Some(name) = names.into_iter().find(|name| !is_name(name)) {
-            let message = format!("{name} should start with a capital letter, without spaces");
-            return Err((id, message));
+        if !is_name(&definition.name) {
+            return Err((id, bad_name(&definition.name)));
         }
 
         let mut values: Vec<_> = definition.values.values().collect();
@@ -244,6 +253,10 @@ pub fn check_name(name: &str) -> Result<(), DecompError> {
     Err(DecompError::Incomplete(format!(
         "\"{name}\" cannot be a name: use a capital letter first, then letters, digits, and _"
     )))
+}
+
+fn bad_name(name: &str) -> String {
+    format!("{name} should start with a capital letter, without spaces")
 }
 
 /// Tells whether something can be a name. Words of the notation start with small letters.

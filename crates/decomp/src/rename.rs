@@ -6,7 +6,9 @@ use crate::{
     notation::Notation,
     reader::{SCRIPTS, speaker},
     tokens::{number, tokens, without_comment},
-    variables::{Definition, VARIABLES, check_name, find_variable, read_variables, value_line},
+    variables::{
+        BOOLEAN, Definition, VARIABLES, check_name, find_variable, read_variables, value_line,
+    },
 };
 
 /// Changes the source, and returns the script file that it gives.
@@ -74,6 +76,20 @@ pub fn rename_value(
 
     let mut changed = sources.clone();
     let text = with_value(&sources[VARIABLES], id, value, new);
+    changed.insert(VARIABLES.to_owned(), text);
+    respell(&mut changed, &definitions, Some(id))?;
+
+    *sources = changed;
+    Ok(())
+}
+
+/// Says whether a variable is only true or false, which replaces the names of its values 0 and 1.
+pub fn set_boolean(sources: &mut Sources, name: &str, is_boolean: bool) -> Result<(), DecompError> {
+    let definitions = read_variables(sources)?;
+    let id = find_variable(&definitions, name)?;
+
+    let mut changed = sources.clone();
+    let text = with_boolean(&sources[VARIABLES], id, is_boolean);
     changed.insert(VARIABLES.to_owned(), text);
     respell(&mut changed, &definitions, Some(id))?;
 
@@ -281,6 +297,8 @@ fn with_value(text: &str, id: usize, value: u16, new: Option<&str>) -> String {
             if known < value {
                 place = Some(changed.len() + 1);
             }
+        } else if content == BOOLEAN && is_inside {
+            place = Some(changed.len() + 1);
         } else if !content.is_empty() {
             is_inside = false;
         }
@@ -291,6 +309,33 @@ fn with_value(text: &str, id: usize, value: u16, new: Option<&str>) -> String {
         changed.insert(place, named);
     }
     changed.join("\n") + "\n"
+}
+
+/// Marks a variable as a boolean in the file of the variables, or removes the mark.
+fn with_boolean(text: &str, id: usize, is_boolean: bool) -> String {
+    let mut changed = String::with_capacity(text.len());
+    let mut is_inside = false;
+
+    for line in text.lines() {
+        let content = without_comment(line);
+        let value = value_line(content).map(|(value, _)| value);
+        let is_mark = content == BOOLEAN;
+        if is_inside && (is_mark || is_boolean && matches!(value, Some(0 | 1))) {
+            continue;
+        }
+
+        changed.push_str(line);
+        changed.push('\n');
+        if is_variable(content, id) {
+            is_inside = true;
+            if is_boolean {
+                changed.push_str(&format!("     {BOOLEAN}\n"));
+            }
+        } else if !content.is_empty() && value.is_none() {
+            is_inside = false;
+        }
+    }
+    changed
 }
 
 /// Tells whether a line of the file of the variables defines one of them.
@@ -386,6 +431,28 @@ if Quest == Accepted && SF_AB == 1 { // comment
         assert!(sources[VARIABLES].starts_with("0 number SF_A = 0\n"));
         assert!(rename(&mut sources, "SF_A", "HOLD").is_err());
         assert!(rename_value(&mut sources, "SF_A", 3, Some("SF_AB")).is_err());
+    }
+
+    #[test]
+    fn booleans_replace_the_names_of_their_values() {
+        let mut sources = sources();
+        let before = sources.clone();
+        rename_value(&mut sources, "SF_A", 1, Some("Yes")).unwrap();
+        rename_value(&mut sources, "SF_A", 2, Some("Maybe")).unwrap();
+        change_sources(&mut sources, |sources| set_boolean(sources, "SF_A", true)).unwrap();
+        change_sources(&mut sources, |sources| set_boolean(sources, "HOLD", true)).unwrap();
+
+        let variables = "0 number SF_A = 0\n     boolean\n     2 = Maybe\n1 constant HOLD = 3 // Kept.\n     boolean\n2 number SF_AB = 0\n";
+        assert_eq!(sources[VARIABLES], variables);
+        let script = &sources["scripts/a.txt"];
+        assert!(script.contains("\nSF_A = true ; // SF_A and SF_AB\n"));
+        assert!(script.contains("\nif SF_A && SF_AB == 1 { // comment\n"));
+
+        assert!(rename_value(&mut sources, "SF_A", 1, Some("Yes")).is_err());
+        rename_value(&mut sources, "SF_A", 2, None).unwrap();
+        change_sources(&mut sources, |sources| set_boolean(sources, "SF_A", false)).unwrap();
+        assert!(sources[VARIABLES].starts_with("0 number SF_A = 0\n1 constant"));
+        assert_eq!(sources["scripts/a.txt"], before["scripts/a.txt"]);
     }
 
     #[test]

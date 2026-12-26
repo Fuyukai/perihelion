@@ -7,6 +7,7 @@ can be read, annotated, and changed, and turns those into a script file again:
 perihelion-tool --rom ROM decompile DIRECTORY [--replace]
 perihelion-tool --rom ROM compile DIRECTORY [--output FILE]
 perihelion-tool --rom ROM rename DIRECTORY NAME [NEW] [--value N]
+perihelion-tool --rom ROM boolean DIRECTORY NAME [--remove]
 perihelion-tool --rom ROM describe DIRECTORY NAME [ABOUT]
 perihelion-tool --rom ROM comment DIRECTORY SCRIPT LINE [TEXT] [--expect LINE]
 perihelion-tool --rom ROM label DIRECTORY SCRIPT SEGMENT [LABEL]
@@ -70,7 +71,28 @@ Own names replace those of the developers everywhere in the source. An entry of 
   developers' names and plain numbers. Both refuse to write anything if the script file would differ.
 - `rename . BLUEPRINT --value 2` takes the name of a value away. `describe . BLUEPRINT "Text"` writes the description, and
   removes it without a text.
+- `boolean . PB_AGG_HB` says that a variable is only true or false. `--remove` takes that back. See below.
 - A description that starts with `Guess:` is a draft that nobody has confirmed. Only the editor gives this a meaning.
+
+### Booleans
+
+A line `boolean` below a variable, or below a constant that is a column, takes the place of names for 0 and 1:
+
+```
+285  number   MELEE_ONLY = 0 was PS_HB_SITU
+     boolean
+```
+
+| Script file | Source |
+|---|---|
+| `== 1`, `== 0` | `if MELEE_ONLY {`, `if !MELEE_ONLY {` |
+| `!= 1`, `!= 0` | `MELEE_ONLY != true`, `MELEE_ONLY != false`, as these are other tests in the script file |
+| `= 1`, `= 0` | `MELEE_ONLY = true`, `Party[0][COLUMN] = false` |
+
+- This is only a notation, and changes nothing about what the variable can hold. Other values can still have names.
+- The command also drops the names that 0 and 1 had, and changes the scripts that use them. Without such names, writing the line by
+  hand and running `tidy` does the same.
+- The mark is not the kind `flag`, which is a part of the script file and which no variable has.
 
 The debugger shows names, descriptions, values, and comments from `--scripts DIRECTORY` (or `PERIHELION_SCRIPTS`), and without it
 from `script-source` in the current directory. It reads them when it starts.
@@ -116,6 +138,7 @@ put into a script as well. It loads again when files have changed meanwhile, unl
 - Middle: a script. Click a name to see its notes, a `call` or `go to` to follow it (Back returns), and
   a line's number to write a comment above it. The buttons beside the line under the pointer do that and write labels.
 - Right: a variable's name, description, and values, with how often scripts set or check each, and all its uses.
+  "Only true or false" makes it a boolean.
   "Confirm" removes `Guess:` from the description, and saves other changes with it.
 - **Chain** lists the scripts that call each other around the open one, within its folder. `↓` is the way on, which comes at
   the end of the script before it, `↳` is a branch, and `·` is a script of another folder. Where one variable chooses
@@ -144,6 +167,7 @@ The page is `crates/tool/src/edit.html`, and `edit.rs` serves it. The page reads
 | `+5:` | Segment 5 of the script starts. Every number up to the last one has to be there once |
 | `+5 [21]:` | The places of its branches in the record, if they are not the usual ones. Branches with tests come first, then the last one. The game does not care which places are free |
 | `if A == 1 or B == 2 {` | Two branches that lead to the same place. `\|\|` and `&&` join comparisons inside of one branch, of which there can be three |
+| `if A {`, `if !A {` | `A == 1` and `A == 0`, if `A` is a boolean |
 | `unless A == 1 {` | The test leads past the block. `if A != 1` would be another test in the script file |
 | `check A == 1` | A test that leads where the segment goes anyway |
 | `loop {`, `break`, `continue` | As usual |
@@ -188,6 +212,7 @@ The number at 0x28 of the header is always written as 0x7e, as its purpose is un
 - So do 24 variants of it in which 5%, 30%, or all of the branches lead to random segments
   (`tools/source_variants.py`).
 - Renaming variables and values, `ISB_HOLD` in 40 files among them, leaves the script file as it is.
+- With all 2,096 variables marked as booleans, and with the marks removed again, it is the same as well.
 - With a comment above each of the 177,764 lines, the debugger showed all of them. Those above text stood above the
   same text or its speaker, except for 2 beside a line that a script leaves open.
 

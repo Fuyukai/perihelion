@@ -7,7 +7,7 @@ use std::{
 use clap::{Args, Parser, Subcommand};
 use perihelion_decomp::{
     DecompError, Sources, change_sources, compile, decompile, describe, describe_script,
-    label_exits, read_sources, rename, rename_value, tidy, write_comment, write_label,
+    label_exits, read_sources, rename, rename_value, set_boolean, tidy, write_comment, write_label,
 };
 use perihelion_script::{Phrasing, Script};
 
@@ -36,6 +36,13 @@ pub enum Action {
         directory: PathBuf,
         #[command(flatten)]
         rename: Rename,
+    },
+    /// Says that a variable is only true or false, which replaces the names of its values 0 and 1.
+    Boolean {
+        /// Directory with the files.
+        directory: PathBuf,
+        #[command(flatten)]
+        boolean: Boolean,
     },
     /// Says what a variable or a script is for.
     Describe {
@@ -95,6 +102,16 @@ pub struct Rename {
 
 #[derive(Debug, Args)]
 #[group(skip)]
+pub struct Boolean {
+    /// Name of the variable.
+    name: String,
+    /// Makes it a number again.
+    #[arg(long)]
+    remove: bool,
+}
+
+#[derive(Debug, Args)]
+#[group(skip)]
 pub struct Describe {
     /// Name of the variable, or number of the script.
     name: String,
@@ -143,6 +160,7 @@ struct Line {
 #[derive(Debug, Subcommand)]
 enum Change {
     Rename(Rename),
+    Boolean(Boolean),
     Describe(Describe),
     Comment(Comment),
     Label(Label),
@@ -158,6 +176,7 @@ impl Change {
                 (None, Some(new)) => rename(sources, name, new),
                 (None, None) => Ok(()),
             },
+            Self::Boolean(Boolean { name, remove }) => set_boolean(sources, name, !remove),
             // Names of variables do not start with a digit.
             Self::Describe(Describe { name, about }) => match crate::parse_group(name) {
                 Ok(script) => describe_script(sources, script, about),
@@ -191,6 +210,9 @@ impl Action {
             Self::Compile { directory, output } => build(original, &directory, output.as_deref()),
             Self::Rename { directory, rename } => {
                 change(original, &directory, &[(1, Change::Rename(rename))])
+            }
+            Self::Boolean { directory, boolean } => {
+                change(original, &directory, &[(1, Change::Boolean(boolean))])
             }
             Self::Describe {
                 directory,

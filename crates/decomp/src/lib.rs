@@ -25,7 +25,7 @@ pub use file::{Branch, Exit, Group, Label, ScriptFile, Segment, Variable};
 pub use files::read_sources;
 pub use jumps::{label_exits, write_label};
 pub use reader::compile;
-pub use rename::{change_sources, rename, rename_value, tidy};
+pub use rename::{change_sources, rename, rename_value, set_boolean, tidy};
 pub use variables::{VARIABLES, annotations};
 pub use writer::decompile;
 

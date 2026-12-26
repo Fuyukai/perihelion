@@ -50,6 +50,10 @@ enum Change {
         new: Option<String>,
         value: Option<u16>,
     },
+    Boolean {
+        name: String,
+        is_boolean: bool,
+    },
     Describe {
         name: String,
         about: String,
@@ -87,6 +91,10 @@ impl Change {
                 let options = value.map(|value| format!("--value={value}"));
                 let rest = [name].into_iter().chain(new).collect();
                 (options, "rename", rest)
+            }
+            Self::Boolean { name, is_boolean } => {
+                let options = (!is_boolean).then(|| "--remove".to_owned());
+                (options, "boolean", vec![name])
             }
             Self::Describe { name, about } => (None, "describe", vec![name, about]),
             Self::Comment {

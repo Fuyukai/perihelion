@@ -32,7 +32,7 @@ pub use names::{
     table_behind,
 };
 pub use outlook::{Change, Outlook};
-pub use phrasing::{Line, Phrasing};
+pub use phrasing::{FALSE, Line, Phrasing, TRUE};
 pub use requirement::Requirement;
 pub use route::{Destination, Scene};
 pub use script::{
