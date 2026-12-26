@@ -147,6 +147,7 @@ pub fn annotations(sources: &Sources) -> Result<Annotations, DecompError> {
     });
     Ok(Annotations {
         variables: variables.collect(),
+        ..Annotations::default()
     })
 }
 

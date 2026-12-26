@@ -159,7 +159,7 @@ dialogue scene was left.
 ## The names
 
 Variables and their values can have names of the owner's, from `variables.txt` in the source of the scripts
-([script-source.md](script-source.md)). They replace the developers' names on the page. Resting the pointer on one shows the
+([script-source.md](script-source.md)), whose comments are shown in the program of a script. The names replace the developers' names on the page. Resting the pointer on one shows the
 developers' name, the description, and the values, and the search for variables finds all of these. The quest file keeps the
 developers' names (`Session::original`), so it does not depend on that source.
 

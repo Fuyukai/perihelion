@@ -14,7 +14,7 @@ pub struct Start {
     pub settings: Settings,
     /// Whether it starts at the title screen in any case, without the logos before it.
     pub at_title: bool,
-    /// What the reader of the scripts knows about variables, for the debugger.
+    /// What the reader of the scripts knows about them, for the debugger.
     pub annotations: Annotations,
 }
 

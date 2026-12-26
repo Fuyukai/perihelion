@@ -267,6 +267,11 @@ impl Script {
         self.groups.len()
     }
 
+    /// Returns the script file that this was read from.
+    pub fn data(&self) -> &[u8] {
+        &self.data
+    }
+
     /// Returns the unparsed commands and text of a segment.
     pub fn source(&self, segment: &Segment) -> &[u8] {
         &self.data[segment.source.clone()]

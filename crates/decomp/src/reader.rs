@@ -49,17 +49,30 @@ pub fn compile(sources: &Sources) -> Result<Vec<u8>, DecompError> {
     file.encode()
 }
 
+/// Where a line of the source stands in the script file.
+pub struct Place {
+    /// Number of the line.
+    pub line: usize,
+    /// Position of the segment in its group.
+    pub segment: usize,
+    /// Bytes of the segment's text that come before the line.
+    pub position: usize,
+}
+
 /// Reads the source of one script, line by line.
-struct Reader<'source> {
+pub struct Reader<'source> {
     notation: &'source Notation,
     /// The lines that say something, with their numbers.
-    lines: Vec<(usize, &'source str)>,
+    pub lines: Vec<(usize, &'source str)>,
     /// Lines that have been read.
     position: usize,
+    /// The places of lines that belong to a segment, in the order of the lines.
+    pub places: Vec<Place>,
 }
 
 impl<'source> Reader<'source> {
-    fn new(notation: &'source Notation, text: &'source str) -> Self {
+    /// Starts to read a file.
+    pub fn new(notation: &'source Notation, text: &'source str) -> Self {
         let lines = text.lines().map(tokens::without_comment);
         Self {
             notation,
@@ -68,11 +81,12 @@ impl<'source> Reader<'source> {
                 .filter(|(_, line)| !line.is_empty())
                 .collect(),
             position: 0,
+            places: Vec::new(),
         }
     }
 
     /// Returns the number of the line that was read last.
-    fn number(&self) -> usize {
+    pub fn number(&self) -> usize {
         let line = self.lines.get(self.position.saturating_sub(1));
         line.map_or(1, |(number, _)| *number)
     }
@@ -87,7 +101,8 @@ impl<'source> Reader<'source> {
         Some(line)
     }
 
-    fn script(&mut self) -> Result<(u16, Group), String> {
+    /// Reads the whole file, which holds one script.
+    pub fn script(&mut self) -> Result<(u16, Group), String> {
         let first = tokens::quoted(self.next().unwrap_or_default());
         let id = match first.as_slice() {
             [start, _, ""] => start.strip_prefix("script ").and_then(tokens::number),
@@ -166,6 +181,13 @@ impl<'source> Reader<'source> {
             None => None,
         };
 
+        let segment_id = usize::from(id);
+        self.places.push(Place {
+            line: self.number(),
+            segment: segment_id,
+            position: 0,
+        });
+
         let mut segment = Segment::default();
         let mut checks = Vec::new();
         while let Some(line) = self.peek() {
@@ -178,6 +200,11 @@ impl<'source> Reader<'source> {
             }
 
             self.position += 1;
+            self.places.push(Place {
+                line: self.number(),
+                segment: segment_id,
+                position: segment.text.len(),
+            });
             if let Some(test) = line.strip_prefix("check ") {
                 checks.extend(self.notation.read_conditions(test)?);
                 continue;
@@ -188,10 +215,15 @@ impl<'source> Reader<'source> {
         let mut arms = Vec::new();
         let mut otherwise = Vec::new();
         if self.peek().is_some_and(is_decision) {
+            self.places.push(Place {
+                line: self.lines[self.position].0,
+                segment: segment_id,
+                position: segment.text.len(),
+            });
             (arms, otherwise) = self.decision()?;
         }
         Ok(Part::Segment {
-            id: id.into(),
+            id: segment_id,
             segment: Box::new(segment),
             slots,
             checks,

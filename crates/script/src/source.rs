@@ -50,6 +50,8 @@ pub enum LineKind {
     Text,
     /// It is a remark about the script.
     Remark,
+    /// It is a comment by the reader of the scripts.
+    Comment,
 }
 
 impl Source {
@@ -62,6 +64,7 @@ impl Source {
         let mut writer = Writer {
             script,
             phrasing,
+            group,
             start,
             nodes: &nodes,
             lines: Vec::new(),
@@ -134,6 +137,8 @@ impl Segment {
 struct Writer<'script> {
     script: &'script Script,
     phrasing: &'script Phrasing,
+    /// Number of the group.
+    group: u16,
     /// Number of the first segment.
     start: usize,
     nodes: &'script [Node],
@@ -215,9 +220,15 @@ impl<'script> Writer<'script> {
         let phrasing = self.phrasing;
         let segment = &script.segments()[self.start + node];
         let is_choice = self.nodes[node].is_choice;
+        let mut comments = self.comments(node).into_iter().peekable();
         let mut option = 0;
 
-        for line in phrasing.lines(&TextPart::parse(script.source(segment))) {
+        let lines = phrasing.lines(&TextPart::parse(script.source(segment)));
+        for (position, line) in lines.into_iter().enumerate() {
+            while let Some((_, text)) = comments.next_if(|(line, _)| *line <= position) {
+                self.add(node, LineKind::Comment, text);
+            }
+
             let kind = match line {
                 // The options stand where they lead.
                 Line::Choose(_) | Line::Choice(_) if is_choice => continue,
@@ -238,6 +249,10 @@ impl<'script> Writer<'script> {
 
             let text = self.command(&command);
             self.add(node, kind, text).note = phrasing.names_in(script, &command);
+        }
+
+        for (_, text) in comments {
+            self.add(node, LineKind::Comment, text);
         }
 
         let (text, group) = match segment.transfer {
@@ -268,6 +283,25 @@ impl<'script> Writer<'script> {
             let text = format!("makes no difference: {}", phrasing.condition(condition));
             self.add(node, LineKind::Remark, text);
         }
+    }
+
+    /// Returns the comments on a segment, with the number of its lines that come before each.
+    fn comments(&self, node: usize) -> Vec<(usize, &'script str)> {
+        let phrasing = self.phrasing;
+        let source = self
+            .script
+            .source(&self.script.segments()[self.start + node]);
+        let comments = phrasing.annotations.comments.get(&self.group);
+        let comments = comments.into_iter().flatten();
+
+        comments
+            .filter(|comment| comment.segment as usize == node)
+            .map(|comment| {
+                let end = source.len().min(comment.position as usize);
+                let before = phrasing.lines(&TextPart::parse(&source[..end]));
+                (before.len(), comment.text.as_str())
+            })
+            .collect()
     }
 
     /// Describes a command, and shortens those that only change a variable a bit.
@@ -445,7 +479,7 @@ impl Display for Source {
             write!(f, "{number:>4} | {:1$}", "", line.depth * 4)?;
             match line.kind {
                 LineKind::Text => write!(f, "> {}", line.text)?,
-                LineKind::Remark => write!(f, "// {}", line.text)?,
+                LineKind::Remark | LineKind::Comment => write!(f, "// {}", line.text)?,
                 _ => write!(f, "{}", line.text)?,
             }
             if let Some(note) = &line.note {

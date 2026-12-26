@@ -37,7 +37,7 @@ struct Arguments {
     /// File with the saves, as emulators keep it. There is one for the current user by default.
     #[arg(long, env = "PERIHELION_SAVE")]
     save: Option<PathBuf>,
-    /// Directory with the source of the scripts, whose names the debugger shows. Without it,
+    /// Directory with the source of the scripts, whose names and comments the debugger shows. Without it,
     /// `script-source` in the current directory is used if it is there.
     #[arg(long, env = "PERIHELION_SCRIPTS")]
     scripts: Option<PathBuf>,
@@ -77,10 +77,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         storage,
         settings: SettingsFile::open(),
     };
+    let data = Arc::new(GameData::load(Arc::clone(&rom))?);
     let start = Start {
         settings: files.settings.settings().clone(),
         at_title: arguments.title,
-        annotations: annotations::read(arguments.scripts)?,
+        annotations: annotations::read(arguments.scripts, &data)?,
     };
 
     #[cfg(feature = "browser")]
@@ -90,7 +91,6 @@ fn main() -> Result<(), Box<dyn Error>> {
         return Ok(());
     }
 
-    let data = Arc::new(GameData::load(Arc::clone(&rom))?);
     let card = Arc::clone(files.storage.card());
     let session = start.session(&data, card, throw_dice())?;
     let session = Arc::new(Mutex::new(session));

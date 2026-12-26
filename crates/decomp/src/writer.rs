@@ -13,19 +13,35 @@ use crate::{
 /// Turns a script file into source files, with names for what it refers to in comments.
 ///
 /// This fails if the source would not give the same script file again.
-pub fn decompile(
-    data: &[u8],
-    script: &Script,
-    phrasing: &Phrasing,
-) -> Result<Sources, DecompError> {
-    let file = ScriptFile::parse(data)?;
+pub fn decompile(script: &Script, phrasing: &Phrasing) -> Result<Sources, DecompError> {
+    let file = ScriptFile::parse(script.data())?;
     let definitions = file.variables.iter().cloned().map(Definition::new);
     let definitions: Vec<_> = definitions.collect();
-    let notation = Notation::new(&definitions);
 
-    let mut sources = Sources::new();
+    let mut sources = write_scripts(&file, script, phrasing, &definitions)?;
     write_variables(&definitions, &mut sources);
     labels::write_labels(&file.labels, phrasing, &mut sources);
+
+    let again = crate::compile(&sources)?;
+    if again != script.data() {
+        let same = again
+            .iter()
+            .zip(script.data())
+            .take_while(|(one, other)| one == other);
+        return Err(DecompError::Inexact(same.count()));
+    }
+    Ok(sources)
+}
+
+/// Writes the source of every script, with some names for the variables.
+pub fn write_scripts(
+    file: &ScriptFile,
+    script: &Script,
+    phrasing: &Phrasing,
+    definitions: &[Definition],
+) -> Result<Sources, DecompError> {
+    let notation = Notation::new(definitions);
+    let mut sources = Sources::new();
 
     for (group, id) in file.groups.iter().zip(0..) {
         let start = script.group_start(id).ok_or(DecompError::Truncated)?;
@@ -53,15 +69,6 @@ pub fn decompile(
             group.name, writer.text
         );
         sources.insert(path(id, name), text);
-    }
-
-    let again = crate::compile(&sources)?;
-    if again != data {
-        let same = again
-            .iter()
-            .zip(data)
-            .take_while(|(one, other)| one == other);
-        return Err(DecompError::Inexact(same.count()));
     }
     Ok(sources)
 }

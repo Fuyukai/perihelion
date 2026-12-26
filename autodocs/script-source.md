@@ -45,8 +45,15 @@ Own names replace those of the developers everywhere in the source. An entry of 
   in comments. After changes to `variables.txt` by hand, `tidy .` does the same for the scripts: they may still use the
   developers' names and plain numbers. Both refuse to write anything if the script file would differ.
 
-The debugger shows names, descriptions, and values from `--scripts DIRECTORY` (or `PERIHELION_SCRIPTS`), and without it
+The debugger shows names, descriptions, values, and comments from `--scripts DIRECTORY` (or `PERIHELION_SCRIPTS`), and without it
 from `script-source` in the current directory. It reads them when it starts.
+
+## Comments
+
+The debugger shows comments from the scripts in its program view, above the line that they are about: the next one for
+a comment on its own line, and the same one for a comment at the end of a line. A comment on `} else {` or `loop {` is
+about the first segment inside. What the decompiler itself writes at the ends of lines is left out (`comments.rs` writes
+the scripts again to know it), so a comment there with exactly such a text is not shown.
 
 ## Notation
 
@@ -86,5 +93,7 @@ The number at 0x28 of the header is always written as 0x7e, as its purpose is un
 - So do 24 variants of it in which 5%, 30%, or all of the branches lead to random segments
   (`tools/source_variants.py`).
 - Renaming variables and values, `ISB_HOLD` in 40 files among them, leaves the script file as it is.
+- With a comment above each of the 177,764 lines, the debugger showed all of them. Those above text stood above the
+  same text or its speaker, except for 2 beside a line that a script leaves open.
 
 Changed scripts have not been run in the original yet.

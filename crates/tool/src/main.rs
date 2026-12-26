@@ -299,7 +299,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
         Action::Source(action) => {
             let phrasing = phrasing(&rom, &script, names)?;
-            action.run(rom.file(SCRIPT)?, &script, &phrasing)?;
+            action.run(&script, &phrasing)?;
         }
         Action::Uses { names: wanted } => print_uses(&script, &names, &wanted),
         Action::Dialogue {

@@ -43,12 +43,24 @@ impl VariableNames {
     }
 }
 
-/// What the reader of the scripts knows about variables, by their numbers.
+/// What the reader of the scripts knows about them.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(transparent)]
 pub struct Annotations {
-    /// The variables that something is known about.
+    /// The variables that something is known about, by their numbers.
     pub variables: BTreeMap<u16, Annotation>,
+    /// Comments on script groups, by the numbers of those, in the order of the source.
+    pub comments: BTreeMap<u16, Vec<Comment>>,
+}
+
+/// A comment on a place in a script group.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Comment {
+    /// Position in the group of the segment that it is about.
+    pub segment: u32,
+    /// Bytes of the segment's commands and text that come before it. It can be more than there are.
+    pub position: u32,
+    /// What it says.
+    pub text: String,
 }
 
 /// What the reader of the scripts knows about a variable.

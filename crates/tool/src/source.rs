@@ -5,7 +5,7 @@ use std::{
 };
 
 use clap::Subcommand;
-use perihelion_decomp::{DecompError, Sources, compile, decompile};
+use perihelion_decomp::{DecompError, Sources, compile, decompile, read_sources};
 use perihelion_script::{Phrasing, Script};
 
 /// What to do with the source of the scripts.
@@ -47,18 +47,13 @@ pub enum Action {
 }
 
 impl Action {
-    /// Does it, given the script file of the game.
-    pub fn run(
-        self,
-        original: &[u8],
-        script: &Script,
-        phrasing: &Phrasing,
-    ) -> Result<(), Box<dyn Error>> {
+    /// Does it, given the scripts of the game.
+    pub fn run(self, script: &Script, phrasing: &Phrasing) -> Result<(), Box<dyn Error>> {
         match self {
-            Self::Decompile { directory, replace } => {
-                write(original, script, phrasing, &directory, replace)
+            Self::Decompile { directory, replace } => write(script, phrasing, &directory, replace),
+            Self::Compile { directory, output } => {
+                build(script.data(), &directory, output.as_deref())
             }
-            Self::Compile { directory, output } => build(original, &directory, output.as_deref()),
             Self::Rename {
                 directory,
                 name,
@@ -74,7 +69,6 @@ impl Action {
 
 /// Writes the source of the scripts into a directory.
 fn write(
-    file: &[u8],
     script: &Script,
     phrasing: &Phrasing,
     directory: &Path,
@@ -84,7 +78,7 @@ fn write(
         return Err("there are scripts already; --replace writes over them".into());
     }
 
-    let sources = decompile(file, script, phrasing)?;
+    let sources = decompile(script, phrasing)?;
     for (path, text) in &sources {
         let path = directory.join(path);
         fs::create_dir_all(path.parent().unwrap_or(directory))?;
@@ -97,8 +91,7 @@ fn write(
 
 /// Makes a script file from its source, and tells whether it is the one of the game.
 fn build(original: &[u8], directory: &Path, output: Option<&Path>) -> Result<(), Box<dyn Error>> {
-    let mut sources = Sources::new();
-    read(directory, directory, &mut sources)?;
+    let sources = read_sources(directory)?;
     let file = compile(&sources)?;
     if let Some(output) = output {
         fs::write(output, &file)?;
@@ -126,8 +119,7 @@ fn change(
     directory: &Path,
     change: impl FnOnce(&mut Sources) -> Result<(), DecompError>,
 ) -> Result<(), Box<dyn Error>> {
-    let mut before = Sources::new();
-    read(directory, directory, &mut before)?;
+    let before = read_sources(directory)?;
     let mut sources = before.clone();
     change(&mut sources)?;
 
@@ -140,28 +132,5 @@ fn change(
         count += 1;
     }
     println!("{count} files changed, which give the same script file");
-    Ok(())
-}
-
-/// Collects the text files in a directory and the ones inside of it.
-fn read(root: &Path, directory: &Path, sources: &mut Sources) -> Result<(), Box<dyn Error>> {
-    let entries =
-        fs::read_dir(directory).map_err(|error| format!("{}: {error}", directory.display()))?;
-    for entry in entries {
-        let path: PathBuf = entry?.path();
-        if path.is_dir() {
-            read(root, &path, sources)?;
-            continue;
-        }
-        if path.extension().is_none_or(|extension| extension != "txt") {
-            continue;
-        }
-
-        let parts = path.strip_prefix(root)?.components();
-        let parts: Vec<_> = parts
-            .map(|part| part.as_os_str().to_string_lossy())
-            .collect();
-        sources.insert(parts.join("/"), fs::read_to_string(&path)?);
-    }
     Ok(())
 }

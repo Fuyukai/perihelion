@@ -87,7 +87,7 @@ dialog.sides { width: min(1700px, 96vw) } dialog.sides.narrow { width: min(1100p
 .side { overflow: auto; padding: 0 16px 16px } .side + .side { border-left: 1px solid var(--line) }
 .source { font: 13.5px/1.5 ui-monospace, "DejaVu Sans Mono", monospace }
 .line { display: grid; grid-template-columns: 40px minmax(0, 1fr); overflow-wrap: anywhere } .line > div { white-space: pre-wrap; padding-left: 20px; text-indent: -20px }
-.is-flow > div { font-weight: 600 } .is-flow .dim { font-weight: 400 } .is-speaker { color: var(--change) } .is-text > div { padding-left: 36px; font-family: system-ui, sans-serif } .is-remark { color: var(--dim) }
+.is-flow > div { font-weight: 600 } .is-flow .dim { font-weight: 400 } .is-speaker { color: var(--change) } .is-text > div { padding-left: 36px; font-family: system-ui, sans-serif } .is-remark { color: var(--dim) } .is-comment > div { color: var(--go); font: italic 14px/1.5 system-ui, sans-serif }
 .line.now { background: var(--gobg) } .source .asked { box-shadow: inset 3px 0 var(--change) }
 .source a { color: inherit; text-decoration: underline dotted var(--dim) } .source a:hover { color: var(--link) } #reading .number { color: var(--dim); text-decoration: none; padding-left: 6px } #reading .number:hover { color: var(--link) }
 dialog pre { margin: 0; font: 13.5px/1.5 ui-monospace, "DejaVu Sans Mono", monospace; white-space: pre-wrap }
