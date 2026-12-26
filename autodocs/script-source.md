@@ -89,6 +89,12 @@ put into a script as well. It loads again when files have changed meanwhile, unl
   a line's number to write a comment above it. The buttons beside the line under the pointer do that and write labels.
 - Right: a variable's name, description, and values, with how often scripts set or check each, and all its uses.
   "Confirm" removes `Guess:` from the description, and saves other changes with it.
+- **Chain** lists the scripts that call each other around the open one, within its folder. `↓` is the way on, which comes at
+  the end of the script before it, `↳` is a branch, and `·` is a script of another folder. Where one variable chooses
+  between the scripts, such as `FORCED_EVENT`, the list says which values each one tests for, and a number in the search
+  finds the test for it.
+- **unfold** behind a `call` shows the called script below it, and **unfold the chain** does so for all scripts of the
+  folder that follow, once each. Comments and labels can be written there, too.
 
 The page is `crates/tool/src/edit.html`, and `edit.rs` serves it. The page reads the notation on its own, but only to show it.
 
