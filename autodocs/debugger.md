@@ -95,7 +95,7 @@ backgrounds. `gallery.rs` reads the files, and `gallery.html`, which is added to
 | `GET /sprites/FILE`, `GET /background/FILE` | Its pictures, animations, tiles, and colours |
 
 - Models: drag to turn, drag with the right button to move, the wheel to come closer, a double click to reset. Skies are seen
-  from inside. A motion can be paused and moved through. "Save picture" saves the model with a transparent background. All
+  from inside. A motion can be paused and moved through, and one of two steps starts paused. "Save picture" saves the model with a transparent background. All
   other pictures can be saved with the browser's own menu.
 - Models are drawn by WebGL, not by the renderer of the game. The light comes from a fixed direction, and there are no highlights, fog, or
   outlines. So it shows what is in a file, and not exactly what the DS shows.

@@ -266,6 +266,7 @@ out vec4 colour;
 void main() {
   if (isWire) { colour = vec4(0.45, 0.85, 1.0, 1.0); return; }
   vec4 texture0 = hasPicture ? texture(picture, texel) : vec4(1.0);
+  if (texture0.a > 0.0) texture0.rgb /= texture0.a;
   colour = isDecal ? vec4(mix(shade, texture0.rgb, texture0.a), alpha) : vec4(shade * texture0.rgb, texture0.a * alpha);
   if (colour.a < 0.02) discard;
 }`;
@@ -352,6 +353,8 @@ async function loadSkin(next, name) {
   scene.size = found?.size;
   if (found) {
     gl.bindTexture(gl.TEXTURE_2D, scene.picture);
+    // Transparent pixels have a colour too, mostly purple, which must not count where pixels are blended.
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, ...found.size, 0, gl.RGBA, gl.UNSIGNED_BYTE, bytesOf(found.pixels));
   }
   isStale = true;
@@ -365,6 +368,9 @@ async function chooseMotion(next, number) {
   const frames = JSON.parse(await request('/motion/' + next.file + '/' + number));
   if (piece !== next || $('motion').value !== number) return;
   scene.frames = frames;
+  // Two steps would only flicker.
+  next.plays = frames.length > 2;
+  $('run-motion').textContent = next.plays ? 'Pause' : 'Play';
   Object.assign(scene, measure(next.content.surfaces, frames[0]));
   $('step-motion').max = frames.length - 1;
   isStale = true;
