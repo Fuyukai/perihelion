@@ -6,6 +6,7 @@ mod boot;
 mod config;
 mod crew;
 mod dialogue;
+mod edit;
 mod emulated;
 mod encounter;
 mod fight;
@@ -35,6 +36,7 @@ use std::{
     fs::{self, File},
     io::{BufWriter, Write},
     path::{Path, PathBuf},
+    process::ExitCode,
     sync::Arc,
 };
 
@@ -148,6 +150,8 @@ enum Action {
     },
     #[command(flatten)]
     Source(source::Action),
+    /// Serves a page to read the source of the scripts, and to name and comment things in it.
+    Edit(edit::Edit),
     /// Prints where scripts set, test, and read variables, with one place on each line.
     Uses {
         /// Names of the variables, or none for all of them.
@@ -277,8 +281,20 @@ enum Action {
     },
 }
 
-fn main() -> Result<(), Box<dyn Error>> {
+fn main() -> ExitCode {
+    let Err(problem) = run() else {
+        return ExitCode::SUCCESS;
+    };
+    eprintln!("Error: {problem}");
+    ExitCode::FAILURE
+}
+
+fn run() -> Result<(), Box<dyn Error>> {
     let arguments = Arguments::parse();
+    if let Action::Edit(edit) = arguments.action {
+        return edit.serve(&arguments.rom);
+    }
+
     let rom = Rom::open(&arguments.rom)?;
     let script = Script::parse(rom.file(SCRIPT)?.to_vec())?;
     let names = VariableNames::parse(rom.file("/data/Event/SpaceShip.h")?);
@@ -301,6 +317,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             let phrasing = phrasing(&rom, &script, names)?;
             action.run(&script, &phrasing)?;
         }
+        Action::Edit(_) => {}
         Action::Uses { names: wanted } => print_uses(&script, &names, &wanted),
         Action::Dialogue {
             trace,

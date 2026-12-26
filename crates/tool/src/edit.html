@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Script editor</title>
+<link rel="icon" href="data:,">
+<style>
+:root { color-scheme: light dark; --bg: #f6f6f3; --pane: #fff; --ink: #22252a; --dim: #6b7079; --line: #dcdcd6; --go: #0b6e4f; --gobg: #e4f3ec; --no: #a33; --change: #8a5200; --link: #2456a6 }
+@media (prefers-color-scheme: dark) { :root { --bg: #15171b; --pane: #1d2025; --ink: #e2e4e8; --dim: #959ba5; --line: #31353c; --go: #6fd3a8; --gobg: #17332a; --no: #e58a8a; --change: #e5b567; --link: #8ab4f8 } }
+* { box-sizing: border-box }
+body { margin: 0; height: 100vh; display: grid; grid-template: minmax(0, 1fr) auto / 300px minmax(0, 1fr) 380px; font: 15px/1.45 system-ui, sans-serif; background: var(--bg); color: var(--ink) }
+button, input, textarea, select { font: inherit; font-size: 14px; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 9px }
+button { cursor: pointer } button:hover:enabled { border-color: var(--dim) } button:disabled { opacity: .4; cursor: default }
+button.main { border-color: var(--go); color: var(--go) }
+textarea { width: 100%; resize: vertical } a { color: var(--link); cursor: pointer }
+.dim { color: var(--dim) } .bad { color: var(--no) } code, .code { font: 13.5px/1.5 ui-monospace, "DejaVu Sans Mono", monospace }
+h2 { font-size: 13px; font-weight: 600; color: var(--dim); margin: 16px 0 6px }
+
+nav { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line) }
+#find { padding: 10px; display: grid; gap: 7px; border-bottom: 1px solid var(--line) } #find div { display: flex; gap: 6px }
+#find button { flex: 1 } #find button.on { border-color: var(--go); color: var(--go); font-weight: 600 }
+#list { overflow: auto; flex: 1; padding: 6px }
+.entry { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 3px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.entry:hover { background: var(--line) } .entry.on { background: var(--gobg) } .entry small { display: block; color: var(--dim); font-size: 12px; overflow: hidden; text-overflow: ellipsis }
+.guess { color: var(--change) }
+
+main { overflow: auto; padding: 0 0 40vh; background: var(--pane) }
+main h1 { font-size: 17px; margin: 0; padding: 10px 20px; position: sticky; top: 0; background: var(--pane); border-bottom: 1px solid var(--line); z-index: 1 }
+.line { display: grid; grid-template-columns: 58px minmax(0, 1fr); font: 13.5px/1.55 ui-monospace, "DejaVu Sans Mono", monospace }
+.line > a { color: var(--dim); text-align: right; padding-right: 12px; user-select: none } .line > a:hover { color: var(--go) }
+.line > span { white-space: pre-wrap; overflow-wrap: anywhere } .line:hover { background: var(--bg) } .line.on { background: var(--gobg) }
+.said { font-family: system-ui, sans-serif } .segment { color: var(--dim) } .speaker { color: var(--change) } .flow { font-weight: 600 } .mine { color: var(--go); font: italic 14px/1.5 system-ui, sans-serif; cursor: pointer }
+.name { color: inherit; text-decoration: underline dotted var(--dim); text-underline-offset: 3px } .name:hover { color: var(--link) } .name.on { background: var(--gobg); outline: 1px solid var(--go) }
+.write { margin: 4px 20px 6px 58px; display: grid; gap: 6px } .write div { display: flex; gap: 6px }
+
+aside { overflow: auto; border-left: 1px solid var(--line); padding: 12px 16px 30px }
+aside > input { width: 100%; font: 600 15px ui-monospace, "DejaVu Sans Mono", monospace }
+.value { display: grid; grid-template-columns: 44px minmax(0, 1fr) 96px; gap: 8px; align-items: center; margin-bottom: 4px } .value code { text-align: right } .value input { width: 100% }
+#save { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px }
+.use { display: block; border: 0; background: none; padding: 2px 4px; width: 100%; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px } .use:hover { background: var(--line) }
+
+footer { grid-column: 1 / -1; border-top: 1px solid var(--line); display: flex; gap: 10px; align-items: center; padding: 7px 14px; background: var(--pane) }
+#log { flex: 1; min-width: 0; max-height: 130px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere }
+</style>
+
+<nav>
+  <div id="find">
+    <div><button data-show="variables">Variables</button><button data-show="scripts">Scripts</button></div>
+    <input id="search" placeholder="Search  ( / )">
+    <select id="filter"></select>
+  </div>
+  <div id="list"></div>
+</nav>
+<main><h1 class="dim">Choose a script or a variable.</h1></main>
+<aside></aside>
+<footer><div id="log" class="code dim">Commands that this page runs appear here.</div><button id="tidy" title="Brings the scripts in line after changes to variables.txt by hand">Tidy</button><button id="compile" title="Tells whether the result is the script file of the game">Compile</button></footer>
+
+<script>
+const $ = id => document.getElementById(id);
+const main = document.querySelector('main'), panel = document.querySelector('aside');
+const escape = text => String(text).replace(/[&<>"]/g, sign => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[sign]);
+const plural = (count, word) => count + ' ' + word + (count === 1 ? '' : 's');
+const GUESS = 'Guess:';
+
+let stamp, sources = {}, variables = [], byName = new Map(), scripts = new Map();
+let shown = 'variables', variable = null, script = null, writing = null, busy = false;
+
+/* Splits a line into what it says and the comment at its end. */
+function split(line) {
+  let quoted = false;
+  for (let at = 0; at < line.length; at++) {
+    if (line[at] === '"') quoted = !quoted;
+    if (!quoted && line.startsWith('//', at)) return [line.slice(0, at), line.slice(at)];
+  }
+  return [line, ''];
+}
+
+const isShown = content => /^\s*[>*]/.test(content);
+/* The names in a line. In text that the player sees, they are in brackets. */
+const namesIn = content => (isShown(content) ? (content.match(/\{[^}]*\}/g) ?? []).join(' ') : content.replace(/"[^"]*"/g, '')).match(/[A-Z]\w*/g) ?? [];
+
+function readVariables(text) {
+  variables = [];
+  let about = [];
+  for (const line of text.split('\n')) {
+    const [content, comment] = split(line);
+    if (!content.trim()) {
+      if (comment) about.push(comment.slice(2).trim()); else about = [];
+      continue;
+    }
+    const value = content.match(/^\s*(\d+) = (\w+)\s*$/), entry = content.match(/^\s*(\d+)\s+(\w+)\s+(\w+) = (-?\d+)(?: was "?([^"\s]+))?/);
+    if (value) variables.at(-1).values.set(+value[1], value[2]);
+    if (entry) {
+      if (comment) about.push(comment.slice(2).trim());
+      variables.push({ id: +entry[1], kind: entry[2], name: entry[3], start: entry[4], original: entry[5] ?? entry[3], about: about.join(' ').trim(), values: new Map(), uses: [], worth: new Map() });
+    }
+    about = [];
+  }
+  byName = new Map(variables.map(known => [known.name, known]));
+}
+
+function readScripts() {
+  scripts = new Map();
+  for (const [path, text] of Object.entries(sources)) {
+    if (!path.startsWith('scripts/')) continue;
+    const lines = text.replace(/\n$/, '').split('\n');
+    const id = lines.map(line => line.match(/^script (\w+)/)).find(Boolean)?.[1];
+    if (!id) continue;
+    const title = lines[0].startsWith('//') ? lines[0].slice(2).trim() : path.slice(8, -4);
+    scripts.set(+id, { id: +id, number: id, path, title, lines });
+    lines.forEach((line, at) => {
+      if (!/[A-Z]/.test(line)) return;
+      const [content] = split(line);
+      for (const name of new Set(namesIn(content))) byName.get(name)?.uses.push([+id, at + 1]);
+      if (isShown(content)) return;
+      /* Cells belong to their column: Ship[2][BLUEPRINT] = Owned */
+      for (const [, name, sign, worth] of content.matchAll(/([A-Z]\w*)\]? (=|==|!=|<=|>=|<|>) (-?\w+)/g)) {
+        const owner = byName.get(name);
+        if (!owner) continue;
+        const number = /^\d+$/.test(worth) ? +worth : [...owner.values].find(([, known]) => known === worth)?.[0];
+        if (number === undefined) continue;
+        const found = owner.worth.get(number) ?? { set: 0, checked: 0, at: [+id, at + 1] };
+        if (sign === '=') { if (!found.set++) found.at = [+id, at + 1] } else found.checked++;
+        owner.worth.set(number, found);
+      }
+    });
+  }
+}
+
+async function load() {
+  stamp = await (await fetch('/stamp')).json();
+  sources = await (await fetch('/sources')).json();
+  readVariables(sources['variables.txt']);
+  readScripts();
+}
+
+/* The list on the left. */
+const FILTERS = {
+  variables: { all: ['All variables', () => true], guess: ['Guesses', known => known.about.startsWith(GUESS)], named: ['Named or described', known => known.name !== known.original || known.about], unnamed: ['Without a name of yours, in use', known => known.name === known.original && known.uses.length] },
+  scripts: { all: ['All scripts', () => true], mine: ['With comments of yours', known => known.lines.some((line, at) => at && /^\s*\/\//.test(line))] },
+};
+
+function entries() {
+  const words = $('search').value.toLowerCase().split(/\s+/).filter(Boolean);
+  const passes = FILTERS[shown][$('filter').value]?.[1] ?? (() => true);
+  const has = text => words.every(word => text.toLowerCase().includes(word));
+  if (shown === 'scripts') return [...scripts.values()].filter(known => passes(known) && has(known.title + ' ' + known.number)).sort((one, other) => one.title.localeCompare(other.title));
+  return variables.filter(known => passes(known) && has(known.name + ' ' + known.original + ' ' + known.about)).sort((one, other) => other.uses.length - one.uses.length);
+}
+
+function drawList() {
+  document.querySelectorAll('[data-show]').forEach(button => button.classList.toggle('on', button.dataset.show === shown));
+  const found = entries();
+  $('list').innerHTML = found.slice(0, 600).map(known => shown === 'scripts'
+    ? '<button class="entry' + (known.id === script ? ' on' : '') + '" data-script="' + known.id + '" title="' + escape(known.path) + '">' + escape(known.title) + '<small>' + known.number + '</small></button>'
+    : '<button class="entry' + (known.name === variable ? ' on' : '') + '" data-variable="' + known.name + '"><code' + (known.about.startsWith(GUESS) ? ' class="guess"' : '') + '>' + known.name + '</code><small>' + plural(known.uses.length, 'use') + (known.about ? ' · ' + escape(known.about) : '') + '</small></button>').join('')
+    + '<p class="dim">' + (found.length > 600 ? 'The first 600 of ' + found.length : found.length + ' found') + '</p>';
+}
+
+function show(kind) {
+  shown = kind;
+  $('filter').innerHTML = Object.entries(FILTERS[kind]).map(([key, [text]]) => '<option value="' + key + '">' + text + '</option>').join('');
+  drawList();
+}
+
+/* The script in the middle. */
+function tip(known) {
+  return escape([known.name === known.original ? '' : known.original, known.about, ...[...known.values].map(([value, name]) => value + ' = ' + name)].filter(Boolean).join('\n') || 'No notes yet');
+}
+
+function drawContent(content) {
+  const mark = text => escape(text).replace(/[A-Z]\w*/g, name => byName.has(name) ? '<a class="name' + (name === variable ? ' on' : '') + '" data-variable="' + name + '" title="' + tip(byName.get(name)) + '">' + name + '</a>' : name);
+  if (isShown(content)) return content.match(/^\s*/)[0] + '<span class="said">' + content.trimStart().split(/(\{[^}]*\})/).map((part, at) => at % 2 ? mark(part) : escape(part)).join('') + '</span>';
+  if (/^\s*\+\d+/.test(content)) return '<span class="segment">' + escape(content) + '</span>';
+  if (/\(\d, \d+\):\s*$/.test(content)) return '<span class="speaker">' + escape(content) + '</span>';
+  if (/^\s*call /.test(content)) return escape(content).replace(/0x\w+/, id => '<a data-script="' + +id + '">' + id + '</a>');
+  return /^\s*(if|unless|loop|\}|go to|break|continue|stop|return|leave)/.test(content) ? '<span class="flow">' + mark(content) + '</span>' : mark(content);
+}
+
+/* The number of the line that a comment on its own is about. */
+function below(lines, number) {
+  while (number <= lines.length && /^\s*(\/\/|$)/.test(lines[number - 1])) number++;
+  return number;
+}
+
+/* The comment right above a line, and the number of its first line. */
+function above(lines, number) {
+  let first = number;
+  while (first > 1 && /^\s*\/\//.test(lines[first - 2])) first--;
+  return { first, text: lines.slice(first - 1, number - 1).map(line => line.trim().slice(2).trim()).join('\n') };
+}
+
+function drawScript(at) {
+  const known = scripts.get(script);
+  if (!known) return;
+  const place = main.scrollTop;
+  const { lines } = known;
+  const replaced = writing === null ? null : above(lines, writing).first;
+  main.innerHTML = '<h1>' + escape(known.title) + ' <span class="dim code">' + known.number + '</span></h1>' + lines.map((line, index) => {
+    const number = index + 1;
+    if (number === writing) return drawWriting(lines, number) + drawLine(line, number);
+    return writing !== null && number >= replaced && number < writing ? '' : drawLine(line, number);
+  }).join('');
+  main.scrollTop = place;
+  if (at) {
+    const line = main.querySelector('[data-line="' + at + '"]');
+    line?.classList.add('on');
+    line?.scrollIntoView({ block: 'center' });
+  }
+  $('words')?.focus();
+}
+
+function drawLine(line, number) {
+  const [content, comment] = split(line);
+  const isMine = !content.trim() && comment && number > 1;
+  const text = isMine ? content + '<span class="mine" data-write="' + number + '">' + escape(comment.slice(2).trim()) + '</span>' : drawContent(content) + '<span class="dim">' + escape(comment) + '</span>';
+  return '<div class="line" data-line="' + number + '"><a data-write="' + number + '" title="Write a comment above this line">' + number + '</a><span>' + text + '</span></div>';
+}
+
+function drawWriting(lines, number) {
+  return '<div class="write"><textarea id="words" rows="2" placeholder="A comment above this line. Ctrl+Enter saves, Escape leaves it.">' + escape(above(lines, number).text) + '</textarea><div><button class="main" id="keep">Save</button><button id="leave">Cancel</button></div></div>';
+}
+
+/* The variable on the right. */
+function drawVariable() {
+  const known = byName.get(variable);
+  if (!known) { panel.innerHTML = ''; return }
+  const worth = [...new Set([...known.values.keys(), ...known.worth.keys()])].sort((one, other) => one - other);
+  const count = ({ set, checked } = { set: 0, checked: 0 }) => [set && 'set ' + set + '×', checked && 'checked ' + checked + '×'].filter(Boolean).join(', ') || 'not used';
+  const isGuess = known.about.startsWith(GUESS);
+  panel.innerHTML = '<input id="name" spellcheck="false" value="' + known.name + '" aria-label="Name">'
+    + '<div class="dim" style="margin:4px 0 10px">' + (known.name === known.original ? '' : 'was <code>' + escape(known.original) + '</code> · ') + known.kind + ' ' + known.id + ', ' + known.start + ' at first</div>'
+    + '<textarea id="about" rows="3" placeholder="What it is for">' + escape(isGuess ? known.about.slice(GUESS.length).trim() : known.about) + '</textarea>'
+    + (isGuess ? '<div class="guess">A guess, until you confirm it.</div>' : '')
+    + '<h2>Values</h2>' + worth.slice(0, 150).map(value => {
+      const found = known.worth.get(value);
+      return '<div class="value"><code>' + value + '</code><input data-value="' + value + '" spellcheck="false" value="' + (known.values.get(value) ?? '') + '"' + ' aria-label="Name of ' + value + '">' + (found ? '<a data-script="' + found.at[0] + '" data-at="' + found.at[1] + '" style="font-size:12px" title="Go to the first place">' + count(found) + '</a>' : '<span class="dim" style="font-size:12px">not used</span>') + '</div>';
+    }).join('') + (worth.length ? '' : '<div class="dim">Scripts do not compare it with numbers.</div>')
+    + '<div id="save">' + (isGuess ? '<button class="main" data-save="confirm">Confirm</button><button class="main" data-save="next">Confirm, next guess</button>' : '') + '<button' + (isGuess ? '' : ' class="main"') + ' data-save="keep">Save</button></div>'
+    + '<h2>' + plural(known.uses.length, 'use') + '</h2>' + known.uses.slice(0, 300).map(([id, line]) => '<button class="use" data-script="' + id + '" data-at="' + line + '"><span class="dim">' + escape(scripts.get(id).title) + '</span><br><code>' + escape(split(scripts.get(id).lines[line - 1])[0].trim()) + '</code></button>').join('')
+    + (known.uses.length > 300 ? '<p class="dim">These are the first 300.</p>' : '');
+}
+
+/* What is different in the panel, as commands. The name comes last, as the others go by the old one. */
+function changes(confirms) {
+  const known = byName.get(variable);
+  if (!known || !$('name')) return [];
+  const found = [];
+  for (const input of panel.querySelectorAll('[data-value]')) {
+    const value = +input.dataset.value, name = input.value.trim();
+    if (name !== (known.values.get(value) ?? '')) found.push({ rename: { name: known.name, value, new: name || null } });
+  }
+  const text = $('about').value.trim().replace(/\s*\n\s*/g, ' ');
+  const isGuess = known.about.startsWith(GUESS) && !confirms;
+  const about = isGuess ? (GUESS + ' ' + text).trim() : text;
+  if (about !== known.about) found.push({ describe: { name: known.name, about } });
+  const name = $('name').value.trim();
+  if (name !== known.name) found.push({ rename: { name: known.name, new: name, value: null } });
+  return found;
+}
+
+const isWritten = () => {
+  if (writing === null || !$('words')) return false;
+  return $('words').value !== above(scripts.get(script).lines, writing).text;
+};
+const mayLeave = parts => !(parts.includes('variable') && changes(false).length || parts.includes('script') && isWritten()) || confirm('There are changes that are not saved. Leave them?');
+
+/* Runs commands one after the other, up to the first that fails. */
+async function run(commands) {
+  if (busy) return false;
+  busy = true;
+  document.body.style.cursor = 'progress';
+  document.querySelectorAll('footer button, [data-save], #keep').forEach(button => button.disabled = true);
+  const lines = [];
+  let isDone = true;
+  try {
+    for (const command of commands) {
+      $('log').textContent = [...lines, 'Working…'].join('\n');
+      const reply = await fetch('/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(command) });
+      if (!reply.ok) throw new Error(await reply.text());
+      const outcome = await reply.json();
+      lines.push('$ ' + outcome.command, outcome.output);
+      isDone = outcome.is_done;
+      if (!isDone) break;
+    }
+  } catch (problem) {
+    isDone = false;
+    lines.push(String(problem.message));
+  }
+  $('log').textContent = lines.join('\n');
+  $('log').className = 'code ' + (isDone ? 'dim' : 'bad');
+  document.querySelectorAll('footer button, [data-save], #keep').forEach(button => button.disabled = false);
+  document.body.style.cursor = '';
+  busy = false;
+  return isDone;
+}
+
+async function saveVariable(how) {
+  const name = $('name').value.trim(), old = variable;
+  const known = entries().map(entry => entry.name);
+  const commands = changes(how !== 'keep');
+  if (!commands.length) return;
+  const isDone = await run(commands);
+  await load();
+  /* What was typed stays in the panel if a command has failed. */
+  if (!isDone) { drawList(); return }
+  variable = name;
+  if (how === 'next' && shown === 'variables') {
+    const next = [...known.slice(known.indexOf(old) + 1), ...known].find(entry => entry !== old && byName.get(entry)?.about.startsWith(GUESS));
+    if (next) variable = next;
+  }
+  history.replaceState(null, '', hash());
+  drawList(); drawVariable();
+  if (!isWritten()) drawScript();
+}
+
+async function saveComment() {
+  const known = scripts.get(script), line = writing;
+  const isDone = await run([{ comment: { script: known.number, line, text: $('words').value, expect: known.lines[line - 1].trim() } }]);
+  if (!isDone) return;
+  writing = null;
+  await load();
+  drawList(); drawScript();
+}
+
+function write(number) {
+  if (!mayLeave(['script'])) return;
+  const { lines } = scripts.get(script);
+  const at = below(lines, number);
+  if (at > lines.length || lines[at - 1].startsWith('script ')) return;
+  writing = at;
+  drawScript();
+}
+
+/* The address keeps what is open, so that Back works. */
+const hash = () => '#' + [variable && 'v=' + variable, script !== null && 's=' + script].filter(Boolean).join('&');
+
+function openVariable(name) {
+  if (name === variable || !mayLeave(['variable'])) return;
+  variable = name;
+  history.pushState(null, '', hash());
+  drawList(); drawVariable();
+  main.querySelectorAll('.name').forEach(link => link.classList.toggle('on', link.dataset.variable === name));
+}
+
+function openScript(id, at) {
+  if (id !== script) {
+    if (!mayLeave(['script'])) return;
+    writing = null;
+    script = id;
+    main.scrollTop = 0;
+    history.pushState(null, '', hash());
+    drawList();
+    drawScript(at);
+  } else if (!isWritten()) drawScript(at);
+}
+
+function restore() {
+  const wanted = new URLSearchParams(location.hash.slice(1));
+  variable = byName.has(wanted.get('v')) ? wanted.get('v') : null;
+  script = wanted.has('s') && scripts.has(+wanted.get('s')) ? +wanted.get('s') : null;
+  writing = null;
+  drawList(); drawVariable(); drawScript();
+}
+
+addEventListener('click', event => {
+  const target = event.target.closest('[data-show], [data-variable], [data-script], [data-write], [data-save], #keep, #leave, #tidy, #compile');
+  if (!target || busy) return;
+  const { show: kind, variable: name, script: id, at, write: number, save } = target.dataset;
+  if (kind) show(kind);
+  else if (name) openVariable(name);
+  else if (id) openScript(+id, at && +at);
+  else if (number) write(+number);
+  else if (save) saveVariable(save);
+  else if (target.id === 'keep') saveComment();
+  else if (target.id === 'leave') { writing = null; drawScript() }
+  else if (mayLeave(['variable', 'script'])) run([target.id]).then(load).then(restore);
+});
+
+addEventListener('keydown', event => {
+  const isTyping = /INPUT|TEXTAREA|SELECT/.test(event.target.tagName);
+  if (event.key === '/' && !isTyping) { event.preventDefault(); $('search').select() }
+  if (busy) return;
+  if (event.target.id === 'words' && event.key === 'Escape') { writing = null; drawScript() }
+  if (event.target.id === 'words' && event.key === 'Enter' && event.ctrlKey) saveComment();
+  if (panel.contains(event.target) && event.key === 'Enter' && (event.ctrlKey || event.target.tagName === 'INPUT')) saveVariable('keep');
+});
+
+$('search').addEventListener('input', drawList);
+$('filter').addEventListener('change', drawList);
+addEventListener('popstate', restore);
+addEventListener('beforeunload', event => { if (changes(false).length || isWritten()) event.preventDefault() });
+
+/* Files can change in another editor meanwhile. */
+addEventListener('focus', async () => {
+  if (busy || changes(false).length || isWritten() || stamp === await (await fetch('/stamp')).json()) return;
+  await load();
+  drawList(); drawVariable(); drawScript();
+});
+
+load().then(() => { show('variables'); restore() }).catch(problem => { $('log').textContent = problem.message; $('log').className = 'code bad' });
+</script>

@@ -5,50 +5,48 @@ use crate::{
     notation::Notation,
     reader::{SCRIPTS, jump, speaker},
     tokens::{number, tokens, without_comment},
-    variables::{Definition, VARIABLES, read_variables, value_line},
+    variables::{Definition, VARIABLES, check_name, find_variable, read_variables, value_line},
 };
 
-/// Gives a variable, or one of its values, another name everywhere.
-pub fn rename(
-    sources: &mut Sources,
-    name: &str,
-    new: &str,
-    value: Option<u16>,
-) -> Result<(), DecompError> {
+/// Gives a variable another name everywhere.
+pub fn rename(sources: &mut Sources, name: &str, new: &str) -> Result<(), DecompError> {
+    check_name(new)?;
     let definitions = read_variables(sources)?;
-    let id = definitions.iter().position(|known| known.name == name);
-    let id = id.or_else(|| {
-        definitions
-            .iter()
-            .position(|known| known.original() == name)
-    });
-    let Some(id) = id else {
-        return Err(DecompError::Incomplete(format!(
-            "there is no variable {name}"
-        )));
-    };
+    let id = find_variable(&definitions, name)?;
     let old = &definitions[id];
 
     let mut changed = sources.clone();
-    let text = &sources[VARIABLES];
-    let text = match value {
-        Some(value) => with_value(text, id, value, new),
-        None => with_name(text, id, old, new),
-    };
+    let text = with_name(&sources[VARIABLES], id, old, new);
     changed.insert(VARIABLES.to_owned(), text);
     respell(&mut changed, &definitions)?;
 
     // Comments are the reader's own words, so only the names of variables are changed in them.
-    if value.is_none() {
-        for text in changed.values_mut() {
-            *text = lines(text, |line| {
-                let content = line.len() - after_content(line).len();
-                let (content, rest) = line.split_at(content);
-                format!("{content}{}", replace_word(rest, &old.name, new))
-            });
-        }
+    for text in changed.values_mut() {
+        *text = lines(text, |line| {
+            let content = line.len() - after_content(line).len();
+            let (content, rest) = line.split_at(content);
+            format!("{content}{}", replace_word(rest, &old.name, new))
+        });
     }
 
+    finish(sources, changed)
+}
+
+/// Gives a value of a variable another name everywhere, or none.
+pub fn rename_value(
+    sources: &mut Sources,
+    name: &str,
+    value: u16,
+    new: Option<&str>,
+) -> Result<(), DecompError> {
+    new.map_or(Ok(()), check_name)?;
+    let definitions = read_variables(sources)?;
+    let id = find_variable(&definitions, name)?;
+
+    let mut changed = sources.clone();
+    let text = with_value(&sources[VARIABLES], id, value, new);
+    changed.insert(VARIABLES.to_owned(), text);
+    respell(&mut changed, &definitions)?;
     finish(sources, changed)
 }
 
@@ -216,9 +214,9 @@ fn with_name(text: &str, id: usize, old: &Definition, new: &str) -> String {
     })
 }
 
-/// Names a value of a variable in the file of the variables.
-fn with_value(text: &str, id: usize, value: u16, new: &str) -> String {
-    let named = format!("     {value} = {new}");
+/// Names a value of a variable in the file of the variables, or removes its name.
+fn with_value(text: &str, id: usize, value: u16, new: Option<&str>) -> String {
+    let named = new.map(|new| format!("     {value} = {new}"));
     let mut changed: Vec<String> = Vec::new();
     // Where the name goes, as long as the lines are those of the variable.
     let mut place = None;
@@ -231,7 +229,11 @@ fn with_value(text: &str, id: usize, value: u16, new: &str) -> String {
             place = Some(changed.len() + 1);
         } else if let Some((known, _)) = value_line(content).filter(|_| is_inside) {
             if known == value {
-                changed.push(format!("{named}{}", after_content(line)));
+                changed.extend(
+                    named
+                        .as_ref()
+                        .map(|named| format!("{named}{}", after_content(line))),
+                );
                 place = None;
                 is_inside = false;
                 continue;
@@ -245,13 +247,14 @@ fn with_value(text: &str, id: usize, value: u16, new: &str) -> String {
         changed.push(line.to_owned());
     }
 
-    if let Some(place) = place {
+    if let (Some(place), Some(named)) = (place, named) {
         changed.insert(place, named);
     }
     changed.join("\n") + "\n"
 }
 
-fn is_variable(content: &str, id: usize) -> bool {
+/// Tells whether a line of the file of the variables defines one of them.
+pub fn is_variable(content: &str, id: usize) -> bool {
     let words = tokens(content);
     let is_entry = words.len() >= 5 && words[3] == "=";
     is_entry && number(words[0]).map(usize::from) == Some(id)
@@ -317,10 +320,10 @@ if SF_A == 1 && SF_AB == 1 { // comment
     #[test]
     fn names_change_everywhere() {
         let mut sources = sources();
-        rename(&mut sources, "SF_A", "JOB", None).unwrap();
-        rename(&mut sources, "JOB", "Quest", None).unwrap();
-        rename(&mut sources, "Quest", "Accepted", Some(1)).unwrap();
-        rename(&mut sources, "HOLD", "Owned", Some(2)).unwrap();
+        rename(&mut sources, "SF_A", "JOB").unwrap();
+        rename(&mut sources, "JOB", "Quest").unwrap();
+        rename_value(&mut sources, "Quest", 1, Some("Accepted")).unwrap();
+        rename_value(&mut sources, "HOLD", 2, Some("Owned")).unwrap();
 
         let variables = "0 number Quest = 0 was SF_A\n     1 = Accepted\n1 constant HOLD = 3 // Kept.\n     1 = InStock\n     2 = Owned\n2 number SF_AB = 0\n";
         assert_eq!(sources[VARIABLES], variables);
@@ -336,10 +339,13 @@ if Quest == Accepted && SF_AB == 1 { // comment
 ";
         assert_eq!(sources["scripts/a.txt"], script);
 
-        rename(&mut sources, "Quest", "SF_A", None).unwrap();
+        rename_value(&mut sources, "Quest", 1, None).unwrap();
+        assert!(sources["scripts/a.txt"].contains("\nQuest = 1 ;"));
+
+        rename(&mut sources, "Quest", "SF_A").unwrap();
         assert!(sources[VARIABLES].starts_with("0 number SF_A = 0\n"));
-        assert!(rename(&mut sources, "SF_A", "HOLD", None).is_err());
-        assert!(rename(&mut sources, "SF_A", "SF_AB", Some(3)).is_err());
+        assert!(rename(&mut sources, "SF_A", "HOLD").is_err());
+        assert!(rename_value(&mut sources, "SF_A", 3, Some("SF_AB")).is_err());
     }
 
     #[test]

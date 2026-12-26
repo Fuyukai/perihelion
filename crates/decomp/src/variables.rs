@@ -128,6 +128,17 @@ pub fn read_variables(sources: &Sources) -> Result<Vec<Definition>, DecompError>
     Ok(definitions)
 }
 
+/// Finds a variable by its name, or by that of the developers.
+pub fn find_variable(definitions: &[Definition], name: &str) -> Result<usize, DecompError> {
+    let id = definitions.iter().position(|known| known.name == name);
+    let id = id.or_else(|| {
+        definitions
+            .iter()
+            .position(|known| known.original() == name)
+    });
+    id.ok_or_else(|| DecompError::Incomplete(format!("there is no variable {name}")))
+}
+
 /// Collects what the source says about variables beyond what the game does.
 pub fn annotations(sources: &Sources) -> Result<Annotations, DecompError> {
     let known = (0..)
@@ -221,6 +232,16 @@ fn check(definitions: &[Definition]) -> Result<(), (usize, String)> {
         }
     }
     Ok(())
+}
+
+/// Checks a name that is not in the source yet.
+pub fn check_name(name: &str) -> Result<(), DecompError> {
+    if is_name(name) {
+        return Ok(());
+    }
+    Err(DecompError::Incomplete(format!(
+        "\"{name}\" cannot be a name: use a capital letter first, then letters, digits, and _"
+    )))
 }
 
 /// Tells whether something can be a name. Words of the notation start with small letters.

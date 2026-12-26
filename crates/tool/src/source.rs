@@ -5,7 +5,10 @@ use std::{
 };
 
 use clap::Subcommand;
-use perihelion_decomp::{DecompError, Sources, compile, decompile, read_sources};
+use perihelion_decomp::{
+    DecompError, Sources, compile, decompile, describe, read_sources, rename, rename_value, tidy,
+    write_comment,
+};
 use perihelion_script::{Phrasing, Script};
 
 /// What to do with the source of the scripts.
@@ -33,11 +36,38 @@ pub enum Action {
         directory: PathBuf,
         /// Name of the variable.
         name: String,
-        /// The new name.
-        new: String,
+        /// The new name. A value loses its name without it.
+        #[arg(required_unless_present = "value")]
+        new: Option<String>,
         /// The value that gets the name, instead of the variable.
         #[arg(long)]
         value: Option<u16>,
+    },
+    /// Says what a variable is for.
+    Describe {
+        /// Directory with the files.
+        directory: PathBuf,
+        /// Name of the variable.
+        name: String,
+        /// The description. Without it, there is none afterwards.
+        #[arg(default_value = "", allow_hyphen_values = true)]
+        about: String,
+    },
+    /// Writes a comment above a line of a script, in place of the one there.
+    Comment {
+        /// Directory with the files.
+        directory: PathBuf,
+        /// Number of the script, in decimal or prefixed hexadecimal.
+        #[arg(value_parser = crate::parse_group)]
+        script: u16,
+        /// Number of the line in its file.
+        line: usize,
+        /// The comment. Without it, there is none afterwards.
+        #[arg(default_value = "", allow_hyphen_values = true)]
+        text: String,
+        /// Changes nothing unless the line says this.
+        #[arg(long, allow_hyphen_values = true)]
+        expect: Option<String>,
     },
     /// Writes the names in `variables.txt` into all scripts, after changes by hand.
     Tidy {
@@ -59,10 +89,26 @@ impl Action {
                 name,
                 new,
                 value,
-            } => change(&directory, |sources| {
-                perihelion_decomp::rename(sources, &name, &new, value)
+            } => change(&directory, |sources| match (value, new) {
+                (Some(value), new) => rename_value(sources, &name, value, new.as_deref()),
+                (None, Some(new)) => rename(sources, &name, &new),
+                (None, None) => Ok(()),
             }),
-            Self::Tidy { directory } => change(&directory, perihelion_decomp::tidy),
+            Self::Describe {
+                directory,
+                name,
+                about,
+            } => change(&directory, |sources| describe(sources, &name, &about)),
+            Self::Comment {
+                directory,
+                script,
+                line,
+                text,
+                expect,
+            } => change(&directory, |sources| {
+                write_comment(sources, script, line, &text, expect.as_deref())
+            }),
+            Self::Tidy { directory } => change(&directory, tidy),
         }
     }
 }
@@ -131,6 +177,7 @@ fn change(
         fs::write(directory.join(path), text)?;
         count += 1;
     }
-    println!("{count} files changed, which give the same script file");
+    let files = if count == 1 { "file" } else { "files" };
+    println!("{count} {files} changed, and the script file stays the same");
     Ok(())
 }

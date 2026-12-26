@@ -6,8 +6,11 @@ can be read, annotated, and changed, and turns those into a script file again:
 ```
 perihelion-tool --rom ROM decompile DIRECTORY [--replace]
 perihelion-tool --rom ROM compile DIRECTORY [--output FILE]
-perihelion-tool --rom ROM rename DIRECTORY NAME NEW [--value N]
+perihelion-tool --rom ROM rename DIRECTORY NAME [NEW] [--value N]
+perihelion-tool --rom ROM describe DIRECTORY NAME [ABOUT]
+perihelion-tool --rom ROM comment DIRECTORY SCRIPT LINE [TEXT] [--expect LINE]
 perihelion-tool --rom ROM tidy DIRECTORY
+perihelion-tool --rom ROM edit DIRECTORY [--address 127.0.0.1:7271]
 ```
 
 `compile` says whether the result is the file of the game, or where the first difference is.
@@ -44,6 +47,9 @@ Own names replace those of the developers everywhere in the source. An entry of 
 - `rename . ISB_HOLD BLUEPRINT` and `rename . BLUEPRINT Owned --value 2` change `variables.txt`, all scripts, and the names
   in comments. After changes to `variables.txt` by hand, `tidy .` does the same for the scripts: they may still use the
   developers' names and plain numbers. Both refuse to write anything if the script file would differ.
+- `rename . BLUEPRINT --value 2` takes the name of a value away. `describe . BLUEPRINT "Text"` writes the description, and
+  removes it without a text.
+- A description that starts with `Guess:` is a draft that nobody has confirmed. Only the editor gives this a meaning.
 
 The debugger shows names, descriptions, values, and comments from `--scripts DIRECTORY` (or `PERIHELION_SCRIPTS`), and without it
 from `script-source` in the current directory. It reads them when it starts.
@@ -54,6 +60,22 @@ The debugger shows comments from the scripts in its program view, above the line
 a comment on its own line, and the same one for a comment at the end of a line. A comment on `} else {` or `loop {` is
 about the first segment inside. What the decompiler itself writes at the ends of lines is left out (`comments.rs` writes
 the scripts again to know it), so a comment there with exactly such a text is not shown.
+
+`comment . 0x0d7 8 "Text"` writes a comment above line 8 of a script, in place of the one that stands there. Without a
+text it removes that one. `--expect` has the line as the caller knows it: if the file has changed since, nothing is written.
+
+## The editor
+
+`edit .` serves a page at `http://127.0.0.1:7271/` to read the scripts and to annotate them. It only reads files. Every
+change runs one of the commands above, which the page shows with what it printed, so anything it does can be typed or
+put into a script as well. It loads again when files have changed meanwhile, unless something is not saved.
+
+- Left: variables, the most used first, or scripts. The filter finds guesses, and variables without an own name.
+- Middle: a script. Click a name to see its notes, a `call` to follow it, and a line's number to write a comment above it.
+- Right: a variable's name, description, and values, with how often scripts set or check each, and all its uses.
+  "Confirm" removes `Guess:` from the description, and saves other changes with it.
+
+The page is `crates/tool/src/edit.html`, and `edit.rs` serves it. The page reads the notation on its own, but only to show it.
 
 ## Notation
 
@@ -82,7 +104,8 @@ A segment goes on at what stands after it, so moving a segment changes where oth
 The crate is `crates/decomp`. `file.rs` holds the contents of a script file without its layout, which
 can be derived: texts and conditions follow each other in the order of their use, and the last
 segment is an empty one that marks the end. `notation.rs` has one list of commands for both
-directions. `variables.rs` reads and writes `variables.txt`, and `rename.rs` respells the scripts. `writer.rs` puts the segments into blocks with `structure` of the script crate, and
+directions. `variables.rs` reads and writes `variables.txt`, and `rename.rs` respells the scripts,
+and `annotate.rs` writes descriptions and comments. `writer.rs` puts the segments into blocks with `structure` of the script crate, and
 `resolve.rs` finds the branches from the blocks again.
 
 The number at 0x28 of the header is always written as 0x7e, as its purpose is unknown.

@@ -2205,6 +2205,9 @@ dependencies = [
  "perihelion-script",
  "perihelion-sound",
  "perihelion-view",
+ "serde",
+ "serde_json",
+ "tiny_http",
 ]
 
 [[package]]

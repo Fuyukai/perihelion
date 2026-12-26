@@ -1,6 +1,6 @@
 # Where to continue
 
-Last updated 2026-12-25. The script debugger works and has been tried by the
+Last updated 2026-12-26. The script debugger works and has been tried by the
 owner. LOGO, LOGO2, MOVIE, TITLE, TITMENU, TEXT, MAP3, NAVI,
 MAP4, SPACEPORT, SAVE, CONFIG, LIBRARY, ENCOUNTER, GAME, RESULT, SHIPMENU, FORMATION, CHREDIT, SHIPEDIT, WEPEDIT, CVEDIT, STATUS, RANKING, HELPG, and PLAN play in a window, and the page follows them.
 
@@ -159,8 +159,9 @@ game's text stays as it is, apart from typos. Agreed on 2026-12-26, in this orde
 
 1. **Exact round trip.** Done. See [script-source.md](script-source.md).
 2. **Annotations.** Done: own names and descriptions for variables, names for their values, and comments. The debugger
-   shows them all. Open: drafts of names for the owner to confirm.
-3. **Changes.** Run changed scripts in our engine and in the original. New segments come last, as saves
+   shows them all. Drafts of names for 362 variables and 623 values are on the branch `draft-names` of the files'
+   repository, for the owner to confirm. `perihelion-tool edit` is a page for all of this.
+3. **Changes.** Not soon: the owner wants to understand every script first. Then, run changed scripts in our engine and in the original. New segments come last, as saves
    and the program might refer to segments by number.
 
 ## After that
