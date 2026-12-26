@@ -1,6 +1,6 @@
 use perihelion_script::{
-    Arm, Block, Command, Condition, Destination, Node, Operand, Phrasing, Requirement, Script,
-    TextPart, Way, glyph_character, structure,
+    Arm, Block, Command, Condition, Node, Operand, Phrasing, Requirement, Script, TextPart, Way,
+    glyph_character, structure,
 };
 
 use crate::{
@@ -51,6 +51,7 @@ pub fn write_scripts(
         let mut writer = Writer {
             script,
             phrasing,
+            id,
             notation: &notation,
             segments: &group.segments,
             start,
@@ -111,6 +112,8 @@ fn path(id: u16, name: &str) -> String {
 struct Writer<'script> {
     script: &'script Script,
     phrasing: &'script Phrasing,
+    /// Number of the script.
+    id: u16,
     notation: &'script Notation,
     segments: &'script [Segment],
     /// Number of the first segment.
@@ -177,9 +180,10 @@ impl<'script> Writer<'script> {
         let segment = &self.segments[node];
         let note = match segment.exit {
             Exit::Return if segment.only_ends() => Some("return".to_owned()),
-            Exit::Scene if segment.only_ends() => {
-                Some(format!("leave for {}", self.phrasing.route(segment.route)))
-            }
+            Exit::Scene if segment.only_ends() => Some(format!(
+                "leave for {}",
+                self.phrasing.route(self.id, segment.route)
+            )),
             _ => None,
         };
         self.line(&format!("go to +{node}"), note);
@@ -217,7 +221,7 @@ impl<'script> Writer<'script> {
             Exit::None => {}
             Exit::Return => self.line("return", None),
             Exit::Scene => {
-                let name = Destination::from_route(segment.route).map(|to| to.to_string());
+                let name = self.phrasing.readers.of(self.id).name(segment.route);
                 self.line(&format!("leave for {}", segment.route), name);
             }
         }

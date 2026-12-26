@@ -126,6 +126,10 @@ except for segments that only end the script: it repeats those in place of the j
 `return_to_caller`, `leave_for_text`, `leave_for_spaceport_view_11`, with `_2` and so on if a script has several. Labels that
 are there stay. It drops the decompiler's note beside those jumps, which says the same.
 
+Under NAVI and GAME, routes have [meanings of their own](script-engine.md#routes), so labels there are `leave_for_text` for 3 in
+a cruise check, or `leave_for_victory`. Before 2026-12-26, the decompiler named scenes there that the game does not go to.
+`label-exits` corrects such labels and notes.
+
 ## The editor
 
 `edit .` serves a page at `http://127.0.0.1:7271/` to read the scripts and to annotate them. It only reads files. Every

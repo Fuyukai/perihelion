@@ -31,10 +31,14 @@ impl<'script> Listing<'script> {
             }
             Transfer::Return => return writeln!(f, "    return"),
             Transfer::Scene(route) => {
-                return writeln!(f, "    leave for {}", self.phrasing.route(route));
+                return writeln!(
+                    f,
+                    "    leave for {}",
+                    self.phrasing.route(self.group, route)
+                );
             }
             Transfer::SpecialScene { route, parameter } => {
-                let destination = self.phrasing.route(route);
+                let destination = self.phrasing.route(self.group, route);
                 return writeln!(f, "    leave for {destination} with {parameter}");
             }
         }

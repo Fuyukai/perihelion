@@ -34,7 +34,7 @@ pub use names::{
 pub use outlook::{Change, Outlook};
 pub use phrasing::{FALSE, Line, Phrasing, TRUE};
 pub use requirement::Requirement;
-pub use route::{Destination, Scene};
+pub use route::{Destination, RouteReader, RouteReaders, Scene};
 pub use script::{
     Branch, Comparison, Condition, Join, Relation, Script, ScriptError, Segment, Transfer, Verdict,
 };

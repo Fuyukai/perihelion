@@ -67,6 +67,17 @@ played by `\v` go up to 116 and have no labels.
 `IS_XXX_SetNextRendererID @02032930` maps route numbers to scenes, as
 `Destination::from_route` does.
 
+Three scenes run a script to learn something else, and read its route themselves. `RouteReaders` in
+`perihelion-script` finds the scripts that this concerns by following calls. No other script calls any of them.
+
+| Scene | Script | 1 | 2 | 3 |
+|---|---|---|---|---|
+| NAVI | `0x171` | arrival at the next place | ENCOUNTER | TEXT |
+| GAME | `0x137` | victory | defeat | draw |
+| RESULT | `0x0f8` | ignored | | |
+
+0 means that the voyage or the battle goes on.
+
 ## Battle AI
 
 The enemy's decisions are made by scripts, starting at group `0x131`. So are all other rules of a

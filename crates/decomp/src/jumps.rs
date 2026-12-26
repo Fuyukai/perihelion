@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use perihelion_script::Destination;
+use perihelion_script::{RouteReader, RouteReaders};
 
 use crate::{
     DecompError, Sources,
@@ -120,18 +120,100 @@ pub fn write_label(
     Ok(())
 }
 
-/// Labels all segments without a label that jumps lead to, and that only return or leave for a scene.
+/// Labels all segments without a label that jumps lead to, and that only return or leave.
+///
+/// Where a route does not stand for a scene, it replaces the labels and notes that name one.
 pub fn label_exits(sources: &mut Sources) {
+    let readers = route_readers(sources);
     let scripts = sources
         .iter_mut()
         .filter(|(path, _)| path.starts_with(SCRIPTS));
     for (_, text) in scripts {
-        *text = with_exits(text);
+        let reader = script_id(text).map(|id| readers.of(id));
+        let reader = reader.unwrap_or_default();
+        *text = with_exits(&without_scenes(text, reader), reader);
     }
 }
 
-/// Labels the segments of a script that only return or leave for a scene.
-fn with_exits(text: &str) -> String {
+/// Finds out who reads the routes of each script.
+fn route_readers(sources: &Sources) -> RouteReaders {
+    let scripts = sources.iter().filter(|(path, _)| path.starts_with(SCRIPTS));
+    let calls = scripts.filter_map(|(_, text)| {
+        let contents = text.lines().map(without_comment);
+        let called = contents.filter_map(|content| number(content.strip_prefix("call ")?));
+        Some((script_id(text)?, called.collect()))
+    });
+    let calls: BTreeMap<u16, Vec<u16>> = calls.collect();
+
+    RouteReaders::new(|script| calls.get(&script).cloned().unwrap_or_default())
+}
+
+/// Takes the names of scenes away from the routes of a script that mean something else.
+fn without_scenes(text: &str, reader: RouteReader) -> String {
+    if reader == RouteReader::Router {
+        return text.to_owned();
+    }
+
+    let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
+    let mut wrong = BTreeMap::new();
+    let mut last_start = None;
+    for (at, line) in lines.iter_mut().enumerate() {
+        let content = without_comment(line).to_owned();
+        if content.is_empty() {
+            continue;
+        }
+        if let Ok(start) = Start::read(&content) {
+            last_start = start.label.map(|label| (at, label.to_owned()));
+            continue;
+        }
+
+        let start = last_start.take();
+        let Some(route) = content.strip_prefix("leave for ").and_then(number) else {
+            continue;
+        };
+        let scene = RouteReader::Router.name(route);
+        if scene.is_some() && comment(line) == scene.as_deref() {
+            let note = reader.name(route).map(|name| format!(" // {name}"));
+            let end = line.len() - after_content(line).len();
+            line.truncate(end);
+            line.push_str(&note.unwrap_or_default());
+        }
+
+        let name = exit_label(route, RouteReader::Router);
+        let is_wrong = |label: &str| {
+            let rest = label.strip_prefix(&name);
+            let count = rest.map(|rest| rest.strip_prefix('_').unwrap_or(rest));
+            count.is_some_and(|count| count.chars().all(|digit| digit.is_ascii_digit()))
+        };
+        if name == exit_label(route, reader) {
+            continue;
+        }
+        if let Some((at, label)) = start.filter(|(_, label)| is_wrong(label)) {
+            wrong.insert(label, at);
+        }
+    }
+
+    let mut numbers = BTreeMap::new();
+    for (label, at) in wrong {
+        let content = without_comment(&lines[at]).to_owned();
+        if let Ok(start) = Start::read(&content) {
+            lines[at] = with_content(&lines[at], &start.with_label(None));
+            numbers.insert(label, start.id);
+        }
+    }
+
+    let lines = lines.iter().map(|line| {
+        let label = without_comment(line).strip_prefix("go to ");
+        match label.and_then(|label| numbers.get(label)) {
+            Some(number) => with_content(line, &format!("go to +{number}")) + "\n",
+            None => format!("{line}\n"),
+        }
+    });
+    lines.collect()
+}
+
+/// Labels the segments of a script that only return or leave.
+fn with_exits(text: &str, reader: RouteReader) -> String {
     let contents: Vec<&str> = text.lines().map(without_comment).collect();
     let jumps: HashSet<u16> = contents
         .iter()
@@ -151,7 +233,8 @@ fn with_exits(text: &str) -> String {
         let mut inside = contents[at + 1..]
             .iter()
             .filter(|content| !content.is_empty());
-        let Some((name, note)) = inside.next().and_then(|content| exit(content)) else {
+        let Some((name, own_notes)) = inside.next().and_then(|content| exit(content, reader))
+        else {
             continue;
         };
 
@@ -162,31 +245,39 @@ fn with_exits(text: &str) -> String {
         };
         lines[at] = with_content(&lines[at], &start.with_label(Some(&label)));
         taken.insert(label);
-        notes.insert(start.id, note);
+        notes.insert(start.id, own_notes);
     }
 
     for (line, content) in lines.iter_mut().zip(&contents) {
         let target = content.strip_prefix("go to +").and_then(number);
-        let note = target.and_then(|target| notes.get(&target));
-        if note.is_some_and(|note| comment(line).is_some_and(|comment| comment.starts_with(note))) {
+        let Some(notes) = target.and_then(|target| notes.get(&target)) else {
+            continue;
+        };
+        let is_note = |comment: &str| notes.iter().any(|note| comment.starts_with(note));
+        if comment(line).is_some_and(is_note) {
             line.truncate(line.len() - after_content(line).len());
         }
     }
     with_labels(&(lines.join("\n") + "\n"))
 }
 
-/// Returns a label for a segment that starts with this line, and how the decompiler notes where it leads,
+/// Returns a label for a segment that starts with this line, and how the decompiler can note where it leads,
 /// if the line ends the script.
-fn exit(content: &str) -> Option<(String, String)> {
+fn exit(content: &str, reader: RouteReader) -> Option<(String, Vec<String>)> {
     if content == "return" {
-        return Some(("return_to_caller".to_owned(), "return".to_owned()));
+        return Some(("return_to_caller".to_owned(), vec!["return".to_owned()]));
     }
 
     let route = number(content.strip_prefix("leave for ")?)?;
-    let name = Destination::from_route(route).map_or(route.to_string(), |to| to.to_string());
+    let notes = ["scene", "route"].map(|kind| format!("leave for {kind} {route}"));
+    Some((exit_label(route, reader), notes.to_vec()))
+}
+
+/// Returns a label for a segment that leaves with a route.
+fn exit_label(route: u16, reader: RouteReader) -> String {
+    let name = reader.name(route).unwrap_or_else(|| route.to_string());
     let name = name.to_lowercase().replace(", ", "_").replace(' ', "_");
-    let note = format!("leave for scene {route}");
-    Some((format!("leave_for_{name}"), note))
+    format!("leave_for_{name}")
 }
 
 /// Writes labels into the jumps of a script that go by number.
@@ -322,6 +413,45 @@ go to +0
         assert_eq!(sources["scripts/a.txt"], expected);
         label_exits(&mut sources);
         assert_eq!(sources["scripts/a.txt"], expected);
+    }
+
+    #[test]
+    fn exits_of_a_voyage_name_no_scenes() {
+        let voyage = "script 0x171 \"a\"
++0:
+call 0x005
++1:
+leave for 1 // SPACEPORT, view 0
+";
+        let called = "script 0x005 \"b\"
++0:
+if 1 == 2 {
+    go to leave_for_spaceport_view_11 // my own words
+} else if 1 == 3 {
+    go to leave_for_spaceport_view_1_2
+}
++1 leave_for_spaceport_view_11:
+leave for 3 // SPACEPORT, view 11
++2 leave_for_spaceport_view_1_2 [2]:
+leave for 2 // SPACEPORT, view 1
++3 mine:
+leave for 2 // mine
+";
+        let expected = called
+            .replace("leave_for_spaceport_view_11", "leave_for_text")
+            .replace("leave_for_spaceport_view_1_2", "leave_for_encounter")
+            .replace("SPACEPORT, view 11", "TEXT")
+            .replace("SPACEPORT, view 1", "ENCOUNTER");
+
+        let mut sources = Sources::from([
+            ("scripts/a.txt".to_owned(), voyage.to_owned()),
+            ("scripts/b.txt".to_owned(), called.to_owned()),
+        ]);
+        label_exits(&mut sources);
+        assert!(sources["scripts/a.txt"].contains("leave for 1 // arrival\n"));
+        assert_eq!(sources["scripts/b.txt"], expected);
+        label_exits(&mut sources);
+        assert_eq!(sources["scripts/b.txt"], expected);
     }
 
     #[test]

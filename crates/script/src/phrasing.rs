@@ -1,8 +1,9 @@
 use std::fmt::Display;
 
 use crate::{
-    Annotations, BinaryOp, ColumnNames, Command, Condition, Destination, Join, Labels, Operand,
-    Relation, Script, SpeakerNames, Table, TextPart, Translations, VariableNames, table_behind,
+    Annotations, BinaryOp, ColumnNames, Command, Condition, Join, Labels, Operand, Relation,
+    RouteReader, RouteReaders, Script, SpeakerNames, Table, TextPart, Translations, VariableNames,
+    table_behind,
 };
 
 /// Name of the value 1 of a variable that is only true or false.
@@ -49,6 +50,8 @@ pub struct Phrasing {
     pub translations: Translations,
     /// Names of the columns of tables.
     pub columns: ColumnNames,
+    /// Who reads the routes of each script.
+    pub readers: RouteReaders,
     /// What the reader knows about variables. Their names replace those of the developers.
     pub annotations: Annotations,
 }
@@ -62,6 +65,7 @@ impl Phrasing {
     ) -> serde_json::Result<Self> {
         Ok(Self {
             columns: ColumnNames::new(script, &variables),
+            readers: RouteReaders::of_script(script),
             variables,
             speakers,
             labels: script.labels().clone(),
@@ -213,10 +217,17 @@ impl Phrasing {
         labelled(id, self.translations.cutscene(id))
     }
 
-    /// Returns the number and name of a script route.
-    pub fn route(&self, route: u16) -> String {
-        let destination = Destination::from_route(route).map(|to| to.to_string());
-        labelled(format_args!("scene {route}"), destination.as_deref())
+    /// Returns the number of a route with which a script group leaves, and what it means there.
+    pub fn route(&self, group: u16, route: u16) -> String {
+        let reader = self.readers.of(group);
+        let kind = match reader {
+            RouteReader::Router => "scene",
+            _ => "route",
+        };
+        labelled(
+            format_args!("{kind} {route}"),
+            reader.name(route).as_deref(),
+        )
     }
 
     /// Returns the name of what a value stands for in a certain variable, such as a person or a place.

@@ -277,11 +277,14 @@ impl<'script> Writer<'script> {
             }
             Transfer::Return => (Some("return".to_owned()), None),
             Transfer::Scene(route) => {
-                let text = format!("leave for {}", phrasing.route(route));
+                let text = format!("leave for {}", phrasing.route(segment.group, route));
                 (Some(text), None)
             }
             Transfer::SpecialScene { route, parameter } => {
-                let text = format!("leave for {} with {parameter}", phrasing.route(route));
+                let text = format!(
+                    "leave for {} with {parameter}",
+                    phrasing.route(segment.group, route)
+                );
                 (Some(text), None)
             }
         };

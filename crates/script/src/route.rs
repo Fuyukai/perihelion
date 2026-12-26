@@ -1,4 +1,9 @@
-use std::fmt::{self, Display, Formatter};
+use std::{
+    collections::HashMap,
+    fmt::{self, Display, Formatter},
+};
+
+use crate::{Script, Transfer};
 
 /// A part of the game that runs on its own until it hands over to another.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -119,5 +124,87 @@ impl Display for Destination {
             Self::Scene(scene, Some(view)) => write!(f, "{scene}, view {view}"),
             Self::Reset => write!(f, "system reset"),
         }
+    }
+}
+
+/// Who reads the number with which a script leaves.
+///
+/// Most scenes go where it leads. Some run a script to learn something else from it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum RouteReader {
+    /// The shared router, for which it stands for a scene.
+    #[default]
+    Router,
+    /// The voyage, for which it says what the fleet meets.
+    Voyage,
+    /// The battle, for which it says how the battle ends.
+    Battle,
+    /// Nobody. The scene goes on.
+    Nobody,
+}
+
+impl RouteReader {
+    /// The scripts that scenes run for something else than a way to another scene.
+    const GROUPS: [(u16, Self); 3] = [
+        (0x171, Self::Voyage),
+        (0x137, Self::Battle),
+        (0x0f8, Self::Nobody),
+    ];
+
+    /// Returns what a route means, if it has a meaning.
+    pub fn name(self, route: u16) -> Option<String> {
+        let names = match self {
+            Self::Router => return Destination::from_route(route).map(|to| to.to_string()),
+            Self::Voyage => ["arrival", "ENCOUNTER", "TEXT"],
+            Self::Battle => ["victory", "defeat", "draw"],
+            Self::Nobody => return None,
+        };
+
+        let position = usize::from(route).checked_sub(1)?;
+        names.get(position).map(|name| (*name).to_owned())
+    }
+}
+
+/// Who reads the routes of each script group.
+#[derive(Debug, Clone, Default)]
+pub struct RouteReaders(HashMap<u16, RouteReader>);
+
+impl RouteReaders {
+    /// Finds the readers for all groups, given the groups that each one calls or jumps to.
+    ///
+    /// A script that leaves also ends those that called it, so whoever runs the first one reads the route.
+    pub fn new(called_by: impl Fn(u16) -> Vec<u16>) -> Self {
+        let mut readers = HashMap::new();
+        let mut pending = RouteReader::GROUPS.to_vec();
+
+        while let Some((group, reader)) = pending.pop() {
+            if readers.contains_key(&group) {
+                continue;
+            }
+
+            readers.insert(group, reader);
+            pending.extend(called_by(group).into_iter().map(|called| (called, reader)));
+        }
+
+        Self(readers)
+    }
+
+    /// Finds the readers for all groups of a script file.
+    pub fn of_script(script: &Script) -> Self {
+        Self::new(|group| {
+            let segments = script.group(group).unwrap_or_default();
+            let transfers = script.segments()[segments].iter();
+            transfers
+                .filter_map(|segment| match segment.transfer {
+                    Transfer::Call(called) | Transfer::Jump(called) => Some(called),
+                    _ => None,
+                })
+                .collect()
+        })
+    }
+
+    /// Returns who reads the routes of a group.
+    pub fn of(&self, group: u16) -> RouteReader {
+        self.0.get(&group).copied().unwrap_or_default()
     }
 }

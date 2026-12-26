@@ -4,8 +4,8 @@ use std::ops::Range;
 
 use perihelion_game::{Article, Battle, Choice, Game, Melee, Pending, WorldHost};
 use perihelion_script::{
-    Command, Comparison, Condition, Engine, Join, Line, Next, Operand, Segment, StepReason, Table,
-    TextPart, Transfer, VariableKind,
+    Command, Comparison, Condition, Engine, Join, Line, Next, Operand, RouteReader, Segment,
+    StepReason, Table, TextPart, Transfer, VariableKind,
 };
 use serde::Serialize;
 
@@ -632,11 +632,17 @@ impl<'session> Describer<'session> {
             }
             (StepReason::NoBranch { .. }, _) => "has no way onward, so the script ends".to_owned(),
             (StepReason::Scene, Next::Scene { route, .. })
+                if self.after.scene() == self.before.scene()
+                    && self.reader(step.segment) == RouteReader::Voyage =>
+            {
+                format!("ends with {}", self.route(step.segment, route))
+            }
+            (StepReason::Scene, Next::Scene { route, .. })
                 if self.after.scene() == self.before.scene() && self.after.segment().is_none() =>
             {
                 format!(
                     "asks for {}, which this scene ignores: its opening script is done",
-                    self.session.phrasing.route(route)
+                    self.route(step.segment, route)
                 )
             }
             (StepReason::Scene, _) => format!("leaves for {}", self.after.scene()),
@@ -668,6 +674,18 @@ impl<'session> Describer<'session> {
         }
 
         ways
+    }
+
+    /// Returns who reads the route with which a segment leaves.
+    fn reader(&self, segment: usize) -> RouteReader {
+        let group = self.session.segment(segment).group;
+        self.session.phrasing.readers.of(group)
+    }
+
+    /// Describes a route with which a segment leaves.
+    fn route(&self, segment: usize, route: u16) -> String {
+        let group = self.session.segment(segment).group;
+        self.session.phrasing.route(group, route)
     }
 
     fn choice_way(&self, position: usize, choice: Choice) -> Way {
@@ -858,7 +876,10 @@ impl<'session> Describer<'session> {
             }
             Transfer::Return => lines.push("return".to_owned()),
             Transfer::Scene(route) | Transfer::SpecialScene { route, .. } => {
-                lines.push(format!("leave for {}", self.session.phrasing.route(route)));
+                lines.push(format!(
+                    "leave for {}",
+                    self.session.phrasing.route(segment.group, route)
+                ));
             }
         }
 
