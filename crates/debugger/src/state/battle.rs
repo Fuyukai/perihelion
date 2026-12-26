@@ -637,7 +637,7 @@ const FIGHTER_STATES: [&str; 8] = [
     "attacking ships",
     "returning",
     "landing",
-    "none ready",
+    "none to launch",
 ];
 
 /// Says what the view from close by is about, if that is known.
