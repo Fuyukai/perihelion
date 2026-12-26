@@ -95,6 +95,8 @@ put into a script as well. It loads again when files have changed meanwhile, unl
   finds the test for it.
 - **unfold** behind a `call` shows the called script below it, and **unfold the chain** does so for all scripts of the
   folder that follow, once each. Comments and labels can be written there, too.
+- The arrow beside an `if`, `else`, or `loop` collapses it. With Shift, everything inside follows. **collapse branches** does
+  it for the whole page, except around unfolded scripts. Going to a line opens what it is in.
 
 The page is `crates/tool/src/edit.html`, and `edit.rs` serves it. The page reads the notation on its own, but only to show it.
 

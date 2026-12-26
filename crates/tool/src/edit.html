@@ -35,7 +35,9 @@ main h1 { font-size: 17px; margin: 0; padding: 10px 20px; position: sticky; top:
 .tools button { font: 12px/1.3 system-ui, sans-serif; padding: 2px 8px; background: var(--pane) } .mine { color: var(--go); font: italic 14px/1.5 system-ui, sans-serif; cursor: pointer }
 .name { color: inherit; text-decoration: underline dotted var(--dim); text-underline-offset: 3px } .name:hover { color: var(--link) } .name.on { background: var(--gobg); outline: 1px solid var(--go) }
 .fold { font: 12px system-ui, sans-serif; margin-left: 10px } .block .block { border-left: 3px solid var(--line) }.head { position: sticky; top: 45px; z-index: 1; background: var(--bg); border: solid var(--line); border-width: 1px 0; padding: 3px 20px; font-size: 14px; display: flex; gap: 12px }
-.entry.off { opacity: .4 }
+.entry.off { opacity: .4 } [hidden] { display: none !important }
+.branch { position: absolute; left: 45px; width: 14px; text-align: center; color: var(--dim); user-select: none } .branch::before { content: '▾'; font-size: 17px; line-height: 1 } .closed > .branch::before { content: '▸' } .branch:hover { color: var(--go) }
+.more { display: none; font: 12px system-ui, sans-serif; margin-left: 10px } .closed .more { display: inline }
 .write { margin: 4px 20px 6px 58px; display: grid; gap: 6px } .write div { display: flex; gap: 6px }
 
 aside { overflow: auto; border-left: 1px solid var(--line); padding: 12px 16px 30px }
@@ -73,6 +75,8 @@ let shown = 'variables', variable = null, script = null, busy = false;
 let writing = null, naming = null;
 /* The calls whose scripts are shown below them. A path has a part for each call on the way from the open script. */
 const unfolded = new Set();
+/* The branches whose lines are hidden, as script:number. The number counts branches, so that comments do not move it. */
+const closed = new Set();
 
 /* Splits a line into what it says and the comment at its end. */
 function split(line) {
@@ -120,15 +124,20 @@ function readScripts() {
     if (!id) continue;
     const title = lines[0].startsWith('//') ? lines[0].slice(2).trim() : path.slice(8, -4);
     /* The segments by number, and the numbers by label. */
-    const segments = new Map(), labels = new Map(), calls = [];
+    const segments = new Map(), labels = new Map(), calls = [], branches = [], open = [];
     lines.forEach((line, at) => {
       const call = line.match(/^(\s*)call (\w+)/), start = line.match(SEGMENT);
+      if (/[{}]/.test(line) && !isShown(line)) {
+        const content = split(line)[0].trim();
+        if (content.startsWith('}')) open.pop().end = at + 1;
+        if (content.endsWith('{')) { const branch = { line: at + 1, end: lines.length + 1 }; branches.push(branch); open.push(branch) }
+      }
       if (call) calls.push({ line: at + 1, to: +call[2], isPlain: !call[1] });
       if (!start) return;
       segments.set(+start[2], { line: at + 1, label: start[3] });
       if (start[3]) labels.set(start[3], +start[2]);
     });
-    scripts.set(+id, { id: +id, number: id, path, title, lines, segments, labels, calls, callers: new Map(), group: path.split('/')[1] });
+    scripts.set(+id, { id: +id, number: id, path, title, lines, segments, labels, calls, branches, callers: new Map(), group: path.split('/')[1] });
     lines.forEach((line, at) => {
       if (!/[A-Z]/.test(line)) return;
       const [content] = split(line);
@@ -405,7 +414,9 @@ function drawScript(at, path = '') {
   const isOpen = [...unfolded].some(path => path.startsWith(script + '.'));
   main.innerHTML = '<h1>' + escape(known.title) + ' <span class="dim code">' + known.number + '</span>'
     + (next(known).length ? ' <a class="fold" data-all="unfold" title="Shows the scripts of this group below the calls that lead to them">unfold the chain</a>' : '')
-    + (isOpen ? ' <a class="fold" data-all="fold">fold all</a>' : '') + '</h1>' + drawBlock(known, '');
+    + (isOpen ? ' <a class="fold" data-all="fold">fold all</a>' : '')
+    + (known.branches.length || isOpen ? ' <a class="fold" data-all="close" title="Hides what is inside of each if, else, and loop. Branches with an unfolded script stay open">collapse branches</a> <a class="fold" data-all="open">expand branches</a>' : '') + '</h1>' + drawBlock(known, '');
+  main.querySelectorAll('.block').forEach(hideClosed);
   main.scrollTop = place;
   if (at) goTo(path, at);
   ($('words') ?? $('label'))?.focus();
@@ -421,9 +432,64 @@ function drawBlock(known, path) {
     const number = index + 1;
     if (path && number === 1) return '';
     if (written && number >= replaced && number < written) return '';
-    return (number === written ? drawWriting(lines, number) : '') + drawLine(known, number, path) + (number === named ? drawNaming(line) : '') + drawInside(known, number, path);
+    return (number === written ? drawWriting(lines, number) : '') + drawLine(known, number, path) + (number === named ? drawNaming(line, number) : '') + drawInside(known, number, path);
   });
   return '<div class="block" data-of="' + known.id + '" data-path="' + path + '">' + drawn.join('') + '</div>';
+}
+
+/* Hides the lines of closed branches, with what is written or unfolded between them. */
+function hideClosed(block) {
+  const { id, branches } = scripts.get(+block.dataset.of);
+  const hidden = new Set(), starts = new Set();
+  branches.forEach(({ line, end }, at) => {
+    if (!closed.has(id + ':' + at)) return;
+    starts.add(line);
+    for (let number = line + 1; number < end; number++) hidden.add(number);
+  });
+  for (const part of block.children) {
+    const number = +(part.dataset.line ?? part.dataset.by);
+    part.hidden = hidden.has(number);
+    if (part.dataset.line) part.classList.toggle('closed', starts.has(number));
+  }
+}
+
+/* Opens or closes a branch. With all, the ones inside of it follow. */
+function toggle({ of, line }, isAll) {
+  if (!mayLeave(['script'])) return;
+  if (writing || naming) leave();
+  const { branches } = scripts.get(of), at = branches.findIndex(branch => branch.line === line);
+  const isClosing = !closed.has(of + ':' + at);
+  branches.forEach((branch, other) => {
+    if (other !== at && !(isAll && branch.line > line && branch.end <= branches[at].end)) return;
+    if (isClosing) closed.add(of + ':' + other); else closed.delete(of + ':' + other);
+  });
+  main.querySelectorAll('[data-of="' + of + '"]').forEach(hideClosed);
+}
+
+/* Closes or opens all branches on the page. Those around unfolded scripts stay open. */
+function toggleAll(isClosing) {
+  if (!mayLeave(['script'])) return;
+  if (writing || naming) leave();
+  const { left, top } = main.getBoundingClientRect();
+  const marked = main.querySelector('.line.on'), height = marked?.getBoundingClientRect().top ?? 0;
+  let line = height > top && height < top + main.clientHeight ? marked : document.elementFromPoint(left + 90, top + 95)?.closest('.line');
+  const before = line?.getBoundingClientRect().top;
+  const blocks = [...main.querySelectorAll('.block')];
+  for (const { dataset: { of } } of blocks) scripts.get(+of).branches.forEach((_, at) => isClosing ? closed.add(of + ':' + at) : closed.delete(of + ':' + at));
+  for (const { dataset: { path } } of blocks) if (path) reveal(path);
+  blocks.forEach(hideClosed);
+
+  /* The marked line or the one at the top stays where it is, or else the branch around it. */
+  while (line && (line.hidden || !line.matches('.line'))) line = line.previousElementSibling;
+  if (line) main.scrollTop += line.getBoundingClientRect().top - before;
+}
+
+/* Opens the branches around a line, the one that it starts, and those around the calls that lead to its script. */
+function reveal(path, line) {
+  const openAround = (id, line) => scripts.get(id)?.branches.forEach((branch, at) => { if (branch.line <= line && line < branch.end) closed.delete(id + ':' + at) });
+  const calls = path ? path.split('-').map(part => part.split('.').map(Number)) : [];
+  for (const [id, at] of calls) openAround(id, scripts.get(id)?.calls[at]?.line);
+  if (line) openAround(calls.length ? scripts.get(calls.at(-1)[0]).calls[calls.at(-1)[1]].to : script, line);
 }
 
 const within = (path, known, at) => (path && path + '-') + known.id + '.' + at;
@@ -433,11 +499,13 @@ function drawInside(known, number, path) {
   const key = within(path, known, at);
   if (!called || !unfolded.has(key)) return '';
   const head = '<div class="head"><a data-script="' + called.id + '" title="Open it on its own">' + escape(called.title) + '</a><span class="dim code">' + called.number + '</span><a data-fold="' + key + '">fold</a></div>';
-  return drawBlock(called, key).replace('>', () => '>' + head);
+  return drawBlock(called, key).replace('>', () => ' data-by="' + number + '">' + head);
 }
 
 /* Marks a line, and scrolls to it. */
 function goTo(path, at) {
+  reveal(path, at);
+  main.querySelectorAll('.block').forEach(hideClosed);
   main.querySelector('.line.on')?.classList.remove('on');
   const line = main.querySelector('[data-path="' + path + '"] > [data-line="' + at + '"]');
   line?.classList.add('on');
@@ -466,6 +534,7 @@ function foldAll(isUnfolding) {
       if (seen.has(to)) continue;
       const key = within(path, known, at);
       unfolded.add(key);
+      reveal(key);
       add(scripts.get(to), key);
     }
   };
@@ -474,6 +543,7 @@ function foldAll(isUnfolding) {
 }
 
 function drawLine(known, number, path) {
+  const branch = known.branches.find(branch => branch.line === number), hides = branch ? branch.end - number - 1 : 0;
   const line = known.lines[number - 1], call = known.calls.findIndex(call => call.line === number);
   const [content, comment] = split(line);
   const isMine = !content.trim() && comment && number > 1;
@@ -482,16 +552,16 @@ function drawLine(known, number, path) {
   const tools = !line.trim() || isMine || number === 1 || line.startsWith('script ') ? '' : '<div class="tools">'
     + (start ? '<button data-name="' + number + '">' + (start[3] ? 'Change label' : '+ label') + '</button>' : '')
     + '<button data-write="' + number + '">' + (above(known.lines, number).text ? 'Change comment' : '+ comment') + '</button></div>';
-  return '<div class="line" data-line="' + number + '"><a data-write="' + number + '" title="Write a comment above this line">' + number + '</a><span' + (help ? ' title="' + escape(help) + '"' : '') + '>' + text + '</span>' + tools + '</div>';
+  return '<div class="line" data-line="' + number + '"><a data-write="' + number + '" title="Write a comment above this line">' + number + '</a>' + (hides ? '<a class="branch" data-branch="' + number + '" title="Collapse or expand this branch. With Shift, all inside of it follow"></a>' : '') + '<span' + (help ? ' title="' + escape(help) + '"' : '') + '>' + text + (hides ? '<a class="more" data-branch="' + number + '">… ' + plural(hides, 'line') + '</a>' : '') + '</span>' + tools + '</div>';
 }
 
-function drawNaming(line) {
-  const [, , number, label] = line.match(SEGMENT);
-  return '<div class="write"><input id="label" spellcheck="false" value="' + (label ?? '') + '" placeholder="A label for +' + number + ', such as leave_for_text. Enter saves, Escape leaves it."><div><button class="main" id="keep-label">Save</button><button id="leave">Cancel</button></div></div>';
+function drawNaming(line, number) {
+  const [, , segment, label] = line.match(SEGMENT);
+  return '<div class="write" data-by="' + number + '"><input id="label" spellcheck="false" value="' + (label ?? '') + '" placeholder="A label for +' + segment + ', such as leave_for_text. Enter saves, Escape leaves it."><div><button class="main" id="keep-label">Save</button><button id="leave">Cancel</button></div></div>';
 }
 
 function drawWriting(lines, number) {
-  return '<div class="write"><textarea id="words" rows="2" placeholder="A comment above this line. Ctrl+Enter saves, Escape leaves it.">' + escape(above(lines, number).text) + '</textarea><div><button class="main" id="keep">Save</button><button id="leave">Cancel</button></div></div>';
+  return '<div class="write" data-by="' + number + '"><textarea id="words" rows="2" placeholder="A comment above this line. Ctrl+Enter saves, Escape leaves it.">' + escape(above(lines, number).text) + '</textarea><div><button class="main" id="keep">Save</button><button id="leave">Cancel</button></div></div>';
 }
 
 /* The variable on the right. */
@@ -679,9 +749,9 @@ function restore() {
 }
 
 addEventListener('click', event => {
-  const target = event.target.closest('[data-show], [data-variable], [data-script], [data-write], [data-name], [data-jump], [data-fold], [data-all], [data-save], #keep, #keep-label, #leave, #label_exits, #tidy, #compile');
+  const target = event.target.closest('[data-show], [data-variable], [data-script], [data-write], [data-name], [data-jump], [data-fold], [data-branch], [data-all], [data-save], #keep, #keep-label, #leave, #label_exits, #tidy, #compile');
   if (!target || busy) return;
-  const { show: kind, variable: wanted, script: id, at, write: number, name: named, jump: goal, fold: key, all, save } = target.dataset;
+  const { show: kind, variable: wanted, script: id, at, write: number, name: named, jump: goal, fold: key, branch, all, save } = target.dataset;
   const block = target.closest('[data-of]')?.dataset;
   const place = line => ({ path: block.path, of: +block.of, line: +line });
   if (kind) show(kind);
@@ -692,6 +762,8 @@ addEventListener('click', event => {
   else if (named) name(place(named));
   else if (goal) jump(place(target.closest('.line').dataset.line), place(goal));
   else if (key) fold(key);
+  else if (branch) toggle(place(branch), event.shiftKey);
+  else if (all === 'close' || all === 'open') toggleAll(all === 'close');
   else if (all) foldAll(all === 'unfold');
   else if (save) saveVariable(save);
   else if (target.id === 'keep') saveComment();
