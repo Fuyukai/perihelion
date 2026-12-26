@@ -5,6 +5,7 @@ use perihelion_script::{Annotation, Annotations, VariableKind};
 use crate::{
     DecompError, Sources, Variable,
     file::{narrow, widen},
+    jumps::all_labels,
     tokens::{comment, number, quoted, tokens, without_comment},
 };
 
@@ -158,6 +159,7 @@ pub fn annotations(sources: &Sources) -> Result<Annotations, DecompError> {
     });
     Ok(Annotations {
         variables: variables.collect(),
+        labels: all_labels(sources),
         ..Annotations::default()
     })
 }

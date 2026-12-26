@@ -60,6 +60,11 @@ enum Change {
         text: String,
         expect: String,
     },
+    Label {
+        script: String,
+        segment: u16,
+        label: Option<String>,
+    },
     Tidy,
     Compile,
 }
@@ -91,6 +96,14 @@ impl Change {
             } => {
                 let options = Some(format!("--expect={expect}"));
                 (options, "comment", vec![script, line.to_string(), text])
+            }
+            Self::Label {
+                script,
+                segment,
+                label,
+            } => {
+                let rest = [script, segment.to_string()].into_iter().chain(label);
+                (None, "label", rest.collect())
             }
             Self::Tidy => (None, "tidy", Vec::new()),
             Self::Compile => (None, "compile", Vec::new()),

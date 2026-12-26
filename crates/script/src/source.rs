@@ -52,6 +52,8 @@ pub enum LineKind {
     Remark,
     /// It is a comment by the reader of the scripts.
     Comment,
+    /// It is the reader's label for the segment that starts here.
+    Label,
 }
 
 impl Source {
@@ -173,7 +175,12 @@ impl<'script> Writer<'script> {
                     self.brace("}");
                 }
                 Block::Go { owner, target } => {
-                    let line = self.add(*owner, LineKind::Flow, format!("go to +{target}"));
+                    let label = self.phrasing.annotations.label(self.group, *target);
+                    let text = match label {
+                        Some(label) => format!("go to {label}"),
+                        None => format!("go to +{target}"),
+                    };
+                    let line = self.add(*owner, LineKind::Flow, text);
                     line.target = Some(*target);
                 }
                 Block::Break(owner) => {
@@ -222,6 +229,10 @@ impl<'script> Writer<'script> {
         let is_choice = self.nodes[node].is_choice;
         let mut comments = self.comments(node).into_iter().peekable();
         let mut option = 0;
+
+        if let Some(label) = phrasing.annotations.label(self.group, node) {
+            self.add(node, LineKind::Label, format!("{label}:"));
+        }
 
         let lines = phrasing.lines(&TextPart::parse(script.source(segment)));
         for (position, line) in lines.into_iter().enumerate() {

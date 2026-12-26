@@ -9,6 +9,7 @@ perihelion-tool --rom ROM compile DIRECTORY [--output FILE]
 perihelion-tool --rom ROM rename DIRECTORY NAME [NEW] [--value N]
 perihelion-tool --rom ROM describe DIRECTORY NAME [ABOUT]
 perihelion-tool --rom ROM comment DIRECTORY SCRIPT LINE [TEXT] [--expect LINE]
+perihelion-tool --rom ROM label DIRECTORY SCRIPT SEGMENT [LABEL]
 perihelion-tool --rom ROM tidy DIRECTORY
 perihelion-tool --rom ROM edit DIRECTORY [--address 127.0.0.1:7271]
 ```
@@ -64,6 +65,13 @@ the scripts again to know it), so a comment there with exactly such a text is no
 `comment . 0x0d7 8 "Text"` writes a comment above line 8 of a script, in place of the one that stands there. Without a
 text it removes that one. `--expect` has the line as the caller knows it: if the file has changed since, nothing is written.
 
+## Labels
+
+`label . 0x0d7 9 leave_for_text` names segment 9 of a script: it starts with `+9 leave_for_text:` then, and jumps say
+`go to leave_for_text`. Without a label, the command takes the old one away. A label belongs to its script and starts with a
+small letter, unlike names of variables and values. The number stays, as the script file needs it. Jumps can go by number
+or label in the source; `tidy` and `rename` write the label wherever there is one. The debugger shows labels, too.
+
 ## The editor
 
 `edit .` serves a page at `http://127.0.0.1:7271/` to read the scripts and to annotate them. It only reads files. Every
@@ -71,7 +79,8 @@ change runs one of the commands above, which the page shows with what it printed
 put into a script as well. It loads again when files have changed meanwhile, unless something is not saved.
 
 - Left: variables, the most used first, or scripts. The filter finds guesses, and variables without an own name.
-- Middle: a script. Click a name to see its notes, a `call` to follow it, and a line's number to write a comment above it.
+- Middle: a script. Click a name to see its notes, a `call` or `go to` to follow it (Back returns), and
+  a line's number to write a comment above it. The buttons beside the line under the pointer do that and write labels.
 - Right: a variable's name, description, and values, with how often scripts set or check each, and all its uses.
   "Confirm" removes `Guess:` from the description, and saves other changes with it.
 
@@ -87,7 +96,8 @@ The page is `crates/tool/src/edit.html`, and `edit.rs` serves it. The page reads
 | `unless A == 1 {` | The test leads past the block. `if A != 1` would be another test in the script file |
 | `check A == 1` | A test that leads where the segment goes anyway |
 | `loop {`, `break`, `continue` | As usual |
-| `go to +5`, `stop` | Goes on at a segment; ends the script until the scene runs it again |
+| `+5 end:` | The same, with a label of the reader's |
+| `go to +5`, `go to end`, `stop` | Goes on at a segment, by number or label; ends the script until the scene runs it again |
 | `call 0x0e7`, `return`, `leave for 8` | Runs another script first; ends this one; leaves for a scene |
 | `ignored …` | Something in the record that the game does not look at |
 | `Yuri (0, 89):` | Who speaks: the place of the portrait (2 for none) and the character. The name is only for readers |
@@ -105,7 +115,7 @@ The crate is `crates/decomp`. `file.rs` holds the contents of a script file with
 can be derived: texts and conditions follow each other in the order of their use, and the last
 segment is an empty one that marks the end. `notation.rs` has one list of commands for both
 directions. `variables.rs` reads and writes `variables.txt`, and `rename.rs` respells the scripts,
-and `annotate.rs` writes descriptions and comments. `writer.rs` puts the segments into blocks with `structure` of the script crate, and
+`annotate.rs` writes descriptions and comments, and `jumps.rs` has the labels. `writer.rs` puts the segments into blocks with `structure` of the script crate, and
 `resolve.rs` finds the branches from the blocks again.
 
 The number at 0x28 of the header is always written as 0x7e, as its purpose is unknown.

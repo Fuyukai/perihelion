@@ -7,7 +7,7 @@ use std::{
 use clap::Subcommand;
 use perihelion_decomp::{
     DecompError, Sources, compile, decompile, describe, read_sources, rename, rename_value, tidy,
-    write_comment,
+    write_comment, write_label,
 };
 use perihelion_script::{Phrasing, Script};
 
@@ -69,7 +69,19 @@ pub enum Action {
         #[arg(long, allow_hyphen_values = true)]
         expect: Option<String>,
     },
-    /// Writes the names in `variables.txt` into all scripts, after changes by hand.
+    /// Gives a segment of a script a label, which the jumps to it say then.
+    Label {
+        /// Directory with the files.
+        directory: PathBuf,
+        /// Number of the script, in decimal or prefixed hexadecimal.
+        #[arg(value_parser = crate::parse_group)]
+        script: u16,
+        /// Number of the segment in the script.
+        segment: u16,
+        /// The label. The segment loses the one it has without it.
+        label: Option<String>,
+    },
+    /// Writes names and labels into all scripts, after changes by hand.
     Tidy {
         /// Directory with the files.
         directory: PathBuf,
@@ -107,6 +119,14 @@ impl Action {
                 expect,
             } => change(&directory, |sources| {
                 write_comment(sources, script, line, &text, expect.as_deref())
+            }),
+            Self::Label {
+                directory,
+                script,
+                segment,
+                label,
+            } => change(&directory, |sources| {
+                write_label(sources, script, segment, label.as_deref())
             }),
             Self::Tidy { directory } => change(&directory, tidy),
         }

@@ -158,7 +158,7 @@ The owner wants the scripts as files to annotate and compile again, and to fix s
 game's text stays as it is, apart from typos. Agreed on 2026-12-26, in this order:
 
 1. **Exact round trip.** Done. See [script-source.md](script-source.md).
-2. **Annotations.** Done: own names and descriptions for variables, names for their values, and comments. The debugger
+2. **Annotations.** Done: own names and descriptions for variables, names for their values, labels for segments, and comments. The debugger
    shows them all. Drafts of names for 362 variables and 623 values are on the branch `draft-names` of the files'
    repository, for the owner to confirm. `perihelion-tool edit` is a page for all of this.
 3. **Changes.** Not soon: the owner wants to understand every script first. Then, run changed scripts in our engine and in the original. New segments come last, as saves

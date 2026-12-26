@@ -2,8 +2,9 @@
 
 use crate::{
     DecompError, Sources, compile,
+    jumps::{is_jump, with_labels},
     notation::Notation,
-    reader::{SCRIPTS, jump, speaker},
+    reader::{SCRIPTS, speaker},
     tokens::{number, tokens, without_comment},
     variables::{Definition, VARIABLES, check_name, find_variable, read_variables, value_line},
 };
@@ -50,7 +51,7 @@ pub fn rename_value(
     finish(sources, changed)
 }
 
-/// Writes every script with the names that the variables have now.
+/// Writes every script with the names that the variables and the segments have now.
 pub fn tidy(sources: &mut Sources) -> Result<(), DecompError> {
     let definitions = read_variables(sources)?;
     let mut changed = sources.clone();
@@ -59,7 +60,7 @@ pub fn tidy(sources: &mut Sources) -> Result<(), DecompError> {
 }
 
 /// Keeps changed source if it still means the same.
-fn finish(sources: &mut Sources, changed: Sources) -> Result<(), DecompError> {
+pub fn finish(sources: &mut Sources, changed: Sources) -> Result<(), DecompError> {
     let [before, after] = [compile(sources)?, compile(&changed)?];
     if before != after {
         let same = before
@@ -96,7 +97,7 @@ fn respell(sources: &mut Sources, old: &[Definition]) -> Result<(), DecompError>
             changed.push_str(&line);
             changed.push('\n');
         }
-        *text = changed;
+        *text = with_labels(&changed);
     }
     Ok(())
 }
@@ -158,7 +159,7 @@ impl Speller {
             || command == "return"
             || content.starts_with("ignored branch ")
             || FIXED.iter().any(|start| content.starts_with(start))
-            || jump(content).is_some()
+            || is_jump(content)
             || speaker(command).is_some();
         if is_fixed {
             return Ok(content.to_owned());
@@ -261,7 +262,7 @@ pub fn is_variable(content: &str, id: usize) -> bool {
 }
 
 /// Returns what follows the content of a line: its comment, with the space before it.
-fn after_content(line: &str) -> &str {
+pub fn after_content(line: &str) -> &str {
     let start = line.len() - line.trim_start().len();
     &line[start + without_comment(line).len()..]
 }

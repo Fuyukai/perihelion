@@ -1,7 +1,11 @@
+use std::collections::BTreeMap;
+
 use perihelion_script::{Condition, glyph_character};
 
 use crate::{
-    DecompError, Exit, Group, ScriptFile, Segment, Sources, labels,
+    DecompError, Exit, Group, ScriptFile, Segment, Sources,
+    jumps::{Start, is_jump},
+    labels,
     notation::Notation,
     resolve::{Arm, Item, Part, Resolver},
     tokens,
@@ -68,6 +72,8 @@ pub struct Reader<'source> {
     position: usize,
     /// The places of lines that belong to a segment, in the order of the lines.
     pub places: Vec<Place>,
+    /// The segments that have labels.
+    labels: BTreeMap<&'source str, usize>,
 }
 
 impl<'source> Reader<'source> {
@@ -82,6 +88,7 @@ impl<'source> Reader<'source> {
                 .collect(),
             position: 0,
             places: Vec::new(),
+            labels: BTreeMap::new(),
         }
     }
 
@@ -110,6 +117,7 @@ impl<'source> Reader<'source> {
         };
         let id = id.ok_or("a file starts with script, its number, and its name in quotes")?;
 
+        self.find_labels()?;
         let parts = self.block()?;
         if self.next().is_some() {
             return Err("this bracket closes nothing".to_owned());
@@ -124,6 +132,41 @@ impl<'source> Reader<'source> {
         })?;
         let name = first[1].to_owned();
         Ok((id, Group { name, segments }))
+    }
+
+    /// Collects the labels, as jumps can stand before the segments that they lead to.
+    fn find_labels(&mut self) -> Result<(), String> {
+        for (position, (_, line)) in self.lines.iter().enumerate() {
+            let Ok(start) = Start::read(line) else {
+                continue;
+            };
+            let Some(label) = start.label else {
+                continue;
+            };
+            if self.labels.insert(label, start.id.into()).is_some() {
+                self.position = position + 1;
+                return Err(format!("the label {label} is there twice"));
+            }
+        }
+        Ok(())
+    }
+
+    /// Reads a line that only says where the script goes on.
+    fn jump(&self, line: &str) -> Result<Part, String> {
+        let target = match line {
+            "break" => return Ok(Part::Break),
+            "continue" => return Ok(Part::Continue),
+            "stop" => return Ok(Part::Stop),
+            _ => line.strip_prefix("go to ").unwrap_or(line),
+        };
+
+        if let Some(target) = target.strip_prefix('+') {
+            let id = tokens::number(target).ok_or(format!("{target} should be a number"))?;
+            return Ok(Part::Go(id.into()));
+        }
+        let id = self.labels.get(target);
+        let id = id.ok_or_else(|| format!("there is no label {target}"))?;
+        Ok(Part::Go(*id))
     }
 
     /// Reads up to the bracket that closes the block, or to the end.
@@ -141,8 +184,8 @@ impl<'source> Reader<'source> {
                 Part::Loop(body)
             } else if ended {
                 return Err("nothing leads here, as this is not a segment".to_owned());
-            } else if let Some(part) = jump(line) {
-                part?
+            } else if is_jump(line) {
+                self.jump(line)?
             } else {
                 return Err("a segment starts with its number, as in +0:".to_owned());
             };
@@ -162,13 +205,7 @@ impl<'source> Reader<'source> {
     }
 
     fn segment(&mut self, start: &str) -> Result<Part, String> {
-        let words = tokens::tokens(start);
-        let (id, slots) = match words.as_slice() {
-            ["+", id, ":"] => (id, None),
-            ["+", id, "[", slots, "]", ":"] => (id, Some(*slots)),
-            _ => return Err("a segment starts with its number, as in +0:".to_owned()),
-        };
-        let id = tokens::number(id).ok_or("this segment has no number")?;
+        let Start { id, slots, .. } = Start::read(start)?;
         let slots = slots.map(|slots| {
             let slots = slots
                 .chars()
@@ -194,7 +231,7 @@ impl<'source> Reader<'source> {
             let is_over = line.starts_with(['+', '}'])
                 || line == "loop {"
                 || is_decision(line)
-                || jump(line).is_some();
+                || is_jump(line);
             if is_over {
                 break;
             }
@@ -384,21 +421,6 @@ pub fn speaker(line: &str) -> Option<String> {
 
 fn is_decision(line: &str) -> bool {
     line.starts_with("if ") || line.starts_with("unless ")
-}
-
-/// Reads a line that only says where the script goes on.
-pub fn jump(line: &str) -> Option<Result<Part, String>> {
-    let part = match line {
-        "break" => Part::Break,
-        "continue" => Part::Continue,
-        "stop" => Part::Stop,
-        _ => {
-            let target = line.strip_prefix("go to +")?;
-            let target = tokens::number(target).ok_or(format!("{target} should be a number"));
-            return Some(target.map(|target| Part::Go(target.into())));
-        }
-    };
-    Some(Ok(part))
 }
 
 #[cfg(test)]

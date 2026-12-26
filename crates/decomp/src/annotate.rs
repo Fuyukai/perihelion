@@ -38,13 +38,9 @@ pub fn write_comment(
     text: &str,
     expected: Option<&str>,
 ) -> Result<(), DecompError> {
-    let found = sources
-        .iter()
-        .find(|(path, source)| path.starts_with(SCRIPTS) && script_id(source) == Some(script));
-    let (path, source) = found
-        .ok_or_else(|| DecompError::Incomplete(format!("there is no script {script:#05x}")))?;
+    let (path, source) = find_script(sources, script)?;
     let mistake = |message: &str| DecompError::Source {
-        path: path.clone(),
+        path: path.to_owned(),
         line,
         message: message.to_owned(),
     };
@@ -60,14 +56,24 @@ pub fn write_comment(
         return Err(mistake("the line has changed"));
     }
 
-    let path = path.clone();
+    let path = path.to_owned();
     let changed = with_comment(&lines, at, text);
     sources.insert(path, changed);
     Ok(())
 }
 
+/// Returns the path and the text of a script.
+pub fn find_script(sources: &Sources, script: u16) -> Result<(&str, &str), DecompError> {
+    let found = sources
+        .iter()
+        .find(|(path, text)| path.starts_with(SCRIPTS) && script_id(text) == Some(script));
+    let (path, text) = found
+        .ok_or_else(|| DecompError::Incomplete(format!("there is no script {script:#05x}")))?;
+    Ok((path, text))
+}
+
 /// Returns the number of the script in a file.
-fn script_id(source: &str) -> Option<u16> {
+pub fn script_id(source: &str) -> Option<u16> {
     let first = source.lines().map(without_comment);
     let first = first.into_iter().find(|line| !line.is_empty())?;
     number(first.strip_prefix("script ")?.split_whitespace().next()?)

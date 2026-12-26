@@ -50,6 +50,8 @@ pub struct Annotations {
     pub variables: BTreeMap<u16, Annotation>,
     /// Comments on script groups, by the numbers of those, in the order of the source.
     pub comments: BTreeMap<u16, Vec<Comment>>,
+    /// Labels of segments, by the numbers of their groups and their positions in those.
+    pub labels: BTreeMap<u16, BTreeMap<u32, String>>,
 }
 
 /// A comment on a place in a script group.
@@ -75,6 +77,14 @@ pub struct Annotation {
 }
 
 impl Annotations {
+    /// Returns the reader's label for a segment, by its position in the group.
+    pub fn label(&self, group: u16, segment: usize) -> Option<&str> {
+        let labels = self.labels.get(&group)?;
+        labels
+            .get(&u32::try_from(segment).ok()?)
+            .map(String::as_str)
+    }
+
     /// Returns the reader's name for a value of a variable.
     pub fn value(&self, variable: u16, value: i32) -> Option<&str> {
         let values = &self.variables.get(&variable)?.values;
