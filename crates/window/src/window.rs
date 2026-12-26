@@ -374,6 +374,8 @@ impl Window {
             .on_hover_text("Buttons light up whenever they are pressed");
         ui.checkbox(&mut settings.widens_touch, "Large touch areas")
             .on_hover_text("The whole row of a post on the crew's chart can be touched");
+        ui.checkbox(&mut settings.has_more_slots, "More save slots")
+            .on_hover_text("There are 30 files to save in, and not 5, from the next time on that the list opens. Turning this off only hides them");
         ui.checkbox(&mut settings.skips_logos, "Skip logos")
             .on_hover_text(
                 "The program starts at the title screen, without the logos and the opening",
@@ -472,6 +474,7 @@ fn apply(settings: &Settings, session: &mut Session) {
     session.text_speed = settings.text_speed;
     session.lights_buttons = settings.lights_buttons;
     session.widens_touch = settings.widens_touch;
+    session.show_more_slots(settings.has_more_slots);
 }
 
 /// Places the upper and the lower screen in an area, as large as whole pixels allow.

@@ -42,6 +42,7 @@ pub fn serve(address: SocketAddr, rom: &Rom, mut files: Files, mut start: Start)
             (Method::Get, "/player.wasm") => reply(WEBASSEMBLY, PROGRAM),
             (Method::Get, "/rom") => reply(BYTES, rom.image()),
             (Method::Get, "/save") => reply(BYTES, files.storage.card().bytes()),
+            (Method::Get, "/save/more") => reply(BYTES, files.storage.card().more_bytes()),
             (Method::Get, "/start") => match serde_json::to_string(&start) {
                 Ok(start) => reply(JSON, start),
                 Err(problem) => error(500, &problem.to_string()),
@@ -75,11 +76,12 @@ fn keep_card(request: &mut Request, files: &mut Files) -> Result<(), String> {
     let mut contents = Vec::new();
     let read = request.as_reader().read_to_end(&mut contents);
     read.map_err(|problem| problem.to_string())?;
-    if contents.len() != Card::SIZE {
-        return Err("this is not the size of a card".to_owned());
-    }
+    // The slots beside the card come after it.
+    let (card, more) = contents
+        .split_at_checked(Card::SIZE)
+        .ok_or("this is smaller than a card")?;
 
-    files.keep_card(&Arc::new(Card::from_bytes(&contents)))
+    files.keep_card(&Arc::new(Card::from_bytes(card).with_more(more)))
 }
 
 /// Adds a screenshot to the others, and returns where it is.

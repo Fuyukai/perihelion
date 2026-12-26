@@ -109,6 +109,36 @@ impl Plane {
         }
     }
 
+    /// Draws on the picture at a cell of the map, without changing it anywhere else.
+    ///
+    /// `change` gets the column and the row of every pixel, and its colour in the bank of the cell.
+    pub fn draw(&mut self, [x, y]: [usize; 2], change: impl Fn([usize; 2], u8) -> u8) {
+        const TILE_LIMIT: usize = 0x400;
+
+        let new = self.tiles.len().div_ceil(TILE_SIZE);
+        let Some(cell) = self.map.get_mut(y * MAP_SIZE + x) else {
+            return;
+        };
+        if new >= TILE_LIMIT {
+            return;
+        }
+
+        let (tile, across, down) = (*cell & 0x3ff, *cell & 0x400 != 0, *cell & 0x800 != 0);
+        let mut bytes = [0; TILE_SIZE];
+        for (row, column) in (0..8).flat_map(|row| (0..8).map(move |column| (row, column))) {
+            let from = [
+                if across { 7 - column } else { column },
+                if down { 7 - row } else { row },
+            ];
+            let old = texel(&self.tiles, tile.into(), from[0], from[1]);
+            bytes[row * 4 + column / 2] |= (change([column, row], old) & 15) << (column % 2 * 4);
+        }
+
+        *cell = *cell & 0xf000 | new as u16;
+        self.tiles.resize(new * TILE_SIZE, 0);
+        self.tiles.extend(bytes);
+    }
+
     /// Fills in the numbers of the colours in a row of the screen, where multiples of the size of a
     /// bank are transparent.
     fn row(&self, screen_row: usize, pixels: &mut [u8; WIDTH]) {

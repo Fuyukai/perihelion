@@ -1,14 +1,19 @@
 use perihelion_game::{
-    Button, Errand, Face, Game, GameData, Message, Notice, Phase, SaveScreen, Slot, Summary,
+    Button, Errand, Face, Game, GameData, Message, Notice, Phase, SLOT_COUNT, SaveScreen, Slot,
+    Summary, file_number,
 };
 use perihelion_graphics::{
     Backdrop, Command, Fade, List, Object, Picture, Plane, SpriteSheet, Window,
 };
 
-use crate::{Shot, ViewError, panel::paint, sky::UPPER, stage::load, station::Station};
+use crate::{
+    Shot, ViewError, file_label::label, panel::paint, sky::UPPER, stage::load, station::Station,
+};
 
 const FRAME_PRIORITY: u8 = 0;
 const LIST_PRIORITY: u8 = 2;
+/// Column of the list in which entries start.
+const LEFT: i32 = 2;
 const FRAME_BANK: u8 = 0;
 const LOWER_ROW: i32 = 32;
 
@@ -139,14 +144,33 @@ impl SavesView {
 
     /// Writes one of the saves.
     fn entry(&self, plane: &mut Plane, saves: &SaveScreen, number: usize, y: i32) {
-        const LEFT: i32 = 2;
+        if number < SLOT_COUNT {
+            self.numbered_entry(plane, saves, number, number, y);
+            return;
+        }
+
+        // The original only has tabs for the slots on its card.
+        self.numbered_entry(plane, saves, number, 0, y);
+        let corner = [LEFT as usize, usize::try_from(y).unwrap_or_default()];
+        label(plane, file_number(number), corner);
+    }
+
+    /// Writes one of the saves, with the tab of a slot on the card.
+    fn numbered_entry(
+        &self,
+        plane: &mut Plane,
+        saves: &SaveScreen,
+        number: usize,
+        tab: usize,
+        y: i32,
+    ) {
         const SEALED: i32 = 0x4e4;
         const NUMBERS: i32 = 0x1e;
 
         let slot = saves.slots[number];
         let is_selected = saves.selected == Some(number);
         let dim = i32::from(!is_selected);
-        let row = i32::try_from(number).unwrap_or_default() * 2;
+        let row = i32::try_from(tab).unwrap_or_default() * 2;
         let mut show = |animation: i32, at: [i32; 2]| paint(&self.list, plane, animation, 0, at);
 
         if saves.is_sealed(slot) {

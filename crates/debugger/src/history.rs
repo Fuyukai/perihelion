@@ -151,6 +151,14 @@ impl History {
         &self.card
     }
 
+    /// Decides whether the list of saves also has the slots beside the card, from the next time on that it opens.
+    pub fn show_more_slots(&mut self, has_more_slots: bool) {
+        let games = [&mut self.now, &mut self.next];
+        for game in games.into_iter().chain(&mut self.checkpoints) {
+            game.world.has_more_slots = has_more_slots;
+        }
+    }
+
     /// Returns the records, of which the last is still to happen.
     pub fn records(&self) -> &[Record] {
         &self.records

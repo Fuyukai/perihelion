@@ -25,8 +25,8 @@ Arguments go after it, such as `cargo browser --save FILE`.
 | `GET /` | The page, with `browser.html` in place of `<!-- player -->` |
 | `GET /player.js`, `GET /player.wasm` | The game |
 | `GET /mixer.js`, `GET /speaker.js` | The two threads for its sound |
-| `GET /rom`, `GET /save`, `GET /start` | The ROM, the save file, and the options |
-| `PUT /save`, `PUT /settings` | Keep what has changed, in the same files as the window |
+| `GET /rom`, `GET /save`, `GET /save/more`, `GET /start` | The ROM, the two files with saves, and the options |
+| `PUT /save`, `PUT /settings` | Keep what has changed, in the same files as the window. Both files with saves come as one, the card first |
 | `PUT /screenshot/SCENE` | Keeps a PNG file in the directory for screenshots, and answers where it is |
 
 - A `Keeper` keeps saves and options: `Files` on the desktop, `PageKeeper` in the page. If the program does not

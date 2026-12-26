@@ -63,6 +63,19 @@ new file that then replaces the old one. With `--headless` nothing is written.
 Each moment in the debugger's history has the card as it was then. The file has the latest
 contents of each slot, so that going back in the history undoes no save.
 
+## More slots
+
+The card is full with six slots. Slots 6 to 30 are therefore in a second file, named like the first with `.more` at the
+end, and `perihelion.sav` keeps the format of the original. The second file holds 25 slots of `0xaa1c` bytes, one
+after the other, in the same format as on the card. The progress on the card serves them as well.
+
+- The player sees slots 0 to 4 as files 1 to 5, and slots 6 to 30 as files 6 to 30 (`file_number`). The automatic save,
+  slot 5, stays last in the list (`SaveScreen::order`).
+- "More save slots" in the options turns them off (`World::has_more_slots`), from the next time on that the list
+  opens. The list is then the original's, and the second file stays as it is. `World` starts with it off, so that
+  tools and comparisons see the original.
+- The game has no pictures for the numbers from 6 on. `file_label.rs` draws them in the colours of its own.
+
 ## Comparison with the original
 
 ```text

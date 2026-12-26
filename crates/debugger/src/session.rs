@@ -225,6 +225,16 @@ impl Session {
         self.history.card()
     }
 
+    /// Decides whether the list of saves also has the slots beside the card, from the next time on that it opens.
+    pub fn show_more_slots(&mut self, has_more_slots: bool) {
+        if self.shown.world.has_more_slots == has_more_slots {
+            return;
+        }
+
+        self.shown.world.has_more_slots = has_more_slots;
+        self.history.show_more_slots(has_more_slots);
+    }
+
     /// Returns whether the game goes on by itself.
     pub const fn playback(&self) -> Playback {
         self.playback

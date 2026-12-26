@@ -133,11 +133,11 @@ body.left #divider { inset: 0 auto 0 var(--game) }
   let sound;
   window.game = (async () => {
     if (!await isOnly()) throw new Error('The game is already open in another tab');
-    const [{ default: load, Player }, program, rom, card, settings] = await Promise.all([
-      import('/player.js'), WebAssembly.compileStreaming(get('/player.wasm')), bytes('/rom'), bytes('/save'), get('/start').then(reply => reply.text()),
+    const [{ default: load, Player }, program, rom, card, more, settings] = await Promise.all([
+      import('/player.js'), WebAssembly.compileStreaming(get('/player.wasm')), bytes('/rom'), bytes('/save'), bytes('/save/more'), get('/start').then(reply => reply.text()),
     ]);
     await load({ module_or_path: program });
-    const player = new Player(rom, card, settings, keep);
+    const player = new Player(rom, card, more, settings, keep);
     sound = openSound(program, rom.buffer);
     sound.catch(() => {});
     return player;

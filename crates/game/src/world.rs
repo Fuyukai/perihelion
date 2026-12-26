@@ -149,6 +149,8 @@ pub struct World {
     pub next_segment: Option<usize>,
     /// The saves.
     pub card: Arc<Card>,
+    /// Whether the list of saves also has the slots beside the card.
+    pub has_more_slots: bool,
     /// Passes that saving and loading take at least.
     pub card_delay: u32,
     /// How long the player has been playing.
@@ -195,6 +197,7 @@ impl World {
             emblem: Emblem::Mobiclip,
             next_segment: None,
             card,
+            has_more_slots: false,
             card_delay: 0,
             played: PlayTime::default(),
             sounds: Sounds::default(),

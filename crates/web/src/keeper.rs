@@ -35,7 +35,8 @@ impl PageKeeper {
 impl Keeper for PageKeeper {
     fn keep_card(&mut self, card: &Arc<Card>) -> Result<(), String> {
         self.card.send(&self.keep, card, |card| {
-            Ok(Uint8Array::from(card.bytes()).into())
+            let contents = [card.bytes(), &card.more_bytes()].concat();
+            Ok(Uint8Array::from(contents.as_slice()).into())
         })
     }
 

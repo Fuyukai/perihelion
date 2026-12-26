@@ -36,6 +36,8 @@ impl Start {
         };
         let game = start(data, card, dice);
 
-        Ok(Session::new(Arc::clone(data), phrasing, game))
+        let mut session = Session::new(Arc::clone(data), phrasing, game);
+        session.show_more_slots(self.settings.has_more_slots);
+        Ok(session)
     }
 }

@@ -6,6 +6,8 @@ use crate::{World, world::SHIP_SIZE};
 
 /// Number of saves that fit on a card.
 pub const SLOT_COUNT: usize = 6;
+/// Number of saves that there can be beside the card.
+pub const MORE_SLOT_COUNT: usize = 25;
 /// The slot in which the game saves by itself when the fleet leaves a space port.
 pub(crate) const AUTOMATIC_SLOT: usize = SLOT_COUNT - 1;
 /// A place in which a save can only be loaded from the title.
@@ -13,6 +15,8 @@ pub(crate) const SEALED_PLACE: i32 = 0x1cf;
 
 const PROGRESS_SIZE: usize = 0x358;
 const SLOT_SIZE: usize = 0xaa1c;
+/// What the memory holds where nothing was ever written.
+const BLANK: u8 = 0xff;
 const NAME_SIZE: usize = 16;
 const SLOT_NAME: &[u8; NAME_SIZE] = b"###SPACESHIP###\0";
 const PROGRESS_NAME: &[u8; NAME_SIZE] = b"###SPACE SYS###\0";
@@ -160,9 +164,15 @@ pub(crate) enum Loaded {
     Legacy,
 }
 
-/// The memory on the game card that keeps the saves, as the original writes it.
+/// The saves: the memory on the game card, as the original writes it, and more slots beside it.
+///
+/// Slots from [`SLOT_COUNT`] on are beside the card.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Card(Vec<u8>);
+pub struct Card {
+    memory: Vec<u8>,
+    /// Contents of the other slots, if anything was ever saved in them.
+    more: [Option<Arc<Vec<u8>>>; MORE_SLOT_COUNT],
+}
 
 impl Default for Card {
     /// Returns a card that nothing was ever saved on.
@@ -177,21 +187,53 @@ impl Card {
 
     /// Takes over the contents of a card. What is missing at the end counts as never written.
     pub fn from_bytes(bytes: &[u8]) -> Self {
-        const BLANK: u8 = 0xff;
-
         let mut memory = bytes[..bytes.len().min(Self::SIZE)].to_vec();
         memory.resize(Self::SIZE, BLANK);
-        Self(memory)
+        Self {
+            memory,
+            more: Default::default(),
+        }
     }
 
-    /// Returns the contents.
+    /// Takes over the slots beside the card, as [`Self::more_bytes`] returns them.
+    pub fn with_more(mut self, bytes: &[u8]) -> Self {
+        for (slot, bytes) in self.more.iter_mut().zip(bytes.chunks(SLOT_SIZE)) {
+            let mut contents = bytes.to_vec();
+            contents.resize(SLOT_SIZE, BLANK);
+            *slot = contents
+                .iter()
+                .any(|byte| *byte != BLANK)
+                .then(|| Arc::new(contents));
+        }
+        self
+    }
+
+    /// Returns the contents of the card.
     pub fn bytes(&self) -> &[u8] {
-        &self.0
+        &self.memory
     }
 
-    /// Lists the saves.
-    pub fn slots(&self) -> [Slot; SLOT_COUNT] {
-        std::array::from_fn(|number| {
+    /// Returns the contents of the slots beside the card, up to the last one that is used.
+    pub fn more_bytes(&self) -> Vec<u8> {
+        let count = self.more.iter().rposition(Option::is_some);
+        let used = &self.more[..count.map_or(0, |last| last + 1)];
+
+        used.iter()
+            .flat_map(|slot| match slot {
+                Some(contents) => contents.to_vec(),
+                None => vec![BLANK; SLOT_SIZE],
+            })
+            .collect()
+    }
+
+    /// Tells whether the slots beside the card are the same as those of another.
+    pub fn has_same_more(&self, other: &Self) -> bool {
+        self.more == other.more
+    }
+
+    /// Lists the saves, with those beside the card at the end.
+    pub fn slots(&self) -> Vec<Slot> {
+        let slots = (0..SLOT_COUNT + MORE_SLOT_COUNT).map(|number| {
             let slot = self.slot(number);
             if !slot.starts_with(SLOT_NAME) {
                 return Slot::Empty;
@@ -212,7 +254,8 @@ impl Card {
                     kind,
                 }),
             }
-        })
+        });
+        slots.collect()
     }
 
     /// Copies whatever has changed between two states of another card.
@@ -223,8 +266,18 @@ impl Card {
             .chain(iter::once(0..PROGRESS_SIZE));
 
         for part in parts {
-            if before.0[part.clone()] != after.0[part.clone()] {
-                self.0[part.clone()].copy_from_slice(&after.0[part]);
+            if before.memory[part.clone()] != after.memory[part.clone()] {
+                self.memory[part.clone()].copy_from_slice(&after.memory[part]);
+            }
+        }
+
+        for (slot, (before, after)) in self
+            .more
+            .iter_mut()
+            .zip(before.more.iter().zip(&after.more))
+        {
+            if before != after {
+                slot.clone_from(after);
             }
         }
     }
@@ -268,7 +321,10 @@ impl Card {
 
         seal(&mut slot, SUMMARY_SUM, SUMMARY..SUMMARY + SUMMARY_SIZE);
         seal(&mut slot, SLOT_SUM, SUMMARY..SLOT_SIZE);
-        self.0[slot_start(number)..][..SLOT_SIZE].copy_from_slice(&slot);
+        match number.checked_sub(SLOT_COUNT) {
+            None => self.memory[slot_start(number)..][..SLOT_SIZE].copy_from_slice(&slot),
+            Some(number) => self.more[number] = Some(Arc::new(slot)),
+        }
 
         script.variables[HAS_SAVED].value = 1;
         self.save_progress(script, world);
@@ -291,7 +347,7 @@ impl Card {
         }
 
         seal(&mut progress, PROGRESS_SUM, SETTINGS..PROGRESS_SIZE);
-        self.0[..PROGRESS_SIZE].copy_from_slice(&progress);
+        self.memory[..PROGRESS_SIZE].copy_from_slice(&progress);
     }
 
     /// Tells whether everything in a slot makes sense.
@@ -349,7 +405,7 @@ impl Card {
 
     /// Loads the settings, and adds what was ever seen to what the game knows.
     pub(crate) fn load_progress(&self, script: &mut ScriptState, world: &mut World) {
-        let progress = &self.0[..PROGRESS_SIZE];
+        let progress = &self.memory[..PROGRESS_SIZE];
         if !progress.starts_with(PROGRESS_NAME) {
             let has_saved = self
                 .slots()
@@ -378,8 +434,12 @@ impl Card {
         }
     }
 
+    /// Returns the contents of a slot, which are empty if nothing was ever saved beside the card there.
     fn slot(&self, number: usize) -> &[u8] {
-        &self.0[slot_start(number)..][..SLOT_SIZE]
+        match number.checked_sub(SLOT_COUNT) {
+            None => &self.memory[slot_start(number)..][..SLOT_SIZE],
+            Some(number) => self.more[number].as_ref().map_or(&[], |slot| slot),
+        }
     }
 }
 
@@ -474,4 +534,39 @@ fn checksum(bytes: &[u8]) -> i32 {
         })
     });
     sum.into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{BLANK, Card, SLOT_COUNT, SLOT_NAME, SLOT_SIZE, Slot};
+
+    #[test]
+    fn more_slots_survive_being_kept() {
+        let mut bytes = vec![BLANK; SLOT_SIZE * 2];
+        bytes[SLOT_SIZE..][..SLOT_NAME.len()].copy_from_slice(SLOT_NAME);
+        let card = Card::default().with_more(&bytes);
+
+        assert_eq!(card.more_bytes(), bytes);
+        assert_eq!(card.slots()[SLOT_COUNT], Slot::Empty);
+        assert_eq!(card.slots()[SLOT_COUNT + 1], Slot::Damaged);
+        assert_eq!(card.bytes(), Card::default().bytes());
+        assert!(Card::default().more_bytes().is_empty());
+    }
+
+    #[test]
+    fn a_card_only_adopts_what_has_changed() {
+        let filled = |slot: usize| {
+            let mut bytes = vec![BLANK; SLOT_SIZE * (slot + 1)];
+            bytes[SLOT_SIZE * slot] = 1;
+            Card::default().with_more(&bytes)
+        };
+        let mut card = filled(0);
+        card.adopt(&Card::default(), &filled(2));
+
+        let bytes = card.more_bytes();
+        assert_eq!(
+            [bytes[0], bytes[SLOT_SIZE], bytes[SLOT_SIZE * 2]],
+            [1, BLANK, 1]
+        );
+    }
 }

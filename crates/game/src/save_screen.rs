@@ -1,7 +1,7 @@
 use crate::{
     Button, Face, GameData, Input, Slot, World,
     button::hit,
-    card::{SEALED_PLACE, SLOT_COUNT},
+    card::{AUTOMATIC_SLOT, SEALED_PLACE, SLOT_COUNT},
     scroller::{Scroller, Track},
     sounds::{Reply, Sounds},
 };
@@ -16,10 +16,38 @@ const TRACK: Track = Track {
     step: 4,
     row: ROW_HEIGHT,
 };
+
+/// Returns how a list of slots moves.
+const fn track(slots: usize) -> Track {
+    /// Rows that fit on the screen.
+    const IN_VIEW: i32 = 2;
+    /// How far a long list moves in each pass, so that its end is not far away.
+    const LONG_STEP: i32 = 12;
+
+    Track {
+        length: (slots as i32 - IN_VIEW) * ROW_HEIGHT,
+        step: if slots > SLOT_COUNT {
+            LONG_STEP
+        } else {
+            TRACK.step
+        },
+        ..TRACK
+    }
+}
+
 /// Height of an entry in the list.
 pub(crate) const ROW_HEIGHT: i32 = 72;
-/// Slots that the player can save in. The last one is for the game itself.
-const OWN_SLOTS: usize = SLOT_COUNT - 1;
+
+/// Returns the number that the player sees for a slot of their own.
+///
+/// The slot for the game itself is between those on the card and those beside it.
+pub const fn file_number(slot: usize) -> usize {
+    if slot < AUTOMATIC_SLOT {
+        slot + 1
+    } else {
+        slot
+    }
+}
 
 /// Why the player goes to the list of saves.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -98,8 +126,8 @@ pub(crate) enum SaveWish {
 pub struct SaveScreen {
     /// Why the player is here.
     pub errand: Errand,
-    /// What is in the list.
-    pub slots: [Slot; SLOT_COUNT],
+    /// What is in the slots that are in the list.
+    pub slots: Vec<Slot>,
     /// Number of the slot that is chosen.
     pub selected: Option<usize>,
     /// How far the list has moved.
@@ -136,11 +164,16 @@ impl SaveScreen {
             age: u32::MAX,
         };
 
+        let mut slots = world.card.slots();
+        if !world.has_more_slots {
+            slots.truncate(SLOT_COUNT);
+        }
+
         Self {
             errand: world.errand,
-            slots: world.card.slots(),
             selected: (world.errand == Errand::Save).then_some(0),
-            scroller: Scroller::new(TRACK, 0),
+            scroller: Scroller::new(track(slots.len()), 0),
+            slots,
             back: button,
             action: button,
             phase: Phase::Browse,
@@ -173,7 +206,7 @@ impl SaveScreen {
     /// Tells whether a slot can be chosen.
     pub(crate) fn is_open(&self, slot: usize) -> bool {
         if self.errand == Errand::Save {
-            return slot < OWN_SLOTS;
+            return slot != AUTOMATIC_SLOT && slot < self.slots.len();
         }
 
         self.slots
@@ -191,11 +224,29 @@ impl SaveScreen {
     pub const fn rows(&self) -> ([usize; 3], i32) {
         let first = (self.scroller.position / ROW_HEIGHT) as usize;
         let rows = [
-            first % SLOT_COUNT,
-            (first + 1) % SLOT_COUNT,
-            (first + 2) % SLOT_COUNT,
+            self.slot_at(first),
+            self.slot_at(first + 1),
+            self.slot_at(first + 2),
         ];
         (rows, self.scroller.position % ROW_HEIGHT)
+    }
+
+    /// Lists the slots from top to bottom.
+    pub(crate) fn order(&self) -> impl Iterator<Item = usize> {
+        (0..self.slots.len()).map(|row| self.slot_at(row))
+    }
+
+    /// Returns the slot in a row, where those after the last start again. The slot for the game itself is the last.
+    const fn slot_at(&self, row: usize) -> usize {
+        let row = row % self.slots.len();
+
+        if row == self.slots.len() - 1 {
+            AUTOMATIC_SLOT
+        } else if row < AUTOMATIC_SLOT {
+            row
+        } else {
+            row + 1
+        }
     }
 
     /// Says whether what is on the card could be loaded.
@@ -290,7 +341,8 @@ impl SaveScreen {
             .filter(|[x, y]| (0x11..0xf0).contains(x) && (0x21..0xa8).contains(y))
             .and_then(|[_, y]| {
                 usize::try_from((self.scroller.position + y - TOP) / ROW_HEIGHT).ok()
-            });
+            })
+            .map(|row| self.slot_at(row));
 
         let is_new = |slot: &usize| self.is_open(*slot) && self.selected != Some(*slot);
         if let Some(slot) = slot.filter(is_new) {

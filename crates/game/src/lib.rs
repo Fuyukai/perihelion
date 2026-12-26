@@ -64,7 +64,7 @@ pub use blueprints::{
     ShopStage,
 };
 pub use button::{Button, Face};
-pub use card::{Card, PlayTime, SLOT_COUNT, Slot, Summary};
+pub use card::{Card, MORE_SLOT_COUNT, PlayTime, SLOT_COUNT, Slot, Summary};
 pub use chart::{Landmark, Place, Route, Situation};
 pub use config::{ConfigScreen, Setting, SettingOption};
 pub use crew_editor::{
@@ -111,7 +111,7 @@ pub use port::{Entry, Header, Mode, Motion, Offer, Outlook, Panel, Port, Site, V
 pub use purse::{CREDIT_LIMIT, credits, set_credits};
 pub use ranking::{RankedFleet, Ranking, RankingButtons};
 pub use results::{Headline, Promotion, Results, Tally};
-pub use save_screen::{Errand, Message, Notice, Phase, SaveScreen};
+pub use save_screen::{Errand, Message, Notice, Phase, SaveScreen, file_number};
 pub use scroller::Scroller;
 pub use ship_menu::{DockButtons, DockStage, Labels, Question, ShipMenu};
 pub use showroom::{DockRow, Flip, Menu, Order, Showroom};

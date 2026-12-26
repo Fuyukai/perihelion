@@ -13,10 +13,11 @@ use crate::{
     Article, Battle, BlueprintKind, BlueprintShop, Bookmark, Card, Category, ConfigScreen,
     CrewEditor, Curtain, Dialogue, Dice, DockPage, Emblem, Encounter, Errand, FighterEditor,
     Formation, GameData, GateMap, HelpScreen, Input, Library, Logo, ModuleEditor, Movie, Offer,
-    Orders, Outcome, Part, Port, Ranking, Reel, Results, SLOT_COUNT, SaveScreen, SettingOption,
-    ShipMenu, StarMap, StatusScreen, Title, TitleMenu, Voyage, WeaponEditor, World, WorldHost,
+    Orders, Outcome, Part, Port, Ranking, Reel, Results, SaveScreen, SettingOption, ShipMenu,
+    StarMap, StatusScreen, Title, TitleMenu, Voyage, WeaponEditor, World, WorldHost,
     card::{AUTOMATIC_SLOT, Loaded},
     encounter::can_escape,
+    file_number,
     gate_map::GateWish,
     library::{self, LibraryWish},
     map::Parting,
@@ -216,8 +217,9 @@ impl Display for Choice {
             Self::OpenMap => write!(f, "Open the map"),
             Self::Select(item) => write!(f, "{item}"),
             Self::Depart => write!(f, "Depart"),
-            Self::Save(slot) => write!(f, "Save as file {}", slot + 1),
-            Self::Load(slot) => write!(f, "Load file {}", slot + 1),
+            Self::Save(slot) => write!(f, "Save as file {}", file_number(*slot)),
+            Self::Load(AUTOMATIC_SLOT) => write!(f, "Load the automatic save"),
+            Self::Load(slot) => write!(f, "Load file {}", file_number(*slot)),
             Self::Set(option) => write!(f, "{option}"),
             Self::Defaults => write!(f, "Default"),
             Self::Done => write!(f, "Done"),
@@ -1937,7 +1939,9 @@ impl Game {
 
     /// Starts the whole program again. Only the card stays as it is.
     fn reset(&mut self, data: &GameData) {
+        let has_more_slots = self.world.has_more_slots;
         *self = Self::at_title(data, Arc::clone(&self.world.card), self.world.dice);
+        self.world.has_more_slots = has_more_slots;
         self.world.sounds.begin_in_silence();
     }
 
@@ -2308,7 +2312,8 @@ impl Game {
                         Errand::Load | Errand::LoadAtTitle => Choice::Load,
                     };
                     let card = &self.world.card;
-                    let slots = (0..SLOT_COUNT)
+                    let slots = saves
+                        .order()
                         .filter(|slot| saves.is_open(*slot))
                         .filter(|slot| saves.errand == Errand::Save || card.is_intact(*slot));
                     let back = saves.can_leave().then_some(Choice::Back);

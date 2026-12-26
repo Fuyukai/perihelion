@@ -17,6 +17,8 @@ pub struct Settings {
     pub lights_buttons: bool,
     /// Whether things can be touched wherever they are seen.
     pub widens_touch: bool,
+    /// Whether the list of saves has more slots than fit on the card.
+    pub has_more_slots: bool,
     /// Whether the program starts at the title screen.
     pub skips_logos: bool,
     /// How loud the sound is, where one is as loud as the original.
@@ -31,6 +33,7 @@ impl Default for Settings {
             text_speed: TextSpeed::Fast,
             lights_buttons: true,
             widens_touch: true,
+            has_more_slots: true,
             skips_logos: false,
             volume: 1.0,
         }

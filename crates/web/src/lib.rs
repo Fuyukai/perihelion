@@ -33,19 +33,25 @@ pub struct Player {
 
 #[wasm_bindgen]
 impl Player {
-    /// Loads the game from its ROM and the contents of its card.
+    /// Loads the game from its ROM, the contents of its card, and those of the slots beside it.
     ///
     /// `start` says in JSON how it starts. `keep` is called with a path and what is to be kept there,
     /// and returns a promise.
     #[wasm_bindgen(constructor)]
-    pub fn new(rom: Vec<u8>, card: &[u8], start: &str, keep: Function) -> Result<Self, JsError> {
+    pub fn new(
+        rom: Vec<u8>,
+        card: &[u8],
+        more: &[u8],
+        start: &str,
+        keep: Function,
+    ) -> Result<Self, JsError> {
         // This also reports panics from now on.
         let runner = WebRunner::new();
 
         let start: Start = serde_json::from_str(start)?;
         let rom = Arc::new(Rom::from_image(rom)?);
         let data = Arc::new(GameData::load(rom)?);
-        let card = Arc::new(Card::from_bytes(card));
+        let card = Arc::new(Card::from_bytes(card).with_more(more));
         let dice = Dice {
             state: Math::random().to_bits(),
         };

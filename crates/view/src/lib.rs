@@ -11,6 +11,7 @@ mod cutscene;
 mod effects;
 mod encounter;
 mod fighter_editor;
+mod file_label;
 mod flyby;
 mod formation;
 mod game;
