@@ -10,6 +10,7 @@ perihelion-tool --rom ROM rename DIRECTORY NAME [NEW] [--value N]
 perihelion-tool --rom ROM describe DIRECTORY NAME [ABOUT]
 perihelion-tool --rom ROM comment DIRECTORY SCRIPT LINE [TEXT] [--expect LINE]
 perihelion-tool --rom ROM label DIRECTORY SCRIPT SEGMENT [LABEL]
+perihelion-tool --rom ROM label-exits DIRECTORY
 perihelion-tool --rom ROM tidy DIRECTORY
 perihelion-tool --rom ROM edit DIRECTORY [--address 127.0.0.1:7271]
 ```
@@ -70,7 +71,12 @@ text it removes that one. `--expect` has the line as the caller knows it: if the
 `label . 0x0d7 9 leave_for_text` names segment 9 of a script: it starts with `+9 leave_for_text:` then, and jumps say
 `go to leave_for_text`. Without a label, the command takes the old one away. A label belongs to its script and starts with a
 small letter, unlike names of variables and values. The number stays, as the script file needs it. Jumps can go by number
-or label in the source; `tidy` and `rename` write the label wherever there is one. The debugger shows labels, too.
+or label in the source; `tidy` and `rename` write the label wherever there is one. The debugger shows labels, too,
+except for segments that only end the script: it repeats those in place of the jumps.
+
+`label-exits .` labels all segments that jumps lead to and that do nothing but return or leave for a scene:
+`return_to_caller`, `leave_for_text`, `leave_for_spaceport_view_11`, with `_2` and so on if a script has several. Labels that
+are there stay. It drops the decompiler's note beside those jumps, which says the same.
 
 ## The editor
 

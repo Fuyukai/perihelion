@@ -230,7 +230,9 @@ impl<'script> Writer<'script> {
         let mut comments = self.comments(node).into_iter().peekable();
         let mut option = 0;
 
-        if let Some(label) = phrasing.annotations.label(self.group, node) {
+        // A brief segment stands in place of the jumps to it, so nothing says its label.
+        let label = phrasing.annotations.label(self.group, node);
+        if let Some(label) = label.filter(|_| !self.nodes[node].is_brief) {
             self.add(node, LineKind::Label, format!("{label}:"));
         }
 

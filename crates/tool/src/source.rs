@@ -6,8 +6,8 @@ use std::{
 
 use clap::Subcommand;
 use perihelion_decomp::{
-    DecompError, Sources, compile, decompile, describe, read_sources, rename, rename_value, tidy,
-    write_comment, write_label,
+    DecompError, Sources, compile, decompile, describe, label_exits, read_sources, rename,
+    rename_value, tidy, write_comment, write_label,
 };
 use perihelion_script::{Phrasing, Script};
 
@@ -81,6 +81,11 @@ pub enum Action {
         /// The label. The segment loses the one it has without it.
         label: Option<String>,
     },
+    /// Labels the segments that only return or leave for a scene, in all scripts. Other labels stay.
+    LabelExits {
+        /// Directory with the files.
+        directory: PathBuf,
+    },
     /// Writes names and labels into all scripts, after changes by hand.
     Tidy {
         /// Directory with the files.
@@ -128,6 +133,7 @@ impl Action {
             } => change(&directory, |sources| {
                 write_label(sources, script, segment, label.as_deref())
             }),
+            Self::LabelExits { directory } => change(&directory, label_exits),
             Self::Tidy { directory } => change(&directory, tidy),
         }
     }

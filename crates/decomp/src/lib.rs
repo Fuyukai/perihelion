@@ -23,7 +23,7 @@ pub use comments::comments;
 pub use error::DecompError;
 pub use file::{Branch, Exit, Group, Label, ScriptFile, Segment, Variable};
 pub use files::read_sources;
-pub use jumps::write_label;
+pub use jumps::{label_exits, write_label};
 pub use reader::compile;
 pub use rename::{rename, rename_value, tidy};
 pub use variables::{VARIABLES, annotations};

@@ -55,7 +55,7 @@ footer { grid-column: 1 / -1; border-top: 1px solid var(--line); display: flex; 
 </nav>
 <main><h1 class="dim">Choose a script or a variable.</h1></main>
 <aside></aside>
-<footer><div id="log" class="code dim">Commands that this page runs appear here.</div><button id="tidy" title="Brings the scripts in line after changes to variables.txt by hand">Tidy</button><button id="compile" title="Tells whether the result is the script file of the game">Compile</button></footer>
+<footer><div id="log" class="code dim">Commands that this page runs appear here.</div><button id="label_exits" title="Labels the segments that jumps lead to and that only return or leave for a scene">Label exits</button><button id="tidy" title="Brings the scripts in line after changes to variables.txt by hand">Tidy</button><button id="compile" title="Tells whether the result is the script file of the game">Compile</button></footer>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -459,7 +459,7 @@ function restore() {
 }
 
 addEventListener('click', event => {
-  const target = event.target.closest('[data-show], [data-variable], [data-script], [data-write], [data-name], [data-jump], [data-save], #keep, #keep-label, #leave, #tidy, #compile');
+  const target = event.target.closest('[data-show], [data-variable], [data-script], [data-write], [data-name], [data-jump], [data-save], #keep, #keep-label, #leave, #label_exits, #tidy, #compile');
   if (!target || busy) return;
   const { show: kind, variable: wanted, script: id, at, write: number, name: named, jump: goal, save } = target.dataset;
   if (kind) show(kind);

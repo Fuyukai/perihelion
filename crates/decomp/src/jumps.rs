@@ -1,13 +1,15 @@
 //! Reads where segments start and where the script goes on, and gives segments labels.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
+
+use perihelion_script::Destination;
 
 use crate::{
     DecompError, Sources,
     annotate::{find_script, script_id},
     reader::SCRIPTS,
     rename::{after_content, finish},
-    tokens::{number, tokens, without_comment},
+    tokens::{comment, number, tokens, without_comment},
 };
 
 const START: &str = "a segment starts with its number, as in +0:";
@@ -42,6 +44,13 @@ impl<'line> Start<'line> {
             label,
             slots,
         })
+    }
+
+    /// Writes the line with another label, or with none.
+    fn with_label(&self, label: Option<&str>) -> String {
+        let label = label.map(|label| format!(" {label}")).unwrap_or_default();
+        let slots = self.slots.map(|slots| format!(" [{slots}]"));
+        format!("+{}{label}{}:", self.id, slots.unwrap_or_default())
     }
 }
 
@@ -85,10 +94,7 @@ pub fn write_label(
 
         old = start.label.map(|label| format!("go to {label}"));
         is_found = true;
-        let label = label.map(|label| format!(" {label}")).unwrap_or_default();
-        let slots = start.slots.map(|slots| format!(" [{slots}]"));
-        let content = format!("+{segment}{label}{}:", slots.unwrap_or_default());
-        changed.push_str(&with_content(line, &content));
+        changed.push_str(&with_content(line, &start.with_label(label)));
         changed.push('\n');
     }
     if !is_found {
@@ -112,6 +118,77 @@ pub fn write_label(
     let mut changed = sources.clone();
     changed.insert(path.to_owned(), text);
     finish(sources, changed)
+}
+
+/// Labels all segments without a label that jumps lead to, and that only return or leave for a scene.
+pub fn label_exits(sources: &mut Sources) -> Result<(), DecompError> {
+    let mut changed = sources.clone();
+    let scripts = changed
+        .iter_mut()
+        .filter(|(path, _)| path.starts_with(SCRIPTS));
+    for (_, text) in scripts {
+        *text = with_exits(text);
+    }
+    finish(sources, changed)
+}
+
+/// Labels the segments of a script that only return or leave for a scene.
+fn with_exits(text: &str) -> String {
+    let contents: Vec<&str> = text.lines().map(without_comment).collect();
+    let jumps: HashSet<u16> = contents
+        .iter()
+        .filter_map(|content| number(content.strip_prefix("go to +")?))
+        .collect();
+
+    // What the decompiler notes beside a jump says the same as the label.
+    let mut notes = BTreeMap::new();
+    let mut taken: HashSet<String> = labels(text).into_values().collect();
+    let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
+    for (at, content) in contents.iter().enumerate() {
+        let start = Start::read(content).ok();
+        let Some(start) = start.filter(|start| start.label.is_none() && jumps.contains(&start.id))
+        else {
+            continue;
+        };
+        let mut inside = contents[at + 1..]
+            .iter()
+            .filter(|content| !content.is_empty());
+        let Some((name, note)) = inside.next().and_then(|content| exit(content)) else {
+            continue;
+        };
+
+        let numbered = (2..).map(|count| format!("{name}_{count}"));
+        let mut names = std::iter::once(name.clone()).chain(numbered);
+        let Some(label) = names.find(|name| !taken.contains(name)) else {
+            continue;
+        };
+        lines[at] = with_content(&lines[at], &start.with_label(Some(&label)));
+        taken.insert(label);
+        notes.insert(start.id, note);
+    }
+
+    for (line, content) in lines.iter_mut().zip(&contents) {
+        let target = content.strip_prefix("go to +").and_then(number);
+        let note = target.and_then(|target| notes.get(&target));
+        if note.is_some_and(|note| comment(line).is_some_and(|comment| comment.starts_with(note))) {
+            line.truncate(line.len() - after_content(line).len());
+        }
+    }
+    with_labels(&(lines.join("\n") + "\n"))
+}
+
+/// Returns a label for a segment that starts with this line, and how the decompiler notes where it leads,
+/// if the line ends the script.
+fn exit(content: &str) -> Option<(String, String)> {
+    if content == "return" {
+        return Some(("return_to_caller".to_owned(), "return".to_owned()));
+    }
+
+    let route = number(content.strip_prefix("leave for ")?)?;
+    let name = Destination::from_route(route).map_or(route.to_string(), |to| to.to_string());
+    let name = name.to_lowercase().replace(", ", "_").replace(' ', "_");
+    let note = format!("leave for scene {route}");
+    Some((format!("leave_for_{name}"), note))
 }
 
 /// Writes labels into the jumps of a script that go by number.
@@ -205,6 +282,48 @@ return
         write_label(&mut sources, 0, 3, None).unwrap();
         write_label(&mut sources, 0, 1, None).unwrap();
         assert_eq!(sources["scripts/a.txt"], SCRIPT);
+    }
+
+    #[test]
+    fn exits_get_labels() {
+        let script = "script 0 \"a\"
++0:
+if 1 == 2 {
+    go to +4 // leave for scene 3 (SPACEPORT, view 11)
+} else if 1 == 3 {
+    go to +2 // return
+} else if 1 == 4 {
+    go to +3 // my own words
+}
++1:
+return
++2:
+return
++3 [2]:
+// About it
+return
+ignored route 8
++4:
+leave for 3 // SPACEPORT, view 11
++5:
+go to +0
+";
+        let expected = script
+            .replace(
+                "go to +4 // leave for scene 3 (SPACEPORT, view 11)",
+                "go to leave_for_spaceport_view_11",
+            )
+            .replace("go to +2 // return", "go to return_to_caller")
+            .replace("go to +3 //", "go to return_to_caller_2 //")
+            .replace("+2:", "+2 return_to_caller:")
+            .replace("+3 [2]:", "+3 return_to_caller_2 [2]:")
+            .replace("+4:", "+4 leave_for_spaceport_view_11:");
+
+        let mut sources = sources(script);
+        label_exits(&mut sources).unwrap();
+        assert_eq!(sources["scripts/a.txt"], expected);
+        label_exits(&mut sources).unwrap();
+        assert_eq!(sources["scripts/a.txt"], expected);
     }
 
     #[test]

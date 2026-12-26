@@ -65,6 +65,7 @@ enum Change {
         segment: u16,
         label: Option<String>,
     },
+    LabelExits,
     Tidy,
     Compile,
 }
@@ -105,6 +106,7 @@ impl Change {
                 let rest = [script, segment.to_string()].into_iter().chain(label);
                 (None, "label", rest.collect())
             }
+            Self::LabelExits => (None, "label-exits", Vec::new()),
             Self::Tidy => (None, "tidy", Vec::new()),
             Self::Compile => (None, "compile", Vec::new()),
         };
