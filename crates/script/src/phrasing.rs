@@ -342,9 +342,7 @@ impl Phrasing {
                 let fade = if *index == 0 { "cutscene" } else { "music" };
                 format!("{fade} fade = {}", self.operand(*value))
             }
-            Command::QueueBattleEffect(values) => {
-                format!("battle effect {}", self.operands(values))
-            }
+            Command::QueueBattleEffect(values) => self.battle_effect(*values),
             Command::PrepareEnemies(table) => format!("prepare enemies {}", self.operand(*table)),
             Command::LoadArea {
                 selector: Operand::Literal(0),
@@ -413,6 +411,39 @@ impl Phrasing {
             Operand::Literal(0) | Operand::Variable(1280) => "Post".to_owned(),
             Operand::Literal(1) => "OwnShip".to_owned(),
             _ => format!("native {}", self.operand(selector)),
+        }
+    }
+
+    /// Says what the battle shows, by the constant for the kind of effect.
+    fn battle_effect(&self, effect: [Operand; 4]) -> String {
+        const NONE: Operand = Operand::Literal(0);
+        const HIT: Operand = Operand::Literal(1);
+        const END_OF_EVENT: Operand = Operand::Variable(668);
+
+        let [_, first, second, third] = effect.map(|operand| self.operand(operand));
+        let Operand::Variable(kind) = effect[0] else {
+            return format!("battle effect {}", self.operands(&effect));
+        };
+
+        match (kind, [effect[1], effect[2], effect[3]]) {
+            (837, [END_OF_EVENT, NONE, NONE]) => "end battle event".to_owned(),
+            (837, _) => format!("start battle event {first} at Party[{second}], variant {third}"),
+            (838, _) => {
+                format!("show shot from Party[{first}], weapon slot {second}, unused {third}")
+            }
+            (839, [_, _, NONE]) => format!("show miss of weapon {second} at Party[{first}]"),
+            (839, [_, _, HIT]) => format!("show hit of weapon {second} on Party[{first}]"),
+            (840, _) => format!("show damage {second} to Party[{first}] by weapon {third}"),
+            (841, [_, NONE, NONE]) => format!("show Party[{first}] as wreck"),
+            (842, [_, NONE, NONE]) => format!("show fighters leaving Party[{first}]"),
+            (843, [_, NONE, NONE]) => format!("show fighters returning to Party[{first}]"),
+            (844, [_, _, NONE]) => {
+                format!("show anti-air fire from Party[{first}], weapon slot {second}")
+            }
+            (688, [_, _, NONE]) => format!("show damage {second} to Party[{first}] by fighters"),
+            (1352, [_, _, NONE]) => format!("show repair {second} of Party[{first}]"),
+            (1656, [_, NONE, NONE]) => format!("show Party[{first}] intact again"),
+            _ => format!("battle effect {}", self.operands(&effect)),
         }
     }
 

@@ -113,16 +113,23 @@ Confirmed, all of it by comparison.
 
 The script leaves up to ten orders of four numbers at `0x020f5f80`, with their count at `0x020f5e0c`:
 
-| Order | Meaning |
-|---|---|
-| 0 | Event camera, from the table `BattleEvent` |
-| 1, 2 | Fire, hit |
-| 3, 9 | Numbers for damage, also of fighters |
-| 4, 11 | Damaged and repaired looks of a ship |
-| 5, 6 | Catapults, on the way out and back |
-| 7 | Anti-air fire |
-| 8 | Nothing |
-| 10, 12 to 17 | Numbers of other kinds and colours |
+| Order | Constant | Meaning | First value | Second | Third |
+|---|---|---|---|---|---|
+| 0 | `E_CSC_FLG` | Event camera | Row of `BattleEvent`, or 255 to end the event | Ship | Added to the number of the effect file |
+| 1 | `E_AT_FLG` | Fire | Ship | Weapon slot | Not read. The script gives the target |
+| 2 | `E_HIT_FLG` | Hit or miss | Ship | Weapon | 0 for a miss |
+| 3 | `E_DM_FLG` | Number for damage | Ship | Damage. 0 is a miss, and 10000 more a critical hit | Weapon, for the sound |
+| 4 | `E_DE_FLG` | Looks of a wreck | Ship | | |
+| 5, 6 | `E_APS_FLG`, `E_APR_FLG` | Catapults, on the way out and back | Ship | | |
+| 7 | `E_AA_FLG` | Anti-air fire | Ship | Weapon slot | |
+| 8 | `E_ESC_FLG` | Nothing | | | |
+| 9 | `E_AADM_FLG` | Number for damage by fighters | Ship | Damage | |
+| 10 | `E_HEAL` | Number for repairs | Ship | Durability | |
+| 11 | `E_REVIVAL` | Looks of a whole ship | Ship | | |
+| 12 to 17 | `E_CRT_UP`, `E_DEX_UP`, `E_AGI_UP`, `E_DEF_UP`, `E_ATK_UP`, `E_ALL_REC` | Numbers of other kinds and colours | Ship | Number | |
+
+Confirmed in `0x020ed9fc` of overlay 0. Ships are rows of `Party`. The original does not read the values without a meaning here.
+Only orders 0, 2 and 3 read the third one.
 
 ## The end
 

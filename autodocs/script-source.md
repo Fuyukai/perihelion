@@ -116,6 +116,8 @@ The page is `crates/tool/src/edit.html`, and `edit.rs` serves it. The page reads
 | `Post[n]` | Who holds a post on the flagship |
 | `OwnShip[n]` | The type of the ship in one of the player's ten places. Writing 0 removes it, and writing a type puts a new one there |
 | `OwnShip[n]: order 1, place 5` | Its number in the fleet, and its place in the formation |
+| `show hit of weapon A on Party[B]`, `start battle event …` | Event 38, by the kind of effect. See [battle.md](battle.md#orders-for-effects) |
+| `battle effect A, B, C, 0` | Event 38 where the kind is only known when the script runs, or is not one of the constants |
 | `A = is place 14 ahead` | Whether a place is still to come on the route |
 | `…, unused 1`, `…, selector 0` | A value that the original does not read; an unusual way to write the same |
 

@@ -41,6 +41,35 @@ const COMMANDS: &[(&str, &str)] = &[
     ("e,32,-2", "show window"),
     ("e,32,$0", "show window if $0 == 1"),
     ("e,37,$0,$1,$2,$3", "no-op $0, $1, $2, $3"),
+    // The kinds of effects are constants: E_CSC_FLG, E_AT_FLG, and so on.
+    ("e,38,837,668,-1,-1", "end battle event"),
+    (
+        "e,38,837,$1,$2,$3",
+        "start battle event $1 at Party[$2], variant $3",
+    ),
+    (
+        "e,38,838,$1,$2,$3",
+        "show shot from Party[$1], weapon slot $2, unused $3",
+    ),
+    ("e,38,839,$1,$2,-1", "show miss of weapon $2 at Party[$1]"),
+    ("e,38,839,$1,$2,-2", "show hit of weapon $2 on Party[$1]"),
+    (
+        "e,38,840,$1,$2,$3",
+        "show damage $2 to Party[$1] by weapon $3",
+    ),
+    ("e,38,841,$1,-1,-1", "show Party[$1] as wreck"),
+    ("e,38,842,$1,-1,-1", "show fighters leaving Party[$1]"),
+    ("e,38,843,$1,-1,-1", "show fighters returning to Party[$1]"),
+    (
+        "e,38,844,$1,$2,-1",
+        "show anti-air fire from Party[$1], weapon slot $2",
+    ),
+    (
+        "e,38,688,$1,$2,-1",
+        "show damage $2 to Party[$1] by fighters",
+    ),
+    ("e,38,1352,$1,$2,-1", "show repair $2 of Party[$1]"),
+    ("e,38,1656,$1,-1,-1", "show Party[$1] intact again"),
     ("e,38,$0,$1,$2,$3", "battle effect $0, $1, $2, $3"),
     ("e,39,$0", "prepare enemies $0"),
     ("e,46,-1,$1", "load area $1"),
@@ -562,6 +591,27 @@ mod tests {
             let code = notation.read_command(earlier).unwrap();
             assert_eq!(notation.command(&code), now);
             assert_eq!(notation.read_command(now).unwrap(), code);
+        }
+    }
+
+    #[test]
+    fn battle_effects_say_what_they_show() {
+        let notation = notation();
+        for (code, text) in [
+            ("e,38,837,668,-1,-1", "end battle event"),
+            (
+                "e,38,837,1,0,2",
+                "start battle event B at Party[JOB], variant C",
+            ),
+            ("e,38,839,1,2,-1", "show miss of weapon C at Party[B]"),
+            ("e,38,839,1,2,-2", "show hit of weapon C on Party[B]"),
+            ("e,38,840,1,2,0", "show damage C to Party[B] by weapon JOB"),
+            ("e,38,688,1,2,-1", "show damage C to Party[B] by fighters"),
+            ("e,38,2,1,0,-1", "battle effect C, B, JOB, 0"),
+            ("e,38,-2,-2,-2,-2", "battle effect 1, 1, 1, 1"),
+        ] {
+            assert_eq!(notation.command(code.as_bytes()), text);
+            assert_eq!(notation.read_command(text).unwrap(), code.as_bytes());
         }
     }
 
