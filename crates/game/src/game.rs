@@ -1797,6 +1797,7 @@ impl Game {
     /// Runs the commands of the current segment, unless they are faulty.
     fn run_commands(&mut self, data: &GameData, reply: Option<i16>) -> Option<Step> {
         let ship_name = self.world.ship_name().to_vec();
+        let result = self.question(data).map(|(result, _)| result);
         let mut host = WorldHost::new(data, &mut self.world);
         let mut engine = Engine {
             script: &data.script,
@@ -1804,7 +1805,7 @@ impl Game {
             host: &mut host,
         };
 
-        let result = match &mut self.state {
+        let step = match &mut self.state {
             SceneState::Dialogue(dialogue) => {
                 let reply = reply.map(i32::from);
                 let step = dialogue.finish_segment(&mut engine, &data.font, &ship_name, reply);
@@ -1814,11 +1815,17 @@ impl Game {
                 }
                 step
             }
-            _ => engine.run_commands().and_then(|()| engine.choose_next()),
+            // A script that was started by hand can ask something in any scene.
+            _ => engine
+                .run_commands()
+                .and_then(|()| match (result, reply) {
+                    (Some(result), Some(reply)) => engine.write(result, reply.into()),
+                    _ => Ok(()),
+                })
+                .and_then(|()| engine.choose_next()),
         };
 
-        result
-            .map_err(|fault| self.activity = Activity::Fault(fault))
+        step.map_err(|fault| self.activity = Activity::Fault(fault))
             .ok()
     }
 
