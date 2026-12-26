@@ -1,0 +1,65 @@
+# The source of the scripts
+
+`perihelion-tool` turns the game's script file, `/data/Event/SpaceShip.scx`, into text files that
+can be read, annotated, and changed, and turns those into a script file again:
+
+```
+perihelion-tool --rom ROM decompile DIRECTORY [--replace]
+perihelion-tool --rom ROM compile DIRECTORY [--output FILE]
+```
+
+`compile` says whether the result is the file of the game, or where the first difference is.
+`decompile` compiles what it wrote before it writes any file, and fails if a byte differs.
+
+The files are extracted game data. They belong into a repository of their own, without a remote:
+`script-source/` in this directory, which git ignores here.
+
+## Files
+
+- `scripts/KIND/NAME-NUMBER.txt`: one script each. Only the number in the file's first line counts;
+  files can be renamed and moved inside of `scripts/`.
+- `variables.txt`: number, kind, name, and first value of each variable. To rename a variable, add
+  the developers' label in quotes at the end of its line, and replace the name in all scripts.
+- `cutscenes.txt`, `characters.txt`, `sounds.txt`, `music.txt`: the developers' notes.
+
+`//` starts a comment anywhere. The compiler ignores comments, empty lines, and indentation.
+
+## Notation
+
+| Source | Meaning |
+|---|---|
+| `+5:` | Segment 5 of the script starts. Every number up to the last one has to be there once |
+| `+5 [21]:` | The places of its branches in the record, if they are not the usual ones. Branches with tests come first, then the last one. The game does not care which places are free |
+| `if A == 1 or B == 2 {` | Two branches that lead to the same place. `\|\|` and `&&` join comparisons inside of one branch, of which there can be three |
+| `unless A == 1 {` | The test leads past the block. `if A != 1` would be another test in the script file |
+| `check A == 1` | A test that leads where the segment goes anyway |
+| `loop {`, `break`, `continue` | As usual |
+| `go to +5`, `stop` | Goes on at a segment; ends the script until the scene runs it again |
+| `call 0x0e7`, `return`, `leave for 8` | Runs another script first; ends this one; leaves for a scene |
+| `ignored …` | Something in the record that the game does not look at |
+| `Yuri (0, 89):` | Who speaks: the place of the portrait (2 for none) and the character. The name is only for readers |
+| `> text` | A line of text. `▼` waits for the player, `\` at the end leaves out the new line, `␣` is a space at the end |
+| `* text` | An option of the `choose` before it |
+| `{colour 2}`, `{A}` | Codes and values inside of text |
+| `;` | The end of a part that the game loads on its own |
+| `event 37: …`, `code "…"` | Commands without a notation of their own |
+
+A segment goes on at what stands after it, so moving a segment changes where others lead.
+
+## How it works
+
+The crate is `crates/decomp`. `file.rs` holds the contents of a script file without its layout, which
+can be derived: texts and conditions follow each other in the order of their use, and the last
+segment is an empty one that marks the end. `notation.rs` has one list of commands for both
+directions. `writer.rs` puts the segments into blocks with `structure` of the script crate, and
+`resolve.rs` finds the branches from the blocks again.
+
+The number at 0x28 of the header is always written as 0x7e, as its purpose is unknown.
+
+## How it was checked
+
+- The file of the game comes back byte for byte, all 5,676,921 of them.
+- So do 24 variants of it in which 5%, 30%, or all of the branches lead to random segments
+  (`tools/source_variants.py`).
+
+Changed scripts have not been run in the original yet.

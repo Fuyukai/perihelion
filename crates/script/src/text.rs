@@ -237,7 +237,7 @@ impl TextPart {
 }
 
 /// Converts the second byte of a dialogue glyph to the character it depicts.
-const fn glyph_character(glyph: u8) -> char {
+pub const fn glyph_character(glyph: u8) -> char {
     match glyph {
         0x01 => ' ',
         0x03..=0x15 if glyph % 2 == 1 => (b'0' + (glyph - 0x03) / 2) as char,

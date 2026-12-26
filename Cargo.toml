@@ -10,6 +10,7 @@ license = "GPL-3.0-only"
 
 [workspace.dependencies]
 perihelion-debugger = { path = "crates/debugger" }
+perihelion-decomp = { path = "crates/decomp" }
 perihelion-film = { path = "crates/film" }
 perihelion-fixed = { path = "crates/fixed" }
 perihelion-game = { path = "crates/game" }

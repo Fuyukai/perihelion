@@ -104,7 +104,7 @@ fn ends_with_choice(parts: &[TextPart]) -> bool {
 
 impl Segment {
     /// Lists where the segment can go. What follows if no condition holds comes last.
-    fn ways(&self) -> Vec<Way> {
+    pub fn ways(&self) -> Vec<Way> {
         if !self.transfer.reaches_branches() {
             return Vec::new();
         }

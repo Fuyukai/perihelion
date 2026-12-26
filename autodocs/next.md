@@ -152,6 +152,17 @@ There is a software renderer with the accuracy of the DS, compared pixel for pix
 its own size. The option "Sharp" draws larger with the graphics card. See [sharpness.md](sharpness.md). Every scene moves as
 smoothly as the display can show it. See [smoothness.md](smoothness.md).
 
+## The source of the scripts
+
+The owner wants the scripts as files to annotate and compile again, and to fix script bugs at most. The
+game's text stays as it is, apart from typos. Agreed on 2026-12-26, in this order:
+
+1. **Exact round trip.** Done. See [script-source.md](script-source.md).
+2. **Annotations.** Own names for variables, and names for their values, such as 2 for "owned" in `ISB_HOLD`. The
+   debugger should show them, and comments, too.
+3. **Changes.** Run changed scripts in our engine and in the original. New segments come last, as saves
+   and the program might refer to segments by number.
+
 ## After that
 
 Every scene of the game for one player runs. The options that change pictures are in the window.

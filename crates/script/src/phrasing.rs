@@ -212,7 +212,7 @@ impl Phrasing {
     }
 
     /// Returns the names of what a command refers to by numbers.
-    pub(crate) fn names_in(&self, script: &Script, command: &Command) -> Option<String> {
+    pub fn names_in(&self, script: &Script, command: &Command) -> Option<String> {
         let names = match *command {
             Command::Assign { target, value } => [self.value_name(script, target, value), None],
             Command::ReadTable { table, row, .. } => {
@@ -249,36 +249,8 @@ impl Phrasing {
     }
 
     /// Describes a condition.
-    ///
-    /// Each comparison can decide it at once, so whatever follows an "and" belongs together.
     pub fn condition(&self, condition: &Condition) -> String {
-        let mut text = String::new();
-        let mut open = 0;
-
-        for (position, comparison) in condition.comparisons.iter().enumerate() {
-            let after = condition.comparisons.get(position + 1);
-            let groups =
-                comparison.join == Join::And && after.is_some_and(|next| next.join == Join::Or);
-            text.push_str(&format!(
-                "{} {} {}",
-                self.operand(comparison.left),
-                comparison.relation.symbol(),
-                self.operand(comparison.right)
-            ));
-            text.push_str(match comparison.join {
-                Join::Last => "",
-                Join::Or => " || ",
-                Join::And => " && ",
-                Join::Discard => " (ignored), ",
-            });
-            if groups {
-                text.push('(');
-                open += 1;
-            }
-        }
-
-        text.push_str(&")".repeat(open));
-        text
+        condition.describe(|operand| self.operand(operand))
     }
 
     /// Describes a command.
@@ -398,6 +370,41 @@ impl Phrasing {
                 .get(id)
                 .map_or_else(|| format!("variable_{id}"), str::to_owned),
         }
+    }
+}
+
+impl Condition {
+    /// Describes the condition, with a name for each operand.
+    ///
+    /// Each comparison can decide it at once, so whatever follows an "and" belongs together.
+    pub fn describe(&self, name: impl Fn(Operand) -> String) -> String {
+        let mut text = String::new();
+        let mut open = 0;
+
+        for (position, comparison) in self.comparisons.iter().enumerate() {
+            let after = self.comparisons.get(position + 1);
+            let groups =
+                comparison.join == Join::And && after.is_some_and(|next| next.join == Join::Or);
+            text.push_str(&format!(
+                "{} {} {}",
+                name(comparison.left),
+                comparison.relation.symbol(),
+                name(comparison.right)
+            ));
+            text.push_str(match comparison.join {
+                Join::Last => "",
+                Join::Or => " || ",
+                Join::And => " && ",
+                Join::Discard => " (ignored), ",
+            });
+            if groups {
+                text.push('(');
+                open += 1;
+            }
+        }
+
+        text.push_str(&")".repeat(open));
+        text
     }
 }
 

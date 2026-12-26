@@ -19,6 +19,16 @@ impl From<i32> for Operand {
     }
 }
 
+impl Operand {
+    /// Returns the number that stands for the operand in commands and conditions.
+    pub const fn encoded(self) -> i32 {
+        match self {
+            Self::Variable(id) => id as i32,
+            Self::Literal(value) => value.wrapping_neg().wrapping_sub(1),
+        }
+    }
+}
+
 /// An arithmetic operator in an assignment.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BinaryOp {
@@ -96,7 +106,7 @@ impl Table {
     ];
 
     /// Finds the table used by an event command, and whether it is written.
-    const fn from_event(event: i32) -> Option<(Self, bool)> {
+    pub const fn from_event(event: i32) -> Option<(Self, bool)> {
         let table = match event {
             11 | 12 => Self::BattleEvent,
             13 | 14 => Self::ModelWeapon,

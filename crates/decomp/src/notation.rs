@@ -1,0 +1,453 @@
+use std::collections::HashMap;
+
+use perihelion_script::{BinaryOp, Comparison, Condition, Join, Operand, Relation, Table};
+
+use crate::{
+    Variable,
+    tokens::{number, tokens},
+};
+
+/// How commands are written: their arguments on the left, and the source on the right.
+///
+/// `$` stands for a variable or a value, and `#` for a plain number. The first one that fits is
+/// used.
+const COMMANDS: &[(&str, &str)] = &[
+    ("w,$0,=,$1", "$0 = $1"),
+    ("c,3,#0", "hide portrait #0"),
+    ("c,4", "hide portraits"),
+    ("c,5", "clear speaker"),
+    ("c,6", "narrator"),
+    ("y,$0,$1", "choose $1 from $0:"),
+    ("b,0,#0", "cutscene 1 = #0"),
+    ("b,1,#0", "cutscene 1 = #0, without waiting"),
+    ("b,2,#0", "cutscene 0 = #0"),
+    ("b,3,#0", "cutscene 0 = #0, without waiting"),
+    ("s,0,#0", "play sound #0"),
+    ("s,2,#0", "stop sound #0"),
+    ("s,3,#0", "stop sound #0 over 20 frames"),
+    ("v,0,#0", "play recording #0"),
+    ("v,1,0", "stop recording"),
+    ("v,2,0", "stop recording, mode 2"),
+    ("m,0,#0", "play music #0"),
+    ("m,2,0", "stop music"),
+    ("m,3,0", "stop music over 20 frames"),
+    ("e,0,$0", "pause $0"),
+    ("e,1,$0", "pause $0, always"),
+    ("e,2,$0", "parameter 0 = $0"),
+    ("e,3,$0", "parameter 1 = $0"),
+    ("e,8,$0,$1", "shake $0, $1"),
+    ("e,29,$0,$1", "Party[$1] = Party[$0]"),
+    ("e,32,-1", "hide window"),
+    ("e,32,-2", "show window"),
+    ("e,32,$0", "show window if $0 == 1"),
+    ("e,38,$0,$1,$2,$3", "battle effect $0, $1, $2, $3"),
+    ("e,39,$0", "prepare enemies $0"),
+    ("e,46,$0,$1", "load area $1 if $0 == 0"),
+    ("e,51,$0,$1,$2,-1", "$1 = native $0[$2]"),
+    ("e,51,$0,$1,$2,$3", "$1 = native $0[$2, $3]"),
+    ("e,52,$0,$1,$2,$3", "write native $0: $1, $2, $3"),
+    ("e,55,$0,$1,$2,$3", "update unlocks $0, $1, $2, $3"),
+    ("e,59,$0,$1,$2", "pictures $0, $1, $2"),
+    ("e,60,-1", "ship picture"),
+    ("e,61,$0,$1", "recorded music $0, $1"),
+    ("e,62,$0", "play music numbered $0"),
+];
+
+/// How codes inside of text are written, between braces.
+const INLINE: &[(&str, &str)] = &[
+    ("f,00000,2,#0", "colour #0"),
+    ("e,9,$0", "$0"),
+    ("e,10,-1", "ship name"),
+    ("e,58,$0", "name of $0"),
+];
+
+const OPERATORS: [BinaryOp; 6] = [
+    BinaryOp::Add,
+    BinaryOp::Subtract,
+    BinaryOp::Multiply,
+    BinaryOp::Divide,
+    BinaryOp::Remainder,
+    BinaryOp::Percent,
+];
+const RELATIONS: [Relation; 6] = [
+    Relation::Equal,
+    Relation::NotEqual,
+    Relation::AtLeast,
+    Relation::AtMost,
+    Relation::Greater,
+    Relation::Less,
+];
+
+/// Translates commands and conditions between the script file and the source.
+pub struct Notation {
+    commands: Vec<Form>,
+    inline: Vec<Form>,
+    names: Vec<String>,
+    ids: HashMap<String, u16>,
+}
+
+/// One way to write a kind of command.
+struct Form {
+    code: Vec<String>,
+    text: String,
+}
+
+impl Form {
+    fn new(code: &str, text: &str) -> Self {
+        Self {
+            code: code.split(',').map(str::to_owned).collect(),
+            text: text.to_owned(),
+        }
+    }
+}
+
+impl Notation {
+    /// Uses the names of variables.
+    pub fn new(variables: &[Variable]) -> Self {
+        let forms = |list: &[(&str, &str)]| -> Vec<_> {
+            list.iter()
+                .map(|(code, text)| Form::new(code, text))
+                .collect()
+        };
+
+        let mut commands = Vec::new();
+        for op in OPERATORS {
+            let symbol = if op == BinaryOp::Percent {
+                "@"
+            } else {
+                op.symbol()
+            };
+            if op != BinaryOp::Percent {
+                let short = format!("$0 {symbol}= $1");
+                commands.push(Form::new(&format!("w,$0,=,$0,{symbol},$1"), &short));
+            }
+            let long = format!("$0 = $1 {} $2", op.symbol());
+            commands.push(Form::new(&format!("w,$0,=,$1,{symbol},$2"), &long));
+        }
+        for event in 0..64 {
+            let Some((table, is_write)) = Table::from_event(event) else {
+                continue;
+            };
+            let text = if is_write {
+                format!("{table:?}[$1][$2] = $0")
+            } else {
+                format!("$0 = {table:?}[$1][$2]")
+            };
+            commands.push(Form::new(&format!("e,{event},$0,$1,$2"), &text));
+        }
+        commands.extend(forms(COMMANDS));
+
+        let ids = variables
+            .iter()
+            .map(|variable| variable.name.clone())
+            .zip(0..);
+        Self {
+            commands,
+            inline: forms(INLINE),
+            names: variables
+                .iter()
+                .map(|variable| variable.name.clone())
+                .collect(),
+            ids: ids.collect(),
+        }
+    }
+
+    /// Writes a code that stands inside of text, if it can.
+    pub fn inline(&self, code: &str) -> Option<String> {
+        self.fill(&self.inline, code)
+    }
+
+    /// Writes a command.
+    pub fn command(&self, code: &[u8]) -> String {
+        let text = str::from_utf8(code).ok();
+        let command = text.and_then(|code| self.fill(&self.commands, code));
+        command
+            .or_else(|| self.event(text?))
+            .unwrap_or_else(|| format!("code \"{}\"", code.escape_ascii()))
+    }
+
+    fn fill(&self, forms: &[Form], code: &str) -> Option<String> {
+        let arguments: Vec<_> = code.split(',').collect();
+        forms
+            .iter()
+            .find_map(|form| self.fill_form(form, &arguments))
+    }
+
+    fn fill_form(&self, form: &Form, arguments: &[&str]) -> Option<String> {
+        if form.code.len() != arguments.len() {
+            return None;
+        }
+
+        let mut found: Vec<(&str, &str)> = Vec::new();
+        for (part, argument) in form.code.iter().zip(arguments) {
+            if !part.starts_with(['$', '#']) {
+                if part != argument {
+                    return None;
+                }
+                continue;
+            }
+            if found
+                .iter()
+                .any(|(name, before)| name == part && before != argument)
+            {
+                return None;
+            }
+            found.push((part, argument));
+        }
+
+        let mut text = form.text.clone();
+        for (part, argument) in found {
+            let value = if part.starts_with('$') {
+                self.argument(argument)?
+            } else {
+                plain(argument)?.to_string()
+            };
+            text = text.replace(part, &value);
+        }
+        Some(text)
+    }
+
+    /// Writes an event whose purpose is unknown.
+    fn event(&self, code: &str) -> Option<String> {
+        let mut arguments = code.strip_prefix("e,")?.split(',');
+        let event = plain(arguments.next()?)?;
+        let values: Option<Vec<_>> = arguments.map(|argument| self.argument(argument)).collect();
+        Some(format!("event {event}: {}", values?.join(", ")))
+    }
+
+    fn argument(&self, argument: &str) -> Option<String> {
+        let operand = Operand::from(plain(argument)?);
+        match operand {
+            Operand::Variable(id) => self.names.get(usize::from(id)).cloned(),
+            Operand::Literal(value) => u16::try_from(value).ok().map(|value| value.to_string()),
+        }
+    }
+
+    /// Reads a code that stands inside of text.
+    pub fn read_inline(&self, text: &str) -> Result<String, String> {
+        self.read_form(&self.inline, &tokens(text))
+            .unwrap_or_else(|| Err(format!("nothing in text is written as {{{text}}}")))
+    }
+
+    /// Reads a command.
+    pub fn read_command(&self, text: &str) -> Result<Vec<u8>, String> {
+        if let Some(code) = text.strip_prefix("code ") {
+            return unescape(code).ok_or_else(|| "this code has a mistake".to_owned());
+        }
+
+        let words = tokens(text);
+        if let ["event", event, ":", values @ ..] = words.as_slice() {
+            let values: Vec<_> = values.iter().filter(|word| **word != ",").collect();
+            let mut code = format!("e,{event}");
+            for value in values {
+                code.push_str(&format!(",{}", self.operand(value)?.encoded()));
+            }
+            return Ok(code.into_bytes());
+        }
+
+        self.read_form(&self.commands, &words)
+            .unwrap_or_else(|| Err(format!("there is no command “{text}”")))
+            .map(String::into_bytes)
+    }
+
+    fn read_form(&self, forms: &[Form], words: &[&str]) -> Option<Result<String, String>> {
+        let found = forms
+            .iter()
+            .find_map(|form| Some((form, matches(&tokens(&form.text), words)?)));
+        let (form, found) = found?;
+
+        let arguments = form.code.iter().map(|part| {
+            let Some((_, word)) = found.iter().find(|(name, _)| name == part) else {
+                return Ok(part.clone());
+            };
+            if part.starts_with('$') {
+                return Ok(self.operand(word)?.encoded().to_string());
+            }
+            let value = plain(word).ok_or_else(|| format!("{word} should be a number"))?;
+            Ok(value.to_string())
+        });
+        let arguments: Result<Vec<_>, String> = arguments.collect();
+        Some(arguments.map(|arguments| arguments.join(",")))
+    }
+
+    fn operand(&self, word: &str) -> Result<Operand, String> {
+        if let Some(value) = number(word) {
+            return Ok(Operand::Literal(value.into()));
+        }
+        let id = self.ids.get(word).copied();
+        id.map(Operand::Variable)
+            .ok_or_else(|| format!("there is no variable or value {word}"))
+    }
+
+    /// Writes a condition.
+    pub fn condition(&self, condition: &Condition) -> String {
+        condition.describe(|operand| match operand {
+            Operand::Variable(id) => self.names[usize::from(id)].clone(),
+            Operand::Literal(value) => value.to_string(),
+        })
+    }
+
+    /// Writes several conditions, of which one has to hold.
+    pub fn conditions(&self, conditions: &[&Condition]) -> String {
+        let is_single = conditions.len() == 1;
+        let texts = conditions.iter().map(|condition| {
+            let text = self.condition(condition);
+            if is_single || condition.comparisons.len() == 1 {
+                text
+            } else {
+                format!("({text})")
+            }
+        });
+        texts.collect::<Vec<_>>().join(" or ")
+    }
+
+    /// Reads several conditions, of which one has to hold.
+    pub fn read_conditions(&self, text: &str) -> Result<Vec<Condition>, String> {
+        let words = tokens(text);
+        let parts = words.split(|word| *word == "or");
+        parts.map(|words| self.read_condition(words)).collect()
+    }
+
+    fn read_condition(&self, words: &[&str]) -> Result<Condition, String> {
+        let plain: Vec<_> = words
+            .iter()
+            .copied()
+            .filter(|word| !matches!(*word, "(" | ")"))
+            .collect();
+
+        let mut comparisons = Vec::new();
+        for part in plain.chunks(4) {
+            let (Some([left, relation, right]), join) = (part.first_chunk(), part.get(3)) else {
+                return Err("this test is incomplete".to_owned());
+            };
+            let known = RELATIONS
+                .into_iter()
+                .find(|known| known.symbol() == *relation);
+            comparisons.push(Comparison {
+                left: self.operand(left)?,
+                relation: known.ok_or_else(|| format!("{relation} does not compare anything"))?,
+                right: self.operand(right)?,
+                join: match join {
+                    None => Join::Last,
+                    Some(&"||") => Join::Or,
+                    Some(&"&&") => Join::And,
+                    Some(other) => return Err(format!("{other} does not join two tests")),
+                },
+            });
+        }
+        if !matches!(comparisons.last(), Some(last) if last.join == Join::Last) {
+            return Err("this test is incomplete".to_owned());
+        }
+        if comparisons.len() > 3 {
+            return Err("a test has at most three comparisons".to_owned());
+        }
+
+        // The game goes from left to right, so brackets cannot stand just anywhere.
+        let condition = Condition { comparisons };
+        let meant = self.condition(&condition);
+        let expected = tokens(&meant);
+        let inner = words
+            .strip_prefix(&["("])
+            .and_then(|words| words.strip_suffix(&[")"]));
+        if words != expected && inner != Some(expected.as_slice()) && plain.len() != words.len() {
+            return Err(format!("the game can only test this as {meant}"));
+        }
+        if plain.len() == words.len() && expected.contains(&"(") {
+            return Err(format!("this needs brackets: {meant}"));
+        }
+        Ok(condition)
+    }
+}
+
+/// Reads a number that is written in the shortest way.
+fn plain(text: &str) -> Option<i32> {
+    let value: i32 = text.parse().ok()?;
+    (value.to_string() == text).then_some(value)
+}
+
+/// Finds what stands in the open places of a form.
+fn matches<'line>(form: &[&str], words: &[&'line str]) -> Option<Vec<(String, &'line str)>> {
+    if form.len() != words.len() {
+        return None;
+    }
+
+    let mut found = Vec::new();
+    for (part, word) in form.iter().zip(words) {
+        if part.starts_with(['$', '#']) {
+            if !word.starts_with(|first: char| first.is_ascii_alphanumeric() || first == '-') {
+                return None;
+            }
+            found.push(((*part).to_owned(), *word));
+        } else if part != word {
+            return None;
+        }
+    }
+    Some(found)
+}
+
+/// Reads bytes between quotation marks.
+fn unescape(text: &str) -> Option<Vec<u8>> {
+    let mut rest = text.trim().strip_prefix('"')?.strip_suffix('"')?;
+    let mut bytes = Vec::new();
+    while let Some(first) = rest.chars().next() {
+        if let Some(digits) = rest.strip_prefix("\\x") {
+            bytes.push(u8::from_str_radix(digits.get(..2)?, 16).ok()?);
+            rest = &digits[2..];
+            continue;
+        }
+        bytes.push(
+            u8::try_from(first)
+                .ok()
+                .filter(|byte| byte.is_ascii() && *byte != b'\\')?,
+        );
+        rest = &rest[1..];
+    }
+    Some(bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use perihelion_script::VariableKind;
+
+    use super::*;
+
+    fn notation() -> Notation {
+        Notation::new(&["A", "B", "C"].map(|name| Variable {
+            name: name.to_owned(),
+            label: String::new(),
+            kind: VariableKind::Number,
+            value: 0,
+        }))
+    }
+
+    #[test]
+    fn brackets_follow_the_order_of_the_game() {
+        let notation = notation();
+        let read = |text| notation.read_conditions(text);
+
+        assert_eq!(
+            read("(A == 1 && (B == 1 || C == 1)) or A < 2")
+                .unwrap()
+                .len(),
+            2
+        );
+        assert!(read("(A == 1 && B == 1) || C == 1").is_err());
+        assert!(read("A == 1 && B == 1 || C == 1").is_err());
+        assert!(read("A == 1 &&").is_err());
+    }
+
+    #[test]
+    fn odd_codes_survive() {
+        let notation = notation();
+        for code in [
+            &b"f,00000,2,\x81\x68"[..],
+            b"e,0,-011",
+            b"e,37,2,-1",
+            b"w,0,=,1,+,0",
+            b"q",
+        ] {
+            let text = notation.command(code);
+            assert_eq!(notation.read_command(&text).unwrap(), code, "{text}");
+        }
+    }
+}

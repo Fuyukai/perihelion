@@ -37,5 +37,6 @@ pub use script::{
 };
 pub use source::{LineKind, Source, SourceLine};
 pub use state::{Random, ScriptState, Variable, VariableKind};
-pub use text::TextPart;
+pub use structure::{Arm, Block, Node, Way, structure};
+pub use text::{TextPart, glyph_character};
 pub use translations::Translations;

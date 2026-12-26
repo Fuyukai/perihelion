@@ -23,6 +23,7 @@ mod results;
 mod saves;
 mod ship_menu;
 mod sound;
+mod source;
 mod status;
 mod title;
 mod title_menu;
@@ -47,6 +48,9 @@ use perihelion_script::{
 };
 
 use crate::emulated::EmulatedHost;
+
+/// The file with the scripts.
+const SCRIPT: &str = "/data/Event/SpaceShip.scx";
 
 #[derive(Debug, Parser)]
 #[command(about)]
@@ -141,6 +145,22 @@ enum Action {
     Choices {
         /// Numbers of the segments with the choices, or none for all of them.
         segments: Vec<usize>,
+    },
+    /// Writes the source of all scripts into files.
+    Decompile {
+        /// Directory that receives the files.
+        directory: PathBuf,
+        /// Writes over files that are there already.
+        #[arg(long)]
+        replace: bool,
+    },
+    /// Makes a script file from its source, and compares it with the original.
+    Compile {
+        /// Directory with the files.
+        directory: PathBuf,
+        /// File that receives the script file.
+        #[arg(long)]
+        output: Option<PathBuf>,
     },
     /// Prints where scripts set, test, and read variables, with one place on each line.
     Uses {
@@ -274,7 +294,7 @@ enum Action {
 fn main() -> Result<(), Box<dyn Error>> {
     let arguments = Arguments::parse();
     let rom = Rom::open(&arguments.rom)?;
-    let script = Script::parse(rom.file("/data/Event/SpaceShip.scx")?.to_vec())?;
+    let script = Script::parse(rom.file(SCRIPT)?.to_vec())?;
     let names = VariableNames::parse(rom.file("/data/Event/SpaceShip.h")?);
 
     match arguments.action {
@@ -290,6 +310,14 @@ fn main() -> Result<(), Box<dyn Error>> {
                     None => println!("{}", Listing::new(&script, &phrasing, group)),
                 }
             }
+        }
+        Action::Decompile { directory, replace } => {
+            let phrasing = phrasing(&rom, &script, names)?;
+            let file = rom.file(SCRIPT)?;
+            source::write(file, &script, &phrasing, &directory, replace)?;
+        }
+        Action::Compile { directory, output } => {
+            source::build(rom.file(SCRIPT)?, &directory, output.as_deref())?;
         }
         Action::Uses { names: wanted } => print_uses(&script, &names, &wanted),
         Action::Dialogue {

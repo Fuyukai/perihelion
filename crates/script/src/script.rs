@@ -414,7 +414,21 @@ impl Condition {
         })
     }
 
-    fn parse(record: &[u8; CONDITION_SIZE]) -> Self {
+    /// Writes the condition the way a script file holds it.
+    pub fn encode(&self) -> [u8; CONDITION_SIZE] {
+        let mut record = [0; CONDITION_SIZE];
+        for (row, comparison) in self.comparisons.iter().enumerate() {
+            for (side, operand) in [comparison.left, comparison.right].into_iter().enumerate() {
+                let at = row * 4 + side * 2;
+                record[at..at + 2].copy_from_slice(&(operand.encoded() as u16).to_le_bytes());
+            }
+            record[0x0c + row] = comparison.relation as u8 | (comparison.join as u8) << 4;
+        }
+        record
+    }
+
+    /// Reads a condition of a script file.
+    pub fn parse(record: &[u8; CONDITION_SIZE]) -> Self {
         let mut comparisons = Vec::with_capacity(3);
 
         for row in 0..3 {

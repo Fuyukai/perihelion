@@ -3,3 +3,4 @@ target/
 *.ml[0-9]
 __pycache__/
 *.sav
+/script-source/

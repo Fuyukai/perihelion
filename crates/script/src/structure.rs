@@ -4,41 +4,54 @@ use std::collections::BTreeSet;
 
 /// What the shape of a group depends on, for one segment.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct Node {
+pub struct Node {
     /// Where it can go. The last way is taken if none of the others is.
-    pub(crate) ways: Vec<Way>,
+    pub ways: Vec<Way>,
     /// Whether it only ends the script, so that it can be repeated wherever something leads to it.
-    pub(crate) is_brief: bool,
+    pub is_brief: bool,
     /// Whether the player's choice decides where it goes.
-    pub(crate) is_choice: bool,
+    pub is_choice: bool,
 }
 
 /// One way onward from a segment.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Way {
+pub struct Way {
     /// Positions of the branches that lead there, which follow each other.
-    pub(crate) branches: Vec<usize>,
+    pub branches: Vec<usize>,
     /// Position of the next segment in the group, or nothing if the script stops.
-    pub(crate) target: Option<usize>,
+    pub target: Option<usize>,
 }
 
 /// A part of a structured script.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Block {
+pub enum Block {
     /// What a segment does, without where it goes.
     Segment(usize),
     /// A decision of a segment.
     If {
+        /** The segment. */
         owner: usize,
+        /** What follows the ways that a test decides. */
         arms: Vec<Arm>,
+        /** What follows if no arm runs. */
         otherwise: Vec<Self>,
     },
     /// What follows each option of the choice in a segment.
-    Choose { owner: usize, arms: Vec<Arm> },
+    Choose {
+        /** The segment. */
+        owner: usize,
+        /** What follows each way. */
+        arms: Vec<Arm>,
+    },
     /// Something that starts again at its end.
     Loop(Vec<Self>),
     /// Goes on at a segment that stands somewhere else.
-    Go { owner: usize, target: usize },
+    Go {
+        /** The segment that leads there. */
+        owner: usize,
+        /** The segment that runs next. */
+        target: usize,
+    },
     /// Leaves the innermost loop.
     Break(usize),
     /// Starts the innermost loop again.
@@ -49,18 +62,19 @@ pub(crate) enum Block {
 
 /// What follows one way.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Arm {
+pub struct Arm {
     /// Position of the way.
-    pub(crate) way: usize,
+    pub way: usize,
     /// Whether this is for when the way is not taken.
-    pub(crate) is_negated: bool,
-    pub(crate) body: Vec<Block>,
+    pub is_negated: bool,
+    /// What runs.
+    pub body: Vec<Block>,
 }
 
 /// Puts the segments of a group into blocks. Each block follows the one before if nothing else is said.
 ///
 /// Every segment is there once, apart from brief ones.
-pub(crate) fn structure(nodes: &[Node]) -> Vec<Block> {
+pub fn structure(nodes: &[Node]) -> Vec<Block> {
     let shape = Shape::new(nodes);
     let context = Context {
         next: None,
