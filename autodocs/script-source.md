@@ -93,7 +93,9 @@ are there stay. It drops the decompiler's note beside those jumps, which says th
 change runs one of the commands above, which the page shows with what it printed, so anything it does can be typed or
 put into a script as well. It loads again when files have changed meanwhile, unless something is not saved.
 
-- Left: variables, the most used first, or scripts. The filter finds guesses, and variables without an own name.
+- Left: variables, the most used first, or scripts by their folders. The filter finds guesses, and variables without an own
+  name. Files can move to other folders inside of `scripts/`, as `compile` only goes by the numbers in them. The list and
+  the chains go by the folders.
 - Middle: a script. Click a name to see its notes, a `call` or `go to` to follow it (Back returns), and
   a line's number to write a comment above it. The buttons beside the line under the pointer do that and write labels.
 - Right: a variable's name, description, and values, with how often scripts set or check each, and all its uses.

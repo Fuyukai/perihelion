@@ -36,6 +36,7 @@ main h1 { display: flex; align-items: baseline; gap: 10px; white-space: nowrap }
 .tools button { font: 12px/1.3 system-ui, sans-serif; padding: 2px 8px; background: var(--pane) } .mine { color: var(--go); font: italic 14px/1.5 system-ui, sans-serif; cursor: pointer }
 .name { color: inherit; text-decoration: underline dotted var(--dim); text-underline-offset: 3px } .name:hover { color: var(--link) } .name.on { background: var(--gobg); outline: 1px solid var(--go) }
 .fold { font: 12px system-ui, sans-serif; margin-left: 10px } .block .block { border-left: 3px solid var(--line) }.head { position: sticky; top: 45px; z-index: 1; background: var(--bg); border: solid var(--line); border-width: 1px 0; padding: 3px 20px; font-size: 14px; display: flex; gap: 12px }
+.entry.group { padding: 5px 8px } .entry.inside { padding-left: 26px }
 .entry.off { opacity: .4 } [hidden] { display: none !important }
 .branch { position: absolute; left: 45px; width: 14px; text-align: center; color: var(--dim); user-select: none } .branch::before { content: '▾'; font-size: 17px; line-height: 1 } .closed > .branch::before { content: '▸' } .branch:hover { color: var(--go) }
 .more { display: none; font: 12px system-ui, sans-serif; margin-left: 10px } .closed .more { display: inline }
@@ -79,6 +80,9 @@ let writing = null, naming = null;
 const unfolded = new Set();
 /* The branches whose lines are hidden, as script:number. The number counts branches, so that comments do not move it. */
 const closed = new Set();
+/* The folders whose scripts are in the list, and how many scripts each has. */
+const opened = new Set();
+let sizes = new Map();
 
 /* Splits a line into what it says and the comment at its end. */
 function split(line) {
@@ -140,7 +144,7 @@ function readScripts() {
       segments.set(+start[2], { line: at + 1, label: start[3] });
       if (start[3]) labels.set(start[3], +start[2]);
     });
-    scripts.set(+id, { id: +id, number: id, path, title, about, lines, segments, labels, calls, branches, callers: new Map(), group: path.split('/')[1] });
+    scripts.set(+id, { id: +id, number: id, path, title, about, lines, segments, labels, calls, branches, callers: new Map(), group: path.split('/').slice(1, -1).join('/') });
     lines.forEach((line, at) => {
       if (!/[A-Z]/.test(line)) return;
       const [content] = split(line);
@@ -164,6 +168,7 @@ function readScripts() {
       }
     });
   }
+  sizes = new Map([...Map.groupBy(scripts.values(), known => known.group)].map(([group, members]) => [group, members.length]));
   for (const known of scripts.values()) for (const { to, line } of known.calls) {
     const callers = scripts.get(to)?.callers;
     if (callers && !callers.has(known.id)) callers.set(known.id, line);
@@ -266,7 +271,7 @@ function entries() {
   const words = $('search').value.toLowerCase().split(/\s+/).filter(Boolean);
   const passes = FILTERS[shown][$('filter').value]?.[1] ?? (() => true);
   const has = text => words.every(word => text.toLowerCase().includes(word));
-  if (shown === 'scripts') return [...scripts.values()].filter(known => passes(known) && has(known.title + ' ' + known.number + ' ' + known.about)).sort((one, other) => one.title.localeCompare(other.title));
+  if (shown === 'scripts') return [...scripts.values()].filter(known => passes(known) && has(known.title + ' ' + known.number + ' ' + known.about)).sort((one, other) => one.title.localeCompare(other.title, 'en', { numeric: true }));
   return variables.filter(known => passes(known) && has(known.name + ' ' + known.original + ' ' + known.about)).sort((one, other) => other.uses.length - one.uses.length);
 }
 
@@ -276,10 +281,41 @@ function drawList() {
   if (shown === 'chain') { drawChain(); return }
   $('search').placeholder = 'Search  ( / )';
   const found = entries();
-  $('list').innerHTML = found.slice(0, 600).map(known => shown === 'scripts'
-    ? '<button class="entry' + (known.id === script ? ' on' : '') + '" data-script="' + known.id + '" title="' + escape(known.path) + '">' + escape(known.title) + '<small>' + known.number + (known.about ? ' · ' + escape(plainNote(known.about)) : '') + '</small></button>'
-    : '<button class="entry' + (known.name === variable ? ' on' : '') + '" data-variable="' + known.name + '"><code' + (known.about.startsWith(GUESS) ? ' class="guess"' : '') + '>' + known.name + '</code><small>' + plural(known.uses.length, 'use') + (known.about ? ' · ' + escape(known.about) : '') + '</small></button>').join('')
+  if (shown === 'scripts') { drawGroups(found); return }
+  $('list').innerHTML = found.slice(0, 600).map(known => '<button class="entry' + (known.name === variable ? ' on' : '') + '" data-variable="' + known.name + '"><code' + (known.about.startsWith(GUESS) ? ' class="guess"' : '') + '>' + known.name + '</code><small>' + plural(known.uses.length, 'use') + (known.about ? ' · ' + escape(known.about) : '') + '</small></button>').join('')
     + '<p class="dim">' + (found.length > 600 ? 'The first 600 of ' + found.length : found.length + ' found') + '</p>';
+}
+
+/* The scripts by their folders. A search opens all that have something to show. */
+function drawGroups(found) {
+  const isSearch = $('search').value.trim() !== '';
+  const groups = Map.groupBy(found, known => known.group);
+  const entry = (known, prefix) => '<button class="entry' + (known.id === script ? ' on' : '') + (prefix === null ? '' : ' inside') + '" data-script="' + known.id + '" title="' + escape(known.path) + '">' + escape(prefix && known.title.startsWith(prefix) ? known.title.slice(prefix.length) : known.title) + '<small>' + known.number + (known.about ? ' · ' + escape(plainNote(known.about)) : '') + '</small></button>';
+
+  const rows = [...groups].map(([group, members]) => {
+    if (sizes.get(group) === 1) return { name: members[0].title, text: entry(members[0], null) };
+    const name = nameOf(group, members), isOpen = isSearch || opened.has(group);
+    const described = members.filter(known => known.about).length;
+    const head = '<button class="entry group" data-group="' + escape(group) + '" aria-expanded="' + isOpen + '"><span class="dim">' + (isOpen ? '▾' : '▸') + '</span> ' + escape(name) + ' <span class="dim">' + members.length + (described ? ', ' + described + ' described' : '') + '</span></button>';
+    return { name, text: head + (isOpen ? members.map(known => entry(known, name + ' / ')).join('') : '') };
+  });
+  $('list').innerHTML = rows.sort((one, other) => one.name.localeCompare(other.name)).map(row => row.text).join('') + '<p class="dim">' + found.length + ' found</p>';
+}
+
+/* The name of a folder: as the titles in it start, or else its own. */
+function nameOf(group, members) {
+  if (!group) return 'Without a folder';
+  const starts = members.map(known => known.title.split(' / ')[0]);
+  const start = starts.find(start => start.toLowerCase().replace(/[^a-z0-9]+/g, '-') === group);
+  return start ?? (group[0].toUpperCase() + group.slice(1).replaceAll('-', ' '));
+}
+
+/* Opens the folder of the open script, and shows it in the list. */
+function showEntry() {
+  if (script === null) return;
+  opened.add(scripts.get(script).group);
+  drawList();
+  $('list').querySelector('.entry.on')?.scrollIntoView({ block: 'nearest' });
 }
 
 /* The scripts around the open one. A number in the search finds the ones that test for it. */
@@ -782,7 +818,7 @@ function openScript(id, at) {
     script = id;
     main.scrollTop = 0;
     history.pushState(null, '', hash(at));
-    drawList();
+    showEntry();
     drawScript(at);
   } else if (!isWritten()) drawScript(at);
 }
@@ -810,18 +846,20 @@ function restore() {
   const path = wanted.get('p') ?? '';
   const parts = path.split('-');
   if (path) parts.forEach((_, at) => unfolded.add(parts.slice(0, at + 1).join('-')));
-  drawList(); drawVariable(); drawScript(+wanted.get('l'), path);
+  drawList(); showEntry(); drawVariable(); drawScript(+wanted.get('l'), path);
 }
 
 addEventListener('click', event => {
-  const target = event.target.closest('[data-show], [data-variable], [data-script], [data-write], [data-copy], [data-describe], [data-name], [data-jump], [data-fold], [data-branch], [data-all], [data-save], #keep, #keep-label, #leave, #label_exits, #tidy, #compile');
+  const target = event.target.closest('[data-show], [data-group], [data-variable], [data-script], [data-write], [data-copy], [data-describe], [data-name], [data-jump], [data-fold], [data-branch], [data-all], [data-save], #keep, #keep-label, #leave, #label_exits, #tidy, #compile');
   if (!target || busy) return;
   const { show: kind, variable: wanted, script: id, at, write: number, name: named, jump: goal, fold: key, branch, all, copy, save } = target.dataset;
   const block = target.closest('[data-of]')?.dataset;
   const place = line => ({ path: block.path, of: +block.of, line: +line });
   const origin = id && block && target.closest('.line');
   if (origin) history.replaceState(null, '', hash(+origin.dataset.line, block.path));
-  if (kind) show(kind);
+  const { group } = target.dataset;
+  if (group !== undefined) { if (!opened.delete(group)) opened.add(group); drawList() }
+  else if (kind) show(kind);
   else if (wanted) openVariable(wanted);
   else if (copy) navigator.clipboard.writeText(copy).then(() => { $('log').textContent = 'Copied ' + copy + '. In a comment, it is a link to this segment.'; $('log').className = 'code dim' });
   else if (id && target.dataset.chain) follow(+id, at && +at);
