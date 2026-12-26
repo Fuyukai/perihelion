@@ -144,7 +144,7 @@ It matches the original in eight recordings. See [blueprints.md](blueprints.md).
 Music, effects, and recordings match the original, and so does when the scenes ask for them.
 See [sound.md](sound.md). Still open:
 
-- Scenes that do not run yet are silent, except for their music.
+- The scene for several players is silent, except for its music.
 
 ## Rendering
 
@@ -164,6 +164,11 @@ game's text stays as it is, apart from typos. Agreed on 2026-12-26, in this orde
 3. **Changes.** Not soon: the owner wants to understand every script first. Then, run changed scripts in our engine and in the original. New segments come last, as saves
    and the program might refer to segments by number.
 
+## The larger goal
+
+The owner plans a website with everything there is to know about the game, on which it can also be played. It comes after a
+first full playthrough.
+
 ## After that
 
 Every scene of the game for one player runs. The options that change pictures are in the window.
@@ -173,8 +178,7 @@ The game runs on the desktop or in a browser. See [browser.md](browser.md).
 
 Asked for by the owner on 2026-12-24. The estimates come from reading the code, not from trials.
 
-1. **A page without the program.** The game runs in a browser now, but the program serves it. See [browser.md](browser.md).
-   For a plain web server, the player would pick a ROM, which stays in the browser, and saves would go to its storage.
+1. **A page without the program.** Done. See [browser.md](browser.md).
 2. **Sharp pictures on monitors.** The monitor in NAVI and GAME, and the glints, are copies of a screen in the
    original's size. They could be copied from the sharp picture instead.
 

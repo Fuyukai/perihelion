@@ -26,7 +26,7 @@ very well and wants to understand everything in it, more than its developers did
 
 Later:
 
-- A page that works as one file without a server. It needs a way to pick the ROM, saves in the browser's storage, and the names built in.
+- A page that works without the program. Done: see [browser.md](browser.md).
 - A compiler for scripts, and the computer inside the script engine.
 
 ## What is known

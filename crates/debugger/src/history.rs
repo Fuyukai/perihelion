@@ -266,6 +266,12 @@ impl History {
         }
     }
 
+    /// Forgets everything that has happened. The game goes on from where it is.
+    pub fn forget(&mut self) {
+        self.records.drain(..self.records.len() - 1);
+        self.checkpoints = vec![self.now.clone()];
+    }
+
     /// Returns when something was last changed by hand, up to a moment.
     pub fn last_edit(&self, target: Target, position: usize) -> Option<usize> {
         (0..=position).rev().find(|at| {

@@ -7,6 +7,8 @@ mod browser;
 mod files;
 mod server;
 mod settings;
+#[cfg(feature = "browser")]
+mod site;
 mod storage;
 
 use std::{
@@ -55,10 +57,21 @@ struct Arguments {
     #[cfg(feature = "browser")]
     #[arg(long, conflicts_with = "headless")]
     browser: bool,
+    /// Write the game without its debugger to a directory, as a web page for any server, and do nothing else.
+    #[cfg(feature = "browser")]
+    #[arg(long, value_name = "DIRECTORY")]
+    export: Option<PathBuf>,
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
     let arguments = Arguments::parse();
+    #[cfg(feature = "browser")]
+    if let Some(directory) = arguments.export {
+        site::write(&directory)?;
+        println!("The page is in {}", directory.display());
+        return Ok(());
+    }
+
     let path = match arguments.rom {
         Some(path) => path,
         None => find_rom(Path::new("."))?.ok_or(
@@ -91,6 +104,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         settings: files.settings.settings().clone(),
         at_title: arguments.title,
         annotations: annotations::read(arguments.scripts, &data)?,
+        is_alone: false,
     };
 
     #[cfg(feature = "browser")]

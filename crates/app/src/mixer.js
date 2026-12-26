@@ -1,5 +1,5 @@
 /* Mixes the sound of the game on a thread of its own, so that a busy page does not interrupt it. */
-import load, { Sound } from '/player.js';
+import load, { Sound } from './player.js';
 
 let opened = null;
 

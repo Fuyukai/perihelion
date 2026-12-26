@@ -148,6 +148,8 @@ pub struct Session {
     pub lights_buttons: bool,
     /// Whether things can be touched wherever they are seen.
     pub widens_touch: bool,
+    /// Whether what has happened is forgotten after a while, for games that nobody looks into.
+    pub forgets: bool,
     pub(crate) playback: Playback,
     pub(crate) revision: u64,
     pub(crate) shown: Game,
@@ -181,6 +183,7 @@ impl Session {
             text_speed: TextSpeed::Original,
             lights_buttons: false,
             widens_touch: false,
+            forgets: false,
             playback: Playback::Unavailable,
             revision: 0,
             shown,
@@ -197,6 +200,7 @@ impl Session {
     /// Returns the screens that have to be drawn again: 0 is the lower one, and 1 the upper.
     pub fn frame(&mut self, input: Input) -> &'static [usize] {
         if self.playback == Playback::Running {
+            self.forget();
             return self.run(input);
         }
 
@@ -208,6 +212,18 @@ impl Session {
         self.showing = Showing::Still;
         self.revision += 1;
         &[0, 1]
+    }
+
+    /// Forgets what has happened, if it is time for that.
+    fn forget(&mut self) {
+        /// Records that can wait until then.
+        const MOST_RECORDS: usize = 1000;
+
+        let now = self.history.now();
+        if self.forgets && self.position == now && now > MOST_RECORDS {
+            self.history.forget();
+            self.position = 0;
+        }
     }
 
     /// Returns the game as it is to be shown.

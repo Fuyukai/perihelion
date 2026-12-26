@@ -23,6 +23,7 @@ Arguments go after it, such as `cargo browser --save FILE`.
 | Request | Purpose |
 |---|---|
 | `GET /` | The page, with `browser.html` in place of `<!-- player -->` |
+| `GET /play.js` | Starts the game and its sound. The page without a debugger uses it too |
 | `GET /player.js`, `GET /player.wasm` | The game |
 | `GET /mixer.js`, `GET /speaker.js` | The two threads for its sound |
 | `GET /rom`, `GET /save`, `GET /save/more`, `GET /start` | The ROM, the two files with saves, and the options |
@@ -43,6 +44,26 @@ Arguments go after it, such as `cargo browser --save FILE`.
 - The game is on the right. A button in the page's header moves it to the other side, and the browser remembers the side and the size.
 - A second tab refuses to start, since two games would replace each other's saves.
 - Keys belong to the game while it has the focus, and to the debugger otherwise. A click gives the focus.
+
+## The page without a debugger
+
+```text
+cargo export target/site    writes the page to a directory
+```
+
+The directory works on any web server, also below another page, as all its links are relative. The server has to send
+`.wasm` files as `application/wasm`, and needs https for the sound, unless it is at `localhost`. Nothing of the game is in it.
+
+- `site.rs` writes the files, and `site.html` is the page. The player chooses a ROM once. It stays in the browser, in the
+  database `perihelion` with the store `files`: `rom`, `saves` (the card, and what is beside it), and `settings`. Nothing is sent anywhere.
+- A ROM is only kept once the game has loaded from it.
+- Saves can be downloaded as `perihelion.sav` and `perihelion.sav.more`, and loaded from such files.
+  This is only offered before the game starts, so that nothing replaces the saves of a running game.
+- Screenshots are downloaded.
+- `Start::is_alone` makes the session forget what happened (`History::forget`) after every 1,000 records. Travelling
+  adds about 17 MB per minute otherwise, and a page can only have 4 GB.
+- On 2026-12-26 it was tried in Chromium from a plain server, in a directory below the root: a wrong file, choosing, reloading, a second
+  tab, loading, saving, and the files with saves, which came back byte for byte. Firefox, Safari, and touch screens have not been tried.
 
 ## Building
 

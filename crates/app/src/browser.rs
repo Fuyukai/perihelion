@@ -15,12 +15,14 @@ use crate::{
 
 /// What the debugger's page needs to show the game beside it.
 const PLAYER: &str = include_str!("browser.html");
+/// What starts the game on a page.
+pub const PLAY: &str = include_str!("play.js");
 /// The game, as `build.rs` prepared it.
-const SCRIPT: &str = include_str!(concat!(env!("OUT_DIR"), "/player.js"));
+pub const SCRIPT: &str = include_str!(concat!(env!("OUT_DIR"), "/player.js"));
 /// What plays the sound of the game: a worker, and a worklet that gives it to the device.
-const MIXER: &str = include_str!("mixer.js");
-const SPEAKER: &str = include_str!("speaker.js");
-const PROGRAM: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/player_bg.wasm"));
+pub const MIXER: &str = include_str!("mixer.js");
+pub const SPEAKER: &str = include_str!("speaker.js");
+pub const PROGRAM: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/player_bg.wasm"));
 
 const JAVASCRIPT: &str = "text/javascript; charset=utf-8";
 const WEBASSEMBLY: &str = "application/wasm";
@@ -36,6 +38,7 @@ pub fn serve(address: SocketAddr, rom: &Rom, mut files: Files, mut start: Start)
     listen(address, move |request| {
         match (request.method(), request.url()) {
             (Method::Get, "/") => reply(HTML, page.as_str()),
+            (Method::Get, "/play.js") => reply(JAVASCRIPT, PLAY),
             (Method::Get, "/player.js") => reply(JAVASCRIPT, SCRIPT),
             (Method::Get, "/mixer.js") => reply(JAVASCRIPT, MIXER),
             (Method::Get, "/speaker.js") => reply(JAVASCRIPT, SPEAKER),

@@ -1,2 +1,3 @@
 [alias]
 browser = "run --release --package perihelion --features browser -- --browser"
+export = "run --release --package perihelion --features browser -- --export"

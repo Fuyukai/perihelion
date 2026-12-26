@@ -22,6 +22,14 @@ cargo browser
 
 Then open <http://127.0.0.1:7270/>. This needs WebGL2, and shares saves and options with the window.
 
+To put the game on a website, without the debugger:
+
+```bash
+cargo export target/site
+```
+
+The directory works on any web server with https. Players choose their own ROM, which stays in their browser, and so do their saves.
+
 On Linux, both need the development files of ALSA (`alsa-lib` or `libasound2-dev`).
 
 The window takes these keys, and so does the page after a click on the game: Z is A, B is B, Enter is Start, Q is L, W or X is R, A is Y, the arrows are the
