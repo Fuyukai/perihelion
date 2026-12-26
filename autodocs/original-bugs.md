@@ -146,6 +146,16 @@ her alone.
 The open question is which values normal play leaves in that temporary before
 the visit. We have yet to establish a reliable way to lose or regain Franny here.
 
+### Sparring with Semias teaches you nothing
+
+**Interpreter.** In prison, accept the first sparring session with Semias Alastar.
+Semias praises the fight and the game announces “Yuri’s Combat skill increased
+by 1!” The skill stays where it was.
+
+We ran group `0x126`, segment 4738 through to its end. The only value that changed
+was `SF_OP_SYUBEIN`, which tracks your progress through the scene. No character
+record is written.
+
 ## Story, Fame and rewards
 
 ### Chapter 2 pirates can count as Chapter 7 transports
@@ -237,6 +247,64 @@ branch asks for the same things plus a chapter other than 3. The first branch
 always wins. We tried chapters 3 and 8. Both selected 14718, leaving 14717
 unreachable.
 
+### Marjeno’s relief fund checks your mileage instead of your wallet
+
+**Interpreter.** Side with Nova Nacio in Boyhood Chapter 8 and Paulo Marjeno may
+offer you a chance to chip in 1,000 G for relief supplies. Accept with empty
+pockets and you’re thanked for your payment and given **+50 Fame**.
+
+Group `0x297`, segment 10550 should test your money. It tests `PS_CN_DISTA`, the
+running count of distance travelled. The Kalymnos version of the offer, at
+segment 10551, checks money correctly.
+
+We supplied 0 G and a high distance count. The offer appeared, accepting it left
+us at 0 G and Fame went from 500 to 550. With 50,000 G and a low count, Marjeno
+never asked. That second case should be rare: it needs the counter to be less than
+1,000 past a multiple of 100,000.
+
+The offer comes up when you talk to friends in a tavern with Marjeno aboard
+(`SF_W_SHINKOU` 94–95), on roll 4 of 0–4, and only once.
+
+### Soneto’s spare parts are free when you’re broke
+
+**Interpreter.** Before the battle with Lugovalos, Brava Soneto may ask for money
+for spare parts. You can give her 2,000 G for **+50 Fame** or 500 G for **+30**.
+Neither choice checks what you have. With 100 G, the 2,000 G gift takes the 100
+and still earns the full 50.
+
+This is group `0x284`, segment 10271. There is no option to refuse, so letting a
+poor captain through may be intentional. Paying out the full reward is harder
+to explain.
+
+Two other payments skip the check too: a navigator’s information about Ochoa
+(group `0x25a`, 300 or 200 G) and Torlo’s food for the evacuees (segment 9585,
+2,000 G). We ran both with 0 G and the story carried on. Neither pays Fame, and
+they may be there to stop you getting stuck.
+
+### The Medic Organization turns down exactly 500 G
+
+**Interpreter.** Offer to donate 500 G while holding exactly 500 G and Yuri
+apologises for being short of funds. With 501 G the donation goes through.
+
+Group `0x230`, segment 8924 refuses a balance **at or below** 500. Other payment
+checks only refuse a balance below the price.
+
+### Voyage earnings never carry into the ten-thousands
+
+**Interpreter.** The game keeps your money in two halves: ten-thousands
+(`PC_MONEY_T`) and the rest (`PC_MONEY_D4`). On arrival, group `0x5e`, segment 1696
+adds your earnings, clears the pending amounts and then asks whether the **cleared
+amount** has reached 10,000. It should ask about your balance, so the carry never
+happens.
+
+Starting with 9,000 in the lower half and earning 5,000 left 14,000 there. You
+normally won’t notice, because the two halves still add up to the right total.
+The lower half stops at 32,767, though. Adding 9,000 to 30,000 lost 6,233 G.
+
+Other income and [battle](battle.md) results tidy the two halves, so you would
+need several voyages without either to lose anything. We supplied the balances
+and haven’t tried to build them up in play.
+
 ## Controls and menus
 
 ### Spaceport buttons light up on alternate passes
@@ -273,6 +341,16 @@ top of its range.
 
 **Recorded.** Empty a slot that held a weapon with a long name and the last
 letter can stay on screen.
+
+### “Leave” doesn’t always leave
+
+**Interpreter and read.** Some conversations in prison offer Talk and Leave, then
+start talking whichever you pick. The script jumps straight on without looking
+at your answer.
+
+We chose Leave at segment 4741, with Semias, and got the conversation anyway.
+The same pattern appears at segment 4746 (Semias), 11183 and 13072 (Franny
+Porolo) and 13215 (Gen Nadiy). We found those four by reading the scripts.
 
 ## Ships, maps and animation
 
