@@ -307,7 +307,7 @@ pub struct Vessel {
 pub struct Field {
     /// How far the player's fleet has come.
     pub player: i32,
-    /// How far its weapons reach.
+    /// How far its radar reaches.
     pub reach: i32,
     /// How far its fighters have come, if they are out.
     pub fighters: Option<i32>,

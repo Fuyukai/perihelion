@@ -1095,10 +1095,24 @@ impl<'session> Describer<'session> {
     }
 }
 
-/// Says how a battle is going.
-fn battle_text(battle: &Battle) -> String {
+/// Says what is going on in a battle.
+pub(crate) fn situation(battle: &Battle) -> String {
     if let Some(outcome) = battle.outcome {
         return format!("The battle has ended: {outcome:?}");
+    }
+
+    match battle.event {
+        Some(event) => format!("Shows event {}", event.kind),
+        None if battle.melee != Melee::None => "The crews fight".to_owned(),
+        None => "The fleets fight".to_owned(),
+    }
+}
+
+/// Says how a battle is going.
+fn battle_text(battle: &Battle) -> String {
+    let situation = situation(battle);
+    if battle.outcome.is_some() {
+        return situation;
     }
 
     let board = &battle.board;
@@ -1108,12 +1122,6 @@ fn battle_text(battle: &Battle) -> String {
         .flatten()
         .map(|vessel| vessel.health[0].to_string())
         .collect();
-    let situation = match battle.event {
-        Some(event) => format!("Shows event {}", event.kind),
-        None if battle.melee != Melee::None => "The crews fight".to_owned(),
-        None => "The fleets fight".to_owned(),
-    };
-
     format!(
         "{situation} · power {} of {} · durability {}",
         board.gauge[0],

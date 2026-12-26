@@ -64,6 +64,16 @@ body.state { grid-template-columns: 320px minmax(0, 1fr) 0 } body.state aside { 
 .fact.known { grid-template-columns: minmax(150px, 2fr) minmax(0, 2fr) 90px minmax(0, 3fr) }
 .cards { columns: 360px; column-gap: 12px }
 .card { break-inside: avoid; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--pane); padding: 8px 10px } .card .fact { grid-template-columns: 120px minmax(0, 1fr) } .card .fact:last-child { border: 0 }
+.field { position: relative; height: 74px; margin: 8px 0 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--pane) }
+.field > * { position: absolute; white-space: nowrap; font-size: 13px } .field .reach { height: 14px; opacity: .18; background: currentColor }
+.field .at { width: 10px; height: 14px; margin-left: -5px; border-radius: 3px; background: currentColor } .field .fighters { transform: scale(.7) rotate(45deg); width: 12px; height: 12px }
+.field .side0 { color: var(--link) } .field .side1 { color: var(--no) }
+.fleets { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 0 16px } .card.lost { opacity: .6 }
+.meter { margin: 0 6px 8px; font-size: 14px } .meter > div:first-child { display: flex; justify-content: space-between; gap: 10px } .meter.changed { background: var(--gobg) } .meter s { color: var(--dim) }
+.track { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden } .track div { height: 100%; background: var(--go) }
+.weapon { display: grid; grid-template-columns: minmax(0, 1fr) auto 80px; gap: 10px; margin: 0 6px; font-size: 13px } .weapon > :last-child { text-align: right }
+.odds { display: grid; grid-template-columns: 90px 70px minmax(0, 1fr) 44px; gap: 10px; align-items: center; margin: 2px 6px; font-size: 13px } .odds > :last-child { text-align: right }
+.card h4 { font-size: 13px; font-weight: 600; color: var(--dim); margin: 10px 6px 4px } .wait { margin: 0 6px; font-size: 14px }
 .card.ready { border-color: var(--go); background: var(--gobg) } .card h3 span { font-size: 13px }
 .card h3 { font-size: 15px; font-weight: 600; margin: 0 6px 6px }
 .card p { margin: 0 6px 8px; color: var(--dim) } .card p:empty { display: none }
@@ -119,6 +129,7 @@ dialog pre > span { display: block } dialog mark { background: var(--gobg); colo
     <button data-tab="script">Script</button>
     <button data-tab="changes">Changes</button>
     <button data-tab="player">Player</button>
+    <button data-tab="battle">Battle</button>
     <button data-tab="variables">Variables</button>
     <button data-tab="tables">Tables</button>
     <button data-tab="blueprints">Blueprints</button>
@@ -404,6 +415,50 @@ function drawScripts() {
     + '</div>').join('') || drawNone('No script has such a name.');
 }
 
+/* A bar for a number with an end. */
+function drawMeter({ fact, limit }) {
+  const full = limit > 0 ? Math.max(0, Math.min(100, fact.now.value / limit * 100)) : 0;
+  const was = fact.was ? '<s>' + drawWorth(fact.was) + '</s> → ' : '';
+  return '<div class="meter' + (fact.was ? ' changed' : '') + '"><div><span>' + escape(fact.name) + '</span><span>' + was + drawEditable(fact.now, fact.target) + ' <span class="dim">of ' + limit + '</span></span></div>'
+    + '<div class="track"><div style="width: ' + full + '%"></div></div></div>';
+}
+
+const drawWait = wait => '<div class="wait">' + escape(wait.text) + (wait.holds ? ' <span class="yes">yes</span>' : ' <span class="bad">not now</span>') + '</div>';
+
+const drawWeapon = weapon => '<div class="weapon"><span>' + escape(weapon.name) + '</span><span class="dim">strength ' + weapon.strength + ', range ' + weapon.range + '</span>'
+  + (weapon.reaches ? '<span class="yes">reaches</span>' : '<span class="dim">too far</span>') + '</div>';
+
+const drawOdds = odds => '<div class="odds"><span>' + odds.plan + '</span><span class="dim">weight ' + odds.weight + '</span>'
+  + (odds.obstacle ? '<span class="dim">' + odds.obstacle + '</span>' : '<div class="track"><div style="width: ' + odds.percent + '%"></div></div>') + '<span>' + odds.percent + '%</span></div>';
+
+const drawPart = (title, parts) => parts.length ? '<h4>' + title + '</h4>' + parts.join('') : '';
+
+function drawBattleCard(card) {
+  return '<div class="card' + (card.is_lost ? ' lost' : '') + '"><h3>' + escape(card.title) + ' <span class="dim">' + escape(card.subtitle) + '</span></h3>'
+    + card.meters.map(drawMeter).join('') + card.facts.map(fact => drawFact(fact)).join('') + drawPart('Weapons', card.weapons.map(drawWeapon))
+    + drawPart('The plan waits for', card.waits.map(drawWait)) + drawPart('If it made a plan now', card.odds.map(drawOdds)) + '</div>';
+}
+
+/* The battlefield from the side, with the player on the left. */
+function drawField({ length, fleets }) {
+  const part = way => Math.max(0, Math.min(100, way / length * 100));
+  const drawFleet = (fleet, side) => {
+    const [start, end] = side ? [part(fleet.place - fleet.radar), part(fleet.place)] : [part(fleet.place), part(fleet.place + fleet.radar)];
+    const top = side ? 42 : 18, colour = ' side' + side;
+    return '<div class="reach' + colour + '" title="Radar" style="top: ' + top + 'px; left: ' + start + '%; width: ' + (end - start) + '%"></div>'
+      + '<div class="at' + colour + '" title="' + (side ? 'The enemy' : 'The player') + '" style="top: ' + top + 'px; left: ' + part(fleet.place) + '%"></div>'
+      + (fleet.fighters === null ? '' : '<div class="at fighters' + colour + '" title="Fighters" style="top: ' + (top + 1) + 'px; left: ' + part(fleet.fighters) + '%"></div>')
+      + '<span class="' + colour + '" style="top: ' + (side ? 54 : 0) + 'px; ' + (side ? 'right: ' + (100 - part(fleet.place)) : 'left: ' + part(fleet.place)) + '%">' + (side ? 'Enemy' : 'Player') + '</span>';
+  };
+  return '<div class="field">' + fleets.map(drawFleet).join('') + '</div>';
+}
+
+function drawBattle(state) {
+  if (!state.field) return drawNone(escape(state.lead));
+  return '<p>' + escape(state.lead) + '</p>' + drawField(state.field) + state.facts.map(fact => drawFact(fact)).join('')
+    + '<div class="fleets">' + state.fleets.map(fleet => '<div><h2>' + escape(fleet.title) + '</h2>' + fleet.cards.map(drawBattleCard).join('') + '</div>').join('') + '</div>';
+}
+
 function drawState(state) {
   $('compared').innerHTML = state.since.at === view.position ? '' : link(state.since.at, state.since.text);
   const scroll = [...document.querySelectorAll('#found, .table > div')].map(part => part.scrollTop);
@@ -411,6 +466,7 @@ function drawState(state) {
   put($('found'), {
     changes: () => state.groups.map(group => '<h2>' + escape(group.title) + '</h2>' + facts(group.facts) + drawMore(group.facts.length, group.total)).join('') || drawNone('Nothing changed.'),
     player: () => '<div class="cards">' + state.cards.map(card => '<div class="card"><h3>' + escape(card.title) + ' <span class="dim">' + escape(card.subtitle) + '</span></h3>' + facts(card.facts) + '</div>').join('') + '</div>',
+    battle: () => drawBattle(state),
     variables: () => state.variables.map(known => drawFact(known, '<code>' + drawVariable(known.id, known.name) + '</code>', '<span class="dim">' + known.kind + '</span><span>' + link(known.source.at, known.source.text) + '</span>', 'known')).join('')
       + drawMore(state.variables.length, state.total) || drawNone('No variable has such a name.'),
     tables: () => drawTable(state),

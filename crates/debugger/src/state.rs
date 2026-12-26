@@ -1,5 +1,7 @@
 //! What the page shows of the state of the game.
 
+mod battle;
+
 use std::collections::BTreeMap;
 
 use perihelion_game::{DataTable, Game, SHIP_COUNT, Ship, credits};
@@ -107,6 +109,7 @@ enum Part {
     #[default]
     Changes,
     Player,
+    Battle,
     Variables,
     Tables,
     Blueprints,
@@ -145,6 +148,14 @@ enum Body {
     },
     Player {
         cards: Vec<Card>,
+    },
+    Battle {
+        /// What is going on.
+        lead: String,
+        field: Option<battle::Field>,
+        facts: Vec<Fact>,
+        /// The player's fleet and the enemy's, while there is a battle.
+        fleets: Vec<battle::Fleet>,
     },
     Variables {
         variables: Vec<Known>,
@@ -281,6 +292,7 @@ impl State {
             body: match question.part {
                 Part::Changes => teller.changes(),
                 Part::Player => teller.player(),
+                Part::Battle => teller.battle(),
                 Part::Variables => teller.variables(),
                 Part::Tables => teller.tables(question),
                 Part::Blueprints => teller.blueprints(question.kind),

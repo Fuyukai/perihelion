@@ -13,6 +13,7 @@ pub struct Translations {
     cutscenes: Names,
     sounds: Names,
     music: Names,
+    commanders: Names,
     rows: HashMap<Table, Names>,
 }
 
@@ -32,6 +33,7 @@ impl Translations {
             cutscenes: serde_json::from_str(include_str!("../names/cutscenes.json"))?,
             sounds: serde_json::from_str(include_str!("../names/sounds.json"))?,
             music: serde_json::from_str(include_str!("../names/music.json"))?,
+            commanders: serde_json::from_str(include_str!("../names/commanders.json"))?,
             rows: rows
                 .into_iter()
                 .map(|(table, names)| Ok((table, serde_json::from_str(names)?)))
@@ -57,6 +59,11 @@ impl Translations {
     /// Returns the name of a piece of music.
     pub fn music(&self, id: i32) -> Option<&str> {
         find(&self.music, id)
+    }
+
+    /// Returns the name of the commander of an enemy fleet.
+    pub fn commander(&self, id: i32) -> Option<&str> {
+        find(&self.commanders, id)
     }
 
     /// Returns the name of what a row of a table describes, such as a ship.

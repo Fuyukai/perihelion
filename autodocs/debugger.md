@@ -32,7 +32,7 @@ tools compare the original's behaviour.
 
 ## The state of the game
 
-Next to Script, the page has the tabs Changes, Player, Variables, Tables, Blueprints, Quests, All scripts, and Gallery. V switches between
+Next to Script, the page has the tabs Changes, Player, Battle, Variables, Tables, Blueprints, Quests, All scripts, and Gallery. V switches between
 Script and the last of them. All scripts lists every script group by the first part of its name, and a click opens it. `state.rs` works out what the others show, except for the [Gallery](#gallery). Their numbers can be changed, see below.
 
 - Like the script lines, they show the game after the step.
@@ -54,7 +54,7 @@ Where the names come from:
 - People: the nameplates in the program.
 - Script groups, cutscenes, sound effects, and music: translations of the developers' Japanese labels, in
   `crates/script/names`. See below.
-- Ships, weapons, modules, fighters, and places: also in `crates/script/names`. The game has
+- Ships, weapons, modules, fighters, places, and the commanders of enemy fleets: also in `crates/script/names`. The game has
   them only as pictures, from which they were read by eye. The levels of all weapons and modules in it agree
   with the tables. Areas of the star map are not in it.
 - Posts: the Edit Crew screen.
@@ -62,6 +62,21 @@ Where the names come from:
 
 On 2026-12-25, the changes of each of 1,500 steps from New Game were compared with what the script lines
 say. They agreed for all 1,749 commands but one, which is the `DUMMY_11` above.
+
+## Battles
+
+The tab Battle shows both fleets from the end of the preparations before a battle until it is over (`crates/debugger/src/state/battle.rs`). All numbers with an orange
+colour can be changed, except the distance.
+
+- The strip is the battlefield, 6000 long. A band is as far as a fleet's radar reaches, and a diamond stands for fighters that are out.
+- Tactics tells how the enemy decides, which [battle-ai.md](battle-ai.md) describes. "The plan waits for" lists what the current plan needs. The scripts check the
+  range only when the enemy decides, so that line can be up to twelve steps old.
+- "If it made a plan now" repeats the arithmetic of group `0x2c5` for all random numbers from 0 to 99. On 2026-12-26 the script ran 1,000 times in a battle with changed weights:
+  370 barrages, 115 times normal fire, 262 times fighters, and 253 melees, where the tab expected 390, 130, 240, and 240.
+- Flight, Panfilov, and the opponent that only sends fighters have routines of their own, so there is no plan to show.
+- Crews, gauges, and orders of a melee appear while there is one.
+- What specials do is read from the scripts, since their names are not known. The scripts treat all but the special shot and Last Roar by the number of the skill, in steps of five.
+- The first moment of a battle shows some zeros, because the scripts work out speed, radar, and range in its first step.
 
 ## Changing the state by hand
 

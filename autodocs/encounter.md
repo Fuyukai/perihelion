@@ -26,7 +26,7 @@ loop is `0x020ed7c4` in `0x020ed5a0`, and it ends at `0x020ee7a0`.
 | 7 | "No Melee", if `IPT_CANT_HB` (1490) is 1 and variable 829 is not 0 |
 | 8, 9 | decoration |
 
-`F000BG2` is the frame. The commander is text `IPT_NAME_ENEMY` (1549) + 18, and the ships are the texts from
+`F000BG2` is the frame. The commander is text `IPT_NAME_ENEMY` (1549) + 18 (`crates/script/names/commanders.json`), and the ships are the texts from
 268 on. The upper screen has only the 3D picture and the glints.
 
 ## The two displays
