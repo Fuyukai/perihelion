@@ -5,6 +5,8 @@
 
 mod answer;
 mod consequence;
+mod edit;
+mod editor;
 mod history;
 mod quest;
 mod reference;
@@ -15,6 +17,8 @@ mod tree;
 pub mod view;
 
 pub use answer::{Answer, Outcome};
+pub use edit::{Edit, Target};
+pub use editor::Editor;
 pub use history::{History, Record};
 pub use reference::{Script, VariableUses};
 pub use session::{Playback, Request, Session};

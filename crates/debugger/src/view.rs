@@ -10,10 +10,10 @@ use perihelion_script::{
 use serde::Serialize;
 
 use crate::{
-    Playback, Record, Session,
+    Playback, Record, Session, Target,
     consequence::{Consequences, Remedies},
     session::{Halt, Showing},
-    state::post_name,
+    state::{Teller, post_name},
     tree::{Row, outline},
 };
 
@@ -33,6 +33,7 @@ pub struct View {
     group: Option<u16>,
     offset: Option<usize>,
     notices: Vec<String>,
+    edits: Vec<Edited>,
     heading: &'static str,
     lead: Option<String>,
     ways: Vec<Way>,
@@ -72,6 +73,15 @@ impl Options {
                 .collect(),
         }
     }
+}
+
+/// A change that was made by hand right before the moment.
+#[derive(Debug, Serialize)]
+struct Edited {
+    name: String,
+    target: Target,
+    was: i32,
+    value: i32,
 }
 
 /// A stay in one scene.
@@ -235,6 +245,7 @@ impl<'session> Describer<'session> {
             group: segment.map(|segment| segment.group),
             offset: self.record.segment.map(|id| self.session.offset(id)),
             notices: self.notices(),
+            edits: self.edits(),
             heading: self.heading(),
             lead: self.lead(),
             ways: self.ways(),
@@ -315,8 +326,16 @@ impl<'session> Describer<'session> {
         OutlineRow { row, offset, text }
     }
 
-    /// Says in a few words why a step went where it did.
+    /// Says in a few words why a step went where it did, and whether something was changed by hand.
     fn summary(&self, record: &Record) -> String {
+        let reason = self.reason(record);
+        if record.edits.is_empty() {
+            return reason;
+        }
+        format!("changed by hand; {reason}")
+    }
+
+    fn reason(&self, record: &Record) -> String {
         if let Some(choice) = record.choice {
             return format!("player: {}", self.choice_text(choice, record.segment));
         }
@@ -470,6 +489,18 @@ impl<'session> Describer<'session> {
                     records[*at].segment == Some(*caller) && records[*at].calls.len() == depth
                 }),
                 text: self.session.place_name(*caller),
+            })
+            .collect()
+    }
+
+    fn edits(&self) -> Vec<Edited> {
+        let edits = self.record.edits.iter();
+        edits
+            .map(|edit| Edited {
+                name: Teller::new(self).target_name(edit.target),
+                target: edit.target,
+                was: edit.was,
+                value: edit.value,
             })
             .collect()
     }
@@ -997,10 +1028,14 @@ impl<'session> Describer<'session> {
             };
         }
 
-        let Some(at) = (0..=position)
+        let written = (0..=position)
             .rev()
-            .find(|at| records[*at].writes.contains(&variable))
-        else {
+            .find(|at| records[*at].writes.contains(&variable));
+        let target = Target::Variable { id: variable };
+        let edited = self.session.history.last_edit(target, position);
+        // What was changed by hand at the same moment came before.
+        let is_edited = edited > written;
+        let Some(at) = edited.max(written) else {
             return Link {
                 at: None,
                 text: "not set since the game started".to_owned(),
@@ -1009,7 +1044,11 @@ impl<'session> Describer<'session> {
         if at == position {
             return Link {
                 at: None,
-                text: "set here".to_owned(),
+                text: if is_edited {
+                    "changed by hand here".to_owned()
+                } else {
+                    "set here".to_owned()
+                },
             };
         }
 
@@ -1026,7 +1065,11 @@ impl<'session> Describer<'session> {
         };
         Link {
             at: Some(at),
-            text: format!("set {scene}, {place}"),
+            text: if is_edited {
+                format!("changed by hand {scene}, {place}")
+            } else {
+                format!("set {scene}, {place}")
+            },
         }
     }
 }

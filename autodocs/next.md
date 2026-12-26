@@ -180,8 +180,6 @@ Asked for by the owner on 2026-12-24. The estimates come from reading the code, 
 
 ## Also open
 
-- The state of the game can be looked at in the debugger, but not changed. Whether it should be is
-  a separate decision.
 - NAVI's scripts expect a caller. Run by hand, they can go around forever at segment 0. The debugger
   stops as soon as the whole state repeats, or after 50,000 segments. In TEXT, the live game still takes
   about 3 seconds to notice.

@@ -4,6 +4,8 @@ use perihelion_game::{Card, Choice, Event, Game, GameData, Pending, PlayTime};
 use perihelion_script::{Operand, Scene, Step, StepReason, TextPart};
 use perihelion_sound::Request as SoundRequest;
 
+use crate::edit::{Edit, Target};
+
 const CHECKPOINT_INTERVAL: usize = 64;
 
 /// Black and white screens and title cards, which do not tell scenes apart.
@@ -24,7 +26,9 @@ pub struct Record {
     pub choice: Option<Choice>,
     /// How the segment ended, if it ran.
     pub step: Option<Step>,
-    /// Whether something had to be decided, by the script or by the player.
+    /// What was changed by hand right before.
+    pub edits: Vec<Edit>,
+    /// Whether something had to be decided, by the script or by the player, or was changed by hand.
     pub decides: bool,
     /// Variables that were written, by the script or otherwise.
     pub writes: Vec<u16>,
@@ -75,6 +79,7 @@ impl Record {
             segment: before.segment(),
             calls: before.script.calls.clone(),
             choice,
+            edits: Vec::new(),
             step,
             decides: guarded
                 || pending != Pending::Nothing && !choice.is_some_and(Choice::is_passive),
@@ -85,6 +90,20 @@ impl Record {
             played: before.world.played,
         };
         (record, after)
+    }
+
+    /// Remembers what was changed by hand before it.
+    fn note(&mut self, edits: Vec<Edit>) {
+        self.decides |= !edits.is_empty();
+        self.edits = edits;
+    }
+
+    /// Brings a game to the start of what happened, from the end of what came before.
+    fn enter(&self, game: &mut Game) {
+        for edit in &self.edits {
+            edit.apply(game);
+        }
+        game.world.played = self.played;
     }
 }
 
@@ -156,11 +175,11 @@ impl History {
         let checkpoint = position / CHECKPOINT_INTERVAL;
         let mut game = self.checkpoints[checkpoint].clone();
         for record in &self.records[checkpoint * CHECKPOINT_INTERVAL..position] {
-            game.world.played = record.played;
+            record.enter(&mut game);
             game.advance(data, record.choice);
         }
 
-        game.world.played = self.records[position].played;
+        self.records[position].enter(&mut game);
         game
     }
 
@@ -193,8 +212,9 @@ impl History {
     ) {
         let mut before = self.game_at(data, position);
         before.world.played = played.unwrap_or(before.world.played);
-        let visit = self.records[position].visit;
-        let (record, after) = Record::make(data, &before, Some(choice), visit);
+        let old = &mut self.records[position];
+        let (mut record, after) = Record::make(data, &before, Some(choice), old.visit);
+        record.note(mem::take(&mut old.edits));
 
         self.records.truncate(position);
         self.checkpoints
@@ -203,6 +223,49 @@ impl History {
         self.now = after;
         self.keep(&before.world.card);
         self.prepare(data);
+    }
+
+    /// Changes the game by hand at a moment in history, and forgets everything after it.
+    ///
+    /// `played` corrects how long the player has been playing before it.
+    pub fn change(
+        &mut self,
+        data: &GameData,
+        position: usize,
+        changes: Vec<Edit>,
+        played: Option<PlayTime>,
+    ) {
+        let mut before = self.game_at(data, position);
+        before.world.played = played.unwrap_or(before.world.played);
+
+        let mut edits = mem::take(&mut self.records[position].edits);
+        for change in changes {
+            change.apply(&mut before);
+            match edits.iter_mut().find(|edit| edit.target == change.target) {
+                Some(edit) => edit.value = change.value,
+                None => edits.push(change),
+            }
+        }
+        edits.retain(|edit| edit.value != edit.was);
+
+        self.records.truncate(position);
+        self.checkpoints
+            .truncate(position.div_ceil(CHECKPOINT_INTERVAL));
+        self.now = before;
+        self.prepare(data);
+        if let Some(record) = self.records.last_mut() {
+            record.note(edits);
+        }
+    }
+
+    /// Returns when something was last changed by hand, up to a moment.
+    pub fn last_edit(&self, target: Target, position: usize) -> Option<usize> {
+        (0..=position).rev().find(|at| {
+            self.records[*at]
+                .edits
+                .iter()
+                .any(|edit| edit.target == target)
+        })
     }
 
     /// Keeps what was saved since an earlier moment, which had this card.

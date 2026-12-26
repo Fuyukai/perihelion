@@ -291,7 +291,8 @@ impl World {
         })
     }
 
-    pub(crate) fn table_mut(&mut self, table: Table) -> &mut DataTable {
+    /// Returns one of the tables, to change it.
+    pub fn table_mut(&mut self, table: Table) -> &mut DataTable {
         Arc::make_mut(&mut self.tables[table as usize])
     }
 

@@ -2,12 +2,12 @@
 
 use std::collections::BTreeMap;
 
-use perihelion_game::{DataTable, Game, SHIP_COUNT, Ship};
+use perihelion_game::{DataTable, Game, SHIP_COUNT, Ship, credits};
 use perihelion_script::{Operand, Table, Variable, VariableKind, table_behind};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Session,
+    Session, Target,
     quest::{CHAPTERS, Quest},
     source::{Blueprint, KINDS},
     view::{Describer, Link},
@@ -201,6 +201,18 @@ struct Fact {
     name: String,
     now: Worth,
     was: Option<Worth>,
+    /// What to change to give it another value, if that is possible.
+    target: Option<Target>,
+}
+
+impl Fact {
+    /// Lets the value be changed.
+    fn at(self, target: Target) -> Self {
+        Self {
+            target: Some(target),
+            ..self
+        }
+    }
 }
 
 /// A script variable, and where it was set.
@@ -279,7 +291,7 @@ impl State {
 }
 
 /// Puts the state into words.
-struct Teller<'moment, 'session> {
+pub(crate) struct Teller<'moment, 'session> {
     describer: &'moment Describer<'session>,
     now: &'moment Game,
     then: &'moment Game,
@@ -287,7 +299,17 @@ struct Teller<'moment, 'session> {
     find: String,
 }
 
-impl Teller<'_, '_> {
+impl<'moment, 'session> Teller<'moment, 'session> {
+    /// Describes a moment by itself.
+    pub(crate) const fn new(describer: &'moment Describer<'session>) -> Self {
+        Self {
+            describer,
+            now: &describer.after,
+            then: &describer.before,
+            find: String::new(),
+        }
+    }
+
     fn matches(&self, name: &str) -> bool {
         name.to_lowercase().contains(&self.find)
     }
@@ -331,6 +353,32 @@ impl Teller<'_, '_> {
         let phrasing = &self.describer.session.phrasing;
         let name = phrasing.row(table, row);
         name.map_or_else(|| format!("{table:?} {row}"), str::to_owned)
+    }
+
+    /// Returns the name of a number that can be changed.
+    pub(crate) fn target_name(&self, target: Target) -> String {
+        match target {
+            Target::Variable { id } => {
+                let phrasing = &self.describer.session.phrasing;
+                phrasing.operand(Operand::Variable(id))
+            }
+            Target::Cell { table, row, column } => {
+                let table = Table::ALL[table.min(Table::ALL.len() - 1)];
+                let place = self.place_name(table, row.into());
+                format!("{place} · {}", self.column_name(table, column.into()))
+            }
+            Target::Post { post } => post_name(post).to_owned(),
+            Target::Credits => "Credits".to_owned(),
+        }
+    }
+
+    /// Returns the number of a row in a table, with its name if there is one.
+    fn place_name(&self, table: Table, row: usize) -> String {
+        let name = self.row_name(table, row);
+        if name.is_empty() {
+            return format!("{table:?} {row}");
+        }
+        format!("{table:?} {row} ({name})")
     }
 
     fn column_name(&self, table: Table, column: usize) -> String {
@@ -396,8 +444,9 @@ impl Teller<'_, '_> {
     fn progress(&self) -> Card {
         let names = &self.describer.session.phrasing.variables;
         let games = [self.now, self.then];
+        let id = |name: &str| names.find(name).unwrap_or_default();
         let value = |game: &Game, name: &str| {
-            let id = names.find(name).unwrap_or_default();
+            let id = id(name);
             let variable = game.script.variables.get(usize::from(id));
             variable.map_or(0, |variable| i32::from(variable.value))
         };
@@ -405,11 +454,7 @@ impl Teller<'_, '_> {
             let place = value(game, "PS_SMAP_N");
             self.worth(place, Some(Table::MapS))
         });
-        // Variables have sixteen bits, so the money takes two.
-        let credits = games.map(|game| {
-            let money = value(game, "PC_MONEY_T") * 10_000 + value(game, "PC_MONEY_D4");
-            self.worth(money, None)
-        });
+        let credits = games.map(|game| self.worth(credits(&game.script), None));
         let fame = games.map(|game| self.worth(value(game, "PC_FAP"), None));
         let seconds = self.now.world.played.seconds();
         let [hours, minutes] = [seconds / 3600, seconds / 60 % 60];
@@ -418,6 +463,7 @@ impl Teller<'_, '_> {
             name: "Time played".to_owned(),
             now: words(format!("{hours}:{minutes:02}:{:02}", seconds % 60)),
             was: None,
+            target: None,
         };
         let route = games.map(|game| {
             let route = &game.world.route;
@@ -432,10 +478,12 @@ impl Teller<'_, '_> {
             title: "Progress".to_owned(),
             subtitle: String::new(),
             facts: vec![
-                compared("Place", place),
+                compared("Place", place).at(Target::Variable {
+                    id: id("PS_SMAP_N"),
+                }),
                 compared("Route", route),
-                compared("Credits", credits),
-                compared("Fame", fame),
+                compared("Credits", credits).at(Target::Credits),
+                compared("Fame", fame).at(Target::Variable { id: id("PC_FAP") }),
                 played,
             ],
         }
@@ -499,7 +547,8 @@ impl Teller<'_, '_> {
     }
 
     fn crew(&self) -> Vec<Card> {
-        let mut people = self.now.world.crew.iter().zip(&self.then.world.crew);
+        let people = self.now.world.crew.iter().zip(&self.then.world.crew);
+        let mut people = people.enumerate();
 
         POSTS
             .iter()
@@ -509,12 +558,12 @@ impl Teller<'_, '_> {
                 facts: posts
                     .iter()
                     .zip(people.by_ref())
-                    .map(|(post, (now, was))| {
+                    .map(|(name, (post, (now, was)))| {
                         let people = [*now, *was].map(|person| match person {
                             ..=0 => words(String::new()),
                             _ => self.worth(person, Some(Table::Character)),
                         });
-                        compared(post, people)
+                        compared(name, people).at(Target::Post { post })
                     })
                     .collect(),
             })
@@ -562,7 +611,11 @@ impl Teller<'_, '_> {
     fn variable_fact(&self, id: u16, name: String, values: [Variable; 2]) -> Fact {
         let table = self.original_name(id).and_then(table_behind);
         let values = values.map(|variable| self.meaning(variable.value.into(), Some(id), table));
-        compared(&name, values)
+        let target = Target::Variable { id };
+        Fact {
+            target: target.read(self.now).map(|_| target),
+            ..compared(&name, values)
+        }
     }
 
     /// Returns the developers' name for a variable, which says what it is for.
@@ -671,7 +724,8 @@ impl Teller<'_, '_> {
                     fact: compared(
                         &name,
                         [now, was].map(|cells| self.cell(table, cells, [row, column])),
-                    ),
+                    )
+                    .at(cell_target(table, [row, column])),
                 })
                 .collect(),
         }
@@ -745,19 +799,15 @@ impl Teller<'_, '_> {
             }
 
             for row in (0..now.rows()).filter(|row| now.row(*row) != was.row(*row)) {
-                let name = self.row_name(table, row);
-                let place = if name.is_empty() {
-                    format!("{table:?} {row}")
-                } else {
-                    format!("{table:?} {row} ({name})")
-                };
+                let place = self.place_name(table, row);
                 facts.extend(
                     (0..now.columns())
                         .map(|column| {
                             let values =
                                 [now, was].map(|cells| self.cell(table, cells, [row, column]));
-                            let column = self.column_name(table, column);
-                            compared(&format!("{place} · {column}"), values)
+                            let name = self.column_name(table, column);
+                            compared(&format!("{place} · {name}"), values)
+                                .at(cell_target(table, [row, column]))
                         })
                         .filter(|fact| fact.was.is_some() && self.matches(&fact.name)),
                 );
@@ -765,6 +815,17 @@ impl Teller<'_, '_> {
         }
 
         facts
+    }
+}
+
+/// Returns what to change for a cell of a table.
+fn cell_target(table: Table, [row, column]: [usize; 2]) -> Target {
+    let short = |number: usize| u16::try_from(number).unwrap_or(u16::MAX);
+
+    Target::Cell {
+        table: table as usize,
+        row: short(row),
+        column: short(column),
     }
 }
 
@@ -779,6 +840,7 @@ fn compared(name: &str, [now, was]: [Worth; 2]) -> Fact {
         name: name.to_owned(),
         was: (now != was).then_some(was),
         now,
+        target: None,
     }
 }
 

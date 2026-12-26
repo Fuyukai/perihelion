@@ -90,6 +90,9 @@ dialog.sides { width: min(1700px, 96vw) } dialog.sides.narrow { width: min(1100p
 .is-flow > div { font-weight: 600 } .is-flow .dim { font-weight: 400 } .is-speaker { color: var(--change) } .is-text > div { padding-left: 36px; font-family: system-ui, sans-serif } .is-remark { color: var(--dim) } .is-label > div { color: var(--link); font-weight: 600 } .is-comment > div { color: var(--go); font: italic 14px/1.5 system-ui, sans-serif }
 .line.now { background: var(--gobg) } .source .asked { box-shadow: inset 3px 0 var(--change) }
 .source a { color: inherit; text-decoration: underline dotted var(--dim) } .source a:hover { color: var(--link) } #reading .number { color: var(--dim); text-decoration: none; padding-left: 6px } #reading .number:hover { color: var(--link) }
+#edit { width: min(460px, 90vw); height: fit-content; max-height: 80vh } #edit form { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; min-height: 0 }
+#edit input { font: inherit; padding: 5px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit } #names { overflow: auto } #names:empty { display: none }
+.edit { color: inherit; border-radius: 4px } .edit:hover { background: var(--line) }
 dialog pre { margin: 0; font: 13.5px/1.5 ui-monospace, "DejaVu Sans Mono", monospace; white-space: pre-wrap }
 dialog pre a { color: inherit; text-decoration: underline dotted var(--dim) } dialog pre a:hover { color: var(--link) }
 dialog pre span { display: block } dialog mark { background: var(--gobg); color: inherit; display: block } dialog .asked { box-shadow: inset 3px 0 var(--change); margin-left: -10px; padding-left: 10px }
@@ -148,6 +151,11 @@ dialog pre span { display: block } dialog mark { background: var(--gobg); color:
 <dialog id="script">
   <div class="bar"><button id="return" title="What was read before">←</button><b></b><button id="segments" title="The segments as they are, beside the program made from them"></button><button id="run">Run from here</button><button id="close">Close</button></div>
   <div id="reading"></div>
+</dialog>
+
+<dialog id="edit">
+  <div class="bar"><b></b><button id="change">Change</button><button id="leave">Cancel</button></div>
+  <form method="dialog"><input id="number" autocomplete="off"><div id="hint" class="dim"></div><div id="names"></div></form>
 </dialog>
 
 <!-- player -->
@@ -312,9 +320,12 @@ function drawWorth(worth) {
   return number + escape(worth.text) || '<span class="dim">none</span>';
 }
 
+/* A value that a click lets the reader change. */
+const drawEditable = (worth, target) => target ? '<a class="edit" data-edit="' + escape(JSON.stringify(target)) + '" title="Change it">' + drawWorth(worth) + '</a>' : drawWorth(worth);
+
 function drawFact(fact, name = drawNames({}, fact.name), rest = '', kind = '') {
   const was = fact.was ? '<s>' + drawWorth(fact.was) + '</s> → ' : '';
-  return '<div class="fact ' + kind + (fact.was ? ' changed' : '') + '"><span>' + name + '</span><span>' + was + drawWorth(fact.now) + '</span>' + rest + '</div>';
+  return '<div class="fact ' + kind + (fact.was ? ' changed' : '') + '"><span>' + name + '</span><span>' + was + drawEditable(fact.now, fact.target) + '</span>' + rest + '</div>';
 }
 
 const drawMore = (shown, total) => total > shown ? '<p class="dim">' + (total - shown) + ' more. A search narrows them down.</p>' : '';
@@ -439,12 +450,14 @@ function draw() {
   put($('top'), '<div class="dim">' + path + '</div><h1>' + escape(view.title) + '<small>' + escape(view.subtitle)
     + (view.group === null ? '' : ' · <a data-read="' + view.group + '">whole script</a>') + '</small></h1>'
     + view.notices.map(text => '<div class="notice">' + escape(text) + '</div>').join('')
+    + view.edits.map(edit => '<div class="notice">Changed by hand before this step: <code>' + escape(edit.name) + '</code> ' + edit.was + ' → ' + edit.value
+      + ' <a data-undo="' + escape(JSON.stringify({ do: 'edit', target: edit.target, value: edit.was })) + '">undo</a></div>').join('')
     + (view.ways.length ? '<h2>' + escape(view.heading) + '</h2>' : '')
     + (view.lead ? '<p>' + escape(view.lead) + '</p>' : '') + view.ways.map(drawWay).join('') + replaces);
 
   put($('body'), view.title === view.visits[current].scene ? '' : '<h2>What happens here</h2>' + (drawLines() || '<p class="dim">Nothing. It only decides where to go.</p>'));
   put($('side'), '<h2>Values behind it</h2>' + (view.values.map(value =>
-    '<div class="set"><div><code>' + drawVariable(value.id, value.name) + '</code><span>' + drawWorth(value) + '</span></div>' + link(value.source.at, value.source.text) + '</div>').join('')
+    '<div class="set"><div><code>' + drawVariable(value.id, value.name) + '</code><span>' + drawEditable(value, { kind: 'variable', id: value.id }) + '</span></div>' + link(value.source.at, value.source.text) + '</div>').join('')
     || '<p class="dim">No condition here.</p>'));
   const isElsewhere = looked !== view.position;
   if (isElsewhere) $('top').scrollTop = $('body').scrollTop = 0;
@@ -543,11 +556,57 @@ function look(entry) {
   open();
 }
 
+/* The number that is being changed. */
+let editing;
+
+/* Asks for a new value of a number in the game. */
+async function change(target) {
+  editing = { target, ...JSON.parse(await request('/target', target)) };
+  const { name, value, range, is_overwritten: isOverwritten, replaces } = editing;
+  $('edit').querySelector('b').textContent = name;
+  $('number').value = value;
+  $('hint').innerHTML = 'From ' + range[0] + ' to ' + range[1] + (editing.names.length ? ', or a name' : '') + '.'
+    + (isOverwritten ? '<br>This step sets it as well, after your change. To keep your number, step onward first.' : '')
+    + (replaces ? '<br>This replaces the ' + plural(replaces, 'step') + ' that came after.' : '');
+  drawValues('');
+  $('edit').showModal();
+  $('number').select();
+}
+
+/* The values whose name or number contains what is typed. */
+const namedValues = text => editing.names.filter(([value, name]) => String(value) === text || name.toLowerCase().includes(text.toLowerCase()));
+
+function drawValues(text) {
+  $('names').innerHTML = namedValues(text).map(([value, name]) => '<button type="button" class="entry' + (value === editing.value ? ' on' : '') + '" data-value="' + value + '"><span>' + escape(name) + '</span><span class="dim">' + value + '</span></button>').join('');
+}
+
+function give(value) {
+  $('edit').close();
+  send({ do: 'edit', target: editing.target, value });
+}
+
+/* Takes what is typed: a number that fits, or else the first name that contains it. */
+function accept() {
+  const text = $('number').value.trim(), [low, high] = editing.range;
+  const value = /^-?\d+$/.test(text) ? +text : text && namedValues(text)[0]?.[0];
+  if (typeof value === 'number' && value >= low && value <= high) give(value);
+  else $('number').select();
+}
+
+$('number').oninput = event => drawValues(event.target.value.trim());
+$('names').onclick = event => { const entry = event.target.closest('[data-value]'); if (entry) give(+entry.dataset.value) };
+$('edit').querySelector('form').onsubmit = event => { event.preventDefault(); accept() };
+$('change').onclick = accept;
+$('leave').onclick = () => $('edit').close();
+$('edit').onclose = () => document.activeElement?.blur();
+
 addEventListener('click', event => {
-  const target = event.target.closest('[data-do], [data-go], [data-choose], [data-read], [data-tab], [data-row], [data-column], [data-uses], [data-segment]');
+  const target = event.target.closest('[data-do], [data-go], [data-choose], [data-read], [data-tab], [data-row], [data-column], [data-uses], [data-segment], [data-edit], [data-undo]');
   if (!target) return;
-  const { do: action, go, choose, read: group, at, tab: name, row, column, uses, segment } = target.dataset;
+  const { do: action, go, choose, read: group, at, tab: name, row, column, uses, segment, edit, undo } = target.dataset;
   if (segment) point(segment);
+  else if (edit) change(JSON.parse(edit));
+  else if (undo) send(JSON.parse(undo));
   else if (name) { target.blur(); show(name) }
   else if (row) { question.row = +row; ask() }
   else if (column !== undefined) { question.column = column === '' ? null : +column; ask() }
@@ -564,7 +623,7 @@ addEventListener('toggle', event => {
 }, true);
 
 addEventListener('keydown', event => {
-  if (event.target.matches('input, select') || $('script').open || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (event.target.matches('input, select') || document.querySelector('dialog[open]') || event.ctrlKey || event.metaKey || event.altKey) return;
   if (event.key === ' ' && view.playback !== 'unavailable') { event.preventDefault(); play(); return }
   if (event.key === 'v') { show(tab === 'script' ? lastTab : 'script'); return }
   const action = { ArrowRight: 'step', ArrowLeft: 'back', d: 'next_decision', D: 'last_decision', s: 'next_scene', S: 'last_scene', o: 'leave', O: 'caller', End: 'now' }[event.key];

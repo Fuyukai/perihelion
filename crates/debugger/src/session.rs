@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     History,
+    edit::{Target, edits},
     source::Approach,
     state::{Question, State},
     view::{Options, View},
@@ -56,6 +57,13 @@ pub enum Request {
     Run {
         /** Group number. */
         group: u16,
+    },
+    /// Changes a number in the game before what happens at the current moment.
+    Edit {
+        /** What to change. */
+        target: Target,
+        /** The new number. */
+        value: i32,
     },
     /// Starts the game again.
     Restart,
@@ -412,7 +420,10 @@ impl Session {
                 self.revision += 1;
                 return;
             }
-            Request::Choose { .. } | Request::Run { .. } | Request::Restart => {}
+            Request::Choose { .. }
+            | Request::Run { .. }
+            | Request::Edit { .. }
+            | Request::Restart => {}
             _ if self.playback == Playback::Running => self.playback = Playback::Paused,
             _ => {}
         }
@@ -459,6 +470,7 @@ impl Session {
                 }
             }
             Request::Run { group } => self.choose(Choice::RunGroup(group)),
+            Request::Edit { target, value } => self.edit(target, value),
             Request::Restart => {
                 let card = Arc::clone(self.history.card());
                 let game = Game::at_title(&self.data, card, self.shown.world.dice);
@@ -512,6 +524,18 @@ impl Session {
         }
 
         self.position += 1;
+    }
+
+    /// Changes a number before what happens at the current moment, and forgets what came after.
+    fn edit(&mut self, target: Target, value: i32) {
+        let edits = edits(&self.game(), target, value);
+        if edits.is_empty() {
+            return;
+        }
+
+        let played = self.played();
+        self.history
+            .change(&self.data, self.position, edits, played);
     }
 
     /// Moves one step onward, and returns whether that was possible.

@@ -77,6 +77,9 @@ impl Session {
             ("/state", Some(question)) => {
                 Answer::to(question, |question| Answer::json(&self.state(&question)))
             }
+            ("/target", Some(question)) => {
+                Answer::to(question, |target| Answer::found(self.editor(target)))
+            }
             (path, None) => {
                 let numbered = |start| path.strip_prefix(start)?.parse().ok();
 

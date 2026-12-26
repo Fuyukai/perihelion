@@ -32,7 +32,7 @@ tools compare the original's behaviour.
 ## The state of the game
 
 Next to Script, the page has the tabs Changes, Player, Variables, Tables, Blueprints, Quests, and All scripts. V switches between
-Script and the last of them. All scripts lists every script group by the first part of its name, and a click opens it. The others only show the state; nothing can be changed there. `state.rs` works out what they show.
+Script and the last of them. All scripts lists every script group by the first part of its name, and a click opens it. `state.rs` works out what the others show. Their numbers can be changed, see below.
 
 - Like the script lines, they show the game after the step.
 - "Compared with" picks the earlier moment: before this step, the start of the scene, the start of
@@ -61,6 +61,24 @@ Where the names come from:
 
 On 2026-12-25, the changes of each of 1,500 steps from New Game were compared with what the script lines
 say. They agreed for all 1,749 commands but one, which is the `DUMMY_11` above.
+
+## Changing the state by hand
+
+A click on a number in Changes, Player, Variables, or Tables, or among the values behind a condition, asks for a new one. `edit.rs` knows
+what can be changed (`Target`): variables, cells of tables, posts, and the money, which takes two variables. A name can be typed where numbers stand for something.
+
+- A change happens right before the step that is shown, and belongs to its record in the history (`Record::edits`). So going back and
+  forth repeats it. Like a different choice, it replaces what came after.
+- The page shows the state after the step. If the step sets the same number, it wins, and the dialog says so.
+- The script page lists the changes of a step, with a way to undo each. The outline shows such steps, and "Decision" stops at them.
+- A person can have only one post, so giving them another one clears the old one.
+- The game goes on from the start of the step, so a text that is on screen starts again.
+- A scene may have read a number when it was entered, and shows the new one only the next time.
+- What is changed ends up in saves, as if the game had done it. The tables of the ROM do not change.
+- Random variables and constants cannot be changed, and neither can ships, apart from the party table that scripts see.
+
+On 2026-12-26, changes at five places in the history, two of them checkpoints, were followed by 70 steps each. Going back through these
+showed the same state every time, and undoing the changes brought back the state from before.
 
 ## Where blueprints come from
 
