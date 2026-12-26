@@ -165,6 +165,10 @@ put into a script as well. It loads again when files have changed meanwhile, unl
 
 The page is `crates/tool/src/edit.html`, and `edit.rs` serves it. The page reads the notation on its own, but only to show it.
 
+The colours, and the notes on what a command does, are in `crates/script/src/highlighting.html`. The debugger shows scripts with the same
+ones, so a change there shows in both. It has the notation of the listings as well, and each page draws the names itself, because they lead
+to different places. `HIGHLIGHTING_PLACE` in a page is where it goes.
+
 ## Notation
 
 | Source | Meaning |

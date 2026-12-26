@@ -16,6 +16,7 @@ use std::{
 use clap::Args;
 use perihelion_decomp::read_sources;
 use perihelion_rom::Rom;
+use perihelion_script::{HIGHLIGHTING, HIGHLIGHTING_PLACE};
 use serde::{Deserialize, Serialize};
 use tiny_http::{Header, Method, Request, Response, Server};
 
@@ -162,7 +163,10 @@ impl Edit {
         }
 
         match (request.method(), request.url()) {
-            (Method::Get, "/") => Ok(reply(HTML, PAGE)),
+            (Method::Get, "/") => {
+                let page = PAGE.replacen(HIGHLIGHTING_PLACE, HIGHLIGHTING, 1);
+                Ok(reply(HTML, page))
+            }
             (Method::Get, "/sources") => {
                 let sources = read_sources(&self.directory)?;
                 Ok(reply(JSON, serde_json::to_vec(&sources)?))

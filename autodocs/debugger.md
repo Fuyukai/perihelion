@@ -16,6 +16,7 @@ tools compare the original's behaviour.
 - The last record has not happened yet. It shows what the next step will do.
 - Making a different choice at an earlier moment discards everything after it.
 - All of what the page shows is worked out in `view.rs`. The page only draws it.
+- Scripts have the same colours and notes on commands as in the [editor](script-source.md#the-editor), from `crates/script/src/highlighting.html`.
 
 `Session::answer` answers these, over HTTP or inside the page:
 

@@ -6,7 +6,7 @@ use std::{
     sync::{Mutex, PoisonError},
 };
 
-use perihelion_debugger::{Answer, Outcome, PAGE, Session};
+use perihelion_debugger::{Answer, Outcome, Session, page};
 use tiny_http::{Header, Method, Request, Response, Server};
 
 pub const HTML: &str = "text/html; charset=utf-8";
@@ -41,7 +41,7 @@ pub fn listen(
 /// The game stands still while the session is locked, so nothing waits for the page meanwhile.
 fn answer(session: &Mutex<Session>, request: &mut Request) -> Reply {
     let question = match request.method() {
-        Method::Get if request.url() == "/" => return reply(HTML, PAGE),
+        Method::Get if request.url() == "/" => return reply(HTML, page()),
         Method::Get => None,
         Method::Post => match read(request) {
             Ok(question) => Some(question),

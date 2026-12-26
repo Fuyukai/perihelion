@@ -43,3 +43,9 @@ pub use state::{Random, ScriptState, Variable, VariableKind};
 pub use structure::{Arm, Block, Node, Way, structure};
 pub use text::{TextPart, glyph_character};
 pub use translations::Translations;
+
+/// How scripts look in a web page: styles, and functions that colour a statement.
+pub const HIGHLIGHTING: &str = include_str!("highlighting.html");
+
+/// Where a page wants to have [`HIGHLIGHTING`], which is before its own styles and programs.
+pub const HIGHLIGHTING_PLACE: &str = "<!-- highlighting -->";

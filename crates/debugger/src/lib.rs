@@ -25,6 +25,12 @@ pub use history::{History, Record};
 pub use reference::{Script, VariableUses};
 pub use session::{Playback, Request, Session};
 
+use perihelion_script::{HIGHLIGHTING, HIGHLIGHTING_PLACE};
+
+const PAGE: &str = concat!(include_str!("page.html"), include_str!("gallery.html"));
+
 /// The debugger's page. If its `window.game` is set, it asks that for everything, and the server
 /// that it came from otherwise.
-pub const PAGE: &str = concat!(include_str!("page.html"), include_str!("gallery.html"));
+pub fn page() -> String {
+    PAGE.replacen(HIGHLIGHTING_PLACE, HIGHLIGHTING, 1)
+}

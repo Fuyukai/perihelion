@@ -2,7 +2,7 @@
 
 use std::{io, net::SocketAddr, sync::Arc};
 
-use perihelion_debugger::PAGE;
+use perihelion_debugger::page;
 use perihelion_game::Card;
 use perihelion_rom::Rom;
 use perihelion_window::{Keeper, Settings, Start};
@@ -33,7 +33,7 @@ const SCREENSHOTS: &str = "/screenshot/";
 
 /// Serves the page with the game, and keeps what it sends back, until the process ends.
 pub fn serve(address: SocketAddr, rom: &Rom, mut files: Files, mut start: Start) -> io::Result<()> {
-    let page = PAGE.replacen("<!-- player -->", PLAYER, 1);
+    let page = page().replacen("<!-- player -->", PLAYER, 1);
 
     listen(address, move |request| {
         match (request.method(), request.url()) {

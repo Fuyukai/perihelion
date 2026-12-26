@@ -3,12 +3,10 @@
 <meta charset="utf-8">
 <title>Perihelion</title>
 <link rel="icon" href="data:,">
+<!-- highlighting -->
 <style>
-:root { color-scheme: light dark; --bg: #f6f6f3; --pane: #fff; --ink: #22252a; --dim: #6b7079; --line: #dcdcd6; --go: #0b6e4f; --gobg: #e4f3ec; --no: #a33; --change: #8a5200; --link: #2456a6 }
-@media (prefers-color-scheme: dark) { :root { --bg: #15171b; --pane: #1d2025; --ink: #e2e4e8; --dim: #959ba5; --line: #31353c; --go: #6fd3a8; --gobg: #17332a; --no: #e58a8a; --change: #e5b567; --link: #8ab4f8 } }
 * { box-sizing: border-box }
 body { margin: 0; height: 100vh; display: grid; grid-template: auto minmax(0, 1fr) / 320px minmax(0, 1fr) 300px; font: 15px/1.45 system-ui, sans-serif; background: var(--bg); color: var(--ink) }
-code, .code { font: 13.5px/1.5 ui-monospace, "DejaVu Sans Mono", monospace }
 h1 { font-size: 22px; font-weight: 600; margin: 2px 0 0 }
 h1 small { display: block; font-size: 13px; font-weight: 400; color: var(--dim) }
 h2 { font-size: 13px; font-weight: 600; color: var(--dim); margin: 14px 0 8px }
@@ -16,7 +14,7 @@ button { font: inherit; font-size: 14px; color: inherit; background: var(--bg); 
 button:hover:enabled { border-color: var(--dim) }
 button:disabled { opacity: .4; cursor: default }
 a { color: var(--link); cursor: pointer }
-.dim { color: var(--dim) } .yes { color: var(--go) } .bad { color: var(--no) } .value { color: var(--change) } .noted { text-decoration: underline dotted; text-underline-offset: 3px } .note { white-space: pre-line }
+.dim { color: var(--dim) } .yes { color: var(--go) } .bad { color: var(--no) } .value { color: var(--change) } .note { white-space: pre-line }
 
 header { grid-column: 1 / -1; display: flex; gap: 6px; align-items: center; padding: 9px 16px; border-bottom: 1px solid var(--line); background: var(--pane) }
 header button { white-space: nowrap }
@@ -87,15 +85,14 @@ dialog.sides { width: min(1700px, 96vw) } dialog.sides.narrow { width: min(1100p
 .side { overflow: auto; padding: 0 16px 16px } .side + .side { border-left: 1px solid var(--line) }
 .source { font: 13.5px/1.5 ui-monospace, "DejaVu Sans Mono", monospace }
 .line { display: grid; grid-template-columns: 40px minmax(0, 1fr); overflow-wrap: anywhere } .line > div { white-space: pre-wrap; padding-left: 20px; text-indent: -20px }
-.is-flow > div { font-weight: 600 } .is-flow .dim { font-weight: 400 } .is-speaker { color: var(--change) } .is-text > div { padding-left: 36px; font-family: system-ui, sans-serif } .is-remark { color: var(--dim) } .is-label > div { color: var(--link); font-weight: 600 } .is-comment > div { color: var(--go); font: italic 14px/1.5 system-ui, sans-serif }
+.is-text > div { padding-left: 36px } .is-remark { color: var(--dim) } .is-label > div { color: var(--link); font-weight: 600 }
 .line.now { background: var(--gobg) } .source .asked { box-shadow: inset 3px 0 var(--change) }
-.source a { color: inherit; text-decoration: underline dotted var(--dim) } .source a:hover { color: var(--link) } #reading .number { color: var(--dim); text-decoration: none; padding-left: 6px } #reading .number:hover { color: var(--link) }
+.source .mine a { text-decoration: underline; text-underline-offset: 3px } .offset { color: var(--dim); padding-left: 6px } .offset:hover { color: var(--link) }
 #edit { width: min(460px, 90vw); height: fit-content; max-height: 80vh } #edit form { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; min-height: 0 }
 #edit input { font: inherit; padding: 5px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit } #names { overflow: auto } #names:empty { display: none }
 .edit { color: inherit; border-radius: 4px } .edit:hover { background: var(--line) }
 dialog pre { margin: 0; font: 13.5px/1.5 ui-monospace, "DejaVu Sans Mono", monospace; white-space: pre-wrap }
-dialog pre a { color: inherit; text-decoration: underline dotted var(--dim) } dialog pre a:hover { color: var(--link) }
-dialog pre span { display: block } dialog mark { background: var(--gobg); color: inherit; display: block } dialog .asked { box-shadow: inset 3px 0 var(--change); margin-left: -10px; padding-left: 10px }
+dialog pre > span { display: block } dialog mark { background: var(--gobg); color: inherit; display: block } dialog .asked { box-shadow: inset 3px 0 var(--change); margin-left: -10px; padding-left: 10px }
 .mention { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 16px; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; padding: 3px 6px }
 .mention:hover { background: var(--line) } .mention > * { overflow-wrap: anywhere }
 </style>
@@ -163,7 +160,6 @@ dialog pre span { display: block } dialog mark { background: var(--gobg); color:
 
 <script>
 const $ = id => document.getElementById(id);
-const escape = text => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const link = (at, text) => at === null ? escape(text) : '<a data-go="' + at + '">' + escape(text) + '</a>';
 
 /* The longest time in milliseconds that the page stays behind while the game that runs in it does not wait for the player. */
@@ -241,7 +237,7 @@ function drawRow(row) {
 /* What the source of the scripts says about variables, by name. */
 let notes = {};
 const noteOn = (name, usual = '') => escape(Object.hasOwn(notes, name) ? notes[name] : usual);
-const drawVariable = (id, name) => '<a data-uses="' + id + '" title="' + noteOn(name, 'Where scripts set and check it') + '">' + escape(name) + '</a>';
+const drawVariable = (id, name, kind = '') => '<a class="' + kind + '" data-uses="' + id + '" title="' + noteOn(name, 'Where scripts set and check it') + '">' + escape(name) + '</a>';
 
 function drawTerm(term) {
   return '<b>' + (term.variable === null ? escape(term.name) : drawVariable(term.variable, term.name)) + '</b>' + (term.value === null ? '' : ' <span class="value">' + term.value + '</span>' + (term.text ? ' ' + escape(term.text) : ''));
@@ -291,7 +287,7 @@ function drawLine(line) {
     case 'choose': return '<div class="speaker">The player chooses <code>' + escape(line.text) + '</code></div>';
     case 'reply': return '<div class="reply' + (line.picked ? ' on' : '') + '">' + (line.picked ? '▸ ' : '') + escape(line.text) + '</div>';
     case 'cutscene': return '<div class="cutscene">Cutscene <b>' + escape(line.text) + '</b> ' + line.id + '</div>';
-    case 'command': return '<div class="command"><code>' + escape(line.text) + '</code><code class="' + (line.change.startsWith('stays') ? 'dim' : 'value') + '">' + escape(line.change) + '</code></div>';
+    case 'command': return '<div class="command"><code title="' + escape(helpOn(line.text) ?? '') + '">' + drawStatement(line.text, drawKnown) + '</code><code class="' + (line.change.startsWith('stays') ? 'dim' : 'value') + '">' + escape(line.change) + '</code></div>';
   }
 }
 
@@ -325,7 +321,10 @@ function drawWorth(worth) {
 /* A value that a click lets the reader change. */
 const drawEditable = (worth, target) => target ? '<a class="edit" data-edit="' + escape(JSON.stringify(target)) + '" title="Change it">' + drawWorth(worth) + '</a>' : drawWorth(worth);
 
-function drawFact(fact, name = drawNames({}, fact.name), rest = '', kind = '') {
+/* The name of a fact, with the notes on what it mentions. */
+const drawFactName = text => escape(text).replace(/\b[A-Za-z_]\w*/g, name => Object.hasOwn(notes, name) ? drawKnown(name) : name);
+
+function drawFact(fact, name = drawFactName(fact.name), rest = '', kind = '') {
   const was = fact.was ? '<s>' + drawWorth(fact.was) + '</s> → ' : '';
   return '<div class="fact ' + kind + (fact.was ? ' changed' : '') + '"><span>' + name + '</span><span>' + was + drawEditable(fact.now, fact.target) + '</span>' + rest + '</div>';
 }
@@ -486,35 +485,56 @@ function draw() {
 /* What is read in the dialog, and what was read before it. */
 let trail = [];
 
-const drawMentions = (title, mentions) => mentions.length ? '<h2>' + title + ' · ' + mentions.length + '</h2>' + mentions.map(place =>
-  '<button class="mention" data-read="' + place.group + '" data-at="' + place.offset + '"><span>' + escape(place.name) + ' <span class="dim">+' + place.offset + '</span></span><code>' + escape(place.text) + '</code></button>').join('') : '';
+const drawMentions = (title, mentions, drawText = text => drawStatement(text, drawKnown)) => mentions.length ? '<h2>' + title + ' · ' + mentions.length + '</h2>' + mentions.map(place =>
+  '<button class="mention" data-read="' + place.group + '" data-at="' + place.offset + '"><span>' + escape(place.name) + ' <span class="dim">+' + place.offset + '</span></span><code>' + drawText(place.text) + '</code></button>').join('') : '';
 
-/* Links the variables in a piece of a script, and explains other names. */
-const drawNames = (variables, text) => escape(text).replace(/\b[A-Za-z_]\w*/g, name => {
-  if (Object.hasOwn(variables, name)) return drawVariable(variables[name], name);
-  return Object.hasOwn(notes, name) ? '<span class="noted" title="' + noteOn(name) + '">' + name + '</span>' : name;
-});
+/* A name in a script. Its notes are shown for it, and what is not a variable has the colour of a value. */
+const drawKnown = name => Object.hasOwn(notes, name) ? '<span class="name" title="' + noteOn(name) + '">' + name + '</span>' : name.includes('_') ? name : paint('worth', name);
 
-const drawSegment = (offset, text) => '<a class="number" data-segment="' + offset + '" title="Show this segment on both sides">' + text + '</a>';
+/* The same with links to where the variables of a script are used. */
+const drawLinked = variables => name => Object.hasOwn(variables, name) ? drawVariable(variables[name], name, 'name') : drawKnown(name);
+
+const drawSegment = (offset, text) => '<a class="offset" data-segment="' + offset + '" title="Show this segment on both sides">' + text + '</a>';
 
 /* A comment, with links to the segments that it names: 0x26c +22. */
 const drawNote = text => escape(text).replace(/\b0x([0-9a-f]{3}) ?\+(\d+)\b/g, (written, group, offset) =>
   '<a data-read="' + parseInt(group, 16) + '" data-at="' + offset + '">' + written + '</a>');
 
+/* What a line of a script says, by its kind. */
+function drawSource({ kind, text, group, target }, drawName) {
+  if (kind === 'text') return drawSaid(text, drawName);
+  if (kind === 'comment') return '<span class="mine">' + drawNote(text) + '</span>';
+  if (kind === 'speaker') return paint('speaker', text);
+  if (kind === 'remark' || kind === 'label') return escape(text);
+  if (group === null && target === null) return drawStatement(text, drawName);
+
+  const [flow, place] = splitFlow(text);
+  const goal = group === null ? 'data-segment="' + target + '"' : 'data-read="' + group + '"';
+  return paint('flow', flow) + ' <a ' + goal + '>' + escape(place.trim()) + '</a>';
+}
+
 function drawSourceLine(script, line, group) {
   const isNow = view.group === group && view.offset === line.offset && line.offset !== null;
-  const goal = line.group !== null ? 'data-read="' + line.group + '"' : line.target !== null ? 'data-segment="' + line.target + '"' : '';
-  const text = goal ? '<a ' + goal + '>' + escape(line.text) + '</a>' : line.kind === 'comment' ? drawNote(line.text) : drawNames(script.variables, line.text);
+  const help = line.kind === 'flow' || line.kind === 'command' ? helpOn(line.text) : undefined;
   return '<div class="line is-' + line.kind + (isNow ? ' now' : '') + '"' + (line.offset === null ? '' : ' data-part="' + line.offset + '"') + '><span>' + (line.is_start ? drawSegment(line.offset, '+' + line.offset) : '')
-    + '</span><div style="margin-left:' + line.depth * 20 + 'px">' + text + (line.note ? ' <span class="dim">' + escape(line.note) + '</span>' : '') + '</div></div>';
+    + '</span><div style="margin-left:' + line.depth * 20 + 'px"' + (help ? ' title="' + escape(help) + '"' : '') + '>' + drawSource(line, drawLinked(script.variables)) + (line.note ? ' <span class="dim">' + escape(line.note) + '</span>' : '') + '</div></div>';
+}
+
+/* A line of a listing. What the player sees is indented further, and the place to go on at follows an arrow. */
+function drawListed(line, drawName) {
+  const indentation = line.match(/^ */)[0], text = line.slice(indentation.length);
+  if (indentation.length > 4) return indentation + drawSaid(text, drawName);
+  if (/^(?!choose ).*:$/.test(text)) return indentation + paint('speaker', text);
+  return indentation + text.split(/(?<=-> )/).map(part => drawStatement(part, drawName)).join('');
 }
 
 function drawListing(script, group) {
   const [, ...rest] = script.listing.trimEnd().split('\n');
+  const drawName = drawLinked(script.variables);
   return rest.join('\n').split(/\n(?=\+)/).map((part, offset) => {
     const tag = view.group === group && view.offset === offset ? 'mark' : 'span';
     const [first, ...lines] = part.split('\n');
-    return '<' + tag + ' data-part="' + offset + '">' + drawSegment(offset, first) + '\n' + drawNames(script.variables, lines.join('\n')) + '</' + tag + '>';
+    return '<' + tag + ' data-part="' + offset + '">' + drawSegment(offset, first) + '\n' + lines.map(line => drawListed(line, drawName)).join('\n') + '</' + tag + '>';
   }).join('');
 }
 
@@ -539,7 +559,7 @@ async function open() {
   dialog.classList.toggle('sides', isScript);
   $('return').hidden = trail.length < 2;
   $('reading').innerHTML = isScript
-    ? '<div class="side">' + drawMentions('Called from', found.callers) + '<h2>Script ' + group + '</h2><div class="source">' + found.source.map(line => drawSourceLine(found, line, group)).join('') + '</div></div>'
+    ? '<div class="side">' + drawMentions('Called from', found.callers, escape) + '<h2>Script ' + group + '</h2><div class="source">' + found.source.map(line => drawSourceLine(found, line, group)).join('') + '</div></div>'
       + '<div class="side segments"><h2>Segments</h2><pre>' + drawListing(found, group) + '</pre></div>'
     : (Object.hasOwn(notes, found.name) ? '<p class="note">' + noteOn(found.name) + '</p>' : '') + drawMentions('Set by', found.writes) + drawMentions('Checked by', found.tests) + drawMentions('Used by', found.reads)
       || drawNone('No script uses it.');

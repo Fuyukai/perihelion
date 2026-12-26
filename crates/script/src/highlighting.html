@@ -1,0 +1,92 @@
+<style>
+:root { color-scheme: light dark; --bg: #f6f6f3; --pane: #fff; --ink: #22252a; --dim: #6b7079; --line: #dcdcd6; --go: #0b6e4f; --gobg: #e4f3ec; --no: #a33; --change: #8a5200; --link: #2456a6; --flow: #7a3aa8; --verb: #22606b; --number: #a4501b; --worth: #0b6e4f; --string: #7b6a12 }
+@media (prefers-color-scheme: dark) { :root { --bg: #15171b; --pane: #1d2025; --ink: #e2e4e8; --dim: #959ba5; --line: #31353c; --go: #6fd3a8; --gobg: #17332a; --no: #e58a8a; --change: #e5b567; --link: #8ab4f8; --flow: #cba0f0; --verb: #7fc4d0; --number: #f0a878; --worth: #8fd6a8; --string: #d6c778 } }
+code, .code { font: 13.5px/1.5 ui-monospace, "DejaVu Sans Mono", monospace }
+.word.flow { color: var(--flow); font-weight: 600 } .word.verb { color: var(--verb) } .word.number { color: var(--number) } .word.worth { color: var(--worth) } .word.string { color: var(--string) }
+.word.sign, .word.aside { color: var(--dim) } .word.speaker { color: var(--change) }
+.name { color: inherit; text-decoration: underline dotted var(--dim); text-underline-offset: 3px } a.name:hover { color: var(--link) }
+.said { font-family: system-ui, sans-serif } .mine { color: var(--go); font: italic 14px/1.5 system-ui, sans-serif }
+.code-in { color: var(--number); font: 13px ui-monospace, "DejaVu Sans Mono", monospace }
+</style>
+<script>
+/* How scripts look, in every page that shows them. A page draws the names itself, as it knows what they lead to. */
+const escape = text => String(text).replace(/[&<>"]/g, sign => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[sign]);
+const paint = (kind, text) => '<span class="word ' + kind + '">' + escape(text) + '</span>';
+
+/* What commands do, by how their lines start. The first that fits counts. */
+const HELP = [
+  [/^no-op /, 'Does nothing: the game skips it without looking at the values. It looks like a leftover of the developers, to watch those values.'],
+  [/Post\[/, 'Post[n] is who holds a post on the flagship: a row of the characters, or 0 for nobody.'],
+  [/OwnShip\[.*order/, 'Puts a ship of the player into the fleet. Order 1 is the flagship, and 0 is outside of the fleet. The place is the one in the formation.'],
+  [/OwnShip\[.*\] = 0\b/, 'Removes the ship in this place of the ten that the player can own.'],
+  [/^OwnShip\[/, 'Puts a new ship of this type, with its usual equipment, into this place of the ten that the player can own. It is outside of the fleet at first.'],
+  [/OwnShip\[/, 'OwnShip[n] is the type of the ship in one of the ten places for ships of the player: a row of the ships, or 0 if there is none.'],
+  [/ = is place \d+ ahead/, 'Sets the variable to 1 if the place is still to come on the route of the voyage, and to 0 if not.'],
+  [/^unlock crew and blueprints/, 'Goes by the entrance column of each table. Characters with a 2 there join the crew, and blueprints of ships, modules, and fighters with a 2 are owned. All weapons with a price are in stock.'],
+  [/^reset map display/, 'Clears the lowest four bits of MS_DISP_PARAM for all places.'],
+  [/^load area/, 'Loads what is in the sky of a region.'],
+  [/^cutscene fade/, 'How slowly the picture fades when the cutscene changes, from here on. A larger number is slower, and 4 is the usual one.'],
+  [/^music fade/, 'Over how many frames the music fades when a dialogue stops it.'],
+  [/^cutscene 0 = flagship bridge/, 'Shows the bridge of the flagship on the lower screen, according to its module.'],
+  [/^cutscene 0 = files/, 'Shows a scene on the lower screen that is not in the list of cutscenes: the files for its camera, its models, and its events.'],
+  [/^cutscene/, 'Shows a cutscene on the lower (0) or the upper screen (1). The text goes on when it is there, or right away without waiting.'],
+  [/^(play|end) recording .* as music/, 'A recording that plays in place of the music, until it is ended.'],
+  [/^shake screen/, 'Shakes the picture for 32 frames.'],
+  [/^pause/, 'The text waits for as long as this many characters take.'],
+  [/^(hide|show) (dialogue )?window/, 'The window that the dialogue is in.'],
+  [/^start battle event/, 'The camera leaves the battle for a short film about this ship. The event is a row of BattleEvent, with the files for the camera and for the effects. The variant is added to the number of the effect file.'],
+  [/^end battle event/, 'Ends the film, and the camera goes back to the ship that it followed before.'],
+  [/^show shot/, 'Fires the weapon in this slot of the ship: its flash and its sound. The last value is the target, but the game does not read it.'],
+  [/^show miss of/, 'The effect and the sound of a shot of this weapon that passes the ship. The weapon is a row of Weapon.'],
+  [/^show hit of/, 'The effect of a shot of this weapon that hits the ship. The weapon is a row of Weapon. The number for the damage is a command of its own.'],
+  [/^show damage .* by fighters/, 'The number for the damage that fighters did, with an explosion at the ship. 0 shows a miss. This only shows it: the script changes the ship itself.'],
+  [/^show damage/, 'The number for the damage, with the sound of the weapon. 0 shows a miss, and from 10000 on it is a critical hit, with 10000 taken off the number. This only shows it: the script changes the ship itself.'],
+  [/^show .* as wreck/, 'The ship looks destroyed from here on.'],
+  [/^show .* intact again/, 'The ship looks whole from here on, after it was a wreck.'],
+  [/^show fighters/, 'Fighters at the catapults of the ship. The more it carries, the larger the group. A ship without catapults shows nothing.'],
+  [/^show anti-air fire/, 'Fires the weapon in this slot of the ship at fighters: its flash and its sound.'],
+  [/^show repair/, 'A blue number for the durability that the ship gets back. This only shows it: the script changes the ship itself.'],
+  [/^battle effect/, 'Queues something for the battle to show: its kind, a row of Party, and two values that depend on the kind. Kinds 12 to 17 show a number for a special command: critical hits, accuracy, mobility, defence, attack, or everything.'],
+  [/^prepare enemies/, 'Loads a fleet of enemies into the rows of Party from 5 on.'],
+  [/^choose/, 'The player chooses one of the options below. The variable gets its number, from 0 on.'],
+  [/^check/, 'A test that makes no difference: the script goes on at the same place either way.'],
+  [/^stop$/, 'The script ends here, until the scene runs it again.'],
+  [/^return$/, 'Goes back to the script that called this one, which goes on after the call.'],
+];
+const helpOn = statement => HELP.find(([start]) => start.test(statement.trim().replace(/ ?;$/, '')))?.[1];
+
+const FLOW = /^(?:\} else (?:if|unless)|\} else|else stop|else|if|unless|loop|break|continue|stop(?=\s*;?\s*$)|return|go to|call|leave for|check|otherwise|jump to|ignored \w+|script)\b/;
+
+/* Splits a statement into the words at its start that decide what runs, and the rest. */
+function splitFlow(statement) {
+  const flow = statement.match(FLOW)?.[0] ?? '';
+  return [flow, statement.slice(flow.length)];
+}
+
+/* A string, a remark, what a number stands for, a name or another word, a number, or signs. */
+const WORDS = /"[^"]*"|“[^”]*”|\/\/.*|(?<=\b\d[\da-fx]* )\((?:[^()]|\([^()]*\))*\)|\b[A-Za-z_]\w*|\b\d\w*|(?:(?!\/\/)[^\w\s"“(])+|["“(]/g;
+
+/* Colours names, numbers, and so on. */
+function drawWords(text, drawName) {
+  return text.replace(WORDS, word => {
+    if (/^["“]./.test(word)) return paint('string', word);
+    if (word.startsWith('//')) return paint('aside', word);
+    if (/^\(./.test(word)) return paint('worth', word);
+    if (/^[A-Z]/.test(word)) return drawName(word);
+    if (word === 'or' || word === 'not') return paint('flow', word);
+    if (word === 'true' || word === 'false') return paint('worth', word);
+    if (/^[a-z_]/.test(word)) return paint('verb', word);
+    return paint(/^\d/.test(word) ? 'number' : 'sign', word);
+  });
+}
+
+/* Colours a whole statement. */
+function drawStatement(statement, drawName) {
+  const [flow, rest] = splitFlow(statement);
+  return (flow && paint('flow', flow)) + drawWords(rest, drawName);
+}
+
+/* What the player sees. Names that the game fills in are in brackets. */
+const drawSaid = (text, drawName) => '<span class="said">' + text.split(/(\{[^}]*\})/).map((part, at) =>
+  at % 2 ? '<span class="code-in">' + escape(part).replace(/\b[A-Z]\w*/g, drawName) + '</span>' : escape(part)).join('') + '</span>';
+</script>
