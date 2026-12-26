@@ -1,7 +1,7 @@
 use std::{mem, sync::Arc};
 
 use perihelion_game::{Card, Choice, Game, GameData, Input, Pending, PlayTime, TextSpeed};
-use perihelion_script::{Listing, Phrasing};
+use perihelion_script::{Index, Phrasing};
 use perihelion_sound::Request as SoundRequest;
 use serde::{Deserialize, Serialize};
 
@@ -100,6 +100,7 @@ pub struct GroupEntry<'session> {
 pub struct Session {
     pub(crate) data: Arc<GameData>,
     pub(crate) phrasing: Phrasing,
+    pub(crate) index: Index,
     pub(crate) history: History,
     pub(crate) position: usize,
     pub(crate) gave_up: bool,
@@ -127,10 +128,12 @@ impl Session {
     /// Goes on with a game that has just started. The phrasing decides the names that are shown.
     pub fn new(data: Arc<GameData>, phrasing: Phrasing, shown: Game) -> Self {
         let history = History::new(&data, shown.clone());
+        let index = Index::new(&data.script);
 
         Self {
             data,
             phrasing,
+            index,
             history,
             position: 0,
             gave_up: false,
@@ -444,11 +447,6 @@ impl Session {
                 name: labels.group(id).unwrap_or_default(),
                 original: original.group(id).unwrap_or_default(),
             })
-    }
-
-    /// Returns the readable listing of a script group.
-    pub fn listing(&self, group: u16) -> String {
-        Listing::new(&self.data.script, &self.phrasing, group).to_string()
     }
 
     pub(crate) fn game(&self) -> Game {

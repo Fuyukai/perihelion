@@ -54,7 +54,6 @@ fn answer(session: &Mutex<Session>, request: &mut Request) -> Reply {
     let Answer { outcome, body } = session.answer(request.url(), question.as_deref());
     match outcome {
         Outcome::Json => reply(JSON, body),
-        Outcome::Text => reply(TEXT, body),
         Outcome::Refused => error(400, &body),
         Outcome::Unknown => error(404, &body),
     }

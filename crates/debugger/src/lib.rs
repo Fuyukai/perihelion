@@ -4,8 +4,10 @@
 //! with a [`view::View`] of the moment being looked at.
 
 mod answer;
+mod consequence;
 mod history;
 mod names;
+mod reference;
 mod session;
 pub mod state;
 mod tree;
@@ -14,6 +16,7 @@ pub mod view;
 pub use answer::{Answer, Outcome};
 pub use history::{History, Record};
 pub use names::Names;
+pub use reference::{Script, VariableUses};
 pub use session::{Playback, Request, Session};
 
 /// The debugger's page. If its `window.game` is set, it asks that for everything, and the server

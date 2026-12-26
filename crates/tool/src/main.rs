@@ -134,6 +134,11 @@ enum Action {
         #[arg(required = true, value_parser = parse_group)]
         groups: Vec<u16>,
     },
+    /// Prints what the options of choices change until their scene ends.
+    Choices {
+        /// Numbers of the segments with the choices, or none for all of them.
+        segments: Vec<usize>,
+    },
     /// Prints where scripts set, test, and read variables, with one place on each line.
     Uses {
         /// Names of the variables, or none for all of them.
@@ -270,11 +275,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     let names = VariableNames::parse(rom.file("/data/Event/SpaceShip.h")?);
 
     match arguments.action {
+        Action::Choices { segments } => {
+            print_choices(&script, &phrasing(&rom, &script, names)?, &segments);
+        }
         Action::Show { groups } => {
-            let speakers = SpeakerNames::read(|address| rom.program(address))
-                .ok_or("the ROM has no table of speaker names")?;
-
-            let phrasing = Phrasing::new(&script, names, speakers);
+            let phrasing = phrasing(&rom, &script, names)?;
 
             for group in groups {
                 println!("{}", Listing::new(&script, &phrasing, group));
@@ -341,6 +346,40 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
 
     Ok(())
+}
+
+/// Reads the names that the ROM has for what is in the scripts.
+fn phrasing(rom: &Rom, script: &Script, names: VariableNames) -> Result<Phrasing, Box<dyn Error>> {
+    let speakers = SpeakerNames::read(|address| rom.program(address))
+        .ok_or("the ROM has no table of speaker names")?;
+    Ok(Phrasing::new(script, names, speakers))
+}
+
+/// Prints the outlook of the wanted choices, or of all if none are named.
+fn print_choices(script: &Script, phrasing: &Phrasing, wanted: &[usize]) {
+    for (id, segment) in script.segments().iter().enumerate() {
+        if !wanted.is_empty() && !wanted.contains(&id) {
+            continue;
+        }
+        let Some(outlook) = script.outlook(id, &[]) else {
+            continue;
+        };
+
+        let note = if outlook.is_complete {
+            ""
+        } else {
+            ", incomplete"
+        };
+        println!("choice {id} in {}{note}", phrasing.group(segment.group));
+        for (option, changes) in outlook.options.iter().enumerate() {
+            println!("  option {option}");
+            for change in changes {
+                let certainty = if change.is_certain { "always" } else { "maybe" };
+                let command = phrasing.command(&change.command);
+                println!("    {certainty} {} {command}", change.sites[0].segment);
+            }
+        }
+    }
 }
 
 /// Prints the uses of the wanted variables, or of all if none are named.

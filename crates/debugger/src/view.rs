@@ -11,6 +11,7 @@ use serde::Serialize;
 
 use crate::{
     Playback, Record, Session,
+    consequence::{Consequences, Remedies},
     session::Showing,
     state::post_name,
     tree::{Row, outline},
@@ -116,6 +117,8 @@ struct Way {
     place: Place,
     /// Scene that follows if the player does nothing else.
     leads: String,
+    /// What only this choice changes, or nothing if that is not known.
+    consequences: Option<Consequences>,
 }
 
 /// A comparison with its current values.
@@ -126,12 +129,16 @@ struct Judged {
     right: Term,
     holds: Option<bool>,
     join: &'static str,
+    /// What could have made it hold, if it did not.
+    remedies: Option<Remedies>,
 }
 
 /// A variable or number.
 #[derive(Debug, Serialize)]
 struct Term {
     name: String,
+    /// Number of the variable, if it is one that can change.
+    variable: Option<u16>,
     value: Option<i32>,
 }
 
@@ -157,6 +164,7 @@ enum Shown {
 /// A variable that decided something, and where it was set.
 #[derive(Debug, Serialize)]
 struct Value {
+    id: u16,
     name: String,
     value: i32,
     source: Link,
@@ -195,13 +203,13 @@ impl<'session> Describer<'session> {
     }
 
     fn view(&self) -> View {
-        let segment = self.record.segment.map(|id| self.segment(id));
+        let segment = self.record.segment.map(|id| self.session.segment(id));
         let labels = self.session.data.script.labels();
         let (title, subtitle) = match (segment, self.record.segment) {
             (Some(segment), Some(id)) => {
                 let original = labels.group(segment.group).unwrap_or_default();
                 let subtitle = format!("{original} · {:#x} · segment {id}", segment.group);
-                (self.place_name(id), subtitle)
+                (self.session.place_name(id), subtitle)
             }
             _ => (self.record.scene.to_string(), String::new()),
         };
@@ -223,7 +231,7 @@ impl<'session> Describer<'session> {
             title,
             subtitle,
             group: segment.map(|segment| segment.group),
-            offset: self.record.segment.map(|id| self.offset(id)),
+            offset: self.record.segment.map(|id| self.session.offset(id)),
             notices: self.notices(),
             heading: self.heading(),
             lead: self.lead(),
@@ -238,42 +246,6 @@ impl<'session> Describer<'session> {
     }
 
     // Names
-
-    fn segment(&self, id: usize) -> &'session Segment {
-        &self.session.data.script.segments()[id]
-    }
-
-    fn offset(&self, id: usize) -> usize {
-        let start = self
-            .session
-            .data
-            .script
-            .group_start(self.segment(id).group)
-            .unwrap_or_default();
-        id - start
-    }
-
-    fn group_name(&self, group: u16) -> String {
-        let label = self.session.phrasing.labels.group(group);
-        label.map_or_else(|| format!("{group:#x}"), str::to_owned)
-    }
-
-    fn cutscene_name(&self, id: i32) -> String {
-        let label = self.session.phrasing.labels.cutscene(id);
-        label.map_or_else(|| id.to_string(), str::to_owned)
-    }
-
-    fn place_name(&self, id: usize) -> String {
-        format!(
-            "{} +{}",
-            self.group_name(self.segment(id).group),
-            self.offset(id)
-        )
-    }
-
-    fn parts(&self, id: usize) -> Vec<TextPart> {
-        TextPart::parse(self.session.data.script.source(self.segment(id)))
-    }
 
     fn condition(&self, id: usize) -> &'session Condition {
         &self.session.data.script.conditions()[id]
@@ -302,7 +274,7 @@ impl<'session> Describer<'session> {
     fn about(&self, visit: &[Record]) -> String {
         let cutscene = visit.iter().find_map(|record| record.cutscene);
         if let Some(id) = cutscene {
-            return self.cutscene_name(id);
+            return self.session.cutscene_name(id);
         }
 
         let choice = visit.iter().find_map(|record| match record.choice {
@@ -317,19 +289,21 @@ impl<'session> Describer<'session> {
         visit
             .iter()
             .find_map(|record| record.segment)
-            .map(|id| self.group_name(self.segment(id).group))
+            .map(|id| self.session.group_name(self.session.segment(id).group))
             .unwrap_or_default()
     }
 
     fn outline_row(&self, row: Row) -> OutlineRow {
         let (offset, text) = match &row {
-            Row::Group { segment, .. } | Row::Call { segment, .. } => {
-                (None, self.group_name(self.segment(*segment).group))
-            }
+            Row::Group { segment, .. } | Row::Call { segment, .. } => (
+                None,
+                self.session
+                    .group_name(self.session.segment(*segment).group),
+            ),
             Row::Step { at, .. } => {
                 let record = &self.session.history.records()[*at];
                 (
-                    record.segment.map(|id| self.offset(id)),
+                    record.segment.map(|id| self.session.offset(id)),
                     self.summary(record),
                 )
             }
@@ -365,7 +339,7 @@ impl<'session> Describer<'session> {
                 } else {
                     "returns; "
                 };
-                let branches = &self.segment(owner).branches;
+                let branches = &self.session.segment(owner).branches;
                 let conditions: Vec<_> = branches
                     .iter()
                     .filter_map(|branch| branch.condition)
@@ -388,7 +362,7 @@ impl<'session> Describer<'session> {
             (Choice::Reply(reply), Some(id)) => self
                 .session
                 .phrasing
-                .lines(&self.parts(id))
+                .lines(&self.session.parts(id))
                 .into_iter()
                 .filter_map(|line| match line {
                     Line::Choice(text) => Some(text),
@@ -396,7 +370,9 @@ impl<'session> Describer<'session> {
                 })
                 .nth(usize::try_from(reply).unwrap_or_default())
                 .unwrap_or_else(|| choice.to_string()),
-            (Choice::RunGroup(group), _) => format!("run {} by hand", self.group_name(group)),
+            (Choice::RunGroup(group), _) => {
+                format!("run {} by hand", self.session.group_name(group))
+            }
             (Choice::Pick(row), _) => {
                 let name = self.session.phrasing.row(Table::MapS, row.into());
                 name.map_or_else(|| choice.to_string(), |name| format!("Pick {name}"))
@@ -455,7 +431,10 @@ impl<'session> Describer<'session> {
 
         let (group, offset) = article.script();
         let start = self.session.data.script.group_start(group)?;
-        let lines = self.session.phrasing.lines(&self.parts(start + offset));
+        let lines = self
+            .session
+            .phrasing
+            .lines(&self.session.parts(start + offset));
         let texts = lines.iter().filter_map(|line| match line {
             Line::Text(text) => Some(text),
             _ => None,
@@ -488,7 +467,7 @@ impl<'session> Describer<'session> {
                 at: (start..self.session.position).rev().find(|at| {
                     records[*at].segment == Some(*caller) && records[*at].calls.len() == depth
                 }),
-                text: self.place_name(*caller),
+                text: self.session.place_name(*caller),
             })
             .collect()
     }
@@ -554,17 +533,36 @@ impl<'session> Describer<'session> {
         let step = self.record.step?;
         let owner = step.decider();
 
-        (owner != step.segment && self.record.choice.is_none())
-            .then(|| format!("Returns to {}, which decides:", self.place_name(owner)))
+        (owner != step.segment && self.record.choice.is_none()).then(|| {
+            format!(
+                "Returns to {}, which decides:",
+                self.session.place_name(owner)
+            )
+        })
     }
 
     fn ways(&self) -> Vec<Way> {
         let choices = self.session.choices();
         if !choices.is_empty() {
+            let segment = self.record.segment;
+            let outlook = segment.map(|id| self.session.consequences(id, &self.record.calls));
+            let mut outlook: Vec<_> = outlook.into_iter().flatten().map(Some).collect();
+
             return choices
                 .iter()
                 .enumerate()
-                .map(|(position, choice)| self.choice_way(position, *choice))
+                .map(|(position, choice)| {
+                    let option = match choice {
+                        Choice::Reply(option) => usize::try_from(*option).ok(),
+                        _ => None,
+                    };
+                    let consequences = option.and_then(|option| outlook.get_mut(option)?.take());
+
+                    Way {
+                        consequences,
+                        ..self.choice_way(position, *choice)
+                    }
+                })
                 .collect();
         }
 
@@ -580,6 +578,7 @@ impl<'session> Describer<'session> {
                     choice: None,
                     place: self.place(&self.after, 4),
                     leads: String::new(),
+                    consequences: None,
                 })
                 .into_iter()
                 .collect();
@@ -611,6 +610,7 @@ impl<'session> Describer<'session> {
             choice: None,
             place: self.place(&self.after, 4),
             leads: String::new(),
+            consequences: None,
         }];
 
         if step.reason == StepReason::Call {
@@ -621,9 +621,10 @@ impl<'session> Describer<'session> {
                 choice: None,
                 place: Place {
                     title: String::new(),
-                    lines: self.branch_lines(self.segment(step.segment)),
+                    lines: self.branch_lines(self.session.segment(step.segment)),
                 },
                 leads: String::new(),
+                consequences: None,
             });
         }
 
@@ -646,13 +647,14 @@ impl<'session> Describer<'session> {
             choice: Some(position),
             place: self.place(&after, if taken == Some(true) { 4 } else { 3 }),
             leads: self.follow(after),
+            consequences: None,
         }
     }
 
     fn branch_ways(&self, owner: usize, taken: usize) -> Vec<Way> {
-        let segment = self.segment(owner);
+        let segment = self.session.segment(owner);
         let fallback = segment.fallback();
-        let start = owner - self.offset(owner);
+        let start = owner - self.session.offset(owner);
 
         let guarded = segment
             .branches
@@ -691,6 +693,7 @@ impl<'session> Describer<'session> {
                         if taken { 4 } else { 2 },
                     ),
                     leads: String::new(),
+                    consequences: None,
                 }
             })
             .collect()
@@ -722,12 +725,24 @@ impl<'session> Describer<'session> {
                 Join::And => "and",
                 Join::Discard => "ignored",
             },
+            remedies: (holds == Some(false))
+                .then(|| self.session.remedies(comparison, &self.after.script)),
         }
     }
 
     fn term(&self, operand: Operand) -> Term {
+        let variable = match operand {
+            Operand::Variable(id) => Some(id),
+            Operand::Literal(_) => None,
+        };
+        let changes = |id: &u16| {
+            let variable = self.after.script.variables.get(usize::from(*id));
+            variable.is_some_and(|variable| variable.kind != VariableKind::Constant)
+        };
+
         Term {
             name: self.session.phrasing.operand(operand),
+            variable: variable.filter(changes),
             value: match operand {
                 Operand::Literal(_) => None,
                 Operand::Variable(_) => self.after.script.value(operand).ok(),
@@ -738,7 +753,7 @@ impl<'session> Describer<'session> {
     /// Previews the moment that a game has arrived at.
     fn place(&self, game: &Game, length: usize) -> Place {
         if let Some(id) = game.segment() {
-            let mut title = self.place_name(id);
+            let mut title = self.session.place_name(id);
             if game.scene() != self.before.scene() {
                 title = format!("{} · {title}", game.scene());
             }
@@ -774,25 +789,20 @@ impl<'session> Describer<'session> {
         let mut lines: Vec<_> = self
             .session
             .phrasing
-            .lines(&self.parts(id))
+            .lines(&self.session.parts(id))
             .into_iter()
-            .map(|line| match line {
-                Line::Speaker(name) => format!("{name}:"),
-                Line::Text(text) | Line::Direction(text) => text,
-                Line::Choose(result) => format!("choose {result}"),
-                Line::Choice(text) => format!("  {text}"),
-                Line::Cutscene { id, .. } => format!("cutscene: {}", self.cutscene_name(id)),
-                Line::Command(command) => self.session.phrasing.command(&command),
-            })
+            .map(|line| self.session.line_text(line))
             .collect();
 
         match segment.transfer {
             Transfer::None => lines.extend(self.branch_lines(segment)),
             Transfer::Call(group) => {
-                lines.push(format!("call {}", self.group_name(group)));
+                lines.push(format!("call {}", self.session.group_name(group)));
                 lines.extend(self.branch_lines(segment));
             }
-            Transfer::Jump(group) => lines.push(format!("jump to {}", self.group_name(group))),
+            Transfer::Jump(group) => {
+                lines.push(format!("jump to {}", self.session.group_name(group)))
+            }
             Transfer::Return => lines.push("return".to_owned()),
             Transfer::Scene(route) | Transfer::SpecialScene { route, .. } => {
                 lines.push(format!("leave for {}", self.session.phrasing.route(route)));
@@ -829,7 +839,7 @@ impl<'session> Describer<'session> {
         let mut replies = 0..;
         self.session
             .phrasing
-            .lines(&self.parts(id))
+            .lines(&self.session.parts(id))
             .into_iter()
             .map(|line| match line {
                 Line::Speaker(text) => Shown::Speaker { text },
@@ -841,7 +851,7 @@ impl<'session> Describer<'session> {
                 },
                 Line::Cutscene { id, .. } => Shown::Cutscene {
                     id,
-                    text: self.cutscene_name(id),
+                    text: self.session.cutscene_name(id),
                 },
                 Line::Direction(text) => Shown::Command {
                     text,
@@ -865,7 +875,7 @@ impl<'session> Describer<'session> {
             return 0..0;
         }
 
-        let source = session.data.script.source(self.segment(id));
+        let source = session.data.script.source(self.session.segment(id));
         let page = dialogue.page();
         let [start, end] = [page.start, page.end].map(|end| {
             let parts = TextPart::parse(&source[..end]);
@@ -912,6 +922,7 @@ impl<'session> Describer<'session> {
         let owner = self.record.step.map_or(id, |step| step.decider());
         let mut seen = Vec::new();
         let conditions = self
+            .session
             .segment(owner)
             .branches
             .iter()
@@ -933,6 +944,7 @@ impl<'session> Describer<'session> {
                 let variable = self.after.script.variables.get(usize::from(id))?;
 
                 (variable.kind != VariableKind::Constant).then(|| Value {
+                    id,
                     name: self.session.phrasing.operand(operand),
                     value: variable.value.into(),
                     source: self.source(id),
@@ -946,7 +958,7 @@ impl<'session> Describer<'session> {
         let position = self.session.position;
         let records = self.session.history.records();
         let asked = self.record.segment.is_some_and(|id| {
-            self.parts(id).iter().any(|part| {
+            self.session.parts(id).iter().any(|part| {
                 matches!(part, TextPart::ChoiceStart { result, .. }
                     if *result == Operand::Variable(variable))
             })
@@ -985,7 +997,7 @@ impl<'session> Describer<'session> {
             format!("in {} {}", record.visit + 1, record.scene)
         };
         let place = match (record.segment, record.choice) {
-            (Some(id), _) => self.place_name(id),
+            (Some(id), _) => self.session.place_name(id),
             (None, Some(choice)) => self.choice_text(choice, None),
             (None, None) => String::new(),
         };

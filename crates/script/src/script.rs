@@ -324,6 +324,37 @@ impl Relation {
     }
 }
 
+impl Relation {
+    /// Returns the relation that holds if both sides trade places.
+    pub const fn reversed(self) -> Self {
+        match self {
+            Self::AtLeast => Self::AtMost,
+            Self::AtMost => Self::AtLeast,
+            Self::Greater => Self::Less,
+            Self::Less => Self::Greater,
+            Self::Equal | Self::NotEqual | Self::Never => self,
+        }
+    }
+
+    /// Tells whether a left side can meet the relation by growing.
+    pub const fn is_met_above(self, now: i32, goal: i32) -> bool {
+        match self {
+            Self::Equal => now < goal,
+            Self::NotEqual | Self::AtLeast | Self::Greater => true,
+            Self::AtMost | Self::Less | Self::Never => false,
+        }
+    }
+
+    /// Tells whether a left side can meet the relation by shrinking.
+    pub const fn is_met_below(self, now: i32, goal: i32) -> bool {
+        match self {
+            Self::Equal => now > goal,
+            Self::NotEqual | Self::AtMost | Self::Less => true,
+            Self::AtLeast | Self::Greater | Self::Never => false,
+        }
+    }
+}
+
 impl Condition {
     /// Decides whether the condition holds.
     pub fn judge(&self, state: &ScriptState) -> Result<Verdict, ScriptFault> {

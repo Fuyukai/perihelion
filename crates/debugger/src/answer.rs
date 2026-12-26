@@ -7,8 +7,6 @@ use crate::Session;
 pub enum Outcome {
     /// There is an answer in JSON.
     Json,
-    /// There is an answer in plain text.
-    Text,
     /// The question makes no sense, and the answer says why.
     Refused,
     /// There is nothing with that name.
@@ -40,6 +38,10 @@ impl Answer {
             outcome: Outcome::Refused,
             body: problem.to_string(),
         }
+    }
+
+    fn found(value: Option<impl Serialize>) -> Self {
+        value.map_or_else(Self::unknown, |value| Self::json(&value))
     }
 
     fn unknown() -> Self {
@@ -74,13 +76,17 @@ impl Session {
             ("/state", Some(question)) => {
                 Answer::to(question, |question| Answer::json(&self.state(&question)))
             }
-            (path, None) => path
-                .strip_prefix("/group/")
-                .and_then(|group| group.parse().ok())
-                .map_or_else(Answer::unknown, |group| Answer {
-                    outcome: Outcome::Text,
-                    body: self.listing(group),
-                }),
+            (path, None) => {
+                let numbered = |start| path.strip_prefix(start)?.parse().ok();
+
+                if let Some(group) = numbered("/group/") {
+                    Answer::found(self.script(group))
+                } else if let Some(variable) = numbered("/variable/") {
+                    Answer::found(self.uses(variable))
+                } else {
+                    Answer::unknown()
+                }
+            }
             _ => Answer::unknown(),
         }
     }

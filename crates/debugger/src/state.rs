@@ -15,7 +15,7 @@ use crate::{
 const LIMIT: usize = 150;
 
 /// Start of the names of variables in which scripts work something out.
-const SCRATCH: &str = "VT_";
+pub(crate) const SCRATCH: &str = "VT_";
 
 /// The posts on the flagship, in the order in which the game keeps them.
 const POSTS: [(&str, &[&str]); 11] = [

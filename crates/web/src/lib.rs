@@ -108,7 +108,7 @@ impl Player {
         let Answer { outcome, body } = session.answer(path, question.as_deref());
 
         match outcome {
-            Outcome::Json | Outcome::Text => Ok(body),
+            Outcome::Json => Ok(body),
             Outcome::Refused | Outcome::Unknown => Err(JsError::new(&body)),
         }
     }

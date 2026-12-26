@@ -1,6 +1,6 @@
 # The next phase: a debugger that explains the story
 
-Planned on 2026-12-25, and not started. It builds on the notes in `perihelion-docs/reveng/script-research`.
+Planned on 2026-12-25. Steps 1 to 4 were done on 2026-12-26, and step 5 is next. It builds on the notes in `perihelion-docs/reveng/script-research`.
 
 ## What it is for
 
@@ -47,14 +47,21 @@ Counted with `crates/script` in a program that was not kept:
 - Scripts set 8 `SF_` variables and never use them: `SF_YOUDOU_MISS`, `SF_W_ELITTO`, `SF_TAIKYAKU1`,
   `SF_CO_OMUS_SIR`, `SF_SEKKE_JY`, `SF_TEST_MOVIE`, `SF_C_MERIERUERA`, and `SF_SP_STER`. The program may use them.
 
-Where to start on blueprints: `Command::UpdateUnlocks` recomputes the unlock flags of a category, and
-[blueprints.md](blueprints.md) describes the shop. How scripts lead to them has not been looked at.
+Scripts lead to blueprints in two ways, always with a fixed row, apart from script `0x1d4`, which clears the stock:
+
+- Events write 2 to the `HOLD` column, which hands the blueprint over. `ENTRANCE` is mostly written with it.
+- The scripts that fill the shops write 1, which puts it in stock. For ships they are `0x280`, `0x235`, `0x143`, `0x361`,
+  `0x23b`, `0x163`, `0x398`, and `0x3a0`.
+
+So a list of all blueprints, and how to get each, can be worked out: from the places that write a row, and the conditions that every way
+to them passes. The names of the rows are in `record-names-en.json`.
 
 That something is missed for good is hard to prove from scripts alone. Say so only where the evidence is complete, and
 "unknown" otherwise.
 
 ## Checks
 
-- The index agrees with a text search of all listings, for every variable.
+- The index agrees with a text search of all listings, for every variable. Done, with [tools/index_check.py](tools/index_check.py).
+- All three choices that count for Katida are found, at segments 2941, 10040, 10064, and 10079. Done.
 - Playing the choices at the hotel, the hospital, and the flower shop gives 3 or 2 at segment 15035. One of these runs is
   recorded in melonDS as well.

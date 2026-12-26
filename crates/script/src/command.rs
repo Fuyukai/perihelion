@@ -283,6 +283,19 @@ impl Command {
         }
     }
 
+    /// Tells whether the command changes the state of the game, and not only what is heard.
+    pub const fn has_effect(&self) -> bool {
+        !matches!(
+            self,
+            Self::PlayMusic(_)
+                | Self::PlayMusicFrom(_)
+                | Self::StopMusic { .. }
+                | Self::PlayRecording(_)
+                | Self::StopRecording
+                | Self::Ignored(_)
+        )
+    }
+
     /// Returns the values that the command uses.
     pub fn sources(&self) -> Vec<Operand> {
         match *self {

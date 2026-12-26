@@ -23,7 +23,8 @@ tools compare the original's behaviour.
 | `POST /state` with `{"part": "player"}` and the like (`Question`) | A part of the state of the game |
 | `GET /revision` | A number that changes when the page has to look again |
 | `GET /groups` | Numbers and names of all script groups |
-| `GET /group/N` | Listing of a group, by decimal number |
+| `GET /group/N` | Listing of a group, by decimal number, and what calls it |
+| `GET /variable/N` | Where scripts set, check, and use a variable |
 
 ## The state of the game
 
@@ -38,8 +39,8 @@ Script and the last of them. They only show the state; nothing can be changed th
 - The time played is not counted as a change.
 - What a scene does as it leaves belongs to the last step. The dialogue scene, for example, clears
   `DUMMY_11` (927) and enters the ships into the party, so the step that sets it shows the ships.
-- In Tables, a click on a column shows its value for every row. In Script, a click on a variable
-  under "Values behind it" finds it in Variables.
+- In Tables, a click on a column shows its value for every row. A click on a variable, anywhere,
+  shows where scripts set and check it.
 
 Where the names come from:
 
@@ -54,6 +55,25 @@ Where the names come from:
 
 On 2026-12-25, the changes of each of 1,500 steps from New Game were compared with what the script lines
 say. They agreed for all 1,749 commands but one, which is the `DUMMY_11` above.
+
+## What choices change
+
+Below each option of a choice stands what it changes and other options do not, until the next choice or the end of the
+scene. `Script::outlook` in `crates/script/src/outlook.rs` works this out from the script alone.
+
+- Only conditions on the choice itself are decided. For all others both ways are followed, and what then depends on them
+  is marked "if other checks allow it".
+- Left out are variables that start with `VT_`, those that only one group uses, the party table, and what only steers the display.
+- The position in the story is listed apart.
+- What comes after the next choice belongs to that choice. An option that matters only then is not found.
+- One choice of 954, segment 5163, has too many ways onward to follow, at least without a caller. The page says so for such choices.
+
+Below a comparison that failed stand the places that set its variable so that it could hold. Whether the player can get
+there is not checked.
+
+On 2026-12-26, [tools/outlook_check.py](tools/outlook_check.py) made about 430 random choices at about 260 places in each of
+two runs. Everything called certain ran, and nothing ran that was only listed for other options. The scripts were run by
+hand from a new game, so branches that need a later state were rarely reached.
 
 ## Playing
 

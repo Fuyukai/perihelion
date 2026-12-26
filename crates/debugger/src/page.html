@@ -43,6 +43,8 @@ main { display: flex; flex-direction: column; min-width: 0 }
 button.way.not_taken:hover { opacity: 1 }
 .way .arrow { text-align: center; color: var(--dim) } .way.taken .arrow { color: var(--go); font-weight: 700 }
 .way b { font-weight: 600 } .way .code { overflow-wrap: anywhere } .place { color: var(--dim); white-space: pre-wrap }
+.after { margin: -2px 0 10px 14px; padding: 2px 0 2px 12px; border-left: 2px solid var(--line); font-size: 14px } .after > * { overflow-wrap: anywhere }
+.after .code { color: inherit } .remedies { font-size: 13px; margin: 0 0 4px 12px }
 .notice { border: 1px dashed var(--change); border-radius: 6px; color: var(--change); padding: 6px 12px; margin: 10px 0 0; font-size: 14px }
 .speaker { font-weight: 600; margin-top: 10px } .text, .reply { margin-left: 16px; white-space: pre-wrap } .reply.on { color: var(--go); font-weight: 600 }
 .cutscene { margin: 12px 0 4px; padding: 3px 0; border-bottom: 1px solid var(--line); color: var(--dim) } .cutscene b { color: var(--ink); font-weight: 600 }
@@ -73,9 +75,13 @@ body.state { grid-template-columns: 320px minmax(0, 1fr) 0 } body.state aside { 
 
 dialog { width: min(900px, 90vw); height: 84vh; border: 1px solid var(--line); border-radius: 10px; background: var(--pane); color: inherit; padding: 0 }
 dialog[open] { display: flex; flex-direction: column }
-dialog div { display: flex; gap: 8px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line) } dialog b { margin-right: auto }
-dialog pre { margin: 0; padding: 10px 16px; overflow: auto; flex: 1; font: 13.5px/1.5 ui-monospace, "DejaVu Sans Mono", monospace; white-space: pre-wrap }
-dialog mark { background: var(--gobg); color: inherit; display: block }
+dialog .bar { display: flex; gap: 8px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line) } dialog .bar b { margin-right: auto; overflow-wrap: anywhere }
+#reading { overflow: auto; flex: 1; padding: 0 16px 16px }
+dialog pre { margin: 0; font: 13.5px/1.5 ui-monospace, "DejaVu Sans Mono", monospace; white-space: pre-wrap }
+dialog pre a { color: inherit; text-decoration: underline dotted var(--dim) } dialog pre a:hover { color: var(--link) }
+dialog pre span { display: block } dialog mark { background: var(--gobg); color: inherit; display: block } dialog .asked { box-shadow: inset 3px 0 var(--change); margin-left: -10px; padding-left: 10px }
+.mention { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 16px; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; padding: 3px 6px }
+.mention:hover { background: var(--line) } .mention > * { overflow-wrap: anywhere }
 </style>
 
 <header>
@@ -123,8 +129,8 @@ dialog mark { background: var(--gobg); color: inherit; display: block }
 </main>
 <aside id="side"></aside>
 <dialog id="script">
-  <div><b></b><button id="run">Run from here</button><button id="close">Close</button></div>
-  <pre></pre>
+  <div class="bar"><button id="return" title="What was read before">←</button><b></b><button id="run">Run from here</button><button id="close">Close</button></div>
+  <div id="reading"></div>
 </dialog>
 
 <!-- player -->
@@ -198,13 +204,38 @@ function drawRow(row) {
   }
 }
 
+const drawVariable = (id, name) => '<a data-uses="' + id + '" title="Where scripts set and check it">' + escape(name) + '</a>';
+
 function drawTerm(term) {
-  return '<b>' + escape(term.name) + '</b>' + (term.value === null ? '' : ' <span class="value">' + term.value + '</span>');
+  return '<b>' + (term.variable === null ? escape(term.name) : drawVariable(term.variable, term.name)) + '</b>' + (term.value === null ? '' : ' <span class="value">' + term.value + '</span>');
 }
 
 function drawComparison(part) {
   const outcome = part.holds === null ? '<span class="dim">not checked</span>' : part.holds ? '<span class="yes">yes</span>' : '<span class="bad">no</span>';
-  return '<div class="code">' + drawTerm(part.left) + ' ' + escape(part.relation) + ' ' + drawTerm(part.right) + ' ' + outcome + ' <span class="dim">' + part.join + '</span></div>';
+  return '<div class="code">' + drawTerm(part.left) + ' ' + escape(part.relation) + ' ' + drawTerm(part.right) + ' ' + outcome + ' <span class="dim">' + part.join + '</span></div>' + (part.remedies ? drawRemedies(part.remedies) : '');
+}
+
+/* What could have made a comparison hold. */
+function drawRemedies({ places, more }) {
+  if (!places.length) return '';
+  return '<div class="remedies dim">could hold after ' + places.map(place => '<a data-read="' + place.group + '" data-at="' + place.offset + '" title="' + escape(place.text) + '">' + escape(place.name) + ' +' + place.offset + '</a>').join(', ')
+    + (more ? ' and ' + plural(more, 'other place') : '') + '</div>';
+}
+
+function drawEffect(effect) {
+  const checks = effect.checks ? ' <a data-uses="' + effect.variable + '">checked in ' + plural(effect.checks, 'place') + '</a>' : '';
+  return '<div><a class="code" data-read="' + effect.places[0].group + '" data-at="' + effect.places[0].offset + '">' + escape(effect.text) + '</a>' + (effect.is_certain ? '' : ' <span class="dim">if other checks allow it</span>') + checks + '</div>';
+}
+
+/* What only this option changes, before the next choice. */
+function drawConsequences(found) {
+  if (!found) return '';
+  const { changes, more, position, is_partial: isPartial } = found;
+  const story = position.length ? '<div class="dim">Story: ' + position.map(effect => '<code>' + escape(effect.text) + '</code>').join(', ') + '</div>' : '';
+  const rest = more ? '<div class="dim">and ' + plural(more, 'other change') + '</div>' : '';
+  const partial = isPartial ? '<div class="dim">There are too many ways onward to follow, so more may change.</div>' : '';
+  const all = changes.map(drawEffect).join('') + rest + story + partial;
+  return '<div class="after">' + (all || '<span class="dim">Changes nothing that the others do not</span>') + '</div>';
 }
 
 function drawWay(way) {
@@ -213,7 +244,7 @@ function drawWay(way) {
     + (way.text ? (way.choice === null ? escape(way.text) : '<b>' + escape(way.text) + '</b>') : '') + way.comparisons.map(drawComparison).join('')
     + (way.leads ? '<div class="dim">' + escape(way.leads) + '</div>' : '')
     + '</div><div class="arrow">→</div><div>' + (way.place.title ? '<b>' + escape(way.place.title) + '</b>' : '')
-    + '<div class="code place">' + way.place.lines.map(escape).join('\n') + '</div></div></' + tag + '>';
+    + '<div class="code place">' + way.place.lines.map(escape).join('\n') + '</div></div></' + tag + '>' + drawConsequences(way.consequences);
 }
 
 function drawLine(line) {
@@ -276,7 +307,7 @@ function drawState(state) {
   put($('found'), {
     changes: () => state.groups.map(group => '<h2>' + escape(group.title) + '</h2>' + facts(group.facts) + drawMore(group.facts.length, group.total)).join('') || drawNone('Nothing changed.'),
     player: () => '<div class="cards">' + state.cards.map(card => '<div class="card"><h3>' + escape(card.title) + ' <span class="dim">' + escape(card.subtitle) + '</span></h3>' + facts(card.facts) + '</div>').join('') + '</div>',
-    variables: () => state.variables.map(known => drawFact(known, '<code title="Variable ' + known.id + '">' + escape(known.name) + '</code>', '<span class="dim">' + known.kind + '</span><span>' + link(known.source.at, known.source.text) + '</span>', 'known')).join('')
+    variables: () => state.variables.map(known => drawFact(known, '<code>' + drawVariable(known.id, known.name) + '</code>', '<span class="dim">' + known.kind + '</span><span>' + link(known.source.at, known.source.text) + '</span>', 'known')).join('')
       + drawMore(state.variables.length, state.total) || drawNone('No variable has such a name.'),
     tables: () => drawTable(state),
   }[state.part]());
@@ -316,7 +347,7 @@ function draw() {
 
   put($('body'), view.title === view.visits[current].scene ? '' : '<h2>What happens here</h2>' + (drawLines() || '<p class="dim">Nothing. It only decides where to go.</p>'));
   put($('side'), '<h2>Values behind it</h2>' + (view.values.map(value =>
-    '<div class="set"><div><code><a data-search="' + escape(value.name) + '" title="Find it among the variables">' + escape(value.name) + '</a></code><code class="value">' + value.value + '</code></div>' + link(value.source.at, value.source.text) + '</div>').join('')
+    '<div class="set"><div><code>' + drawVariable(value.id, value.name) + '</code><code class="value">' + value.value + '</code></div>' + link(value.source.at, value.source.text) + '</div>').join('')
     || '<p class="dim">No condition here.</p>'));
   const isElsewhere = looked !== view.position;
   if (isElsewhere) $('top').scrollTop = $('body').scrollTop = 0;
@@ -338,31 +369,56 @@ function draw() {
   ask();
 }
 
-async function read(group) {
-  const text = await request('/group/' + group);
-  const [title, ...rest] = text.split('\n');
+/* What is read in the dialog, and what was read before it. */
+let trail = [];
+
+const drawMentions = (title, mentions) => mentions.length ? '<h2>' + title + ' · ' + mentions.length + '</h2>' + mentions.map(place =>
+  '<button class="mention" data-read="' + place.group + '" data-at="' + place.offset + '"><span>' + escape(place.name) + ' <span class="dim">+' + place.offset + '</span></span><code>' + escape(place.text) + '</code></button>').join('') : '';
+
+function drawListing(script, group, at) {
+  const names = text => escape(text).replace(/\b[A-Za-z_]\w*/g, name => Object.hasOwn(script.variables, name) ? '<a data-uses="' + script.variables[name] + '">' + name + '</a>' : name);
+  const [, ...rest] = script.listing.trimEnd().split('\n');
+  return rest.join('\n').split(/\n(?=\+)/).map((part, offset) => {
+    const tag = view.group === group && view.offset === offset ? 'mark' : 'span';
+    return '<' + tag + (at === offset ? ' class="asked"' : '') + '>' + names(part) + '</' + tag + '>';
+  }).join('');
+}
+
+/* Shows the last entry of the trail: a script, or where a variable is used. */
+async function open() {
+  const { group, at, variable } = trail.at(-1);
+  const isScript = variable === undefined;
+  const found = JSON.parse(await request(isScript ? '/group/' + group : '/variable/' + variable));
   const dialog = $('script');
-  dialog.dataset.group = group;
-  dialog.querySelector('b').textContent = title.replace(/^group \S+ \((.*)\)$/, '$1');
-  const here = view.group === group ? '+' + view.offset + ' ' : null;
-  dialog.querySelector('pre').innerHTML = rest.join('\n').split(/\n(?=\+)/).map(part =>
-    here && part.startsWith(here) ? '<mark>' + escape(part) + '</mark>' : escape(part) + '\n').join('');
-  dialog.showModal();
-  dialog.querySelector('mark')?.scrollIntoView({ block: 'center' });
+  dialog.querySelector('b').textContent = isScript ? found.title : found.name;
+  $('run').hidden = !isScript;
+  $('return').hidden = trail.length < 2;
+  $('reading').innerHTML = isScript
+    ? drawMentions('Called from', found.callers) + '<h2>Script ' + group + '</h2><pre>' + drawListing(found, group, at) + '</pre>'
+    : drawMentions('Set by', found.writes) + drawMentions('Checked by', found.tests) + drawMentions('Used by', found.reads)
+      || drawNone('No script uses it.');
+  $('reading').scrollTop = 0;
+  if (!dialog.open) dialog.showModal();
+  dialog.querySelector('.asked, mark')?.scrollIntoView({ block: 'start' });
+}
+
+function look(entry) {
+  trail = $('script').open ? [...trail, entry] : [entry];
+  open();
 }
 
 addEventListener('click', event => {
-  const target = event.target.closest('[data-do], [data-go], [data-choose], [data-read], [data-tab], [data-row], [data-column], [data-search]');
+  const target = event.target.closest('[data-do], [data-go], [data-choose], [data-read], [data-tab], [data-row], [data-column], [data-uses]');
   if (!target) return;
-  const { do: action, go, choose, read: group, tab: name, row, column, search } = target.dataset;
+  const { do: action, go, choose, read: group, at, tab: name, row, column, uses } = target.dataset;
   if (name) { target.blur(); show(name) }
   else if (row) { question.row = +row; ask() }
   else if (column !== undefined) { question.column = column === '' ? null : +column; ask() }
-  else if (search) { $('search').value = question.find = search; show('variables') }
+  else if (uses) look({ variable: +uses })
   else if (action) send({ do: action });
   else if (go) send({ do: 'go', to: +go });
   else if (choose) send({ do: 'choose', choice: +choose });
-  else if (group) read(+group);
+  else if (group) look({ group: +group, at: at === undefined ? null : +at });
 });
 
 addEventListener('keydown', event => {
@@ -380,7 +436,7 @@ $('play').onclick = event => { event.target.blur(); play() };
 
 $('find').onchange = event => {
   const id = parseInt(event.target.value);
-  if (!isNaN(id)) read(id);
+  if (!isNaN(id)) look({ group: id, at: null });
   event.target.value = '';
   event.target.blur();
 };
@@ -394,7 +450,8 @@ $('mark').onclick = event => {
   event.target.blur();
   ask();
 };
-$('run').onclick = () => { const group = +$('script').dataset.group; $('script').close(); send({ do: 'run', group }) };
+$('run').onclick = () => { const { group } = trail.at(-1); $('script').close(); send({ do: 'run', group }) };
+$('return').onclick = () => { trail.pop(); open() };
 $('close').onclick = () => $('script').close();
 $('script').onclose = () => document.activeElement?.blur();
 $('restart').onclick = () => { if (confirm('Start the game again? This clears the history.')) send({ do: 'restart' }) };
