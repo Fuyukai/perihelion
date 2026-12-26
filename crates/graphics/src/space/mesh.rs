@@ -51,11 +51,12 @@ pub struct Mesh {
 }
 
 impl Mesh {
-    /// Collects polygons.
+    /// Collects polygons. Without flat art, all of them stay between the pixels of the original.
     pub(super) fn new(
         polygons: &[Polygon],
         textures: &Arc<TextureMemory>,
         backing: &Backing,
+        has_flat_art: bool,
     ) -> Self {
         let mut mesh = Self {
             corners: Vec::new(),
@@ -64,9 +65,10 @@ impl Mesh {
             textures: Arc::clone(textures),
             backing: backing.clone(),
         };
-        let has_pixels = polygons
-            .iter()
-            .any(|polygon| Sheet::new(polygon).is_some_and(|sheet| sheet.has_pixels()));
+        let has_pixels = has_flat_art
+            && polygons
+                .iter()
+                .any(|polygon| Sheet::new(polygon).is_some_and(|sheet| sheet.has_pixels()));
         for polygon in polygons {
             mesh.add(polygon, has_pixels);
         }
@@ -82,7 +84,7 @@ impl Mesh {
 
         let start = self.corner_count();
         if faces_screen(polygon) {
-            let corners = corners(polygon, has_pixels && belongs_on_pixels(polygon));
+            let corners = corners(polygon, has_pixels);
             for pair in corners[1..].windows(2) {
                 self.corners.extend([corners[0], pair[0], pair[1]]);
             }
@@ -130,13 +132,15 @@ impl Veil {
     }
 }
 
-/// Returns the corners of a polygon that faces the screen, on whole pixels of the original if it asks
-/// for that.
-fn corners(polygon: &Polygon, is_on_pixels: bool) -> Vec<Corner> {
+/// Returns the corners of a polygon that faces the screen. In a scene that shows texels as pixels,
+/// they are on whole pixels of the original.
+fn corners(polygon: &Polygon, has_pixels: bool) -> Vec<Corner> {
     let sheet = Sheet::new(polygon);
     let places = match line(polygon) {
         Some(line) => line.to_vec(),
-        None if is_on_pixels => polygon.vertices.iter().map(on_pixels).collect(),
+        None if has_pixels && belongs_on_pixels(polygon) => {
+            polygon.vertices.iter().map(on_pixels).collect()
+        }
         None => {
             let places = polygon.vertices.iter().map(|vertex| vertex.place);
             let places = places.map(|place| place.map(f64::from));
@@ -148,7 +152,7 @@ fn corners(polygon: &Polygon, is_on_pixels: bool) -> Vec<Corner> {
         place,
         shade: vertex.shade.map(|part| part as f32),
         texture: match &sheet {
-            Some(sheet) => sheet.point(vertex),
+            Some(sheet) => sheet.point(vertex, has_pixels),
             None => vertex.texture.map(texels),
         },
         attributes: polygon.attributes.0,
@@ -222,14 +226,14 @@ impl Sheet {
     }
 
     /// Returns the point of the texture for a vertex.
-    fn point(&self, vertex: &Vertex) -> [f32; 2] {
+    fn point(&self, vertex: &Vertex, has_pixels: bool) -> [f32; 2] {
         std::array::from_fn(|axis| {
             let part = vertex.texture[axis];
             let [first, last] = self.ends[axis];
             // The original never reaches the last point, only the pixel before it.
             let step = (last - first) / self.pixels[axis];
             let end = (((last - step) >> 4) + 1) as f32;
-            if self.has_pixels() {
+            if has_pixels && self.has_pixels() {
                 let start = (first >> 4) as f32;
                 let whole = start + self.pixels[axis] as f32 * self.steps[axis];
                 return if part == first { start } else { end.min(whole) };

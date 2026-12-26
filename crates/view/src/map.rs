@@ -308,7 +308,9 @@ impl MapView {
                 outlines: None,
                 fog: None,
             };
-            cast.engine.record(commands, &cast.memory, backing)
+            // Signs grow and shrink between the layers, and pass the size of their textures.
+            let scene = cast.engine.record(commands, &cast.memory, backing);
+            scene.without_flat_art()
         });
 
         let picture = self.picture(data, &game.world, map, layer);

@@ -38,6 +38,8 @@ would become uneven, and neighbours in the texture would show at their edges. If
 show their texture pixel by pixel, all its polygons that face the screen go to whole pixels of the original.
 Thin slanted lines are widened to one of its pixels. This concerns TEXT, LIBRARY, PLAN, CHREDIT, SHIPEDIT,
 WEPEDIT, and CVEDIT. The names on the star maps are not among them, and become sharper.
+MAP3 says so itself (`SpaceScene::without_flat_art`): while its layers change, signs grow and shrink past the size of their textures, and
+the whole map would jump to whole pixels for a step or two.
 
 ## Why emulators flicker at higher resolutions
 

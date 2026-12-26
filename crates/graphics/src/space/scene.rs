@@ -17,9 +17,18 @@ pub struct SpaceScene {
     things: OnceLock<Things>,
     textures: Arc<TextureMemory>,
     backing: Backing,
+    /// Whether its polygons can be flat art, which belongs on whole pixels of the original.
+    has_flat_art: bool,
 }
 
 impl SpaceScene {
+    /// Declares that nothing in the picture is flat art, whatever size it happens to have.
+    #[must_use]
+    pub fn without_flat_art(mut self) -> Self {
+        self.has_flat_art = false;
+        self
+    }
+
     /// Tells whether the picture has lines around polygons, which need all rows to be drawn.
     pub const fn has_outlines(&self) -> bool {
         self.backing.outlines.is_some()
@@ -32,7 +41,7 @@ impl SpaceScene {
 
     /// Returns the picture as triangles.
     pub fn mesh(&self) -> Mesh {
-        Mesh::new(&self.polygons, &self.textures, &self.backing)
+        self.build_mesh(&self.polygons)
     }
 
     /// Compares it with the next picture. `last` is what led to this one.
@@ -49,7 +58,11 @@ impl SpaceScene {
 
     /// Returns the picture as triangles, with everything on its way to the next one.
     pub fn moved_mesh(&self, motion: &Motion, share: Share) -> Mesh {
-        Mesh::new(&self.moved(motion, share), &self.textures, &self.backing)
+        self.build_mesh(&self.moved(motion, share))
+    }
+
+    fn build_mesh(&self, polygons: &[Polygon]) -> Mesh {
+        Mesh::new(polygons, &self.textures, &self.backing, self.has_flat_art)
     }
 
     /// Returns the polygons with everything on its way to the next picture.
@@ -88,6 +101,7 @@ impl Geometry {
             things: OnceLock::new(),
             textures: Arc::clone(textures),
             backing,
+            has_flat_art: true,
         }
     }
 }
