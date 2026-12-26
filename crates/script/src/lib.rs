@@ -13,6 +13,7 @@ mod listing;
 mod names;
 mod outlook;
 mod phrasing;
+mod requirement;
 mod route;
 mod script;
 mod state;
@@ -26,6 +27,7 @@ pub use listing::Listing;
 pub use names::{ColumnNames, RowNames, SpeakerNames, VariableNames, read_name, table_behind};
 pub use outlook::{Change, Outlook};
 pub use phrasing::{Line, Phrasing};
+pub use requirement::Requirement;
 pub use route::{Destination, Scene};
 pub use script::{
     Branch, Comparison, Condition, Join, Relation, Script, ScriptError, Segment, Transfer, Verdict,

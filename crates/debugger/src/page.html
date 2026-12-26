@@ -108,12 +108,14 @@ dialog pre span { display: block } dialog mark { background: var(--gobg); color:
     <button data-tab="player">Player</button>
     <button data-tab="variables">Variables</button>
     <button data-tab="tables">Tables</button>
+    <button data-tab="blueprints">Blueprints</button>
   </div>
   <div id="top"></div>
   <div id="body"></div>
   <div id="state" hidden>
     <div id="ask">
       <select id="table" hidden></select>
+      <select id="kind" hidden></select>
       <input id="search" placeholder="Search names…" autocomplete="off">
       <label>Compared with <select id="since">
         <option value="step">before this step</option>
@@ -142,7 +144,7 @@ const link = (at, text) => at === null ? escape(text) : '<a data-go="' + at + '"
 
 let view, looked = null, busy = false, queued = null, rest = 0;
 let tab = 'script', lastTab = 'player', mark = null, asked = 0;
-const question = { find: '', table: 0, row: 0, column: null };
+const question = { find: '', table: 0, row: 0, column: null, kind: 0 };
 
 /* Asks the game that runs in this page, or else the program that has sent the page. */
 async function request(path, question) {
@@ -300,6 +302,23 @@ function drawTable(state) {
   return '<div class="table"><div><h2>' + head + '</h2>' + rows + '</div><div><h2>' + escape(state.title) + '</h2>' + cells + '</div></div>';
 }
 
+function drawNeed(need) {
+  const mark = need.holds === null ? '' : need.holds ? ' <span class="yes">yes</span>' : ' <span class="bad">not now</span>';
+  return '<div><code>' + escape(need.text) + '</code>' + mark + '</div>';
+}
+
+function drawBlueprint(blueprint) {
+  const hold = ['', ' <span class="value">in stock</span>', ' <span class="yes">owned</span>'][blueprint.hold] ?? '';
+  const ways = blueprint.ways.map(way => '<div class="after"><div>' + (way.is_sold ? 'Sold' : 'Given') + ' in <a data-read="' + way.group + '" data-at="' + way.offset + '">' + escape(way.name) + ' +' + way.offset + '</a></div>'
+    + way.needs.map(drawNeed).join('') + (way.is_reached ? '' : '<div class="dim">Its script does not lead here from its start, so there may be more to it</div>') + (way.callers > 1 ? '<div class="dim">' + plural(way.callers, 'place') + ' lead there</div>' : '') + '</div>').join('');
+  return '<div class="card"><h3>' + escape(blueprint.name) + ' <span class="dim">' + blueprint.row + '</span>' + hold + '</h3>' + (ways || drawNone('No script gives or sells it.')) + '</div>';
+}
+
+function drawBlueprints(state) {
+  put($('kind'), state.kinds.map((name, number) => '<option value="' + number + '"' + (number === state.kind ? ' selected' : '') + '>' + name + '</option>').join(''));
+  return '<div class="cards">' + state.blueprints.map(drawBlueprint).join('') + '</div>' || drawNone('Nothing has such a name.');
+}
+
 function drawState(state) {
   $('compared').innerHTML = state.since.at === view.position ? '' : link(state.since.at, state.since.text);
   const scroll = [...document.querySelectorAll('#found, .table > div')].map(part => part.scrollTop);
@@ -310,6 +329,7 @@ function drawState(state) {
     variables: () => state.variables.map(known => drawFact(known, '<code>' + drawVariable(known.id, known.name) + '</code>', '<span class="dim">' + known.kind + '</span><span>' + link(known.source.at, known.source.text) + '</span>', 'known')).join('')
       + drawMore(state.variables.length, state.total) || drawNone('No variable has such a name.'),
     tables: () => drawTable(state),
+    blueprints: () => drawBlueprints(state),
   }[state.part]());
   document.querySelectorAll('#found, .table > div').forEach((part, number) => part.scrollTop = scroll[number] || 0);
 }
@@ -322,6 +342,7 @@ function show(name) {
   $('state').hidden = tab === 'script';
   document.body.classList.toggle('state', tab !== 'script');
   $('table').hidden = tab !== 'tables';
+  $('kind').hidden = tab !== 'blueprints';
   for (const button of document.querySelectorAll('[data-tab]')) button.classList.toggle('on', button.dataset.tab === tab);
   ask();
 }
@@ -443,6 +464,7 @@ $('find').onchange = event => {
 $('search').oninput = event => { question.find = event.target.value; ask() };
 $('since').onchange = event => { event.target.blur(); ask() };
 $('table').onchange = event => { Object.assign(question, { table: +event.target.value, row: 0, column: null }); event.target.blur(); ask() };
+$('kind').onchange = event => { question.kind = +event.target.value; event.target.blur(); ask() };
 $('mark').onclick = event => {
   mark = view.position;
   $('since').options[3].disabled = false;

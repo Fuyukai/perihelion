@@ -28,7 +28,7 @@ tools compare the original's behaviour.
 
 ## The state of the game
 
-Next to Script, the page has the tabs Changes, Player, Variables, and Tables. V switches between
+Next to Script, the page has the tabs Changes, Player, Variables, Tables, and Blueprints. V switches between
 Script and the last of them. They only show the state; nothing can be changed there. `state.rs` works out what they show.
 
 - Like the script lines, they show the game after the step.
@@ -55,6 +55,19 @@ Where the names come from:
 
 On 2026-12-25, the changes of each of 1,500 steps from New Game were compared with what the script lines
 say. They agreed for all 1,749 commands but one, which is the `DUMMY_11` above.
+
+## Where blueprints come from
+
+The tab Blueprints lists all named ships, fighters, modules, and weapons, with every place in the scripts that hands one over or lets a
+shop sell it, and what has to hold on the way. `source.rs` works this out from the script. Nothing in it is written by hand but the names.
+
+- `Script::requirements` finds the branches that every way from the start of a group to the place takes. As long as a group
+  has a single caller, those of the caller are added. If several lead there, the page says how many.
+- What holds is judged by the state of the game at the moment. For working variables (`VT_`), choices, and cells of tables it is left open.
+- Conditions are those checked on the way. What the script changes in between is not followed, and neither is how the player gets to its start.
+- Rows that no script gives or sells are marked so. The program could still give them, which has not been looked at.
+- On 2026-12-26 it found a source for 117 of 196 ships, all 28 fighters, 234 of 236 modules, and 78 of 128 weapons. The conditions for the ship
+  Freedom were compared with the listing by hand. The rest has not been compared with the original.
 
 ## What choices change
 

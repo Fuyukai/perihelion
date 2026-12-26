@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Session,
+    source::{Blueprint, KINDS},
     view::{Describer, Link},
 };
 
@@ -90,6 +91,8 @@ pub struct Question {
     find: String,
     /// Number of the table to show.
     table: usize,
+    /// Number of the kind of blueprints to show.
+    kind: usize,
     /// The row to show in full.
     row: usize,
     /// The column to show for every row.
@@ -105,6 +108,7 @@ enum Part {
     Player,
     Variables,
     Tables,
+    Blueprints,
 }
 
 /// An earlier moment.
@@ -143,6 +147,11 @@ enum Body {
     Variables {
         variables: Vec<Known>,
         total: usize,
+    },
+    Blueprints {
+        kinds: Vec<&'static str>,
+        kind: usize,
+        blueprints: Vec<Blueprint>,
     },
     Tables {
         tables: Vec<String>,
@@ -255,6 +264,7 @@ impl State {
                 Part::Player => teller.player(),
                 Part::Variables => teller.variables(),
                 Part::Tables => teller.tables(question),
+                Part::Blueprints => teller.blueprints(question.kind),
             },
         }
     }
@@ -531,6 +541,21 @@ impl Teller<'_, '_> {
     fn variable_fact(&self, name: String, values: [Variable; 2]) -> Fact {
         let table = table_behind(&name);
         self.fact(name, values.map(|variable| variable.value.into()), table)
+    }
+
+    // Blueprints
+
+    fn blueprints(&self, kind: usize) -> Body {
+        let kind = kind.min(KINDS.len() - 1);
+        let (_, table) = KINDS[kind];
+        let mut blueprints = self.describer.session.blueprints(table, self.now);
+        blueprints.retain(|blueprint| self.matches(&blueprint.name));
+
+        Body::Blueprints {
+            kinds: KINDS.map(|(name, _)| name).to_vec(),
+            kind,
+            blueprints,
+        }
     }
 
     // Tables

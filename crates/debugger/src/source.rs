@@ -1,0 +1,327 @@
+//! How the player gets the blueprints of ships and what goes into them.
+
+use std::collections::BTreeMap;
+
+use perihelion_game::Game;
+use perihelion_script::{
+    Command, Comparison, Condition, Join, Line, Operand, Relation, Requirement, Site, SitePart,
+    Table, TextPart, table_behind,
+};
+use serde::Serialize;
+
+use crate::{Session, state::SCRATCH};
+
+/// The kinds of blueprints, with the tables that hold them.
+pub(crate) const KINDS: [(&str, Table); 4] = [
+    ("Ships", Table::Ship),
+    ("Fighters", Table::Cv),
+    ("Modules", Table::Module),
+    ("Weapons", Table::Weapon),
+];
+
+/// End of the name of the column that says whether the player has something.
+const HOLD: &str = "_HOLD";
+
+/// Callers that are followed back from where a blueprint comes from.
+const MAX_CALLERS: usize = 8;
+
+/// Something that can be built, and where it comes from.
+#[derive(Debug, Serialize)]
+pub(crate) struct Blueprint {
+    pub(crate) row: i32,
+    pub(crate) name: String,
+    /// 0 if the player does not have it, 1 while a shop sells it, and 2 once it is owned.
+    pub(crate) hold: u16,
+    pub(crate) ways: Vec<Origin>,
+}
+
+/// A place in the scripts that gives something, or lets a shop sell it.
+#[derive(Debug, Serialize)]
+pub(crate) struct Origin {
+    group: u16,
+    offset: usize,
+    name: String,
+    is_sold: bool,
+    needs: Vec<Need>,
+    /// Whether the scripts that were looked at lead there from their start.
+    is_reached: bool,
+    /// Number of groups that can lead there, if that is where the search for conditions ends.
+    callers: usize,
+}
+
+/// Something that has to be the case on every way to a place.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+struct Need {
+    text: String,
+    /// Whether it is the case now, unless the player chooses it.
+    holds: Option<bool>,
+}
+
+impl Session {
+    /// Lists everything of one kind that has a name, with all places that it comes from.
+    pub(crate) fn blueprints(&self, table: Table, game: &Game) -> Vec<Blueprint> {
+        let mut origins: BTreeMap<i32, Vec<(Site, bool)>> = BTreeMap::new();
+        let mut column = None;
+
+        for (cell, uses) in self.index.cells() {
+            let names = &self.phrasing.columns;
+            let name = cell.column.and_then(|column| names.get(cell.table, column));
+            if cell.table != table || !name.is_some_and(|name| name.ends_with(HOLD)) {
+                continue;
+            }
+
+            column = cell.column;
+            let Some(row) = cell.row else {
+                continue;
+            };
+            for site in &uses.writes {
+                if let Some(value @ 1..) = self.written(*site) {
+                    origins.entry(row).or_default().push((*site, value == 1));
+                }
+            }
+        }
+
+        let cells = game.world.table(table);
+        let rows = (1..cells.rows()).filter_map(|row| i32::try_from(row).ok());
+        rows.filter_map(|row| {
+            let name = self.phrasing.row(table, row)?.to_owned();
+            let mut sites = origins.remove(&row).unwrap_or_default();
+            sites.sort_unstable();
+
+            Some(Blueprint {
+                row,
+                name,
+                hold: column.map_or(0, |column| cells.get(row, column)),
+                ways: sites
+                    .into_iter()
+                    .map(|(site, is_sold)| self.origin(site, is_sold, game))
+                    .collect(),
+            })
+        })
+        .collect()
+    }
+
+    /// Returns the number that a command writes to a table, if it is always the same.
+    fn written(&self, site: Site) -> Option<i32> {
+        let SitePart::Text(position) = site.part else {
+            return None;
+        };
+        match self.parts(site.segment).into_iter().nth(position)? {
+            TextPart::Command(Command::WriteTable { value, .. }) => {
+                self.data.script.fixed_value(value)
+            }
+            _ => None,
+        }
+    }
+
+    fn origin(&self, site: Site, is_sold: bool, game: &Game) -> Origin {
+        let mut segment = site.segment;
+        let mut required = Vec::new();
+        let mut callers = 0;
+        let mut is_reached = true;
+
+        for _ in 0..MAX_CALLERS {
+            let Some(mut own) = self.data.script.requirements(segment) else {
+                is_reached = false;
+                break;
+            };
+            own.append(&mut required);
+            required = own;
+
+            let sites = self.index.callers(self.segment(segment).group);
+            callers = sites.len();
+            let [caller] = sites else {
+                break;
+            };
+            segment = caller.segment;
+        }
+
+        let group = self.segment(site.segment).group;
+        Origin {
+            group,
+            offset: self.offset(site.segment),
+            name: self.group_name(group),
+            is_sold,
+            needs: self.needs(&required, game),
+            is_reached,
+            callers,
+        }
+    }
+
+    fn needs(&self, required: &[Requirement], game: &Game) -> Vec<Need> {
+        let conditions = |requirement: &Requirement| {
+            let branches = &self.segment(requirement.owner).branches;
+            let taken = branches[requirement.branch].condition;
+            let before = match taken {
+                Some(_) => &branches[..requirement.branch],
+                None => branches.as_slice(),
+            };
+            let failed: Vec<_> = before
+                .iter()
+                .filter_map(|branch| branch.condition)
+                .collect();
+            (taken, failed)
+        };
+        let condition = |id: usize| &self.data.script.conditions()[id];
+
+        // What cannot hold because of a value that is needed anyway does not have to be ruled out.
+        let settled: Vec<_> = required
+            .iter()
+            .filter_map(|requirement| conditions(requirement).0)
+            .flat_map(|id| settled_by(condition(id)))
+            .filter(|(variable, _)| match variable {
+                Operand::Variable(id) => !self.is_working(*id),
+                Operand::Literal(_) => false,
+            })
+            .collect();
+
+        let mut needs = Vec::new();
+        for requirement in required {
+            if let Some(options) = self.data.script.options_for(*requirement) {
+                needs.push(Need {
+                    text: self.options_text(requirement.owner, &options),
+                    holds: None,
+                });
+                continue;
+            }
+
+            let (taken, failed) = conditions(requirement);
+            let own = taken.map(|id| settled_by(condition(id)));
+            let own = own.unwrap_or_default();
+            let failed = failed
+                .into_iter()
+                .filter(|id| {
+                    !is_ruled_out(condition(*id), &settled) && !is_ruled_out(condition(*id), &own)
+                })
+                .map(|id| (id, false));
+            for (id, expected) in failed.chain(taken.map(|id| (id, true))) {
+                needs.push(self.need(requirement.owner, condition(id), expected, game));
+            }
+        }
+
+        needs.dedup();
+        needs
+    }
+
+    /// Describes a condition that a segment checks, and that has to hold or to fail.
+    fn need(&self, owner: usize, condition: &Condition, expected: bool, game: &Game) -> Need {
+        let text = self.condition_text(owner, condition);
+        // What a working variable will hold at that point is not known.
+        let is_known = condition
+            .comparisons
+            .iter()
+            .flat_map(|comparison| [comparison.left, comparison.right])
+            .all(|operand| match operand {
+                Operand::Variable(id) => !self.is_working(id),
+                Operand::Literal(_) => true,
+            });
+        let verdict = condition.judge(&game.script).ok();
+        let holds = verdict.filter(|_| is_known);
+
+        Need {
+            text: if expected {
+                text
+            } else {
+                format!("not ({text})")
+            },
+            holds: holds.map(|verdict| verdict.holds == expected),
+        }
+    }
+
+    fn is_working(&self, variable: u16) -> bool {
+        let name = self.phrasing.variables.get(variable);
+        name.is_some_and(|name| name.starts_with(SCRATCH))
+    }
+
+    /// Describes a condition, with the names of the things whose numbers it compares.
+    ///
+    /// Working variables are replaced by the table cell that the segment has read into them.
+    fn condition_text(&self, owner: usize, condition: &Condition) -> String {
+        let mut text = self.phrasing.condition(condition);
+
+        for part in self.parts(owner) {
+            let TextPart::Command(command @ Command::ReadTable { .. }) = part else {
+                continue;
+            };
+            let assignment = self.phrasing.command(&command);
+            if let Some((name, cell)) = assignment.split_once(" = ")
+                && name.starts_with(SCRATCH)
+            {
+                text = text.replace(&format!("{name} "), &format!("{cell} "));
+            }
+        }
+
+        let names: Vec<_> = condition
+            .comparisons
+            .iter()
+            .filter_map(|comparison| self.compared_name(comparison))
+            .collect();
+        if !names.is_empty() {
+            text.push_str(&format!(" ({})", names.join(", ")));
+        }
+        text
+    }
+
+    fn compared_name(&self, comparison: &Comparison) -> Option<&str> {
+        let Operand::Variable(id) = comparison.left else {
+            return None;
+        };
+        let table = table_behind(self.phrasing.variables.get(id)?)?;
+        let row = self.data.script.fixed_value(comparison.right)?;
+        self.phrasing.row(table, row)
+    }
+
+    fn options_text(&self, segment: usize, options: &[usize]) -> String {
+        let lines = self.phrasing.lines(&self.parts(segment));
+        let texts = lines.into_iter().filter_map(|line| match line {
+            Line::Choice(text) => Some(format!("“{}”", text.trim())),
+            _ => None,
+        });
+        let texts: Vec<_> = texts
+            .enumerate()
+            .filter(|(option, _)| options.contains(option))
+            .map(|(_, text)| text)
+            .collect();
+        format!("choose {}", texts.join(" or "))
+    }
+}
+
+/// Returns the variables that have a certain value once a condition holds, with that value.
+fn settled_by(condition: &Condition) -> Vec<(Operand, Operand)> {
+    let comparisons = &condition.comparisons;
+    if comparisons
+        .iter()
+        .any(|comparison| comparison.join == Join::Or)
+    {
+        return Vec::new();
+    }
+
+    comparisons
+        .iter()
+        .filter(|comparison| comparison.relation == Relation::Equal)
+        .map(|comparison| (comparison.left, comparison.right))
+        .collect()
+}
+
+/// Tells whether some values keep a condition from holding.
+fn is_ruled_out(condition: &Condition, settled: &[(Operand, Operand)]) -> bool {
+    let comparisons = &condition.comparisons;
+    let fails = |comparison: &Comparison| {
+        settled.iter().any(|(variable, value)| {
+            let (Operand::Literal(value), Operand::Literal(right)) = (value, comparison.right)
+            else {
+                return false;
+            };
+            comparison.left == *variable && !comparison.relation.compare(*value, right)
+        })
+    };
+
+    if comparisons
+        .iter()
+        .any(|comparison| comparison.join == Join::Or)
+    {
+        comparisons.iter().all(fails)
+    } else {
+        comparisons.iter().any(fails)
+    }
+}

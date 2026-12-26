@@ -9,6 +9,7 @@ mod history;
 mod names;
 mod reference;
 mod session;
+mod source;
 pub mod state;
 mod tree;
 pub mod view;

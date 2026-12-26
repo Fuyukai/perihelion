@@ -6,8 +6,8 @@ MAP4, SPACEPORT, SAVE, CONFIG, LIBRARY, ENCOUNTER, GAME, RESULT, SHIPMENU, FORMA
 
 ## The next phase
 
-A debugger that explains the story: what choices change, and how to get side content. Start with step 1 of
-[story-debugger.md](story-debugger.md).
+A debugger that explains the story: what choices change, and how to get side content. Steps 1 to 4 and the blueprints are
+done. Go on with the quests in step 5 of [story-debugger.md](story-debugger.md).
 
 ## TEXT scene
 
