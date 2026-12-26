@@ -158,9 +158,9 @@ impl Phrasing {
                 self.operand(*ends)
             ),
             TextPart::Pictures(pictures) => {
-                format!("cutscene 0 = pictures {}", self.operands(pictures))
+                format!("cutscene 0 = files {}", self.operands(pictures))
             }
-            TextPart::ShipPicture => "cutscene 0 = picture for the player's ship".to_owned(),
+            TextPart::ShipPicture => "cutscene 0 = flagship bridge".to_owned(),
             TextPart::Window(Operand::Literal(shown)) => {
                 let action = if *shown == 1 { "show" } else { "hide" };
                 format!("{action} dialogue window")
@@ -238,6 +238,19 @@ impl Phrasing {
             } => {
                 let named = script.fixed_value(row).and_then(|row| self.row(table, row));
                 [named, self.value_name(script, column, value)]
+            }
+            Command::WriteNative {
+                selector: Operand::Literal(1),
+                first,
+                ..
+            } => [self.row(Table::Ship, script.fixed_value(first)?), None],
+            Command::WriteNative {
+                selector: Operand::Literal(0) | Operand::Variable(1280),
+                first,
+                ..
+            } => [self.row(Table::Character, script.fixed_value(first)?), None],
+            Command::UpdateUnlocks([Operand::Literal(0), _, place, _]) => {
+                [self.row(Table::MapS, script.fixed_value(place)?), None]
             }
             _ => return None,
         };
@@ -326,12 +339,17 @@ impl Phrasing {
             Command::PlayRecording(id) => format!("play recording {id}"),
             Command::StopRecording => "stop recording".to_owned(),
             Command::SetParameter { index, value } => {
-                format!("parameter {index} = {}", self.operand(*value))
+                let fade = if *index == 0 { "cutscene" } else { "music" };
+                format!("{fade} fade = {}", self.operand(*value))
             }
             Command::QueueBattleEffect(values) => {
                 format!("battle effect {}", self.operands(values))
             }
             Command::PrepareEnemies(table) => format!("prepare enemies {}", self.operand(*table)),
+            Command::LoadArea {
+                selector: Operand::Literal(0),
+                area,
+            } => format!("load area {}", self.operand(*area)),
             Command::LoadArea { selector, area } => {
                 format!(
                     "load area {} if {} == 0",
@@ -344,28 +362,57 @@ impl Phrasing {
                 target,
                 index,
             } => format!(
-                "{} = native {}[{}]",
+                "{} = {}[{}]",
                 self.operand(*target),
-                self.operand(*selector),
+                self.native(*selector),
                 self.operand(*index)
+            ),
+            Command::WriteNative {
+                selector: Operand::Literal(2),
+                first,
+                second,
+                record: Some(record),
+            } => format!(
+                "OwnShip[{}]: order {}, place {}",
+                self.operand(*record),
+                self.operand(*first),
+                self.operand(*second)
             ),
             Command::WriteNative {
                 selector,
                 first,
                 second,
-                record,
-            } => {
-                let values: Vec<_> = [*first, *second].into_iter().chain(*record).collect();
-                format!(
-                    "write native {}: {}",
-                    self.operand(*selector),
-                    self.operands(&values)
-                )
+                ..
+            } => format!(
+                "{}[{}] = {}",
+                self.native(*selector),
+                self.operand(*second),
+                self.operand(*first)
+            ),
+            Command::UpdateUnlocks([Operand::Literal(0), target, place, _]) => format!(
+                "{} = is place {} ahead",
+                self.operand(*target),
+                self.operand(*place)
+            ),
+            Command::UpdateUnlocks([Operand::Literal(1), ..]) => {
+                "unlock crew and blueprints".to_owned()
             }
+            Command::UpdateUnlocks([Operand::Literal(2), ..]) => "reset map display".to_owned(),
             Command::UpdateUnlocks(values) => {
                 format!("update unlocks {}", self.operands(values))
             }
+            Command::NoOperation(values) => format!("no-op {}", self.operands(values)),
             Command::Ignored(source) => source.clone(),
+        }
+    }
+
+    /// Returns the name of the values that a selector stands for.
+    fn native(&self, selector: Operand) -> String {
+        match selector {
+            // The scripts choose the posts with `IPD_W_JOB`, a constant of 0.
+            Operand::Literal(0) | Operand::Variable(1280) => "Post".to_owned(),
+            Operand::Literal(1) => "OwnShip".to_owned(),
+            _ => format!("native {}", self.operand(selector)),
         }
     }
 

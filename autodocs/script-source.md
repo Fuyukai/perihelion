@@ -111,7 +111,16 @@ The page is `crates/tool/src/edit.html`, and `edit.rs` serves it. The page reads
 | `* text` | An option of the `choose` before it |
 | `{colour 2}`, `{A}` | Codes and values inside of text |
 | `;` | The end of a part that the game loads on its own |
-| `event 37: …`, `code "…"` | Commands without a notation of their own |
+| `event 7: …`, `code "…"` | Commands without a notation of their own. The scripts have no such event, and four such codes: `c,8` twice, which does nothing, and colour 2 twice, with a stray note of the developers behind it |
+| `no-op A, B, 0, 0` | Event 37. All three interpreters of the original skip it without reading its values. It looks like a leftover to watch variables |
+| `Post[n]` | Who holds a post on the flagship |
+| `OwnShip[n]` | The type of the ship in one of the player's ten places. Writing 0 removes it, and writing a type puts a new one there |
+| `OwnShip[n]: order 1, place 5` | Its number in the fleet, and its place in the formation |
+| `A = is place 14 ahead` | Whether a place is still to come on the route |
+| `…, unused 1`, `…, selector 0` | A value that the original does not read; an unusual way to write the same |
+
+The editor explains commands when the pointer rests on them. `tidy .` replaces earlier spellings, such as `event 37:` and
+`write native`, which are still understood (`EARLIER` in `notation.rs`).
 
 A segment goes on at what stands after it, so moving a segment changes where others lead.
 

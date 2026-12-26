@@ -251,6 +251,8 @@ pub enum Command {
     },
     /// Recomputes the unlock flags of one category.
     UpdateUnlocks([Operand; 4]),
+    /// A command that the game skips anywhere, with the values that it carries.
+    NoOperation([Operand; 4]),
     /// A command that has no effect outside of displayed text.
     Ignored(String),
 }
@@ -303,6 +305,7 @@ impl Command {
                 | Self::PlayRecording(_)
                 | Self::StopRecording
                 | Self::Ignored(_)
+                | Self::NoOperation(_)
         )
     }
 
@@ -338,6 +341,7 @@ impl Command {
             | Self::StopMusic { .. }
             | Self::PlayRecording(_)
             | Self::StopRecording
+            | Self::NoOperation(_)
             | Self::Ignored(_) => Vec::new(),
         }
     }
@@ -423,6 +427,12 @@ impl Command {
                 from: first,
                 to: arguments.operand()?,
             },
+            37 => Self::NoOperation([
+                first,
+                arguments.operand()?,
+                arguments.operand()?,
+                arguments.operand()?,
+            ]),
             38 => Self::QueueBattleEffect([
                 first,
                 arguments.operand()?,

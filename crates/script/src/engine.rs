@@ -385,7 +385,7 @@ impl<'game, Host: ScriptHost> Engine<'game, Host> {
                     value,
                 });
             }
-            Command::Ignored(_) => {}
+            Command::NoOperation(_) | Command::Ignored(_) => {}
         }
 
         Ok(())

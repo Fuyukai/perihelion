@@ -128,9 +128,9 @@ function readScripts() {
       const [content] = split(line);
       for (const name of new Set(namesIn(content))) byName.get(name)?.uses.push([+id, at + 1]);
       if (isShown(content)) return;
-      /* Cells belong to their column: Ship[2][BLUEPRINT] = Owned */
-      for (const [, name, sign, worth] of content.matchAll(/([A-Z]\w*)\]? (=|==|!=|<=|>=|<|>) (-?\w+)/g)) {
-        const owner = byName.get(name);
+      /* Cells belong to their column: Ship[2][BLUEPRINT] = Owned. In Post[CAPTAIN] = 1, the 1 is nobody's value. */
+      for (const [, column, name, sign, worth] of content.matchAll(/(?:\]\[([A-Z]\w*)\]|(?<![\w[])([A-Z]\w*)) (=|==|!=|<=|>=|<|>) (-?\w+)/g)) {
+        const owner = byName.get(column ?? name);
         if (!owner) continue;
         const number = /^\d+$/.test(worth) ? +worth : [...owner.values].find(([, known]) => known === worth)?.[0];
         if (number === undefined) continue;
@@ -197,6 +197,36 @@ function drawJump(target) {
   const found = segments.get(number);
   return found ? '<a data-jump="' + found.line + '" title="Go to segment +' + number + (found.label ? ', ' + found.label : '') + '">' + target + '</a>' : escape(target);
 }
+
+/* What commands do, by how their lines start. The first that fits counts. */
+const HELP = [
+  [/^no-op /, 'Does nothing: the game skips it without looking at the values. It looks like a leftover of the developers, to watch those values.'],
+  [/Post\[/, 'Post[n] is who holds a post on the flagship: a row of the characters, or 0 for nobody.'],
+  [/OwnShip\[.*order/, 'Puts a ship of the player into the fleet. Order 1 is the flagship, and 0 is outside of the fleet. The place is the one in the formation.'],
+  [/OwnShip\[.*\] = 0\b/, 'Removes the ship in this place of the ten that the player can own.'],
+  [/^OwnShip\[/, 'Puts a new ship of this type, with its usual equipment, into this place of the ten that the player can own. It is outside of the fleet at first.'],
+  [/OwnShip\[/, 'OwnShip[n] is the type of the ship in one of the ten places for ships of the player: a row of the ships, or 0 if there is none.'],
+  [/ = is place \d+ ahead/, 'Sets the variable to 1 if the place is still to come on the route of the voyage, and to 0 if not.'],
+  [/^unlock crew and blueprints/, 'Goes by the entrance column of each table. Characters with a 2 there join the crew, and blueprints of ships, modules, and fighters with a 2 are owned. All weapons with a price are in stock.'],
+  [/^reset map display/, 'Clears the lowest four bits of MS_DISP_PARAM for all places.'],
+  [/^load area/, 'Loads what is in the sky of a region.'],
+  [/^cutscene fade/, 'How slowly the picture fades when the cutscene changes, from here on. A larger number is slower, and 4 is the usual one.'],
+  [/^music fade/, 'Over how many frames the music fades when a dialogue stops it.'],
+  [/^cutscene 0 = flagship bridge/, 'Shows the bridge of the flagship on the lower screen, according to its module.'],
+  [/^cutscene 0 = files/, 'Shows a scene on the lower screen that is not in the list of cutscenes: the files for its camera, its models, and its events.'],
+  [/^cutscene/, 'Shows a cutscene on the lower (0) or the upper screen (1). The text goes on when it is there, or right away without waiting.'],
+  [/^(play|end) recording .* as music/, 'A recording that plays in place of the music, until it is ended.'],
+  [/^shake screen/, 'Shakes the picture for 32 frames.'],
+  [/^pause/, 'The text waits for as long as this many characters take.'],
+  [/^(hide|show) window/, 'The window that the dialogue is in.'],
+  [/^battle effect/, 'Queues something for the battle to show: its kind, and three values that depend on it.'],
+  [/^prepare enemies/, 'Loads a fleet of enemies into the rows of Party from 5 on.'],
+  [/^choose/, 'The player chooses one of the options below. The variable gets its number, from 0 on.'],
+  [/^check/, 'A test that makes no difference: the script goes on at the same place either way.'],
+  [/^stop$/, 'The script ends here, until the scene runs it again.'],
+  [/^return$/, 'Goes back to the script that called this one, which goes on after the call.'],
+];
+const helpOn = content => isShown(content) ? undefined : HELP.find(([start]) => start.test(content.trim().replace(/ ?;$/, '')))?.[1];
 
 const FLOW = /^(\} else (?:if|unless)|\} else|if|unless|loop|break|continue|stop|return|go to|call|leave for|check|ignored \w+|script)\b/;
 
@@ -267,11 +297,11 @@ function drawLine(line, number) {
   const [content, comment] = split(line);
   const isMine = !content.trim() && comment && number > 1;
   const text = isMine ? content + '<span class="mine" data-write="' + number + '">' + escape(comment.slice(2).trim()) + '</span>' : drawContent(content) + '<span class="dim">' + escape(comment) + '</span>';
-  const start = content.match(SEGMENT);
+  const start = content.match(SEGMENT), help = helpOn(content);
   const tools = !line.trim() || isMine || number === 1 || line.startsWith('script ') ? '' : '<div class="tools">'
     + (start ? '<button data-name="' + number + '">' + (start[3] ? 'Change label' : '+ label') + '</button>' : '')
     + '<button data-write="' + number + '">' + (above(scripts.get(script).lines, number).text ? 'Change comment' : '+ comment') + '</button></div>';
-  return '<div class="line" data-line="' + number + '"><a data-write="' + number + '" title="Write a comment above this line">' + number + '</a><span>' + text + '</span>' + tools + '</div>';
+  return '<div class="line" data-line="' + number + '"><a data-write="' + number + '" title="Write a comment above this line">' + number + '</a><span' + (help ? ' title="' + escape(help) + '"' : '') + '>' + text + '</span>' + tools + '</div>';
 }
 
 function drawNaming(line) {

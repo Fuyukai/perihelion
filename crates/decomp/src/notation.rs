@@ -32,16 +32,43 @@ const COMMANDS: &[(&str, &str)] = &[
     ("m,3,0", "stop music over 20 frames"),
     ("e,0,$0", "pause $0"),
     ("e,1,$0", "pause $0, always"),
-    ("e,2,$0", "parameter 0 = $0"),
-    ("e,3,$0", "parameter 1 = $0"),
-    ("e,8,$0,$1", "shake $0, $1"),
+    ("e,2,$0", "cutscene fade = $0"),
+    ("e,3,$0", "music fade = $0"),
+    ("e,8,-1,$1", "shake screen, strength $1"),
+    ("e,8,$0,$1", "shake screen, strength $1, unused $0"),
     ("e,29,$0,$1", "Party[$1] = Party[$0]"),
     ("e,32,-1", "hide window"),
     ("e,32,-2", "show window"),
     ("e,32,$0", "show window if $0 == 1"),
+    ("e,37,$0,$1,$2,$3", "no-op $0, $1, $2, $3"),
     ("e,38,$0,$1,$2,$3", "battle effect $0, $1, $2, $3"),
     ("e,39,$0", "prepare enemies $0"),
+    ("e,46,-1,$1", "load area $1"),
     ("e,46,$0,$1", "load area $1 if $0 == 0"),
+    // The scripts choose the posts with IPD_W_JOB, a constant of 0, except for one place.
+    ("e,51,1280,$1,$2,-1", "$1 = Post[$2]"),
+    ("e,51,-2,$1,$2,-1", "$1 = OwnShip[$2]"),
+    ("e,51,-2,$1,$2,$3", "$1 = OwnShip[$2], unused $3"),
+    ("e,52,1280,$1,$2,-1", "Post[$2] = $1"),
+    ("e,52,-1,$1,$2,-1", "Post[$2] = $1, selector 0"),
+    ("e,52,-2,$1,$2,-1", "OwnShip[$2] = $1"),
+    ("e,52,-2,$1,$2,$3", "OwnShip[$2] = $1, unused $3"),
+    ("e,52,-3,$1,$2,$3", "OwnShip[$3]: order $1, place $2"),
+    ("e,55,-1,$1,$2,-1", "$1 = is place $2 ahead"),
+    ("e,55,-2,-1,-1,-1", "unlock crew and blueprints"),
+    ("e,55,-3,-1,-1,-1", "reset map display"),
+    ("e,59,$0,$1,$2", "cutscene 0 = files $0, $1, $2"),
+    ("e,60,-1", "cutscene 0 = flagship bridge"),
+    ("e,61,-1,$1", "play recording $1 as music"),
+    ("e,61,-2,$1", "end recording $1 as music"),
+    ("e,62,$0", "play music numbered $0"),
+];
+
+/// Earlier spellings, which are still understood. Writing a script again replaces them.
+const EARLIER: &[(&str, &str)] = &[
+    ("e,2,$0", "parameter 0 = $0"),
+    ("e,3,$0", "parameter 1 = $0"),
+    ("e,8,$0,$1", "shake $0, $1"),
     ("e,51,$0,$1,$2,-1", "$1 = native $0[$2]"),
     ("e,51,$0,$1,$2,$3", "$1 = native $0[$2, $3]"),
     ("e,52,$0,$1,$2,$3", "write native $0: $1, $2, $3"),
@@ -49,7 +76,6 @@ const COMMANDS: &[(&str, &str)] = &[
     ("e,59,$0,$1,$2", "pictures $0, $1, $2"),
     ("e,60,-1", "ship picture"),
     ("e,61,$0,$1", "recorded music $0, $1"),
-    ("e,62,$0", "play music numbered $0"),
 ];
 
 /// How codes inside of text are written, between braces.
@@ -80,6 +106,7 @@ const RELATIONS: [Relation; 6] = [
 /// Translates commands and conditions between the script file and the source.
 pub struct Notation {
     commands: Vec<Form>,
+    earlier: Vec<Form>,
     inline: Vec<Form>,
     names: Vec<String>,
     /// Names for values, by the variables that they belong to.
@@ -173,6 +200,7 @@ impl Notation {
         Self {
             commands,
             inline: forms(INLINE),
+            earlier: forms(EARLIER),
             names: own.clone().collect(),
             values: definitions
                 .iter()
@@ -290,6 +318,7 @@ impl Notation {
         }
 
         self.read_form(&self.commands, &words)
+            .or_else(|| self.read_form(&self.earlier, &words))
             .unwrap_or_else(|| Err(format!("there is no command “{text}”")))
             .map(String::into_bytes)
     }
@@ -515,6 +544,25 @@ mod tests {
         assert!(read("(A == 1 && B == 1) || C == 1").is_err());
         assert!(read("A == 1 && B == 1 || C == 1").is_err());
         assert!(read("A == 1 &&").is_err());
+    }
+
+    #[test]
+    fn earlier_spellings_are_understood() {
+        let notation = notation();
+        for (earlier, now) in [
+            ("event 37: B, C, 0, 1", "no-op B, C, 0, 1"),
+            ("ship picture", "cutscene 0 = flagship bridge"),
+            ("B = native 1[C, 0]", "B = OwnShip[C]"),
+            ("write native 1: 30, 9, C", "OwnShip[9] = 30, unused C"),
+            ("write native 2: 1, 5, 0", "OwnShip[0]: order 1, place 5"),
+            ("load area 3 if 0 == 0", "load area 3"),
+            ("load area 3 if B == 0", "load area 3 if B == 0"),
+            ("update unlocks 0, B, 14, 0", "B = is place 14 ahead"),
+        ] {
+            let code = notation.read_command(earlier).unwrap();
+            assert_eq!(notation.command(&code), now);
+            assert_eq!(notation.read_command(now).unwrap(), code);
+        }
     }
 
     #[test]

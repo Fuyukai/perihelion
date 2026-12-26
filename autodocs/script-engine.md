@@ -42,6 +42,7 @@ file is a bracketed code, so text and codes never mix.
 | `\e,0,V` | Pause |
 | `\e,8,_,V` | Shake the screen for 32 frames with strength `V` |
 | `\e,9` `\e,10` `\e,58` | Insert a number, the ship name, or a character name |
+| `\e,37` | Nothing. All three interpreters go to their default case without reading the four values (jump tables at `0x020349b0`, `0x02035ad0`, `0x02036b08`) |
 | `\e,32,V` | Show the dialogue window if `V` is 1 (`0x027e00b4`) |
 | `\e,59` / `\e,60` | Cutscene from three event scene numbers / from the player's ship |
 
