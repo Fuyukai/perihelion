@@ -92,7 +92,7 @@ choose one of the files that follow each other. The state of the ships, the enem
 | What happens | First file | How one is chosen | Lines |
 |---|---|---|---|
 | The player's barrage | 0 | 1 of 10 at random | Captain, operator, and gunner |
-| The player's normal fire, and special weapons that fire like it | 3600 | 1 of 10 at random | Captain and gunner |
+| The player's normal fire | 3600 | 1 of 10 at random | Captain and gunner |
 | The enemy's barrage or normal fire | 1800, 5400 | 1 of 10 at random. Both have the same lines | Operator and captain |
 | The player dodges a barrage | 7800 | 1 of 10 at random | Operator, captain, and engineer |
 | A ship of the player sinks | 12600 | Its place in the fleet, times 5, and 1 of 5 at random | Operator, twice |
@@ -102,6 +102,7 @@ choose one of the files that follow each other. The state of the ships, the enem
 | The player fails to flee | 16800 | 1 of 4 at random | Operator |
 | The enemy flees | 16500 | 1 of 2 at random | Operator |
 
+- Special commands have scenes of their own, without any lines. So does a ship that breaks apart before it sinks.
 - Lines for fire and dodging are only in the long scenes. Those play if Launch Scenes is on, and all shots together could
   sink the target (group `0x055`): their damage, three times that for a barrage, is at least its durability.
 - With character 45 as captain, `VB_VT_FG` limits the choice to the five files for which that voice has a clip.
