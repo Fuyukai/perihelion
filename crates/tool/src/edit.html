@@ -39,6 +39,7 @@ main h1 { display: flex; align-items: baseline; gap: 10px; white-space: nowrap }
 .entry.off { opacity: .4 } [hidden] { display: none !important }
 .branch { position: absolute; left: 45px; width: 14px; text-align: center; color: var(--dim); user-select: none } .branch::before { content: '▾'; font-size: 17px; line-height: 1 } .closed > .branch::before { content: '▸' } .branch:hover { color: var(--go) }
 .more { display: none; font: 12px system-ui, sans-serif; margin-left: 10px } .closed .more { display: inline }
+.goal { color: inherit; text-decoration: underline dotted var(--dim); text-underline-offset: 3px } .goal::after { content: ' →'; color: var(--link) } .goal:hover { color: var(--link) } .mine a, .note a { text-decoration: underline; text-underline-offset: 3px }
 .write { margin: 4px 20px 6px 58px; display: grid; gap: 6px } .write div { display: flex; gap: 6px }
 
 aside { overflow: auto; border-left: 1px solid var(--line); padding: 12px 16px 30px }
@@ -109,7 +110,7 @@ function readVariables(text) {
     if (value) variables.at(-1).values.set(+value[1], value[2]);
     if (entry) {
       if (comment) about.push(comment.slice(2).trim());
-      variables.push({ id: +entry[1], kind: entry[2], name: entry[3], start: entry[4], original: entry[5] ?? entry[3], about: about.join(' ').trim(), values: new Map(), uses: [], worth: new Map() });
+      variables.push({ id: +entry[1], kind: entry[2], name: entry[3], start: entry[4], original: entry[5] ?? entry[3], about: about.join(' ').trim(), values: new Map(), uses: [], worth: new Map(), testsIn: new Map() });
     }
     about = [];
   }
@@ -151,8 +152,14 @@ function readScripts() {
         if (!owner) continue;
         const number = /^\d+$/.test(worth) ? +worth : [...owner.values].find(([, known]) => known === worth)?.[0];
         if (number === undefined) continue;
-        const found = owner.worth.get(number) ?? { set: 0, checked: 0, at: [+id, at + 1] };
-        if (sign === '=') { if (!found.set++) found.at = [+id, at + 1] } else found.checked++;
+        const found = owner.worth.get(number) ?? { set: 0, checked: 0, tests: [] };
+        const place = [+id, at + 1];
+        if (sign === '=') { if (!found.set++) found.setAt = place } else if (!found.checked++) found.checkedAt = place;
+        if (sign === '==') {
+          const { group } = scripts.get(+id);
+          found.tests.push(place);
+          owner.testsIn.set(group, (owner.testsIn.get(group) ?? 0) + 1);
+        }
         owner.worth.set(number, found);
       }
     });
@@ -270,7 +277,7 @@ function drawList() {
   $('search').placeholder = 'Search  ( / )';
   const found = entries();
   $('list').innerHTML = found.slice(0, 600).map(known => shown === 'scripts'
-    ? '<button class="entry' + (known.id === script ? ' on' : '') + '" data-script="' + known.id + '" title="' + escape(known.path) + '">' + escape(known.title) + '<small>' + known.number + (known.about ? ' · ' + escape(known.about) : '') + '</small></button>'
+    ? '<button class="entry' + (known.id === script ? ' on' : '') + '" data-script="' + known.id + '" title="' + escape(known.path) + '">' + escape(known.title) + '<small>' + known.number + (known.about ? ' · ' + escape(plainNote(known.about)) : '') + '</small></button>'
     : '<button class="entry' + (known.name === variable ? ' on' : '') + '" data-variable="' + known.name + '"><code' + (known.about.startsWith(GUESS) ? ' class="guess"' : '') + '>' + known.name + '</code><small>' + plural(known.uses.length, 'use') + (known.about ? ' · ' + escape(known.about) : '') + '</small></button>').join('')
     + '<p class="dim">' + (found.length > 600 ? 'The first 600 of ' + found.length : found.length + ' found') + '</p>';
 }
@@ -290,7 +297,7 @@ function drawChain() {
     const hit = isValue && found.find(([from, to]) => +wanted >= from && +wanted <= to);
     const isOff = wanted && !(isValue ? hit : (known.title + ' ' + known.number + ' ' + known.about).toLowerCase().includes(wanted));
     const values = found.length ? key + ' ' + ranges(found) : '';
-    return '<button class="entry' + (known.id === script ? ' on' : '') + (isOff ? ' off' : '') + '" style="padding-left:' + (8 + depth * 14) + 'px" data-script="' + known.id + '" data-chain="1"' + (hit ? ' data-at="' + hit[2] + '"' : '') + ' title="' + escape([known.path, known.about, values].filter(Boolean).join('\n')) + '"><span class="dim">' + sign + '</span> ' + (isOther ? '<span class="dim">' + escape(known.title) + '</span>' : escape(depth && known.title.startsWith(prefix) ? known.title.slice(prefix.length) : known.title)) + (values && '<small>' + escape(values) + '</small>') + (known.about && '<small>' + escape(known.about) + '</small>') + '</button>';
+    return '<button class="entry' + (known.id === script ? ' on' : '') + (isOff ? ' off' : '') + '" style="padding-left:' + (8 + depth * 14) + 'px" data-script="' + known.id + '" data-chain="1"' + (hit ? ' data-at="' + hit[2] + '"' : '') + ' title="' + escape([known.path, known.about, values].filter(Boolean).join('\n')) + '"><span class="dim">' + sign + '</span> ' + (isOther ? '<span class="dim">' + escape(known.title) + '</span>' : escape(depth && known.title.startsWith(prefix) ? known.title.slice(prefix.length) : known.title)) + (values && '<small>' + escape(values) + '</small>') + (known.about && '<small>' + escape(plainNote(known.about)) + '</small>') + '</button>';
   };
   $('list').innerHTML = [...first.callers].map(([id, line]) => link(scripts.get(id), line)).join('') + (first.callers.size ? '<h2>calls</h2>' : '')
     + rows.map(row).join('')
@@ -314,6 +321,47 @@ function drawName(name) {
   const known = byName.get(name);
   return known ? '<a class="name' + (name === variable ? ' on' : '') + '" data-variable="' + name + '" title="' + tip(known) + '">' + name + '</a>' : paint('worth', name);
 }
+
+/* The one place that tests a variable for a value. If there are several, the folder that tests it the most counts. */
+function testOf(owner, value) {
+  const tests = owner.worth.get(value)?.tests ?? [];
+  if (owner.original.startsWith('VT_') || tests.length < 2) return owner.original.startsWith('VT_') ? undefined : tests[0];
+  const [group] = [...owner.testsIn].sort(([, one], [, other]) => other - one)[0];
+  const inside = tests.filter(([id]) => scripts.get(id).group === group);
+  return inside.length === 1 ? inside[0] : undefined;
+}
+
+/* A variable that gets a value, with a link to where that value matters. */
+function drawSetting(name, worth, rest) {
+  const owner = byName.get(name);
+  const value = /^\d+$/.test(worth) ? +worth : [...owner?.values ?? []].find(([, known]) => known === worth)?.[0];
+  /* Zero only takes back what was set. */
+  const test = owner && value && testOf(owner, value);
+  if (!test) return null;
+  const [id, line] = test, { title } = scripts.get(id);
+  return drawWords(name + ' = ') + '<a class="goal ' + (/^\d/.test(worth) ? 'number' : 'worth') + '" data-script="' + id + '" data-at="' + line + '" data-chain="1" title="' + escape(title) + ', line ' + line + ', tests for this value">' + worth + '</a>' + drawWords(rest);
+}
+
+/* The places that a comment names by numbers: 0x26c +22, or 0x26c for a whole script. */
+const PLACE = /\b0x([0-9a-f]{3})\b(?: ?\+(\d+)\b)?/g;
+
+/* A comment with the names of the scripts in place of their numbers, and links to them. */
+function drawNote(text) {
+  return escape(text).replace(PLACE, (written, digits, number) => {
+    const known = scripts.get(parseInt(digits, 16));
+    if (!known) return written;
+    const segment = number === undefined ? null : known.segments.get(+number);
+    if (segment === undefined) return '<span class="bad" title="This script has no such segment">' + written + '</span>';
+    const label = segment?.label ? ' ' + segment.label : '';
+    return '<a data-script="' + known.id + '"' + (segment ? ' data-at="' + segment.line + '"' : '') + ' data-chain="1" title="' + escape(written + label) + '">' + escape(known.title) + (segment ? ' +' + number : '') + '</a>';
+  });
+}
+
+/* The same without links. */
+const plainNote = text => text.replace(PLACE, (written, digits, number) => {
+  const title = scripts.get(parseInt(digits, 16))?.title;
+  return title ? title + (number === undefined ? '' : ' +' + number) : written;
+});
 
 /* A place that the script goes on at, by number or label. */
 function drawJump(target, { segments, labels }) {
@@ -392,7 +440,8 @@ function drawContent(content, known) {
   if (flow === 'go to') return drawn + rest.replace(/\+?\w+/, target => drawJump(target, known));
   if (flow === 'ignored branch') return drawn + rest.split(/(\+\d+)/).map((part, at) => at % 2 ? drawJump(part, known) : drawWords(part)).join('');
   if (flow === 'call') return drawn + rest.replace(/\w+/, id => '<a data-script="' + +id + '" title="' + escape(scripts.get(+id)?.title ?? '') + '">' + id + '</a>');
-  return drawn + drawWords(rest);
+  const setting = flow ? null : rest.match(/^([A-Z]\w*) = (\w+)(\s*;?\s*)$/);
+  return drawn + (setting && drawSetting(...setting.slice(1)) || drawWords(rest));
 }
 
 /* The number of the line that a comment on its own is about. */
@@ -552,11 +601,11 @@ function drawLine(known, number, path) {
   const line = known.lines[number - 1], call = known.calls.findIndex(call => call.line === number);
   const [content, comment] = split(line);
   const isMine = !content.trim() && comment && number > 1;
-  const text = isMine ? content + '<span class="mine" data-write="' + number + '">' + escape(comment.slice(2).trim()) + '</span>' : drawContent(content, known) + '<span class="dim">' + escape(comment) + '</span>' + (call < 0 || unfolded.has(within(path, known, call)) ? '' : '<a class="fold" data-fold="' + within(path, known, call) + '" title="Show the script below this line">unfold</a>');
+  const text = isMine ? content + '<span class="mine" data-write="' + number + '">' + drawNote(comment.slice(2).trim()) + '</span>' : drawContent(content, known) + '<span class="dim">' + (comment.includes('0x') ? drawNote(comment) : escape(comment)) + '</span>' + (call < 0 || unfolded.has(within(path, known, call)) ? '' : '<a class="fold" data-fold="' + within(path, known, call) + '" title="Show the script below this line">unfold</a>');
   const start = content.match(SEGMENT), help = helpOn(content);
   const word = line.startsWith('script ') ? 'description' : 'comment';
   const tools = !line.trim() || isMine || number === 1 ? '' : '<div class="tools">'
-    + (start ? '<button data-name="' + number + '">' + (start[3] ? 'Change label' : '+ label') + '</button>' : '')
+    + (start ? '<button data-copy="' + known.number + ' +' + start[2] + '" title="Copies what a comment needs to link to this segment">Copy link</button><button data-name="' + number + '">' + (start[3] ? 'Change label' : '+ label') + '</button>' : '')
     + '<button data-write="' + number + '">' + (above(known.lines, number).text ? 'Change ' : '+ ') + word + '</button></div>';
   return '<div class="line" data-line="' + number + '"><a data-write="' + number + '" title="' + (number <= startOf(known.lines) ? 'Describe this script' : 'Write a comment above this line') + '">' + number + '</a>' + (hides ? '<a class="branch" data-branch="' + number + '" title="Collapse or expand this branch. With Shift, all inside of it follow"></a>' : '') + '<span' + (help ? ' title="' + escape(help) + '"' : '') + '>' + text + (hides ? '<a class="more" data-branch="' + number + '">… ' + plural(hides, 'line') + '</a>' : '') + '</span>' + tools + '</div>';
 }
@@ -575,15 +624,19 @@ function drawVariable() {
   const known = byName.get(variable);
   if (!known) { panel.innerHTML = ''; return }
   const worth = [...new Set([...known.values.keys(), ...known.worth.keys()])].sort((one, other) => one - other);
-  const count = ({ set, checked } = { set: 0, checked: 0 }) => [set && 'set ' + set + '×', checked && 'checked ' + checked + '×'].filter(Boolean).join(', ') || 'not used';
+  const link = (word, count, [id, line]) => '<a data-script="' + id + '" data-at="' + line + '" data-chain="1" title="Go to the first place">' + word + ' ' + count + '×</a>';
+  /* The test that counts for the value, if there is one, and otherwise the first place that compares the variable with it. */
+  const uses = (found, value) => [found.set && link('set', found.set, found.setAt), found.checked && link('checked', found.checked, testOf(known, value) ?? found.tests[0] ?? found.checkedAt)].filter(Boolean).join('<br>');
   const isGuess = known.about.startsWith(GUESS);
+  const links = [...new Set(known.about.match(PLACE) ?? [])].map(drawNote).filter(link => link.startsWith('<')).join('<br>');
   panel.innerHTML = '<input id="name" spellcheck="false" value="' + known.name + '" aria-label="Name">'
     + '<div class="dim" style="margin:4px 0 10px">' + (known.name === known.original ? '' : 'was <code>' + escape(known.original) + '</code> · ') + known.kind + ' ' + known.id + ', ' + known.start + ' at first</div>'
     + '<textarea id="about" rows="3" placeholder="What it is for">' + escape(isGuess ? known.about.slice(GUESS.length).trim() : known.about) + '</textarea>'
+    + (links && '<div class="note">' + links + '</div>')
     + (isGuess ? '<div class="guess">A guess, until you confirm it.</div>' : '')
-    + '<h2>Values</h2>' + worth.slice(0, 150).map(value => {
+    + '<h2>Values</h2>' + worth.slice(0, 500).map(value => {
       const found = known.worth.get(value);
-      return '<div class="value"><code>' + value + '</code><input data-value="' + value + '" spellcheck="false" value="' + (known.values.get(value) ?? '') + '"' + ' aria-label="Name of ' + value + '">' + (found ? '<a data-script="' + found.at[0] + '" data-at="' + found.at[1] + '" style="font-size:12px" title="Go to the first place">' + count(found) + '</a>' : '<span class="dim" style="font-size:12px">not used</span>') + '</div>';
+      return '<div class="value"><code>' + value + '</code><input data-value="' + value + '" spellcheck="false" value="' + (known.values.get(value) ?? '') + '"' + ' aria-label="Name of ' + value + '">' + '<span class="dim" style="font-size:12px">' + (found ? uses(found, value) : 'not used') + '</span>' + '</div>';
     }).join('') + (worth.length ? '' : '<div class="dim">Scripts do not compare it with numbers.</div>')
     + '<div id="save">' + (isGuess ? '<button class="main" data-save="confirm">Confirm</button><button class="main" data-save="next">Confirm, next guess</button>' : '') + '<button' + (isGuess ? '' : ' class="main"') + ' data-save="keep">Save</button></div>'
     + '<h2>' + plural(known.uses.length, 'use') + '</h2>' + known.uses.slice(0, 300).map(([id, line]) => '<button class="use" data-script="' + id + '" data-at="' + line + '"><span class="dim">' + escape(scripts.get(id).title) + '</span><br><code>' + escape(split(scripts.get(id).lines[line - 1])[0].trim()) + '</code></button>').join('')
@@ -722,6 +775,7 @@ function openVariable(name) {
 }
 
 function openScript(id, at) {
+  if (id === script && at) { jump(null, { path: '', line: at }); return }
   if (id !== script) {
     if (!mayLeave(['script'])) return;
     writing = naming = null;
@@ -736,7 +790,7 @@ function openScript(id, at) {
 /* Goes to another line of what is shown. Back leads to the line that it came from. */
 function jump(from, to) {
   if (!mayLeave(['script'])) return;
-  leave();
+  if (writing || naming) leave();
   if (from) history.replaceState(null, '', hash(from.line, from.path));
   history.pushState(null, '', hash(to.line, to.path));
   goTo(to.path, to.line);
@@ -760,13 +814,16 @@ function restore() {
 }
 
 addEventListener('click', event => {
-  const target = event.target.closest('[data-show], [data-variable], [data-script], [data-write], [data-describe], [data-name], [data-jump], [data-fold], [data-branch], [data-all], [data-save], #keep, #keep-label, #leave, #label_exits, #tidy, #compile');
+  const target = event.target.closest('[data-show], [data-variable], [data-script], [data-write], [data-copy], [data-describe], [data-name], [data-jump], [data-fold], [data-branch], [data-all], [data-save], #keep, #keep-label, #leave, #label_exits, #tidy, #compile');
   if (!target || busy) return;
-  const { show: kind, variable: wanted, script: id, at, write: number, name: named, jump: goal, fold: key, branch, all, save } = target.dataset;
+  const { show: kind, variable: wanted, script: id, at, write: number, name: named, jump: goal, fold: key, branch, all, copy, save } = target.dataset;
   const block = target.closest('[data-of]')?.dataset;
   const place = line => ({ path: block.path, of: +block.of, line: +line });
+  const origin = id && block && target.closest('.line');
+  if (origin) history.replaceState(null, '', hash(+origin.dataset.line, block.path));
   if (kind) show(kind);
   else if (wanted) openVariable(wanted);
+  else if (copy) navigator.clipboard.writeText(copy).then(() => { $('log').textContent = 'Copied ' + copy + '. In a comment, it is a link to this segment.'; $('log').className = 'code dim' });
   else if (id && target.dataset.chain) follow(+id, at && +at);
   else if (id) openScript(+id, at && +at);
   else if (number) write(place(number));

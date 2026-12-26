@@ -480,10 +480,14 @@ const drawNames = (variables, text) => escape(text).replace(/\b[A-Za-z_]\w*/g, n
 
 const drawSegment = (offset, text) => '<a class="number" data-segment="' + offset + '" title="Show this segment on both sides">' + text + '</a>';
 
+/* A comment, with links to the segments that it names: 0x26c +22. */
+const drawNote = text => escape(text).replace(/\b0x([0-9a-f]{3}) ?\+(\d+)\b/g, (written, group, offset) =>
+  '<a data-read="' + parseInt(group, 16) + '" data-at="' + offset + '">' + written + '</a>');
+
 function drawSourceLine(script, line, group) {
   const isNow = view.group === group && view.offset === line.offset && line.offset !== null;
   const goal = line.group !== null ? 'data-read="' + line.group + '"' : line.target !== null ? 'data-segment="' + line.target + '"' : '';
-  const text = goal ? '<a ' + goal + '>' + escape(line.text) + '</a>' : drawNames(script.variables, line.text);
+  const text = goal ? '<a ' + goal + '>' + escape(line.text) + '</a>' : line.kind === 'comment' ? drawNote(line.text) : drawNames(script.variables, line.text);
   return '<div class="line is-' + line.kind + (isNow ? ' now' : '') + '"' + (line.offset === null ? '' : ' data-part="' + line.offset + '"') + '><span>' + (line.is_start ? drawSegment(line.offset, '+' + line.offset) : '')
     + '</span><div style="margin-left:' + line.depth * 20 + 'px">' + text + (line.note ? ' <span class="dim">' + escape(line.note) + '</span>' : '') + '</div></div>';
 }

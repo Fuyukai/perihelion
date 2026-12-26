@@ -71,6 +71,10 @@ them above its first segment. `describe . 0x0d7 "Text"` writes them, and removes
 `comment . 0x0d7 8 "Text"` writes a comment above line 8 of a script, in place of the one that stands there. Without a
 text it removes that one. `--expect` has the line as the caller knows it: if the file has changed since, nothing is written.
 
+Comments and descriptions can name places in other scripts by numbers: `0x26c +22` is a segment, and `0x26c` a whole script.
+The editor shows the titles of those scripts instead, as links, and marks segments that do not exist. In the debugger,
+segments are links. Numbers of segments do not change, unlike labels.
+
 ## Labels
 
 `label . 0x0d7 9 leave_for_text` names segment 9 of a script: it starts with `+9 leave_for_text:` then, and jumps say
@@ -99,6 +103,10 @@ put into a script as well. It loads again when files have changed meanwhile, unl
   between the scripts, such as `FORCED_EVENT`, the list says which values each one tests for, and a number in the search
   finds the test for it.
 - **+ description** beside the title says what a script is for. The lists show and search it, and a filter finds scripts without one.
+- **Copy link** beside a segment copies its place for a comment.
+- `→` behind a value, as in `FORCED_EVENT = 82`, leads to the one place that tests for it. If several do, the folder with the most
+  tests of the variable counts. There is none for 0, for scratch variables (`VT_`), and where it is not clear. In the
+  panel of a variable, "set" and "checked" lead to the first of those places.
 - **unfold** behind a `call` shows the called script below it, and **unfold chain** does so for all scripts of the
   folder that follow, once each. Comments and labels can be written there, too.
 - The arrow beside an `if`, `else`, or `loop` collapses it. With Shift, everything inside follows. **collapse** does
