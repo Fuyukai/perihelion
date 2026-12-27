@@ -42,7 +42,7 @@ impl BattleView {
 
         Ok(Self {
             panel: load(data, "W000BG1")?,
-            labels: load(data, "W000BG2")?,
+            labels: load_labels(data)?,
             melee: load(data, "W001BG1")?,
             signs: parse(data, signs, SpriteSheet::parse)?,
             glints: GlintView::new(data)?,
@@ -369,6 +369,20 @@ const fn look(key: Key) -> i32 {
         Key::Chosen => 1,
         Key::Off => 2,
     }
+}
+
+/// Loads the labels, with the tile that the command gauge lacks at one level.
+///
+/// The original leaves the tile of the level before in its place.
+fn load_labels(data: &GameData) -> Result<Backdrop, ViewError> {
+    const LEVEL_6: usize = 178;
+    const PLACE: [u16; 2] = [1, 15];
+    /// The unused tile that continues the one on its left, in the same colours.
+    const MISSING: u16 = 0x3139;
+
+    let mut labels = load(data, "W000BG2")?;
+    labels.add_tile(LEVEL_6, PLACE, MISSING);
+    Ok(labels)
 }
 
 /// Returns how many steps of a bar are full.

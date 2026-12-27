@@ -146,6 +146,15 @@ impl Backdrop {
         }
     }
 
+    /// Adds a tile to a picture, at a column and a row.
+    ///
+    /// The entry has the tile and its colours, as in the map.
+    pub fn add_tile(&mut self, picture: usize, [column, row]: [u16; 2], entry: u16) {
+        if let Some(cells) = self.pictures.get_mut(picture) {
+            cells.push([column + row * ROW as u16, entry]);
+        }
+    }
+
     /// Puts a picture on a plane, with its corner at a tile.
     pub fn paint(&self, plane: &mut Plane, picture: u16, [x, y]: [i32; 2]) {
         let bank = u16::from(plane.bank) << 12;

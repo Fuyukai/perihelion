@@ -384,6 +384,14 @@ and the ship shines in the colours of whichever region the menu last showed.
 slot `0x53`. One of the small moving cockpit displays uses that same slot
 and disappears.
 
+### The command gauge has a hole at one level
+
+**Recorded.** The [battle](battle.md) has a picture of the command gauge for each of its 37 levels.
+The one for level 6, a sixth of a full gauge, lacks a tile on the right. The original paints each level
+over the last, so the old tile shows there, and the bars are only a little off in colour.
+When we made the gauge jump there from empty, a black notch appeared. The right tile is in
+`W000BG2.bgd`, but no picture uses it. The port puts it in its place.
+
 ### Place 271 borrows its neighbour’s model
 
 **Read.** The [star map](star-map.md) tries to load `SP271.dat`, which is
