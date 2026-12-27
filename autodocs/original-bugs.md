@@ -113,6 +113,25 @@ Only the fighters that fit count in battle.
 [fighter editor](fighters.md) shows an empty hangar. Choosing Finish clears the
 fighter type and leaves the old count in the ship’s record.
 
+### On a voyage, the flagship's crew comes back at once
+
+**Interpreter.** Every 10,000 units of a voyage, each ship should get a few people back, up to the number it has room
+for. Group `0x82` compares the crew with `VT_GP_1`, but only loads the ship's limit into it inside the branch that the
+comparison guards. For the flagship it is still 0, so its crew is always filled up completely.
+
+The next ships are compared with the limit of the last ship that was filled up. A ship with more people than that is
+filled up too. Any other ship gets its few people without a look at its own limit, and can end up with **more
+crew than it has room for**. We gave five ships a full crew and ran the group.
+
+| | Ship 1 | Ship 2 | Ship 3 | Ship 4 | Ship 5 |
+|---|---:|---:|---:|---:|---:|
+| Room for | 1,000 | 200 | 1,000 | 500 | 300 |
+| After one run | 1,000 | 207 | 1,000 | 506 | 307 |
+| After ten runs | 1,000 | 270 | 1,000 | 560 | 370 |
+
+With 100 people on each of five ships with room for 1,000, the flagship went to 1,000, and the others to 106 or 107.
+The recovery during a battle, `0x1b8`, uses each ship's own limit, so it also removes the surplus.
+
 ## Training and recruitment
 
 ### Noldau will train you for your last few credits
