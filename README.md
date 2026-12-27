@@ -42,6 +42,8 @@ the sound is. The debugger is at <http://127.0.0.1:7270/>.
 |---|---|
 | Smooth | Everything moves as smoothly as the display can show it, instead of in the original's 30 steps a second |
 | Sharp | Ships, planets, and everything else in three dimensions is drawn in the size of the window, instead of in 256 by 192 pixels |
+| Screens | Stacked, or side by side, which leaves room for larger ones on a wide display |
+| Gap between screens | Stacked screens are as far apart as those of a DS. It never makes them smaller: a window without room for it has less of a gap |
 | Lit buttons | Buttons light up whenever they are pressed, which the original often leaves out |
 | Large touch areas | The whole row of a post on the crew's chart can be touched, and not only the lower part of its name |
 | More save slots | There are 30 files to save in, and not 5 |
@@ -51,7 +53,7 @@ the sound is. The debugger is at <http://127.0.0.1:7270/>.
 A touch skips each logo after a moment. `--title` starts at the title screen once.
 
 F2 or "Screenshot" saves a picture of both screens, as large as the window shows them, or in the original's 256 by 384 pixels
-without "Sharp". The pictures are numbered, and go to `~/Pictures/Perihelion`, or to the directory that `--screenshots` names.
+without "Sharp". The upper screen is always on top of the lower one, without a gap. The pictures are numbered, and go to `~/Pictures/Perihelion`, or to the directory that `--screenshots` names.
 
 Saves are kept in `~/.local/share/perihelion/perihelion.sav`, or in the file that `--save` names. It has the
 format of the original's card, so a `.sav` file from an emulator works too. Files 6 to 30 do not fit on that card, and are

@@ -8,18 +8,22 @@ use std::{
 use eframe::{
     CreationContext,
     egui::{
-        self, Align2, Button, CentralPanel, Color32, InputState, Key, MouseWheelUnit, Panel,
-        PointerButton, Popup, PopupCloseBehavior, Pos2, Rect, Slider, Ui, Vec2,
+        self, Align2, Button, CentralPanel, Checkbox, Color32, InputState, Key, MouseWheelUnit,
+        Panel, PointerButton, Popup, PopupCloseBehavior, Pos2, Rect, Slider, Ui,
         containers::menu::{MenuButton, MenuConfig},
-        vec2,
     },
 };
 use perihelion_debugger::{Playback, Request, Session, view::Options};
 use perihelion_game::{Buttons, GameData, Input, TextSpeed, Typed};
-use perihelion_graphics::{HEIGHT, Share, WIDTH};
+use perihelion_graphics::Share;
 use perihelion_view::GameView;
 
-use crate::{Audio, Keeper, Settings, camera::Camera, display::Display};
+use crate::{
+    Audio, Keeper, Layout, Settings,
+    camera::Camera,
+    display::Display,
+    layout::{SCREEN, arrange, fit_window},
+};
 
 /// Frames that the DS shows in a second.
 const FRAME_RATE: f64 = 59.8261;
@@ -49,9 +53,6 @@ const PHOTO_KEY: Key = Key::F2;
 /// Frames that a touch lasts at least, so that both screens have had their turn.
 const TOUCH_FRAMES: u32 = 2;
 
-const SCREEN: Vec2 = vec2(WIDTH as f32, HEIGHT as f32);
-/// Size of a window with both screens at twice their size.
-pub const SIZE: Vec2 = vec2(SCREEN.x * 2.0, SCREEN.y * 4.0 + 36.0);
 const LOWER: usize = 0;
 const UPPER: usize = 1;
 
@@ -95,6 +96,10 @@ pub struct Window {
     touch_frames: u32,
     problem: Option<String>,
     settings: Settings,
+    /// The layout that the window has its size for, and whether that has a gap.
+    fitted: (Layout, bool),
+    /// How large a pixel of the original was in that layout, in points.
+    scale: f32,
     keeper: Box<dyn Keeper>,
     /// Why the last save could not be kept.
     card_problem: Option<String>,
@@ -185,11 +190,19 @@ impl eframe::App for Window {
         let background = egui::Frame::new().fill(Color32::BLACK);
         CentralPanel::default().frame(background).show(ui, |ui| {
             let density = ui.pixels_per_point();
-            let [upper, lower] = arrange(ui.max_rect(), density);
+            let [upper, lower] = arrange(ui.max_rect(), density, &self.settings);
             let scale = (upper.height() * density / SCREEN.y).round() as u32;
             if self.display.adapt(self.settings.is_sharp, scale) {
                 self.is_settled = false;
                 ui.ctx().request_repaint();
+            }
+
+            let wanted = (self.settings.layout, self.settings.has_gap);
+            if self.fitted == wanted {
+                self.scale = upper.height() / SCREEN.y;
+            } else {
+                fit_window(ui.ctx(), ui.max_rect(), self.scale, &self.settings);
+                self.fitted = wanted;
             }
 
             if draws {
@@ -216,6 +229,7 @@ impl Window {
 
         let view = Box::new(GameView::new(&data)?);
         let display = Display::new(creation, settings.is_sharp)?;
+        let fitted = (settings.layout, settings.has_gap);
         let options = {
             let mut session = lock(&session);
             apply(&settings, &mut session);
@@ -243,6 +257,8 @@ impl Window {
             touch_frames: 0,
             problem: None,
             settings,
+            fitted,
+            scale: 1.0,
             keeper,
             card_problem: None,
             settings_problem: None,
@@ -383,6 +399,17 @@ impl Window {
 
         ui.separator();
         ui.horizontal(|ui| {
+            let layout = &mut settings.layout;
+            ui.label("Screens");
+            ui.selectable_value(layout, Layout::Stacked, "Stacked");
+            ui.selectable_value(layout, Layout::SideBySide, "Side by side");
+        });
+        let gap = Checkbox::new(&mut settings.has_gap, "Gap between screens");
+        ui.add_enabled(settings.layout == Layout::Stacked, gap)
+            .on_hover_text("Stacked screens are as far apart as those of a DS");
+
+        ui.separator();
+        ui.horizontal(|ui| {
             let speed = &mut settings.text_speed;
             ui.label("Text");
             ui.selectable_value(speed, TextSpeed::Original, "Original");
@@ -475,22 +502,6 @@ fn apply(settings: &Settings, session: &mut Session) {
     session.lights_buttons = settings.lights_buttons;
     session.widens_touch = settings.widens_touch;
     session.show_more_slots(settings.has_more_slots);
-}
-
-/// Places the upper and the lower screen in an area, as large as whole pixels allow.
-fn arrange(area: Rect, density: f32) -> [Rect; 2] {
-    let room = area.size() * density / vec2(SCREEN.x, SCREEN.y * 2.0);
-    let fit = room.min_elem();
-    let scale = if fit < 1.0 { fit } else { fit.floor() } / density;
-    let size = SCREEN * scale;
-
-    let corner = area.center() - vec2(size.x / 2.0, size.y);
-    let corner = Pos2::new(
-        (corner.x * density).round() / density,
-        (corner.y * density).round() / density,
-    );
-
-    [0.0, size.y].map(|down| Rect::from_min_size(corner + vec2(0.0, down), size))
 }
 
 /// Tells whether a key goes down. The system repeats keys that are held, which does not count.

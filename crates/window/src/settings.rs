@@ -1,6 +1,15 @@
 use perihelion_game::TextSpeed;
 use serde::{Deserialize, Serialize};
 
+/// Where the two screens are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Layout {
+    /// The upper screen is above the lower one.
+    Stacked,
+    /// The upper screen is to the left of the lower one.
+    SideBySide,
+}
+
 /// What the player prefers, whichever game is played.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -11,6 +20,10 @@ pub struct Settings {
     /// Whether scenes in three dimensions are drawn in the size of the window, and not in that of
     /// the original.
     pub is_sharp: bool,
+    /// Where the two screens are.
+    pub layout: Layout,
+    /// Whether stacked screens are as far apart as those of a DS.
+    pub has_gap: bool,
     /// How fast text appears.
     pub text_speed: TextSpeed,
     /// Whether buttons light up in any case when they are pressed.
@@ -30,6 +43,8 @@ impl Default for Settings {
         Self {
             is_smooth: true,
             is_sharp: true,
+            layout: Layout::Stacked,
+            has_gap: false,
             text_speed: TextSpeed::Fast,
             lights_buttons: true,
             widens_touch: true,

@@ -4,6 +4,7 @@ mod audio;
 mod camera;
 mod display;
 mod keeper;
+mod layout;
 mod mixer;
 #[cfg(not(target_family = "wasm"))]
 mod output;
@@ -14,7 +15,8 @@ mod window;
 pub use audio::{Audio, Order};
 pub use camera::Photo;
 pub use keeper::Keeper;
+pub use layout::first_size;
 pub use mixer::Mixer;
-pub use settings::Settings;
+pub use settings::{Layout, Settings};
 pub use start::Start;
-pub use window::{SIZE, Setup, Window};
+pub use window::{Setup, Window};

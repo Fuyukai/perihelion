@@ -214,6 +214,10 @@ hand from a new game, so branches that need a later state were rarely reached.
   the ranking, the star map, the plan of a ship, and the camera in battle have their own code for it. A row of the wheel
   is one notch. `xdotool click 5` counts as two, since winit reports a synthetic button when it goes down and up.
   A click on the lower screen is a touch. While the player [names a ship](shipyard.md#typing-a-name), keys type instead.
+- `layout.rs` in `crates/window` places the screens. When the layout changes, the window takes the size that the screens need,
+  unless it is maximised. The gap is 92 pixels, about 21 mm on a DS, and gives way before the screens do.
+  The original's cameras do not agree on one. From their lenses, the lower picture starts this many pixels below the end of the upper one: 18 for
+  the sky behind most menus, 78 for ships on the title screen and in the help, and 92 or 139 in the port.
 - F2 or "Screenshot" saves what the screens show, without the bar or menus (`Camera` in `crates/window`). `Painter::expose`
   copies the sharp pictures back from the graphics card, which takes a frame or more, so `Exposure::develop` is asked in every frame.
   The `Keeper` puts the file in its place (`Album` in `crates/app`). On 2026-12-26 a picture taken while the game was paused was the

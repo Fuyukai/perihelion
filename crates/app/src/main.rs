@@ -24,7 +24,7 @@ use clap::Parser;
 use eframe::egui::ViewportBuilder;
 use perihelion_game::{Dice, GameData};
 use perihelion_rom::{Rom, find_rom};
-use perihelion_window::{Audio, SIZE, Setup, Start, Window};
+use perihelion_window::{Audio, Setup, Start, Window, first_size};
 
 use crate::{album::Album, files::Files, settings::SettingsFile, storage::Storage};
 
@@ -144,7 +144,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 /// Opens the window, and waits until it is closed.
 fn open(setup: Setup) -> Result<(), Box<dyn Error>> {
     let native = eframe::NativeOptions {
-        viewport: ViewportBuilder::default().with_inner_size(SIZE),
+        viewport: ViewportBuilder::default().with_inner_size(first_size(&setup.settings)),
         ..Default::default()
     };
 
