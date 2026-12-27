@@ -565,6 +565,8 @@ function above(lines, number) {
 /* Draws the open script, and goes to a line of it or of one that is unfolded in it. */
 function drawScript(at, path = '') {
   const known = scripts.get(script);
+  /* The history of the browser lists the pages by this. */
+  document.title = known ? known.title + ' ' + known.number + ' – Script editor' : 'Script editor';
   if (!known) return;
   const place = main.scrollTop;
   const isOpen = [...unfolded].some(path => path.startsWith(script + '.'));

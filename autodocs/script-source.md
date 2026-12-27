@@ -150,6 +150,7 @@ put into a script as well. It loads again when files have changed meanwhile, unl
   finds the test for it.
 - **+ description** beside the title says what a script is for. The lists show and search it, and a filter finds scripts without one.
 - **Copy link** beside a segment copies its place for a comment.
+- The title of the page names the open script, so the history of the browser does too.
 - `→` behind a value, as in `FORCED_EVENT = 82`, leads to the one place that tests for it. If several do, the folder with the most
   tests of the variable counts. There is none for 0, for scratch variables (`VT_`), and where it is not clear. In the
   panel of a variable, "set" and "checked" lead to the first of those places.
