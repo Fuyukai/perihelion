@@ -23,9 +23,9 @@ nav { display: flex; flex-direction: column; min-height: 0; border-right: 1px so
 .guess { color: var(--change) }
 
 main { overflow: auto; padding: 0 0 40vh; background: var(--pane) }
-main h1 { font-size: 17px; margin: 0; padding: 10px 20px; position: sticky; top: 0; background: var(--pane); border-bottom: 1px solid var(--line); z-index: 1 }
+main h1 { font-size: 17px; margin: 0; padding: 10px 20px; position: sticky; top: 0; background: var(--pane); border-bottom: 1px solid var(--line); z-index: 3 }
 main h1 { display: flex; align-items: baseline; gap: 10px; white-space: nowrap } main h1 .fold { margin: 0 } main h1 > :first-child { overflow: hidden; text-overflow: ellipsis }
-.line { display: grid; grid-template-columns: 58px minmax(0, 1fr); font: 13.5px/1.55 ui-monospace, "DejaVu Sans Mono", monospace }
+.line { display: grid; grid-template-columns: calc(58px + var(--gutter)) minmax(0, 1fr); font: 13.5px/1.55 ui-monospace, "DejaVu Sans Mono", monospace }
 .line > a { color: var(--dim); text-align: right; padding-right: 12px; user-select: none } .line > a:hover { color: var(--go) }
 .line > span { white-space: pre-wrap; overflow-wrap: anywhere } .line:hover { background: var(--bg) } .line.on { background: var(--gobg) }
 .line { content-visibility: auto; contain-intrinsic-size: auto 21px }
@@ -34,17 +34,26 @@ main h1 { display: flex; align-items: baseline; gap: 10px; white-space: nowrap }
 .tools button { font: 12px/1.3 system-ui, sans-serif; padding: 2px 8px; background: var(--pane) } .mine { cursor: pointer }
 .name.on { background: var(--gobg); outline: 1px solid var(--go) }
 .fold { font: 12px system-ui, sans-serif; margin-left: 10px } 
-.block .block { --inset: 24px; margin: 3px 0 10px var(--inset); background: color-mix(in srgb, var(--level) 5%, var(--pane)); border: solid var(--level); border-width: 1px 0 1px 4px; border-radius: 7px 0 0 7px }
+.block .block { --inset: 24px; position: relative; margin: 3px 0 10px calc(var(--inset) + var(--outer)); background: color-mix(in srgb, var(--level) 5%, var(--pane)); border: solid var(--level); border-width: 1px 0 1px 4px; border-radius: 7px 0 0 7px }
 .block .block .block .block .block { --inset: 8px }
 .head, .tail { padding: 3px 20px; font-size: 14px; display: flex; gap: 12px; background: color-mix(in srgb, var(--level) 15%, var(--pane)) } .tail { font-size: 13px; border-radius: 0 0 0 3px }
 /* The shadow covers the title of the script around it, which stays in the same place. */
-.head { position: sticky; top: 45px; z-index: 1; box-shadow: -4px 0 var(--level), calc(-4px - var(--inset)) 0 var(--pane) }
+.head { position: sticky; top: 45px; z-index: 2; box-shadow: -4px 0 var(--level) }
+.block .block .block > .head { box-shadow: -4px 0 var(--level), calc(-4px - var(--inset) - var(--outer)) 0 var(--pane) }
 #find [data-show] { padding: 4px 8px } .hit { font-size: 13px; white-space: normal; overflow-wrap: anywhere } .hit mark { background: var(--gobg); color: inherit; font-weight: 600 } .entry.group { padding: 5px 8px } .entry.inside { padding-left: 26px }
 .entry.off { opacity: .4 } [hidden] { display: none !important }
-.branch { position: absolute; left: 45px; width: 14px; text-align: center; color: var(--dim); user-select: none } .branch::before { content: '▾'; font-size: 17px; line-height: 1 } .closed > .branch::before { content: '▸' } .branch:hover { color: var(--go) }
+.branch { position: absolute; left: calc(45px + var(--gutter)); width: 14px; text-align: center; color: var(--dim); user-select: none } .branch::before { content: '▾'; font-size: 17px; line-height: 1 } .closed > .branch::before { content: '▸' } .branch:hover { color: var(--go) }
 .more { display: none; font: 12px system-ui, sans-serif; margin-left: 10px } .closed .more { display: inline }
 .goal { color: inherit; text-decoration: underline dotted var(--dim); text-underline-offset: 3px } .goal::after { content: ' →'; color: var(--link) } .goal:hover { color: var(--link) } .mine a, .note a { text-decoration: underline; text-underline-offset: 3px }
-.write { margin: 4px 20px 6px 58px; display: grid; gap: 6px } .write div { display: flex; gap: 6px }
+/* The arrows of jumps. Each line draws its part of them, as lines can wrap, and other things can stand between them. */
+.rail, .arm { position: absolute; left: calc(var(--x) - var(--shift, 0px)); color: color-mix(in srgb, var(--dim) 55%, var(--pane)); cursor: pointer }
+.rail { top: 0; bottom: 0; width: 8px; margin-left: -3px; background: linear-gradient(currentColor, currentColor) 3px 0 / 1.5px 100% no-repeat }
+.rail.first { top: 10px } .rail.last { bottom: calc(100% - 11px) }
+.arm { top: 10px; width: calc(var(--gutter) + 5px - var(--x)); height: 1.5px; background: currentColor }
+.arm.goal-arm::after { content: ''; position: absolute; right: -2px; top: -3.25px; border: solid transparent; border-width: 4px 0 4px 6px; border-left-color: currentColor }
+.write > .rail { --shift: calc(58px + var(--gutter)); top: -4px; bottom: -6px } .block > .rail { --shift: calc(var(--inset) + var(--outer) + 4px); top: -4px; bottom: -11px }
+.lit { color: var(--go); z-index: 1 }
+.write { position: relative; margin: 4px 20px 6px calc(58px + var(--gutter)); display: grid; gap: 6px } .write div { display: flex; gap: 6px }
 
 aside { overflow: auto; border-left: 1px solid var(--line); padding: 12px 16px 30px }
 aside > input { width: 100%; font: 600 15px ui-monospace, "DejaVu Sans Mono", monospace }
@@ -107,6 +116,31 @@ const isShown = content => /^\s*[>*]/.test(content);
 /* The names in a line. In text that the player sees, they are in brackets. */
 const namesIn = content => (isShown(content) ? (content.match(/\{[^}]*\}/g) ?? []).join(' ') : content.replace(/"[^"]*"/g, '')).match(/\b[A-Z]\w*/g) ?? [];
 
+/* The arrows from jumps to the segments that they lead to. Those to one place share an arrow, and the shortest are next to the text. */
+function readArrows({ lines, segments, labels }) {
+  const arrows = new Map(), lanes = [];
+  lines.forEach((line, at) => {
+    const target = !isShown(line) && split(line)[0].match(/^\s*go to (\+?\w+)/)?.[1];
+    const goal = target && segments.get(target.startsWith('+') ? +target.slice(1) : labels.get(target))?.line;
+    if (!goal) return;
+    const arrow = arrows.get(goal) ?? { goal, target, first: goal, last: goal, sources: new Set() };
+    arrow.sources.add(at + 1);
+    arrow.first = Math.min(arrow.first, at + 1);
+    arrow.last = Math.max(arrow.last, at + 1);
+    arrows.set(goal, arrow);
+  });
+
+  const sorted = [...arrows.values()].sort((one, other) => (one.last - one.first) - (other.last - other.first));
+  for (const arrow of sorted) {
+    const isFree = lane => lane.every(({ first, last }) => arrow.last < first || arrow.first > last);
+    let lane = lanes.findIndex(isFree);
+    if (lane < 0) lane = lanes.push([]) - 1;
+    lanes[lane].push(arrow);
+    arrow.lane = lane;
+  }
+  return { arrows: sorted, gutter: lanes.length && lanes.length * 8 + 4 };
+}
+
 function readVariables(text) {
   variables = [];
   let about = [];
@@ -161,7 +195,7 @@ function readScripts() {
       segments.set(+start[2], { line: at + 1, label: start[3] });
       if (start[3]) labels.set(start[3], +start[2]);
     });
-    scripts.set(+id, { id: +id, number: id, path, title, about, lines, segments, labels, calls, branches, callers: new Map(), group: path.split('/').slice(1, -1).join('/') });
+    scripts.set(+id, { id: +id, number: id, path, title, about, lines, segments, labels, calls, branches, callers: new Map(), group: path.split('/').slice(1, -1).join('/'), ...readArrows({ lines, segments, labels }) });
     lines.forEach((line, at) => {
       if (!/[A-Z]/.test(line)) return;
       const [content] = split(line);
@@ -555,9 +589,26 @@ function drawBlock(known, path) {
     const number = index + 1;
     if (path && number === 1) return '';
     if (written && number >= replaced && number < written) return '';
-    return (number === written ? drawWriting(lines, number) : '') + drawLine(known, number, path) + (number === named ? drawNaming(line, number) : '') + drawInside(known, number, path);
+    return (number === written ? drawWriting(known, number) : '') + drawLine(known, number, path) + (number === named ? drawNaming(known, number) : '') + drawInside(known, number, path);
   });
-  return '<div class="block" data-of="' + known.id + '" data-path="' + path + '">' + drawn.join('') + '</div>';
+  return '<div class="block" data-of="' + known.id + '" data-path="' + path + '" style="--gutter:' + known.gutter + 'px">' + drawn.join('') + '</div>';
+}
+
+const laneAt = (known, { lane }) => '--x:' + (known.gutter - 8 - lane * 8) + 'px';
+
+/* The parts of the arrows beside a line. */
+function drawArrows(known, number) {
+  return known.arrows.filter(({ first, last }) => first <= number && number <= last).map(arrow => {
+    const { goal, target, first, last, sources } = arrow;
+    const data = ' data-arrow="' + goal + '" data-jump="' + goal + '" title="Go to ' + target + ', line ' + goal + '" style="' + laneAt(known, arrow) + '"></i>';
+    return '<i class="rail' + (number === first ? ' first' : '') + (number === last ? ' last' : '') + '"' + data
+      + (number === goal || sources.has(number) ? '<i class="arm' + (number === goal ? ' goal-arm' : '') + '"' + data : '');
+  }).join('');
+}
+
+/* The arrows that pass what stands between a line and the next one. */
+function drawPassing(known, number) {
+  return known.arrows.filter(({ first, last }) => first <= number && number < last).map(arrow => '<i class="rail" data-arrow="' + arrow.goal + '" style="' + laneAt(known, arrow) + '"></i>').join('');
 }
 
 /* Hides the lines of closed branches, with what is written or unfolded between them. */
@@ -625,7 +676,7 @@ function drawInside(known, number, path) {
   const tail = '<div class="tail"><span class="dim">End of ' + escape(called.title) + '. ' + escape(known.title) + ' goes on.</span><a data-fold="' + key + '">fold</a></div>';
   // Neighbouring levels differ in colour.
   const level = LEVELS[(key.split('-').length - 1) % LEVELS.length];
-  const block = drawBlock(called, key).replace('>', () => ' data-by="' + number + '" style="--level:var(--' + level + ')">' + head);
+  const block = drawBlock(called, key).replace(/style="(.*?)">/, (_, style) => 'data-by="' + number + '" style="' + style + ';--outer:' + known.gutter + 'px;--level:var(--' + level + ')">' + drawPassing(known, number) + head);
   return block.slice(0, -'</div>'.length) + tail + '</div>';
 }
 
@@ -682,16 +733,17 @@ function drawLine(known, number, path) {
   const tools = !line.trim() || isMine || number === 1 ? '' : '<div class="tools">'
     + (start ? '<button data-copy="' + known.number + ' +' + start[2] + '" title="Copies what a comment needs to link to this segment">Copy link</button><button data-name="' + number + '">' + (start[3] ? 'Change label' : '+ label') + '</button>' : '')
     + '<button data-write="' + number + '">' + (above(known.lines, number).text ? 'Change ' : '+ ') + word + '</button></div>';
-  return '<div class="line" data-line="' + number + '"><a data-write="' + number + '" title="' + (number <= startOf(known.lines) ? 'Describe this script' : 'Write a comment above this line') + '">' + number + '</a>' + (hides ? '<a class="branch" data-branch="' + number + '" title="Collapse or expand this branch. With Shift, all inside of it follow"></a>' : '') + '<span style="padding-left:' + hang + 'ch;text-indent:-' + hang + 'ch"' + (help ? ' title="' + escape(help) + '"' : '') + '>' + text + (hides ? '<a class="more" data-branch="' + number + '">… ' + plural(hides, 'line') + '</a>' : '') + '</span>' + tools + '</div>';
+  return '<div class="line" data-line="' + number + '"><a data-write="' + number + '" title="' + (number <= startOf(known.lines) ? 'Describe this script' : 'Write a comment above this line') + '">' + number + '</a>' + drawArrows(known, number) + (hides ? '<a class="branch" data-branch="' + number + '" title="Collapse or expand this branch. With Shift, all inside of it follow"></a>' : '') + '<span style="padding-left:' + hang + 'ch;text-indent:-' + hang + 'ch"' + (help ? ' title="' + escape(help) + '"' : '') + '>' + text + (hides ? '<a class="more" data-branch="' + number + '">… ' + plural(hides, 'line') + '</a>' : '') + '</span>' + tools + '</div>';
 }
 
-function drawNaming(line, number) {
-  const [, , segment, label] = line.match(SEGMENT);
-  return '<div class="write" data-by="' + number + '"><input id="label" spellcheck="false" value="' + (label ?? '') + '" placeholder="A label for +' + segment + ', such as leave_for_text. Enter saves, Escape leaves it."><div><button class="main" id="keep-label">Save</button><button id="leave">Cancel</button></div></div>';
+function drawNaming(known, number) {
+  const [, , segment, label] = known.lines[number - 1].match(SEGMENT);
+  return '<div class="write" data-by="' + number + '">' + drawPassing(known, number) + '<input id="label" spellcheck="false" value="' + (label ?? '') + '" placeholder="A label for +' + segment + ', such as leave_for_text. Enter saves, Escape leaves it."><div><button class="main" id="keep-label">Save</button><button id="leave">Cancel</button></div></div>';
 }
 
-function drawWriting(lines, number) {
-  return '<div class="write" data-by="' + number + '"><textarea id="words" rows="2" placeholder="' + (number === startOf(lines) ? 'What this script is for.' : 'A comment above this line.') + ' Ctrl+Enter saves, Escape leaves it.">' + escape(above(lines, number).text) + '</textarea><div><button class="main" id="keep">Save</button><button id="leave">Cancel</button></div></div>';
+function drawWriting(known, number) {
+  const { lines } = known;
+  return '<div class="write" data-by="' + number + '">' + drawPassing(known, number - 1) + '<textarea id="words" rows="2" placeholder="' + (number === startOf(lines) ? 'What this script is for.' : 'A comment above this line.') + ' Ctrl+Enter saves, Escape leaves it.">' + escape(above(lines, number).text) + '</textarea><div><button class="main" id="keep">Save</button><button id="leave">Cancel</button></div></div>';
 }
 
 /* The variable on the right. */
@@ -918,6 +970,16 @@ addEventListener('click', event => {
   else if (target.id === 'leave') leave();
   else if (mayLeave(['variable', 'script'])) run([target.id]).then(load).then(restore);
 });
+
+/* Lights up the arrow under the pointer, or those that start or end at its line. */
+main.addEventListener('mouseover', ({ target }) => {
+  main.querySelectorAll('.lit').forEach(part => part.classList.remove('lit'));
+  const block = target.closest('.block');
+  const parts = target.dataset.arrow ? [target] : target.closest('.line')?.querySelectorAll('.arm') ?? [];
+  const owner = target.matches('.block > .rail') ? block.parentElement : block;
+  for (const { dataset } of parts) owner.querySelectorAll(':scope > * > [data-arrow="' + dataset.arrow + '"]').forEach(part => part.classList.add('lit'));
+});
+main.addEventListener('mouseleave', () => main.querySelectorAll('.lit').forEach(part => part.classList.remove('lit')));
 
 addEventListener('keydown', event => {
   const isTyping = /INPUT|TEXTAREA|SELECT/.test(event.target.tagName);

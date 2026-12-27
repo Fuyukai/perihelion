@@ -160,6 +160,8 @@ put into a script as well. It loads again when files have changed meanwhile, unl
   it to one of the first three. Words are found as they stand, in capitals or not, also where a sentence or a comment goes on in
   the next line. Between slashes, they are a pattern: `/vladykin.s (forces|men)/`. Colours and `▼` do not count as text.
 - Saving several changes runs them as one `batch`, so either all of them are made or none.
+- Arrows left of the line numbers lead from each `go to` to the segment it names. Jumps to the same segment share one.
+  Those of the line under the pointer light up, and a click on an arrow goes to its end.
 - The arrow beside an `if`, `else`, or `loop` collapses it. With Shift, everything inside follows. **collapse** does
   it for the whole page, except around unfolded scripts. Going to a line opens what it is in.
 
