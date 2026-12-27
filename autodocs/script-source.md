@@ -130,6 +130,9 @@ Under NAVI and GAME, routes have [meanings of their own](script-engine.md#routes
 a cruise check, or `leave_for_victory`. Before 2026-12-26, the decompiler named scenes there that the game does not go to.
 `label-exits` corrects such labels and notes.
 
+`leave for 0` ends the script and leads nowhere. Its note says what goes on: `stay in this scene`, `battle goes on`, or
+`voyage goes on`. `label-exits` also writes such notes beside routes that have none. The label is still `leave_for_0`.
+
 ## The editor
 
 `edit .` serves a page at `http://127.0.0.1:7271/` to read the scripts and to annotate them. It only reads files. Every

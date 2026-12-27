@@ -153,6 +153,10 @@ impl RouteReader {
 
     /// Returns what a route means, if it has a meaning.
     pub fn name(self, route: u16) -> Option<String> {
+        if route == 0 {
+            return self.going_on().map(str::to_owned);
+        }
+
         let names = match self {
             Self::Router => return Destination::from_route(route).map(|to| to.to_string()),
             Self::Voyage => ["arrival", "ENCOUNTER", "TEXT"],
@@ -162,6 +166,16 @@ impl RouteReader {
 
         let position = usize::from(route).checked_sub(1)?;
         names.get(position).map(|name| (*name).to_owned())
+    }
+
+    /// Returns what route 0 means, with which a script ends and leads nowhere.
+    const fn going_on(self) -> Option<&'static str> {
+        match self {
+            Self::Router => Some("stay in this scene"),
+            Self::Voyage => Some("voyage goes on"),
+            Self::Battle => Some("battle goes on"),
+            Self::Nobody => None,
+        }
     }
 }
 

@@ -131,7 +131,8 @@ pub fn label_exits(sources: &mut Sources) {
     for (_, text) in scripts {
         let reader = script_id(text).map(|id| readers.of(id));
         let reader = reader.unwrap_or_default();
-        *text = with_exits(&without_scenes(text, reader), reader);
+        let named = with_route_names(&without_scenes(text, reader), reader);
+        *text = with_exits(&named, reader);
     }
 }
 
@@ -212,6 +213,22 @@ fn without_scenes(text: &str, reader: RouteReader) -> String {
     lines.collect()
 }
 
+/// Notes what the routes of a script mean, where nothing stands beside them.
+fn with_route_names(text: &str, reader: RouteReader) -> String {
+    let lines = text.lines().map(|line| {
+        let route = without_comment(line)
+            .strip_prefix("leave for ")
+            .and_then(number);
+        let name = route.and_then(|route| reader.name(route));
+
+        match name.filter(|_| comment(line).is_none()) {
+            Some(name) => format!("{} // {name}\n", line.trim_end()),
+            None => format!("{line}\n"),
+        }
+    });
+    lines.collect()
+}
+
 /// Labels the segments of a script that only return or leave.
 fn with_exits(text: &str, reader: RouteReader) -> String {
     let contents: Vec<&str> = text.lines().map(without_comment).collect();
@@ -275,7 +292,8 @@ fn exit(content: &str, reader: RouteReader) -> Option<(String, Vec<String>)> {
 
 /// Returns a label for a segment that leaves with a route.
 fn exit_label(route: u16, reader: RouteReader) -> String {
-    let name = reader.name(route).unwrap_or_else(|| route.to_string());
+    let name = reader.name(route).filter(|_| route != 0);
+    let name = name.unwrap_or_else(|| route.to_string());
     let name = name.to_lowercase().replace(", ", "_").replace(' ', "_");
     format!("leave_for_{name}")
 }
@@ -452,6 +470,25 @@ leave for 2 // mine
         assert_eq!(sources["scripts/b.txt"], expected);
         label_exits(&mut sources);
         assert_eq!(sources["scripts/b.txt"], expected);
+    }
+
+    #[test]
+    fn routes_without_a_note_get_one() {
+        let script = |group: u16, note: &str| {
+            format!(
+                "script {group:#05x} \"a\"\n+0:\ngo to leave_for_0\n+1 leave_for_0:\nleave for 0{note}\n+2:\nleave for 0 // mine\n"
+            )
+        };
+
+        for (group, note) in [
+            (5, " // stay in this scene"),
+            (0x137, " // battle goes on"),
+            (0x171, " // voyage goes on"),
+        ] {
+            let mut sources = sources(&script(group, ""));
+            label_exits(&mut sources);
+            assert_eq!(sources["scripts/a.txt"], script(group, note));
+        }
     }
 
     #[test]
