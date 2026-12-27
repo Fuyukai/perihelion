@@ -160,6 +160,12 @@ put into a script as well. It loads again when files have changed meanwhile, unl
 - **unfold** behind a `call` shows the called script below it, and **unfold chain** does so for all scripts of the
   folder that follow, once each. Comments and labels can be written there, too.
   Each one stands in a box of its own colour, with a line at its end that says which script goes on.
+- Scripts that were cut into several, because one has room for 32 segments only, are one page: each part follows
+  the one before it, below a bar with its title. The files stay apart. The bar has the description, leads to the call, and
+  hides the part (with Shift, all parts). **goes on below** behind the call leads to the next part. A script is the next part if
+  its caller exits right after the call, or has only exits left, and its title goes on: `X` and `X 2`, `Ch.6-1` and `Ch.6-2`,
+  `Module 3-2` and `Module 4`, but not `Ch.6` and `Ch.7`. Where that is wrong, **set apart** in the bar and **join** behind a
+  call (under the pointer) say otherwise. The browser remembers those two, not the files.
 - **Text** searches everything: what the player reads, commands, comments, and the files beside the scripts. The filter narrows
   it to one of the first three. Words are found as they stand, in capitals or not, also where a sentence or a comment goes on in
   the next line. Between slashes, they are a pattern: `/vladykin.s (forces|men)/`. Colours and `▼` do not count as text.

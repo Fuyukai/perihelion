@@ -36,10 +36,13 @@ main h1 { display: flex; align-items: baseline; gap: 10px; white-space: nowrap }
 .fold { font: 12px system-ui, sans-serif; margin-left: 10px } 
 .block .block { --inset: 24px; position: relative; margin: 3px 0 10px calc(var(--inset) + var(--outer)); background: color-mix(in srgb, var(--level) 5%, var(--pane)); border: solid var(--level); border-width: 1px 0 1px 4px; border-radius: 7px 0 0 7px }
 .block .block .block .block .block { --inset: 8px }
+/* The parts of a chain stand below each other, each with a line that names it. */
+.chained > .block { --level: var(--go); scroll-margin-top: 45px } .chained > .block + .block { margin-top: 26px }
+.part { align-items: baseline; white-space: nowrap } .part > :first-child { overflow: hidden; text-overflow: ellipsis } .part a { font-size: 12px } .part [data-part] { font-size: 14px; font-weight: 600; color: inherit } .line:not(:hover) .join { visibility: hidden }
 .head, .tail { padding: 3px 20px; font-size: 14px; display: flex; gap: 12px; background: color-mix(in srgb, var(--level) 15%, var(--pane)) } .tail { font-size: 13px; border-radius: 0 0 0 3px }
 /* The shadow covers the title of the script around it, which stays in the same place. */
 .head { position: sticky; top: 45px; z-index: 2; box-shadow: -4px 0 var(--level) }
-.block .block .block > .head { box-shadow: -4px 0 var(--level), calc(-4px - var(--inset) - var(--outer)) 0 var(--pane) }
+.block .block .block > .head, .chained .block .block > .head { box-shadow: -4px 0 var(--level), calc(-4px - var(--inset) - var(--outer)) 0 var(--pane) }
 #find [data-show] { padding: 4px 8px } .hit { font-size: 13px; white-space: normal; overflow-wrap: anywhere } .hit mark { background: var(--gobg); color: inherit; font-weight: 600 } .entry.group { padding: 5px 8px } .entry.inside { padding-left: 26px }
 .entry.off { opacity: .4 } [hidden] { display: none !important }
 .branch { position: absolute; left: calc(45px + var(--gutter)); width: 14px; text-align: center; color: var(--dim); user-select: none } .branch::before { content: '▾'; font-size: 17px; line-height: 1 } .closed > .branch::before { content: '▸' } .branch:hover { color: var(--go) }
@@ -53,7 +56,7 @@ main h1 { display: flex; align-items: baseline; gap: 10px; white-space: nowrap }
 .arm.goal-arm::after { content: ''; position: absolute; right: -2px; top: -3.25px; border: solid transparent; border-width: 4px 0 4px 6px; border-left-color: currentColor }
 .write > .rail { --shift: calc(58px + var(--gutter)); top: -4px; bottom: -6px } .block > .rail { --shift: calc(var(--inset) + var(--outer) + 4px); top: -4px; bottom: -11px }
 .lit { color: var(--go); z-index: 1 }
-.write { position: relative; margin: 4px 20px 6px calc(58px + var(--gutter)); display: grid; gap: 6px } .write div { display: flex; gap: 6px }
+.write { scroll-margin-top: 90px; position: relative; margin: 4px 20px 6px calc(58px + var(--gutter)); display: grid; gap: 6px } .write div { display: flex; gap: 6px }
 
 aside { overflow: auto; border-left: 1px solid var(--line); padding: 12px 16px 30px }
 aside > input { width: 100%; font: 600 15px ui-monospace, "DejaVu Sans Mono", monospace }
@@ -93,6 +96,10 @@ const unfolded = new Set();
 const LEVELS = ['link', 'change', 'flow'];
 /* The branches whose lines are hidden, as script:number. The number counts branches, so that comments do not move it. */
 const closed = new Set();
+/* The parts of chains of which only the title is shown. */
+const closedParts = new Set();
+/* What was said by hand about calls, as caller>called: whether the called script is the next part of the caller. */
+const joined = new Map(JSON.parse(localStorage.getItem('joined') ?? '[]'));
 /* The folders whose scripts are in the list, and how many scripts each has. */
 const opened = new Set();
 let sizes = new Map();
@@ -224,6 +231,72 @@ function readScripts() {
     const callers = scripts.get(to)?.callers;
     if (callers && !callers.has(known.id)) callers.set(known.id, line);
   }
+  joinParts();
+}
+
+/* A title without what says nothing about its place in a row, as its base and its number: "Ch.6-2" is 2 of "Ch.6". */
+function readTitle(title) {
+  const full = title.replace(/ \([^)]*\)$/, '').replace(/ M?EP$/, '');
+  const [, base, number] = full.match(/^(.*?)[ \-\/]*(\d+)$/) ?? [, full];
+  return { full, base, number: number && +number };
+}
+
+/* Whether a title goes on where another ends: 1 and 2, X and X 2, 3-2 and 4. The chapters of the story are no such row. */
+function isNextTitle(before, after) {
+  const one = readTitle(before), other = readTitle(after);
+  if (!other.number) return false;
+  if (other.base === one.full) return true;
+  const isRow = title => title.number && title.base === other.base && title.number < other.number && !/Ch\.$/.test(title.base);
+  return isRow(one) || isRow(readTitle(one.base));
+}
+
+const isExit = content => /^(return|stop|leave for \w+)$/.test(content);
+
+/* How a script ends with a call: 1 if only exits follow in the file, 2 if the script exits right after it, and 0 if it goes on. */
+function endsWith({ lines, segments, labels }, { line }) {
+  const rest = lines.slice(line).map(text => split(text)[0].trim()).filter(content => content && !SEGMENT.test(content) && !content.startsWith('ignored '));
+  const goal = content => {
+    const target = content.match(/^go to (\+?\w+)$/)?.[1];
+    return target && segments.get(target.startsWith('+') ? +target.slice(1) : labels.get(target))?.line;
+  };
+  if (rest.every(content => isExit(content) || goal(content) > line || /^\}( else .*\{)?$/.test(content))) return 1;
+  const next = rest[0], to = goal(next);
+  return isExit(next) || to && isExit(lines.slice(to).map(text => split(text)[0].trim()).find(Boolean) ?? '') ? 2 : 0;
+}
+
+/* Finds the scripts that go on in another one, because one script has room for 32 segments only. Each has one next part at most. */
+function joinParts() {
+  const found = [];
+  for (const known of scripts.values()) known.calls.forEach((call, at) => {
+    const called = scripts.get(call.to);
+    if (!called || called === known) return;
+    call.end = endsWith(known, call);
+    const said = joined.get(known.id + '>' + call.to);
+    if (!call.end || said === false || !said && !isNextTitle(known.title, called.title)) return;
+    found.push({ known, called, line: call.line, at, rank: said ? 0 : call.end, number: readTitle(called.title).number });
+  });
+  found.sort((one, other) => one.rank - other.rank || one.number - other.number);
+  for (const { known, called, line, at } of found) {
+    if (known.onward || called.from || partsOf(called.id).includes(known)) continue;
+    known.onward = { to: called.id, at };
+    called.from = { id: known.id, line };
+  }
+
+  /* The text of all parts starts at the same place. */
+  for (const known of scripts.values()) {
+    if (!known.onward || known.from) continue;
+    const parts = partsOf(known.id), gutter = Math.max(...parts.map(part => part.gutter));
+    for (const part of parts) part.gutter = gutter;
+  }
+}
+
+/* The scripts that are one chain with a script, in order. Most scripts are alone. */
+function partsOf(id) {
+  let known = scripts.get(id);
+  while (known.from) known = scripts.get(known.from.id);
+  const parts = [known];
+  while (known.onward) parts.push(known = scripts.get(known.onward.to));
+  return parts;
 }
 
 /* The scripts of the same group that a script calls, once each, with the numbers of the calls. */
@@ -562,38 +635,54 @@ function above(lines, number) {
   return { first, text: lines.slice(first - 1, number - 1).map(line => line.trim().slice(2).trim()).join('\n') };
 }
 
-/* Draws the open script, and goes to a line of it or of one that is unfolded in it. */
-function drawScript(at, path = '') {
+/* The history of the browser lists the pages by this. */
+function drawTitle() {
   const known = scripts.get(script);
-  /* The history of the browser lists the pages by this. */
   document.title = known ? known.title + ' ' + known.number + ' – Script editor' : 'Script editor';
-  if (!known) return;
+}
+
+/* Draws the open script with the other parts of its chain, and goes to a place in it. */
+function drawScript(goal) {
+  drawTitle();
+  if (script === null) return;
+  const parts = partsOf(script), [known] = parts, isChain = parts.length > 1;
   const place = main.scrollTop;
-  const isOpen = [...unfolded].some(path => path.startsWith(script + '.'));
-  main.innerHTML = '<h1><span title="' + escape(known.title) + '">' + escape(known.title) + '</span> <span class="dim code">' + known.number + '</span>'
-    + ' <a class="fold" data-describe="1">' + (known.about ? 'change description' : '+ description') + '</a>'
-    + (next(known).length ? ' <a class="fold" data-all="unfold" title="Shows the scripts of this group below the calls that lead to them">unfold chain</a>' : '')
+  const isOpen = [...unfolded].some(path => parts.includes(scripts.get(parseInt(path))));
+  main.classList.toggle('chained', isChain);
+  main.innerHTML = '<h1><span title="' + escape(known.title) + '">' + escape(known.title) + '</span> <span class="dim code">' + (isChain ? parts.length + ' parts' : known.number) + '</span>'
+    + (isChain ? '' : ' <a class="fold" data-describe="' + known.id + '">' + (known.about ? 'change description' : '+ description') + '</a>')
+    + (parts.some(part => next(part).some(call => call.to !== part.onward?.to)) ? ' <a class="fold" data-all="unfold" title="Shows the scripts of this group below the calls that lead to them">unfold chain</a>' : '')
     + (isOpen ? ' <a class="fold" data-all="fold">fold all</a>' : '')
-    + (known.branches.length || isOpen ? ' <a class="fold" data-all="close" title="Hides what is inside of each if, else, and loop. Branches with an unfolded script stay open">collapse</a> <a class="fold" data-all="open" title="Opens all branches">expand</a>' : '') + '</h1>' + drawBlock(known, '');
+    + (parts.some(part => part.branches.length) || isOpen ? ' <a class="fold" data-all="close" title="Hides what is inside of each if, else, and loop. Branches with an unfolded script stay open">collapse</a> <a class="fold" data-all="open" title="Opens all branches">expand</a>' : '') + '</h1>' + parts.map(part => drawBlock(part, '', isChain)).join('');
   main.querySelectorAll('.block').forEach(hideClosed);
   main.scrollTop = place;
-  if (at) goTo(path, at);
+  if (goal) goTo(goal);
   ($('words') ?? $('label'))?.focus();
 }
 
+/* The line above a part of a chain. */
+function drawPart(known) {
+  const { id, number, title, about, from, lines } = known, isClosed = closedParts.has(id);
+  return '<div class="head part"><a data-part="' + id + '" title="Hides or shows this part. With Shift, all parts">' + (isClosed ? '▸ ' : '▾ ') + escape(title.replace(/^.*? \/ /, '')) + '</a><span class="dim code">' + number + '</span>'
+    + (isClosed ? '<span class="dim">' + plural(lines.length, 'line') + '</span>' : '<a data-describe="' + id + '">' + (about ? 'change description' : '+ description') + '</a>')
+    + (from ? '<a data-script="' + from.id + '" data-at="' + from.line + '" title="Go to the call that leads here">called in line ' + from.line + ' of ' + scripts.get(from.id).number + '</a><a data-apart="' + from.id + '>' + id + '" title="Shows this script on a page of its own from now on">set apart</a>' : '') + '</div>';
+}
+
 /* The lines of a script, with those of the unfolded calls. */
-function drawBlock(known, path) {
+function drawBlock(known, path, isPart) {
+  const start = '<div class="block" data-of="' + known.id + '" data-path="' + path + '" style="--gutter:' + known.gutter + 'px">' + (isPart ? drawPart(known) : '');
+  if (isPart && closedParts.has(known.id)) return start + '</div>';
   const { lines } = known;
-  const isHere = place => place?.path === path;
+  const isHere = place => place?.path === path && place.of === known.id;
   const written = isHere(writing) ? writing.line : null, named = isHere(naming) ? naming.line : null;
   const replaced = written && above(lines, written).first;
   const drawn = lines.map((line, index) => {
     const number = index + 1;
-    if (path && number === 1) return '';
+    if ((path || isPart) && number === 1 && line.startsWith('//')) return '';
     if (written && number >= replaced && number < written) return '';
     return (number === written ? drawWriting(known, number) : '') + drawLine(known, number, path) + (number === named ? drawNaming(known, number) : '') + drawInside(known, number, path);
   });
-  return '<div class="block" data-of="' + known.id + '" data-path="' + path + '" style="--gutter:' + known.gutter + 'px">' + drawn.join('') + '</div>';
+  return start + drawn.join('') + '</div>';
 }
 
 const laneAt = (known, { lane }) => '--x:' + (known.gutter - 8 - lane * 8) + 'px';
@@ -661,19 +750,25 @@ function toggleAll(isClosing) {
 }
 
 /* Opens the branches around a line, the one that it starts, and those around the calls that lead to its script. */
-function reveal(path, line) {
+function reveal(path, line, of) {
   const openAround = (id, line) => scripts.get(id)?.branches.forEach((branch, at) => { if (branch.line <= line && line < branch.end) closed.delete(id + ':' + at) });
   const calls = path ? path.split('-').map(part => part.split('.').map(Number)) : [];
   for (const [id, at] of calls) openAround(id, scripts.get(id)?.calls[at]?.line);
-  if (line) openAround(calls.length ? scripts.get(calls.at(-1)[0]).calls[calls.at(-1)[1]].to : script, line);
+  if (line) openAround(calls.length ? scripts.get(calls.at(-1)[0]).calls[calls.at(-1)[1]].to : of, line);
 }
+
+/* Whether a call leads to the next part, which is below on the page already. */
+const isOnward = (known, at, path) => !path && known.onward?.at === at;
+
+/* The part of the chain that a place is in. */
+const rootOf = ({ path, of }) => path ? parseInt(path) : of;
 
 const within = (path, known, at) => (path && path + '-') + known.id + '.' + at;
 
 function drawInside(known, number, path) {
   const at = known.calls.findIndex(call => call.line === number), called = scripts.get(known.calls[at]?.to);
   const key = within(path, known, at);
-  if (!called || !unfolded.has(key)) return '';
+  if (!called || !unfolded.has(key) || isOnward(known, at, path)) return '';
   const head = '<div class="head"><a data-script="' + called.id + '" title="Open it on its own">' + escape(called.title) + '</a><span class="dim code">' + called.number + '</span><a data-fold="' + key + '">fold</a></div>';
   const tail = '<div class="tail"><span class="dim">End of ' + escape(called.title) + '. ' + escape(known.title) + ' goes on.</span><a data-fold="' + key + '">fold</a></div>';
   // Neighbouring levels differ in colour.
@@ -682,12 +777,18 @@ function drawInside(known, number, path) {
   return block.slice(0, -'</div>'.length) + tail + '</div>';
 }
 
-/* Marks a line, and scrolls to it. */
-function goTo(path, at) {
-  reveal(path, at);
+/* Marks a line, and scrolls to it. Without a line, it goes to where the script starts. */
+function goTo({ path = '', of, line: number }) {
+  if (closedParts.delete(rootOf({ path, of }))) drawScript();
+  reveal(path, number, of);
   main.querySelectorAll('.block').forEach(hideClosed);
   main.querySelector('.line.on')?.classList.remove('on');
-  const line = main.querySelector('[data-path="' + path + '"] > [data-line="' + at + '"]');
+  const block = main.querySelector('[data-path="' + path + '"]' + (path ? '' : '[data-of="' + of + '"]'));
+  if (!number) {
+    if (block === main.querySelector('.block')) main.scrollTop = 0; else block?.scrollIntoView({ block: 'start' });
+    return;
+  }
+  const line = block?.querySelector(':scope > [data-line="' + number + '"]');
   line?.classList.add('on');
   line?.scrollIntoView({ block: 'center' });
 }
@@ -699,15 +800,16 @@ function fold(key) {
   if (!unfolded.delete(key)) { unfolded.add(key); drawScript(); return }
   drawScript();
   const [, path, id, at] = key.match(/^(?:(.*)-)?(\d+)\.(\d+)$/);
-  const line = main.querySelector('[data-path="' + (path ?? '') + '"] > [data-line="' + scripts.get(+id).calls[at].line + '"]');
+  const line = main.querySelector('[data-path="' + (path ?? '') + '"][data-of="' + id + '"] > [data-line="' + scripts.get(+id).calls[at].line + '"]');
   if (line && (line.getBoundingClientRect().top < 60 || line.getBoundingClientRect().top > innerHeight)) line.scrollIntoView({ block: 'center' });
 }
 
 /* Shows all scripts of the group below their calls, once each, or hides everything below calls. */
 function foldAll(isUnfolding) {
   if (!mayLeave(['script'])) return;
-  for (const path of unfolded) if (path.startsWith(script + '.')) unfolded.delete(path);
-  const seen = new Set();
+  const parts = partsOf(script);
+  for (const path of unfolded) if (parts.includes(scripts.get(parseInt(path)))) unfolded.delete(path);
+  const seen = new Set(parts.map(part => part.id));
   const add = (known, path) => {
     seen.add(known.id);
     for (const { to, at } of next(known)) {
@@ -718,8 +820,33 @@ function foldAll(isUnfolding) {
       add(scripts.get(to), key);
     }
   };
-  if (isUnfolding) add(scripts.get(script), ''); else main.scrollTop = 0;
+  if (isUnfolding) for (const part of parts) add(part, ''); else main.scrollTop = 0;
   leave();
+}
+
+/* Hides or shows the lines of a part. With all, the other parts follow. */
+function togglePart(id, isAll) {
+  if (!mayLeave(['script'])) return;
+  const isClosing = !closedParts.has(id);
+  for (const part of isAll ? partsOf(id) : [scripts.get(id)]) if (isClosing) closedParts.add(part.id); else closedParts.delete(part.id);
+  leave();
+  const block = main.querySelector('.block[data-path=""][data-of="' + id + '"]');
+  if (block.getBoundingClientRect().top < main.getBoundingClientRect().top + 45) block.scrollIntoView({ block: 'start' });
+}
+
+/* Makes the script of a call the next part of its caller, or one of its own. This browser remembers it. */
+function join(call, isJoined) {
+  if (!mayLeave(['script'])) return;
+  writing = naming = null;
+  joined.set(call, isJoined);
+  localStorage.setItem('joined', JSON.stringify([...joined]));
+  readVariables(sources['variables.txt']);
+  readScripts();
+  const [caller, called] = call.split('>').map(Number);
+  script = caller;
+  const line = scripts.get(caller).calls.findLast(({ to }) => to === called).line;
+  history.pushState(null, '', hash({ of: caller, line }));
+  drawList(); drawVariable(); drawScript({ of: isJoined ? called : caller, line: isJoined ? null : line });
 }
 
 function drawLine(known, number, path) {
@@ -727,7 +854,8 @@ function drawLine(known, number, path) {
   const line = known.lines[number - 1], call = known.calls.findIndex(call => call.line === number);
   const [content, comment] = split(line);
   const isMine = !content.trim() && comment && number > 1;
-  const text = isMine ? content + '<span class="mine" data-write="' + number + '">' + drawNote(comment.slice(2).trim()) + '</span>' : drawContent(content, known) + '<span class="dim">' + (comment.includes('0x') ? drawNote(comment) : escape(comment)) + '</span>' + (call < 0 || unfolded.has(within(path, known, call)) ? '' : '<a class="fold" data-fold="' + within(path, known, call) + '" title="Show the script below this line">unfold</a>');
+  const canJoin = call >= 0 && !path && known.calls[call].end && !known.onward && !scripts.get(known.calls[call].to).from;
+  const text = isMine ? content + '<span class="mine" data-write="' + number + '">' + drawNote(comment.slice(2).trim()) + '</span>' : drawContent(content, known) + '<span class="dim">' + (comment.includes('0x') ? drawNote(comment) : escape(comment)) + '</span>' + (call >= 0 && isOnward(known, call, path) ? '<a class="fold" data-script="' + known.onward.to + '" title="This script is the next part of the page">goes on below</a>' : call < 0 || unfolded.has(within(path, known, call)) ? '' : '<a class="fold" data-fold="' + within(path, known, call) + '" title="Show the script below this line">unfold</a>' + (canJoin ? '<a class="fold join" data-join="' + known.id + '>' + known.calls[call].to + '" title="Shows the called script as the next part of this one, on the same page">join</a>' : ''));
   const start = content.match(SEGMENT), help = isShown(content) ? undefined : helpOn(content);
   // What wraps stays under its own line: a comment right below its first word, anything else a little further in.
   const hang = content.match(/^\s*/)[0].length + (isMine ? 0 : 2);
@@ -893,7 +1021,7 @@ function write(place) {
 }
 
 /* The address keeps what is open, so that Back works. */
-const hash = (line, path) => '#' + [variable && 'v=' + variable, script !== null && 's=' + script, line && 'l=' + line, path && 'p=' + path].filter(Boolean).join('&');
+const hash = ({ path, of = script, line } = {}) => '#' + [variable && 'v=' + variable, of !== null && 's=' + rootOf({ path, of }), line && 'l=' + line, path && 'p=' + path].filter(Boolean).join('&');
 
 function openVariable(name) {
   if (name === variable || !mayLeave(['variable'])) return;
@@ -904,30 +1032,31 @@ function openVariable(name) {
 }
 
 function openScript(id, at) {
-  if (id === script && at) { jump(null, { path: '', line: at }); return }
-  if (id !== script) {
-    if (!mayLeave(['script'])) return;
-    writing = naming = null;
-    script = id;
-    main.scrollTop = 0;
-    history.pushState(null, '', hash(at));
-    showEntry();
-    drawScript(at);
-  } else if (!isWritten()) drawScript(at);
+  if (script !== null && partsOf(script).includes(scripts.get(id))) { jump(null, { path: '', of: id, line: at }); return }
+  if (!mayLeave(['script'])) return;
+  writing = naming = null;
+  script = id;
+  history.pushState(null, '', hash({ of: id, line: at }));
+  showEntry();
+  drawScript({ of: id, line: at });
 }
 
 /* Goes to another line of what is shown. Back leads to the line that it came from. */
 function jump(from, to) {
   if (!mayLeave(['script'])) return;
   if (writing || naming) leave();
-  if (from) history.replaceState(null, '', hash(from.line, from.path));
-  history.pushState(null, '', hash(to.line, to.path));
-  goTo(to.path, to.line);
+  if (from) history.replaceState(null, '', hash(from));
+  history.pushState(null, '', hash(to));
+  const before = script;
+  script = rootOf(to);
+  if (script !== before) { showEntry(); drawTitle() }
+  goTo(to);
 }
 
 /* Goes to a script of the chain: where it is unfolded, or else on its own. */
 function follow(id, at) {
-  const block = main.querySelector('.block .block[data-of="' + id + '"]');
+  const isPart = script !== null && partsOf(script).includes(scripts.get(id));
+  const block = !isPart && main.querySelector('.block .block[data-of="' + id + '"]');
   if (block) jump(null, { path: block.dataset.path, line: at ?? 2 }); else openScript(id, at);
 }
 
@@ -939,17 +1068,17 @@ function restore() {
   const path = wanted.get('p') ?? '';
   const parts = path.split('-');
   if (path) parts.forEach((_, at) => unfolded.add(parts.slice(0, at + 1).join('-')));
-  drawList(); showEntry(); drawVariable(); drawScript(+wanted.get('l'), path);
+  drawList(); showEntry(); drawVariable(); drawScript({ path, of: script, line: +wanted.get('l') });
 }
 
 addEventListener('click', event => {
-  const target = event.target.closest('[data-show], [data-group], [data-variable], [data-script], [data-write], [data-copy], [data-describe], [data-name], [data-jump], [data-fold], [data-branch], [data-all], [data-save], #keep, #keep-label, #leave, #label_exits, #tidy, #compile');
+  const target = event.target.closest('[data-show], [data-group], [data-variable], [data-script], [data-write], [data-copy], [data-describe], [data-name], [data-jump], [data-fold], [data-branch], [data-part], [data-join], [data-apart], [data-all], [data-save], #keep, #keep-label, #leave, #label_exits, #tidy, #compile');
   if (!target || busy) return;
   const { show: kind, variable: wanted, script: id, at, write: number, name: named, jump: goal, fold: key, branch, all, copy, save } = target.dataset;
   const block = target.closest('[data-of]')?.dataset;
   const place = line => ({ path: block.path, of: +block.of, line: +line });
   const origin = id && block && target.closest('.line');
-  if (origin) history.replaceState(null, '', hash(+origin.dataset.line, block.path));
+  if (origin) history.replaceState(null, '', hash(place(origin.dataset.line)));
   const { group } = target.dataset;
   if (target.dataset.hit) hit = target.dataset.hit;
   if (group !== undefined) { if (!opened.delete(group)) opened.add(group); drawList() }
@@ -959,7 +1088,14 @@ addEventListener('click', event => {
   else if (id && target.dataset.chain) follow(+id, at && +at);
   else if (id) openScript(+id, at && +at);
   else if (number) write(place(number));
-  else if (target.dataset.describe) { write({ path: '', of: script, line: startOf(scripts.get(script).lines) }); main.scrollTop = 0 }
+  else if (target.dataset.part) togglePart(+target.dataset.part, event.shiftKey);
+  else if (target.dataset.join) join(target.dataset.join, true);
+  else if (target.dataset.apart) join(target.dataset.apart, false);
+  else if (target.dataset.describe) {
+    const of = +target.dataset.describe;
+    write({ path: '', of, line: startOf(scripts.get(of).lines) });
+    goTo({ of });
+  }
   else if (named) name(place(named));
   else if (goal) jump(place(target.closest('.line').dataset.line), place(goal));
   else if (key) fold(key);
@@ -970,7 +1106,7 @@ addEventListener('click', event => {
   else if (target.id === 'keep') saveComment();
   else if (target.id === 'keep-label') saveLabel();
   else if (target.id === 'leave') leave();
-  else if (mayLeave(['variable', 'script'])) run([target.id]).then(load).then(restore);
+  else if (mayLeave(['variable', 'script'])) run([target.id]).then(load).then(() => { drawList(); drawVariable(); drawScript() });
 });
 
 /* Lights up the arrow under the pointer, or those that start or end at its line. */
