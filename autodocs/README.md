@@ -6,6 +6,7 @@
 | [story-debugger.md](story-debugger.md) | The debugger that explains choices and side content: the plan, what is known, and what could come later |
 | [script-engine.md](script-engine.md) | How scripts work, and how our interpreter was checked |
 | [script-source.md](script-source.md) | The scripts as files that can be annotated, changed, and compiled: the notation, and how it was checked |
+| [entry-points.md](entry-points.md) | Which scripts the program itself starts, from where, and when |
 | [dialogue.md](dialogue.md) | How the dialogue scene works, and how ours was checked |
 | [star-map.md](star-map.md) | How the star map works, and how ours was checked |
 | [void-gates.md](void-gates.md) | How the map of the galaxy works, which void gates open, and how ours was checked |
