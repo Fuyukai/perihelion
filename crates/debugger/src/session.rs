@@ -6,7 +6,7 @@ use std::{
 };
 
 use perihelion_game::{Card, Choice, Game, GameData, Input, Pending, PlayTime, TextSpeed};
-use perihelion_script::{Annotations, Index, Phrasing, ScriptFault};
+use perihelion_script::{Annotations, DebugPrint, Index, Operand, Phrasing, ScriptFault};
 use perihelion_sound::Request as SoundRequest;
 use serde::{Deserialize, Serialize};
 
@@ -150,6 +150,8 @@ pub struct Session {
     pub widens_touch: bool,
     /// Whether what has happened is forgotten after a while, for games that nobody looks into.
     pub forgets: bool,
+    /// Whether to print what scripts wanted to print for the developers, once it happens.
+    pub prints_debug: bool,
     pub(crate) playback: Playback,
     pub(crate) revision: u64,
     pub(crate) shown: Game,
@@ -184,6 +186,7 @@ impl Session {
             lights_buttons: false,
             widens_touch: false,
             forgets: false,
+            prints_debug: false,
             playback: Playback::Unavailable,
             revision: 0,
             shown,
@@ -309,6 +312,7 @@ impl Session {
 
         let world = &mut self.shown.world;
         self.sounds.extend(world.sounds.take());
+        world.prints.clear();
         self.music = world.sounds.music(&self.shown.script);
 
         let pending = self.shown.pending(&self.data);
@@ -557,6 +561,7 @@ impl Session {
             let played = self.played();
             self.history
                 .choose(&self.data, self.position, choice, played);
+            self.print_debug();
         }
 
         self.position += 1;
@@ -577,12 +582,44 @@ impl Session {
     /// Moves one step onward, and returns whether that was possible.
     fn onward(&mut self) -> bool {
         let played = self.played();
-        if self.position == self.history.now() && !self.history.advance(&self.data, played) {
-            return false;
+        if self.position == self.history.now() {
+            if !self.history.advance(&self.data, played) {
+                return false;
+            }
+            self.print_debug();
         }
 
         self.position += 1;
         true
+    }
+
+    /// Prints what the script wanted to print in what has just happened, if that is asked for.
+    fn print_debug(&self) {
+        if !self.prints_debug {
+            return;
+        }
+
+        for print in &self.history.records()[self.position].prints {
+            eprintln!("{}", self.describe_print(print));
+        }
+    }
+
+    /// Writes a debug print as a line, with the script that it comes from.
+    fn describe_print(&self, print: &DebugPrint) -> String {
+        let script = &self.data.script;
+        let group = script.segments()[print.segment].group;
+        let offset = print.segment - script.group_start(group).unwrap_or(print.segment);
+        let values = print.values.map(|(operand, value)| match (operand, value) {
+            (Operand::Literal(value), _) => value.to_string(),
+            (_, Some(value)) => format!("{} = {value}", self.phrasing.operand(operand)),
+            (_, None) => format!("{} does not exist", self.phrasing.operand(operand)),
+        });
+
+        format!(
+            "{} +{offset}: {}",
+            self.phrasing.group(group),
+            values.join(", ")
+        )
     }
 
     /// Returns how long the player has been playing, if the game is being played right now.

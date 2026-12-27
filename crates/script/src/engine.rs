@@ -41,6 +41,16 @@ pub enum Effect {
         target: Operand,
         value: i32,
     },
+    DebugPrint(DebugPrint),
+}
+
+/// Values that the developers wanted to see, which the original skips.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct DebugPrint {
+    /// Segment with the command.
+    pub segment: usize,
+    /// What was to be printed, and its value unless the variable does not exist.
+    pub values: [(Operand, Option<i32>); 4],
 }
 
 /// The parts of the game that scripts reach outside of their own state.
@@ -385,7 +395,12 @@ impl<'game, Host: ScriptHost> Engine<'game, Host> {
                     value,
                 });
             }
-            Command::NoOperation(_) | Command::Ignored(_) => {}
+            Command::NoOperation(operands) => {
+                let segment = self.state.segment;
+                let values = operands.map(|operand| (operand, self.state.value(operand).ok()));
+                self.perform(Effect::DebugPrint(DebugPrint { segment, values }));
+            }
+            Command::Ignored(_) => {}
         }
 
         Ok(())

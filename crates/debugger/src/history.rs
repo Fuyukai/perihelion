@@ -1,7 +1,7 @@
 use std::{collections::BTreeSet, mem, sync::Arc};
 
 use perihelion_game::{Card, Choice, Event, Game, GameData, Pending, PlayTime};
-use perihelion_script::{Operand, Scene, Step, StepReason, TextPart};
+use perihelion_script::{DebugPrint, Operand, Scene, Step, StepReason, TextPart};
 use perihelion_sound::Request as SoundRequest;
 
 use crate::edit::{Edit, Target};
@@ -36,6 +36,8 @@ pub struct Record {
     pub cutscene: Option<i32>,
     /// What was to be heard from then on.
     pub sounds: Vec<SoundRequest>,
+    /// What the script wanted to print for the developers.
+    pub prints: Vec<DebugPrint>,
     entered: bool,
     /// How long the player had been playing.
     played: PlayTime,
@@ -46,9 +48,11 @@ impl Record {
     fn make(data: &GameData, before: &Game, choice: Option<Choice>, visit: usize) -> (Self, Game) {
         let mut after = before.clone();
         after.world.sounds.take();
+        after.world.prints.clear();
         let pending = before.pending(data);
         let Event { step, entered, .. } = after.advance(data, choice);
         let sounds = after.world.sounds.take();
+        let prints = mem::take(&mut after.world.prints);
 
         let guarded = step.is_some_and(|step| {
             let branches = &data.script.segments()[step.decider()].branches;
@@ -86,6 +90,7 @@ impl Record {
             writes: writes.into_iter().collect(),
             cutscene: before.segment().and_then(|segment| cutscene(data, segment)),
             sounds,
+            prints,
             entered,
             played: before.world.played,
         };

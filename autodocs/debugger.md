@@ -1,6 +1,6 @@
 # Debugger
 
-`perihelion [--rom ROM] [--address HOST:PORT] [--save FILE] [--screenshots DIR] [--title] [--headless | --browser]`
+`perihelion [--rom ROM] [--address HOST:PORT] [--save FILE] [--screenshots DIR] [--title] [--debug-print] [--headless | --browser]`
 opens the window, and serves one page. `--scripts DIR` names the source of the scripts, for the owner's names (see [The names](#the-names)). With `--headless` there is only the page, and nothing plays or is saved.
 With `--browser` the game is on the page too. See [browser.md](browser.md).
 Without `--rom`, the first `.nds` file in the current directory is used whose header has the title `INFIN. SPACE` and
@@ -9,6 +9,11 @@ With `--title`, or the option "Skip logos", the game starts at TITLE and not wit
 after Restart. The options of the window are in `Settings` (`crates/window/src/settings.rs`), and are kept in a file
 of their own. The game only sees those that concern it, through `Input`. `Session::new` has them all off, so the
 tools compare the original's behaviour.
+
+With `--debug-print`, or `PERIHELION_DEBUG_PRINT=1`, the terminal shows what the `no-op` commands of the scripts were probably meant to
+print: the script, and its four values with their names. The original skips these commands without reading the values. Each
+line appears once, when the step happens. Going back and forth in the history does not repeat it, but another choice prints anew.
+The option does nothing with `--browser`.
 
 - `History` keeps a record per step, and a copy of the game every 64 steps. An
   earlier moment is recreated from the nearest copy, by repeating the recorded

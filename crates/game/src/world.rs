@@ -1,6 +1,8 @@
 use std::sync::Arc;
 
-use perihelion_script::{Effect, NativeField, Operand, ScriptHost, ScriptState, Table, read_name};
+use perihelion_script::{
+    DebugPrint, Effect, NativeField, Operand, ScriptHost, ScriptState, Table, read_name,
+};
 
 use crate::{
     Area, Bill, BlueprintKind, Bookmark, Card, Category, DataTable, Dice, Dock, Emblem, Errand,
@@ -157,6 +159,8 @@ pub struct World {
     pub played: PlayTime,
     /// What is to be heard.
     pub sounds: Sounds,
+    /// What scripts wanted to print for the developers.
+    pub prints: Vec<DebugPrint>,
 }
 
 impl World {
@@ -201,6 +205,7 @@ impl World {
             card_delay: 0,
             played: PlayTime::default(),
             sounds: Sounds::default(),
+            prints: Vec::new(),
         }
     }
 
@@ -675,6 +680,7 @@ impl ScriptHost for WorldHost<'_> {
             Effect::StopSoundEffect { id, fade } => sounds.stop_effect(id, fade),
             Effect::PlayRecordedMusic(number) => sounds.play_recorded_music(state, number),
             Effect::QueueBattleEffect(_) => self.unhandled.push(effect),
+            Effect::DebugPrint(print) => self.world.prints.push(print),
         }
     }
 }

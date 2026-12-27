@@ -20,7 +20,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use clap::Parser;
+use clap::{Parser, builder::FalseyValueParser};
 use eframe::egui::ViewportBuilder;
 use perihelion_game::{Dice, GameData};
 use perihelion_rom::{Rom, find_rom};
@@ -50,6 +50,9 @@ struct Arguments {
     /// Starts at the title screen, without the logos before it.
     #[arg(long)]
     title: bool,
+    /// Prints what scripts wanted to print for the developers, which the original skips.
+    #[arg(long, env = "PERIHELION_DEBUG_PRINT", value_parser = FalseyValueParser::new())]
+    debug_print: bool,
     /// Serve the debugger only, without a window to play in. Nothing is saved to the file.
     #[arg(long)]
     headless: bool,
@@ -115,7 +118,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
 
     let card = Arc::clone(files.storage.card());
-    let session = start.session(&data, card, throw_dice())?;
+    let mut session = start.session(&data, card, throw_dice())?;
+    session.prints_debug = arguments.debug_print;
     let session = Arc::new(Mutex::new(session));
 
     println!("The debugger is at http://{}/", arguments.address);
