@@ -69,6 +69,38 @@ We set the player’s speed to 20, the enemy’s to 40 and the enemy’s previou
 The enemy calculation alone gave 40. One place to look for a visible difference is
 a sortie where the slowest enemy carrier sinks before the fighters return.
 
+### Most of your fighters barely get hurt in a dogfight
+
+**Interpreter.** A dogfight splits the damage between the ships by how many of the fighters are theirs. Group `0x2ea`
+keeps the number of all your fighters in `VT_GP_2` for this. While it goes through your ships, segment 11850
+uses the same variable for the durability that is left of a ship's fighters. From your second ship with fighters
+onwards, the damage is divided by that instead. The share often rounds down to nothing, and only
+the fixed 10 points that each ship takes are left. The enemy's half uses `VT_GP_3` and is right.
+
+We gave each side five carriers with 50 fighters of durability 120 and strength 30.
+
+| Lost durability | First ship | Each other ship |
+|---|---:|---:|
+| Player, one round | 35 | 10 |
+| Enemy, one round | 35 | 35 |
+| Player, 40 rounds | 1,205 | 400 |
+| Enemy, 40 rounds | 1,353 | 1,353 |
+
+Your fleet lost 2,805 points in total, and an equal enemy 6,765. With fighters on one ship only, both sides lose the
+same. Weaker fighters make less of a difference: with three ships, 20 fighters each, and a durability of 40, it was
+10 instead of 19. This only concerns dogfights, not the anti-air fire of ships.
+
+### A fleeing enemy stops shooting while your fighters are out
+
+**Interpreter.** Three enemy fleets (18, 39, and 80) only try to [get away](battle-ai.md). Group `0x5b` orders anti-air fire
+if your fighters are out, unless the fleet does that already. But segment 1667 compares
+`PB_ECMD_MOV_ST`, the movement, with the number of the command. It should be `PB_ECMD_ST`, as for dodging a few
+lines earlier. A movement is never 6, so a fleet with an anti-air weapon gives the same order again each time
+and never reaches the part that fires its guns.
+
+With a full gauge, weapons in range, and anti-air fire already on, it ordered normal fire while your fighters were on
+board, and anti-air fire once they were out. Without an anti-air weapon, it fired in both cases.
+
 ### The fighter shop sells more fighters than fit
 
 **Recorded.** When a ship runs out of room, the plus button looks disabled but still

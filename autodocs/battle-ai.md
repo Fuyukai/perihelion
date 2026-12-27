@@ -70,6 +70,8 @@ The other routines in the category Melee, such as Simple idiot and Great pirate,
 
 ## Likely mistakes
 
+- **Flight** (`0x05b`). A fleet that flees does not notice that its anti-air fire is on already, and so does not use its guns while the
+  player's fighters are out. See [the list of bugs](original-bugs.md#a-fleeing-enemy-stops-shooting-while-your-fighters-are-out).
 - **Distance** (`0x265`). The routine should pick the range of one of its weapons as the distance to keep. It looks at the player's
   ships instead, and does not multiply the number of the weapon by the size of its record. So it reads columns 7 to 11, such as shield
   and durability.
