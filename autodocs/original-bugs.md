@@ -132,6 +132,26 @@ crew than it has room for**. We gave five ships a full crew and ran the group.
 With 100 people on each of five ships with room for 1,000, the flagship went to 1,000, and the others to 106 or 107.
 The recovery during a battle, `0x1b8`, uses each ship's own limit, so it also removes the surplus.
 
+### A new flagship leaves port with the old one's bonus
+
+**Recorded.** The flagship's `IPT_CT_A` gets a bonus for every other ship in the fleet, from `ISB_BONUS` of its class
+and two of its modules (`IPT_MSET_OPE` and `IPT_MSET_BRIEF`). Group `0x16a` works it out whenever you leave the
+space port screen. But it reads the flagship from row 0 of the party table, and only afterwards copies the current
+flagship there. So the bonus belongs to the flagship **as it was when you last left the screen**.
+
+We loaded a save with five ships and made another ship the flagship in Edit Fleet. The old flagship has neither
+module, and the new one has module 140.
+
+| | Bonus (`VB_SHIP_BO`) | Flagship's `IPT_CT_A` |
+|---|---:|---:|
+| Before | 4 | 158 |
+| New flagship, then Depart | 4, should be 8 | 159 |
+| New flagship, a look into the shipyard, then Depart | 8 | 163 |
+
+The same happens when only the modules change: with module 142 written into the flagship's record, the bonus stayed at
+4 on departure, and was 24 after a detour through the shipyard. After changing the flagship or these modules, open any
+other screen and come back before you depart.
+
 ## Training and recruitment
 
 ### Noldau will train you for your last few credits
