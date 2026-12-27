@@ -197,7 +197,7 @@ impl Plane {
 }
 
 /// A sprite.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Object {
     /// Left edge.
     pub x: i32,
@@ -213,6 +213,8 @@ pub struct Object {
     pub priority: u8,
     /// Whether it is mirrored horizontally and vertically.
     pub mirrored: [bool; 2],
+    /// Whether it is only there for one step, and has nothing to do with others that look alike.
+    pub is_brief: bool,
 }
 
 impl Object {
@@ -234,6 +236,7 @@ impl Object {
             bank: third >> 12,
             priority: u8::try_from(third >> 10 & 3).unwrap_or_default(),
             mirrored: [second & 0x1000 != 0, second & 0x2000 != 0],
+            is_brief: false,
         }
     }
 

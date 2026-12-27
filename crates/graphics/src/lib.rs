@@ -6,6 +6,7 @@ mod cutout;
 mod flat;
 mod flow;
 mod model;
+mod pairing;
 mod resource;
 mod rig;
 mod sculpture;

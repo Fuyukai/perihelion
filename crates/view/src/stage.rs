@@ -144,6 +144,7 @@ fn character(glyph: &Glyph, width: i32) -> Object {
         bank: u16::try_from(glyph.palette).unwrap_or_default(),
         priority: 0,
         mirrored: [false; 2],
+        is_brief: false,
     }
 }
 

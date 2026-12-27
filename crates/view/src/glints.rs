@@ -103,6 +103,10 @@ impl GlintView {
                 let looks = FIRST + x / 4 % COUNT;
                 self.sheet.picture(looks, [x as i32, y])
             })
+            .map(|glint| Object {
+                is_brief: true,
+                ..glint
+            })
             .collect()
     }
 }

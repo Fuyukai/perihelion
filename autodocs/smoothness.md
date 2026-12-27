@@ -15,12 +15,23 @@ the pictures change. The rules, the sounds, and the comparisons with the origina
   Two are the same if everything but their matrices, places, and alpha is the same. Matrices are
   mixed, and their rows keep their length.
 - In flat pictures, scrolls, windows, fades, and places of sprites are mixed. Sprites are only paired
-  if both lists are as long, and most of their entries look the same.
+  if most of both lists look the same.
+- Several things often look alike. `pairing.rs` tells them apart by where they are, for models and sprites. Their order
+  in the list only counts if nothing in it contradicts the places. Each is expected to stay, to go on
+  as in the step before, or to move with the others. Whatever cannot be told apart is held for a step.
+- Places of models are in the world, not as the camera sees them. So dust stays where it is when the camera turns.
+- Commands for cameras and lenses belong to no thing, and are mixed on their own.
+
+Until 2026-12-27, lookalikes were paired by their order alone. When one of them came, went, or changed its look, all
+later ones slid to their neighbours for a step. In SHIPEDIT, this happened whenever the player picked up one of
+several modules of the same kind.
 
 A new scene only has to return shots. Things that start again after some distance need care, though:
 
+- Sprites that are drawn anew in other places in every step, such as the glints on white spots, set `Object::is_brief`.
+  They have nothing to do with those before them, and are never moved.
 - Sprites in a row that wraps, such as the chevrons in NAVI, keep their place in the list of sprites
-  while they move. Otherwise each is paired with its neighbour, and slides back at every wrap.
+  while they move.
 - A list whose map only has the rows in view sets `Plane::list`, which tells how far it has moved.
   SAVE and LIBRARY do.
 
@@ -37,7 +48,8 @@ A new scene only has to return shots. Things that start again after some distanc
   the list. `gate_map.rs` names each by its kind and its place on the map. Without that, signs flew to other star
   systems for one step after each choice. They are too close to each other for `is_leap`.
 
-The `smooth` tool does not notice such mistakes when the rest of the screen moves.
+The `smooth` tool counts such mistakes as ghosts: pixels that are the same in two steps, but not between them. Things that
+are thin or fast leave ghosts too, so look at the pictures, and compare the numbers with those of an earlier commit.
 
 ## What keeps the original's steps
 
@@ -46,7 +58,8 @@ The `smooth` tool does not notice such mistakes when the rest of the screen move
 - A part of a model that moves 48 pixels or more away from most of the others, at the same distance from the
   viewer. The light around a post in CHREDIT waits 200 pixels to the left of the chart until it is needed.
 - A flat layer or sprite that moves by 48 pixels or more.
-- The whole picture, if more than half of its things leap or have no partner. That is a cut.
+- The whole picture, if more than half of its things leap or have no partner, and more than half of the different
+  looks do. That is a cut. Specks of dust are most of the things in a battle, and do not decide it alone.
 - Titles that slide in RESULT, such as "Game Over". The original paints them again in other
   tiles, 8 pixels or more apart, instead of scrolling them.
 - Moments of the history, which are looked at one by one.
@@ -66,7 +79,8 @@ The tools are in `tools/digest`. Both take the paths of the ROM and a save:
 
 - `cargo run --release --bin smooth -- ROM SAVE [DIRECTORY]` draws the middle between every two
   steps of each scene. It fits if it is closer to both than they are to each other. "Held" is the
-  same as the step before. With a directory, it keeps the others between their neighbours, as raw pixels.
+  same as the step before. With a directory, it keeps the others and the ghosts between their neighbours, as raw pixels.
+  In SHIPEDIT, it builds in the same module four times, and picks up one after another.
 - `cargo run --release --bin pace -- ROM SAVE` measures how long steps and moments take.
 
 On 2026-12-25, nearly all moments of SAVE, SPACEPORT, NAVI, ENCOUNTER, GAME, and CONFIG fitted. Of the others, a

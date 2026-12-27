@@ -1,6 +1,10 @@
-use std::ops::Range;
+use std::{collections::HashMap, ops::Range};
 
-use crate::{Fade, List, Object, Picture, Plane, Share, Window, space::part};
+use crate::{
+    Fade, List, Object, Picture, Plane, Share, Window,
+    pairing::{Trace, pair},
+    space::part,
+};
 
 /// Distance in pixels from which a change is a leap to another place.
 pub(crate) const LEAP: u32 = 48;
@@ -72,25 +76,53 @@ fn glide_window(from: &mut [Range<usize>; 2], to: &[Range<usize>; 2], share: Sha
 }
 
 impl Object {
-    /// Tells whether another sprite looks the same.
-    fn is_like(&self, other: &Self) -> bool {
-        let look = |object: &Self| Self {
+    /// Returns what stays the same while it moves.
+    const fn look(&self) -> Self {
+        Self {
             x: 0,
             y: 0,
-            ..*object
-        };
-        look(self) == look(other)
+            ..*self
+        }
+    }
+
+    fn place(&self) -> [f64; 2] {
+        [self.x, self.y].map(f64::from)
     }
 }
 
-/// Tells whether two lists have the same sprites, apart from a few that changed their look.
-fn has_same_sprites(before: &[Object], next: &[Object]) -> bool {
-    let alike = before
-        .iter()
-        .zip(next)
-        .filter(|(one, other)| one.is_like(other));
+/// Finds each sprite of a list in the next one, unless many have changed their look.
+fn find_sprites(before: &[Object], next: &[Object]) -> Vec<Option<usize>> {
+    let mut groups: HashMap<Object, [Vec<usize>; 2]> = HashMap::new();
+    for (side, objects) in [before, next].into_iter().enumerate() {
+        for (at, object) in objects.iter().enumerate().filter(|(_, it)| !it.is_brief) {
+            groups.entry(object.look()).or_default()[side].push(at);
+        }
+    }
 
-    before.len() == next.len() && alike.count() * 4 >= before.len() * 3
+    let mut partners = vec![None; before.len()];
+    let count = |side: usize| {
+        groups
+            .values()
+            .map(|group| group[side].len())
+            .sum::<usize>()
+    };
+    let alike = groups.values().map(|[old, new]| old.len().min(new.len()));
+    if alike.sum::<usize>() * 4 < count(0).max(count(1)) * 3 {
+        return partners;
+    }
+
+    for [old, new] in groups.values() {
+        let trace = |at: &usize| Trace {
+            place: before[*at].place(),
+            drift: [0.0; 2],
+        };
+        let traces: Vec<_> = old.iter().map(trace).collect();
+        let places: Vec<_> = new.iter().map(|at| next[*at].place()).collect();
+        for (at, partner) in old.iter().zip(pair(&traces, &places)) {
+            partners[*at] = partner.map(|partner| new[partner]);
+        }
+    }
+    partners
 }
 
 impl Picture {
@@ -109,12 +141,11 @@ impl Picture {
             }
         }
 
-        if has_same_sprites(&self.objects, &next.objects) {
-            for (object, to) in picture.objects.iter_mut().zip(&next.objects) {
-                if object.is_like(to) {
-                    object.x = glide(object.x, to.x, share);
-                    object.y = glide(object.y, to.y, share);
-                }
+        let partners = find_sprites(&self.objects, &next.objects);
+        for (object, partner) in picture.objects.iter_mut().zip(partners) {
+            if let Some(to) = partner.map(|partner| next.objects[partner]) {
+                object.x = glide(object.x, to.x, share);
+                object.y = glide(object.y, to.y, share);
             }
         }
 

@@ -18,7 +18,7 @@ const SKIP_ENCOUNTER: usize = 1335;
 
 /// Script variables: the place, and the first part of the money.
 const HERE: usize = 1165;
-const MONEY: usize = 824;
+pub const MONEY: usize = 824;
 /// A place that sells blueprints of ships, and the script on the way into its shop.
 const SHOP_PLACE: i16 = 33;
 const SHOP_SCRIPT: u16 = 0x1d3;

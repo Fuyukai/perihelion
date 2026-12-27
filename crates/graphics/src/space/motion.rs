@@ -1,21 +1,32 @@
 use std::{
-    collections::{HashMap, VecDeque},
+    collections::HashMap,
     hash::{Hash, Hasher},
+    mem::discriminant,
     ops::Range,
 };
 
 use super::{Command, Matrix, MatrixMode};
-use crate::{HEIGHT, WIDTH, flow::LEAP};
+use crate::{
+    HEIGHT, WIDTH,
+    flow::LEAP,
+    pairing::{Place, Trace, change, pair},
+};
 
 /// How far a change has come, where 4096 stands for the whole.
 pub type Share = i32;
 
+/// The numbers of a matrix that say where and how something stands.
+const PLACE_SIZE: usize = 12;
+
 /// A model, a particle, or anything else that a list of commands draws after it was placed.
 #[derive(Debug, Clone)]
 struct Unit {
+    /// Its own commands, without those for cameras and lights before it.
     range: Range<usize>,
     /// Stands for all that stays the same while it moves.
     look: u64,
+    /// Where it is in the world, so that nothing seems to move only because the camera does.
+    place: Place<PLACE_SIZE>,
 }
 
 /// Where a command puts the origin of a part.
@@ -31,14 +42,26 @@ struct Spot {
 #[derive(Debug, Clone)]
 pub(super) struct Things {
     units: Vec<Unit>,
+    /// The commands that belong to none of them, such as those for cameras and lights.
+    settings: Vec<usize>,
     /// Where each command that places a part puts it.
     spots: HashMap<usize, Spot>,
 }
 
 impl Things {
     pub fn new(commands: &[Command]) -> Self {
+        let units = units(commands);
+        let mut settings = Vec::new();
+        let mut end = 0;
+        for unit in &units {
+            settings.extend(end..unit.range.start);
+            end = unit.range.end;
+        }
+        settings.extend(end..commands.len());
+
         Self {
-            units: units(commands),
+            units,
+            settings,
             spots: spots(commands),
         }
     }
@@ -78,8 +101,10 @@ impl Hasher for Look {
 pub struct Motion {
     /// Positions in the earlier list, each with the command that it turns into.
     changes: Vec<(usize, Command)>,
-    /// How far each thing in the later list has moved, by its first command.
+    /// How far each thing and each camera in the later list has moved, by its first command.
     strides: HashMap<usize, f64>,
+    /// The way that each thing in the later list has come, by its first command.
+    drifts: HashMap<usize, Place<PLACE_SIZE>>,
     /// The matrix that turns the lights at the start of the later list.
     direction: Option<Matrix>,
     /// Whether the later list shows something else.
@@ -115,19 +140,16 @@ impl Motion {
         (before, old): (&[Command], &Things),
         (now, new): (&[Command], &Things),
     ) -> Self {
-        let mut later: HashMap<u64, VecDeque<Range<usize>>> = HashMap::new();
-        for unit in &new.units {
-            let ranges = later.entry(unit.look).or_default();
-            ranges.push_back(unit.range.clone());
-        }
-
         let mut motion = Self::default();
-        let mut leaps = 0;
-        let mut count = 0;
-        for unit in &old.units {
-            count += 1;
-            let Some(range) = later.get_mut(&unit.look).and_then(VecDeque::pop_front) else {
-                leaps += 1;
+        let partners = last.partners(&old.units, &new.units, &mut motion.drifts);
+
+        // How many things there are of each look, and how many of them leap.
+        let mut looks: HashMap<u64, [usize; 2]> = HashMap::new();
+        for (unit, partner) in old.units.iter().zip(partners) {
+            let [count, leaps] = looks.entry(unit.look).or_default();
+            *count += 1;
+            let Some(range) = partner.map(|partner| new.units[partner].range.clone()) else {
+                *leaps += 1;
                 continue;
             };
 
@@ -137,7 +159,7 @@ impl Motion {
             let usual = last.strides.get(&start).copied().unwrap_or_default();
             motion.strides.insert(range.start, stride);
             if is_leap(stride, usual) {
-                leaps += 1;
+                *leaps += 1;
                 continue;
             }
 
@@ -154,8 +176,85 @@ impl Motion {
                 .extend(changed.map(|(at, (_, to))| (start + at, *to)));
         }
 
-        motion.is_cut = leaps * 2 > count;
+        motion.follow_settings(last, (before, old), (now, new));
+        motion.changes.sort_unstable_by_key(|(at, _)| *at);
+        // Many copies of one thing, such as dust, do not decide this alone.
+        let gone = looks.values().filter(|[count, leaps]| leaps * 2 > *count);
+        let leaps: usize = looks.values().map(|[_, leaps]| leaps).sum();
+        motion.is_cut = gone.count() * 2 > looks.len() && leaps * 2 > old.units.len();
         motion
+    }
+
+    /// Finds things in a later list, after this motion has led to the earlier one.
+    ///
+    /// `drifts` takes the way that each of them has come.
+    fn partners(
+        &self,
+        old: &[Unit],
+        new: &[Unit],
+        drifts: &mut HashMap<usize, Place<PLACE_SIZE>>,
+    ) -> Vec<Option<usize>> {
+        let mut groups: HashMap<u64, [Vec<usize>; 2]> = HashMap::new();
+        for (side, units) in [old, new].into_iter().enumerate() {
+            for (at, unit) in units.iter().enumerate() {
+                groups.entry(unit.look).or_default()[side].push(at);
+            }
+        }
+
+        let mut partners = vec![None; old.len()];
+        for [before, now] in groups.values() {
+            let trace = |at: &usize| Trace {
+                place: old[*at].place,
+                drift: self
+                    .drifts
+                    .get(&old[*at].range.start)
+                    .copied()
+                    .unwrap_or_default(),
+            };
+            let traces: Vec<_> = before.iter().map(trace).collect();
+            let places: Vec<_> = now.iter().map(|at| new[*at].place).collect();
+
+            for (index, partner) in pair(&traces, &places).into_iter().enumerate() {
+                partners[before[index]] = partner.map(|partner| now[partner]);
+
+                // Something that starts too fast to be certain is found again in the next step.
+                let likely = (before.len() == now.len()).then_some(index);
+                if let Some(to) = partner.or(likely) {
+                    let drift = change(&traces[index].place, &places[to]);
+                    drifts.insert(new[now[to]].range.start, drift);
+                }
+            }
+        }
+        partners
+    }
+
+    /// Lets cameras follow those in the later list, if it has the same ones.
+    fn follow_settings(
+        &mut self,
+        last: &Self,
+        (before, old): (&[Command], &Things),
+        (now, new): (&[Command], &Things),
+    ) {
+        let pairs = || {
+            old.settings
+                .iter()
+                .copied()
+                .zip(new.settings.iter().copied())
+        };
+        let is_alike =
+            |(from, to): (usize, usize)| discriminant(&before[from]) == discriminant(&now[to]);
+        if old.settings.len() != new.settings.len() || !pairs().all(is_alike) {
+            return;
+        }
+
+        for (from, to) in pairs().filter(|(from, to)| before[*from] != now[*to]) {
+            let stride = stride(&before[from..=from], &now[to..=to]);
+            let usual = last.strides.get(&from).copied().unwrap_or_default();
+            self.strides.insert(to, stride);
+            if !is_leap(stride, usual) {
+                self.changes.push((from, now[to]));
+            }
+        }
     }
 
     /// Tells whether nothing moves.
@@ -236,6 +335,7 @@ fn units(commands: &[Command]) -> Vec<Unit> {
     let mut start = 0;
     let mut end = 0;
     let mut is_placed = false;
+    let mut camera = Matrix::IDENTITY;
 
     for (at, command) in commands.iter().enumerate() {
         match command {
@@ -243,9 +343,10 @@ fn units(commands: &[Command]) -> Vec<Unit> {
             // Things that are placed once can have several surfaces.
             Command::Begin(_) if is_placed => {
                 if end > start {
-                    units.push(Unit::new(commands, start..end));
-                    start = end;
+                    units.push(Unit::new(commands, start..end, &camera));
                 }
+                start = end + settings(&commands[end..at]);
+                camera = last_camera(&commands[end..start]).unwrap_or(camera);
                 is_placed = false;
             }
             Command::End => end = at + 1,
@@ -253,17 +354,67 @@ fn units(commands: &[Command]) -> Vec<Unit> {
         }
     }
 
-    units.push(Unit::new(commands, start..commands.len()));
+    if end > start {
+        units.push(Unit::new(commands, start..end, &camera));
+    }
     units
 }
 
+/// Returns the matrix of the last camera among commands that place no thing.
+fn last_camera(settings: &[Command]) -> Option<Matrix> {
+    let mut pairs = settings.windows(2).rev();
+
+    pairs.find_map(|pair| match pair {
+        [
+            Command::Mode(MatrixMode::PositionAndDirection),
+            Command::Load(matrix),
+        ] => Some(*matrix),
+        _ => None,
+    })
+}
+
+/// Counts the commands for cameras and lights in front of those that place a thing.
+fn settings(commands: &[Command]) -> usize {
+    let mut mode = None;
+    let mut count = 0;
+
+    for (at, command) in commands.iter().enumerate() {
+        let next = commands.get(at + 1);
+        let is_setting = match command {
+            Command::Mode(new) => {
+                mode = Some(*new);
+                // Another one follows at once.
+                at == count && matches!(next, Some(Command::Mode(_)))
+            }
+            // The direction of a part comes right before its position.
+            Command::Load(_) if mode == Some(MatrixMode::PositionAndDirection) => !matches!(
+                next,
+                Some(Command::Store(_) | Command::Mode(MatrixMode::Position))
+            ),
+            Command::Load(_) | Command::Store(_) => mode == Some(MatrixMode::Projection),
+            Command::Viewport(_)
+            | Command::Pop(_)
+            | Command::Swap
+            | Command::LightDirection(..)
+            | Command::LightColour(..) => true,
+            _ => false,
+        };
+        if is_setting {
+            count = at + 1;
+        }
+    }
+
+    count
+}
+
 impl Unit {
-    fn new(commands: &[Command], range: Range<usize>) -> Self {
+    fn new(commands: &[Command], range: Range<usize>, camera: &Matrix) -> Self {
         /// The parts of the attributes that say how opaque polygons are, and which belong together.
         const ALPHA: u32 = 31 << 16;
         const GROUP: u32 = 63 << 24;
 
         let commands = &commands[range.clone()];
+        let place = place(commands, camera);
         let is_named = commands.iter().any(|it| matches!(it, Command::Name(_)));
         // Something with a name can get another group in each picture.
         let ignored = if is_named { ALPHA | GROUP } else { ALPHA };
@@ -276,13 +427,37 @@ impl Unit {
         Self {
             range,
             look: look.finish(),
+            place,
         }
     }
 }
 
+/// Returns where the first part of a thing is in the world that a camera looks at.
+fn place(commands: &[Command], camera: &Matrix) -> Place<PLACE_SIZE> {
+    const ONE: f64 = 4096.0;
+
+    let pairs = commands.windows(2);
+    let mut matrices = pairs.filter_map(|pair| match pair {
+        [Command::Mode(MatrixMode::Position), Command::Load(matrix)] => Some(matrix),
+        _ => None,
+    });
+
+    let rows = matrices.next().map(|matrix| matrix.0).unwrap_or_default();
+    std::array::from_fn(|at| {
+        let [row, axis] = [at / 3, at % 3];
+        // Only the last row is a place, and the others are directions.
+        let origin = if row == 3 { camera.0[3] } else { [0; 4] };
+        let parts = (0..3).map(|part| {
+            let way = f64::from(rows[row][part]) - f64::from(origin[part]);
+            way * f64::from(camera.0[axis][part]) / ONE
+        });
+        parts.sum()
+    })
+}
+
 /// Adds what a command says about the look of a thing, without the `ignored` attributes.
 fn hash(command: &Command, ignored: u32, look: &mut impl Hasher) {
-    std::mem::discriminant(command).hash(look);
+    discriminant(command).hash(look);
     match command {
         Command::Attributes(attributes) => (attributes & !ignored).hash(look),
         Command::Name(name) => name.hash(look),
@@ -404,6 +579,40 @@ mod tests {
         let motion = Motion::new(&Motion::default(), (&before, &old), (&now, &new));
         assert!(!motion.is_cut);
         assert!(motion.at(2048, &before).eq(before.iter().copied()));
+    }
+
+    #[test]
+    fn a_camera_moves_what_stays_in_the_world() {
+        let at = |x: i32| {
+            let mut matrix = Matrix::IDENTITY;
+            matrix.0[3][0] = x;
+            Command::Load(matrix)
+        };
+        let scene = |camera: i32, things: &[i32]| {
+            let aim = [
+                Command::Mode(MatrixMode::PositionAndDirection),
+                at(camera),
+                Command::Mode(MatrixMode::PositionAndDirection),
+                at(camera),
+            ];
+            let things = things.iter().flat_map(|x| {
+                [
+                    Command::Mode(MatrixMode::PositionAndDirection),
+                    Command::Mode(MatrixMode::Position),
+                    at(camera + x),
+                    Command::Store(0),
+                    Command::Begin(crate::Primitive::Quads),
+                    Command::End,
+                ]
+            });
+            aim.into_iter().chain(things).collect::<Vec<_>>()
+        };
+        let before = scene(0, &[0, 1000, 2000]);
+        let now = scene(1000, &[1000, 2000]);
+
+        let [old, new] = [&before, &now].map(|commands| Things::new(commands));
+        let partners = Motion::default().partners(&old.units, &new.units, &mut HashMap::new());
+        assert_eq!(partners, [None, Some(0), Some(1)]);
     }
 
     #[test]
