@@ -268,6 +268,23 @@ Usually you’ve already collected the top 90 prize. The [ranking](ranking.md)
 check at 14784 only queues first place when its flag is zero, so this alone
 doesn’t give you a second ceremony.
 
+### Two fleets have a retreat scene that cannot work
+
+**Recorded.** In Adult Chapter 6, fleets 235 and 236 approach you on the way through the places 383 to 391. After the
+battle, group `0x96` has a branch for a retreat: it moves you 300 units back and opens the map. **A player can't reach
+it.** Both fleets show “No Escape”, and the same flag forbids retreating during the battle.
+
+The branch would not run even without the flag. It asks for 4 in `PC_RESULT_FG`, a retreat by the player. The battle
+script writes that, but the battle scene replaces it with 3, a draw, as soon as the script ends. For anything
+other than a victory or a retreat, the group stops without choosing a scene.
+
+We cleared the flag in memory for fleet 235 and made the retreat succeed. The first press of Exit on the result screen
+did nothing. The second led back to the voyage, where the same fleet attacked again at once, because the
+distance had not changed. With 4 put back before Exit, the branch worked and the distance went from 600 to 900.
+
+An enemy retreat would end the same way, since the flag only holds back the player. As far as we read the
+scripts, the AI of these fleets never retreats.
+
 ### Linus has a homecoming scene you can never see
 
 **Interpreter.** In the Heraklion tavern, Linus Zografos tells Yuri about
