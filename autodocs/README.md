@@ -6,6 +6,7 @@
 | [story-debugger.md](story-debugger.md) | The debugger that explains choices and side content: the plan, what is known, and what could come later |
 | [script-engine.md](script-engine.md) | How scripts work, and how our interpreter was checked |
 | [script-source.md](script-source.md) | The scripts as files that can be annotated, changed, and compiled: the notation, and how it was checked |
+| [script-fixes.md](script-fixes.md) | Bugs to fix in the scripts themselves, once scripts can be patched, and how |
 | [entry-points.md](entry-points.md) | Which scripts the program itself starts, from where, and when |
 | [dialogue.md](dialogue.md) | How the dialogue scene works, and how ours was checked |
 | [star-map.md](star-map.md) | How the star map works, and how ours was checked |
