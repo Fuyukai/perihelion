@@ -387,7 +387,9 @@ impl Window {
         ui.checkbox(&mut settings.is_smooth, "Smooth")
             .on_hover_text("Interpolates drawing primitives so the game runs at your refresh rate (recommended).");
         ui.checkbox(&mut settings.is_sharp, "Hardware rendering")
-            .on_hover_text("Enables hardware rendering at a higher internal resolution (recommended).");
+            .on_hover_text(
+                "Enables hardware rendering at a higher internal resolution (recommended).",
+            );
         ui.checkbox(&mut settings.lights_buttons, "Button animations")
             .on_hover_text("Enables cut animations on certain buttons.");
         ui.checkbox(&mut settings.widens_touch, "Larger touch areas")
@@ -395,9 +397,7 @@ impl Window {
         ui.checkbox(&mut settings.has_more_slots, "More save slots")
             .on_hover_text("Shows 30+1 save slots instead of 5+1. This never deletes the unshown ones! (recommended)");
         ui.checkbox(&mut settings.skips_logos, "Skip logos")
-            .on_hover_text(
-                "Skips past the opening logos and film. Needs a reload to take effect.",
-            );
+            .on_hover_text("Skips past the opening logos and film. Needs a reload to take effect.");
 
         ui.separator();
         ui.horizontal(|ui| {
