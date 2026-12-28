@@ -584,6 +584,40 @@ elsewhere fall silent.
 
 ## Scripts and saves
 
+### Too many talks with a bartender lock up the game
+
+**Recorded.** In Boyhood Chapter 4, visit the tavern on Chios or Volos after the bartender's two talks about the
+Kreios Pirates. Talk to the bartender **31 times** without leaving, then choose “Talk to your friends”. The menu
+stays on the screen and nothing responds any more. Only a reset helps.
+
+A script that calls another leaves an entry on a stack, which a return takes off again. This bartender never returns.
+Group `0x03c` calls the tavern, `0x2fd`, which opens a new menu, so each talk leaves four entries. The stack has room
+for 127. Once it is full, the interpreter (`0x01ff89e4`) still makes the call but does not note the caller. No memory
+is overwritten. The next return then goes to an old entry, here segment 6 of `0x03c`, which has nothing after its call,
+and the script stops.
+
+Seven sets of scripts call each other in a circle like this. What happens depends on what returns while the stack is
+full, and where to.
+
+| Scripts | Where | With a full stack |
+|---|---|---|
+| `0x03c`, `0x2f7`, `0x2fd`, `0x301`, `0x340`, `0x38c` | Taverns on Chios and Volos | **Locks up** after a talk with friends, or with Rhea |
+| `0x02a`, `0x128`, `0x397`, `0x39a` | ENR headquarters, Adult Chapter 6 | **Locks up** at the shop on the first floor, after 63 trips to the second |
+| `0x1c5`, `0x2bb`, `0x338` | Prison on Lari | **Goes back in the story**, see below |
+| `0x14c`, `0x2f8`, `0x341` | Tavern on Dodecanese | Nothing. The old entry leads to the same menu |
+| `0x0d5`, `0x393`, `0x394`, `0x395` | Asking about Ian and Minas | Nothing. None of them returns |
+| `0x170`, `0x2be`, `0x304` | Detention facility, east wing | Not reached, from reading. The story only moves forward |
+| `0x186`, `0x2d7`, `0x2e4` | Faz Mati | Not reached, from reading. The story only moves forward |
+
+In the prison, each return to Yuri's cell from the corridor adds an entry. We went there 130 times, and then had the
+talk that starts the escape. Going to the east cell block afterwards led back into the corridor from before that talk,
+and the cell played it again.
+
+We set the chapter, the place, and the progress in memory, and started the headquarters, the prison, and the questions
+about Ian in the middle, without the scripts that lead there. In play, their stack fills up a few entries earlier. We
+didn't try Leo on Chios and Volos, whose talk returns like Rhea's. Leaving a scene empties the stack, so leaving the
+tavern now and then avoids all this.
+
 ### A missing number blocks the rest of a page’s commands
 
 **Read and recorded.** In segments 53 and 54, the command `\c,8` lacks a
