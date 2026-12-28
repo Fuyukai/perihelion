@@ -22,10 +22,11 @@ pub const SCRIPT: &str = include_str!(concat!(env!("OUT_DIR"), "/player.js"));
 /// What plays the sound of the game: a worker, and a worklet that gives it to the device.
 pub const MIXER: &str = include_str!("mixer.js");
 pub const SPEAKER: &str = include_str!("speaker.js");
-pub const PROGRAM: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/player_bg.wasm"));
+/// The WebAssembly of the game, compressed with `zstd`, and what unpacks it on the page.
+pub const PROGRAM: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/player.wasm.zst"));
+pub const UNPACKER: &str = include_str!("fzstd.js");
 
 const JAVASCRIPT: &str = "text/javascript; charset=utf-8";
-const WEBASSEMBLY: &str = "application/wasm";
 const BYTES: &str = "application/octet-stream";
 
 /// Start of the paths of screenshots, before the name of the scene.
@@ -42,7 +43,8 @@ pub fn serve(address: SocketAddr, rom: &Rom, mut files: Files, mut start: Start)
             (Method::Get, "/player.js") => reply(JAVASCRIPT, SCRIPT),
             (Method::Get, "/mixer.js") => reply(JAVASCRIPT, MIXER),
             (Method::Get, "/speaker.js") => reply(JAVASCRIPT, SPEAKER),
-            (Method::Get, "/player.wasm") => reply(WEBASSEMBLY, PROGRAM),
+            (Method::Get, "/player.wasm.zst") => reply(BYTES, PROGRAM),
+            (Method::Get, "/fzstd.js") => reply(JAVASCRIPT, UNPACKER),
             (Method::Get, "/rom") => reply(BYTES, rom.image()),
             (Method::Get, "/save") => reply(BYTES, files.storage.card().bytes()),
             (Method::Get, "/save/more") => reply(BYTES, files.storage.card().more_bytes()),

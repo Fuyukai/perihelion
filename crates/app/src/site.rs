@@ -2,7 +2,7 @@
 
 use std::{fs, io, path::Path};
 
-use crate::browser::{MIXER, PLAY, PROGRAM, SCRIPT, SPEAKER};
+use crate::browser::{MIXER, PLAY, PROGRAM, SCRIPT, SPEAKER, UNPACKER};
 
 /// The page itself. It asks the player for the ROM, and keeps everything in the browser.
 const PAGE: &str = include_str!("site.html");
@@ -13,7 +13,8 @@ pub fn write(directory: &Path) -> io::Result<()> {
         ("index.html", PAGE.as_bytes()),
         ("play.js", PLAY.as_bytes()),
         ("player.js", SCRIPT.as_bytes()),
-        ("player.wasm", PROGRAM),
+        ("player.wasm.zst", PROGRAM),
+        ("fzstd.js", UNPACKER.as_bytes()),
         ("mixer.js", MIXER.as_bytes()),
         ("speaker.js", SPEAKER.as_bytes()),
     ];

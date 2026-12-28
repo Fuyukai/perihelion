@@ -41,6 +41,7 @@ wasm-bindgen-cli-support = "0.2"
 wasm-bindgen-futures = "0.4"
 web-sys = "0.3"
 wgpu = { version = "30", default-features = false, features = ["std", "wgsl"] }
+zstd = { version = "0.13", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "deny"

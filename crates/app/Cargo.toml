@@ -7,7 +7,7 @@ license.workspace = true
 
 [features]
 # Puts the game for browsers into the program.
-browser = ["dep:wasm-bindgen-cli-support"]
+browser = ["dep:wasm-bindgen-cli-support", "dep:zstd"]
 
 [dependencies]
 perihelion-debugger.workspace = true
@@ -24,6 +24,7 @@ tiny_http.workspace = true
 
 [build-dependencies]
 wasm-bindgen-cli-support = { workspace = true, optional = true }
+zstd = { workspace = true, optional = true }
 
 [lints]
 workspace = true

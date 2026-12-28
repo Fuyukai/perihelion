@@ -1,4 +1,5 @@
 /* Starts the game on a page. The files beside this one are its parts. */
+import { decompress } from './fzstd.js';
 
 /* Two pages would replace each other's saves. */
 export const isOnly = () => new Promise(resolve => {
@@ -42,12 +43,17 @@ const startSound = async sound => {
   }
 };
 
+/* It is unpacked here, since browsers and web servers do not all know zstd. */
+const loadProgram = async () => {
+  const reply = await fetch(new URL('./player.wasm.zst', import.meta.url));
+  if (!reply.ok) throw new Error(`player.wasm.zst cannot be loaded: ${reply.status}`);
+  return WebAssembly.compile(decompress(new Uint8Array(await reply.arrayBuffer())));
+};
+
 /* Loads the game from the contents of its ROM and its saves. `settings` say in JSON how it starts, and `keep` gets a path
    and what is to be kept there. The ROM cannot be used afterwards. */
 export const prepare = async ({ rom, card, more, settings, keep }) => {
-  const [{ default: load, Player }, program] = await Promise.all([
-    import('./player.js'), WebAssembly.compileStreaming(fetch(new URL('./player.wasm', import.meta.url))),
-  ]);
+  const [{ default: load, Player }, program] = await Promise.all([import('./player.js'), loadProgram()]);
   await load({ module_or_path: program });
   const player = new Player(rom, card, more, settings, keep);
   const sound = openSound(program, rom.buffer);

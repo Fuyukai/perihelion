@@ -11,7 +11,7 @@ fn main() {
 
 #[cfg(feature = "browser")]
 mod browser {
-    use std::{env, error::Error, path::Path, process::Command};
+    use std::{env, error::Error, fs, path::Path, process::Command};
 
     use wasm_bindgen_cli_support::Bindgen;
 
@@ -21,7 +21,10 @@ mod browser {
     /// The views of the scenes are large, so the stack has 4 MiB.
     const FLAGS: &str = "-Ctarget-feature=+simd128 -Clink-arg=-zstack-size=4194304";
 
-    /// Builds the player, and writes `player.js` and `player_bg.wasm` to the output directory.
+    /// How hard `zstd` tries. More than this hardly helps.
+    const LEVEL: i32 = 19;
+
+    /// Builds the player, and writes `player.js` and `player.wasm.zst` to the output directory.
     pub fn build() -> Result<(), Box<dyn Error>> {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         println!("cargo::rerun-if-changed={}", root.join("crates").display());
@@ -49,13 +52,19 @@ mod browser {
         }
 
         let program = place.join(TARGET).join(PROFILE).join("perihelion_web.wasm");
+        let output = env::var("OUT_DIR")?;
+        let output = Path::new(&output);
         Bindgen::new()
             .input_path(program)
             .out_name("player")
             .web(true)?
             .typescript(false)
             .remove_name_section(true)
-            .generate(env::var("OUT_DIR")?)?;
+            .generate(output)?;
+
+        let program = fs::read(output.join("player_bg.wasm"))?;
+        let packed = zstd::bulk::compress(&program, LEVEL)?;
+        fs::write(output.join("player.wasm.zst"), packed)?;
         Ok(())
     }
 }

@@ -24,7 +24,8 @@ Arguments go after it, such as `cargo browser --save FILE`.
 |---|---|
 | `GET /` | The page, with `browser.html` in place of `<!-- player -->` |
 | `GET /play.js` | Starts the game and its sound. The page without a debugger uses it too |
-| `GET /player.js`, `GET /player.wasm` | The game |
+| `GET /player.js`, `GET /player.wasm.zst` | The game. `play.js` unpacks it |
+| `GET /fzstd.js` | What unpacks it |
 | `GET /mixer.js`, `GET /speaker.js` | The two threads for its sound |
 | `GET /rom`, `GET /save`, `GET /save/more`, `GET /start` | The ROM, the two files with saves, and the options |
 | `PUT /save`, `PUT /settings` | Keep what has changed, in the same files as the window. Both files with saves come as one, the card first |
@@ -36,7 +37,7 @@ Arguments go after it, such as `cargo browser --save FILE`.
 - The page asks WebGL only for the limits that it offers. Firefox has offered 8 vertex attributes in place of 16
   after a reload, for a reason we do not know.
 - Sound has two threads of its own, so that a busy page does not interrupt it. The page sends orders as JSON. A
-  worker (`mixer.js`) has another instance of `player.wasm` with its own copy of the ROM, and mixes samples
+  worker (`mixer.js`) has another instance of the game's WebAssembly with its own copy of the ROM, and mixes samples
   (`Sound` in `crates/web`). An audio worklet (`speaker.js`) asks the worker for them, keeps 40 ms ready, and plays them.
   On the desktop, `output.rs` does both with the same `Mixer`.
 - Browsers only allow audio worklets at `localhost`, `127.0.0.1`, or with https. Elsewhere there is no sound.
@@ -51,8 +52,7 @@ Arguments go after it, such as `cargo browser --save FILE`.
 cargo export target/site    writes the page to a directory
 ```
 
-The directory works on any web server, also below another page, as all its links are relative. The server has to send
-`.wasm` files as `application/wasm`, and needs https for the sound, unless it is at `localhost`. Nothing of the game is in it.
+The directory works on any web server, also below another page, as all its links are relative. The server needs https for the sound, unless it is at `localhost`. Nothing of the game is in it.
 
 - `site.rs` writes the files, and `site.html` is the page. The player chooses a ROM once. It stays in the browser, in the
   database `perihelion` with the store `files`: `rom`, `saves` (the card, and what is beside it), and `settings`. Nothing is sent anywhere.
@@ -68,7 +68,7 @@ The directory works on any web server, also below another page, as all its links
 ## Building
 
 `crates/app/build.rs` builds `crates/web` for `wasm32-unknown-unknown`, in `target/browser`, and runs the library of
-`wasm-bindgen` on it. No other tools are needed. `rust-toolchain.toml` asks for the target. Without the feature, none of
+`wasm-bindgen` on it, and then `zstd`. No other tools are needed. `rust-toolchain.toml` asks for the target. Without the feature, none of
 this happens.
 
 This build uses SIMD, and `lto = "fat"` with one codegen unit, which took 10 to 25% off the time for a frame. The stack has
@@ -87,6 +87,11 @@ On 2026-12-28 `player.wasm` went from 11.0 to 6.3 MB, and from 2.83 to 2.00 MB a
 - `crates/script` reads the numbers in the labels by itself. `encoding_rs` brings the tables of all its encodings.
 - The names of functions are removed. Panics still say where they happened, but stack traces in the browser's console have
   no names. For those, take `remove_name_section` out of `build.rs`.
+
+`build.rs` compresses the file with level 19, which is as small as 22. The page unpacks it with `crates/app/src/fzstd.js`, a copy of
+[fzstd](https://github.com/101arrowz/fzstd) 0.1.1, so that it does not depend on what the server supports. Chromium 159 only
+unpacks gzip and deflate by itself, and gzip makes 2.44 MB. The server must not send the file with `Content-Encoding: zstd`, as the browser
+would then unpack it first.
 
 `wasm-opt` made the file 5% smaller, but not once it was compressed, so it is not used. Most of what is left is the game itself,
 `naga` and `wgpu`, which translate shaders in the page, and what `egui` needs for text. The font is 150 kB of the compressed
