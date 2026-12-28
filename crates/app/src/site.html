@@ -2,183 +2,298 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Infinite Space</title>
+<title>Project Perihelion</title>
 <link rel="icon" href="data:,">
 <style>
-:root { color-scheme: dark; --ink: #e2e4e8; --dim: #959ba5; --line: #31353c; --go: #0b6e4f; --lit: #6fd3a8; --bad: #e58a8a }
-* { box-sizing: border-box }
-body { margin: 0; height: 100dvh; background: #000; color: var(--ink); font: 16px/1.5 system-ui, sans-serif }
-canvas { position: fixed; inset: 0; width: 100%; height: 100%; outline: none; touch-action: none }
-main { position: fixed; inset: 0; overflow: auto; display: grid; place-items: center; padding: 20px; background: #0d0f12 }
-[hidden] { display: none !important }
-main > div { width: min(440px, 100%); display: grid; gap: 16px; text-align: center }
-h1 { font-size: 26px; font-weight: 600; margin: 0 }
-p { margin: 0 } .dim { color: var(--dim); font-size: 14px } #problem { color: var(--bad); overflow-wrap: anywhere }
-button, label { font: inherit; color: inherit; border: 1px solid var(--line); border-radius: 6px; background: none; padding: 5px 12px; cursor: pointer }
-button:hover, label:hover, label:focus-within { border-color: var(--lit) }
-.main { background: var(--go); border-color: var(--lit); color: #fff; font-size: 18px; padding: 9px 30px; justify-self: center }
-#pick { border-style: dashed; padding: 34px 20px } main.over #pick { border-color: var(--lit) }
-input[type=file] { position: absolute; opacity: 0; width: 1px; height: 1px }
-.row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; font-size: 14px }
+    :root {
+        color-scheme: dark;
+        --ink: #e2e4e8;
+        --dim: #959ba5;
+        --line: #31353c;
+        --go: #0b6e4f;
+        --lit: #6fd3a8;
+        --bad: #e58a8a
+    }
+
+    * {
+        box-sizing: border-box
+    }
+
+    body {
+        margin: 0;
+        height: 100dvh;
+        background: #000;
+        color: var(--ink);
+        font: 16px/1.5 system-ui, sans-serif
+    }
+
+    canvas {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        outline: none;
+        touch-action: none
+    }
+
+    main {
+        position: fixed;
+        inset: 0;
+        overflow: auto;
+        display: grid;
+        place-items: center;
+        padding: 20px;
+        background: #0d0f12
+    }
+
+    [hidden] {
+        display: none !important
+    }
+
+    main>div {
+        width: min(440px, 100%);
+        display: grid;
+        gap: 16px;
+        text-align: center
+    }
+
+    h1 {
+        font-size: 26px;
+        font-weight: 600;
+        margin: 0
+    }
+
+    p {
+        margin: 0
+    }
+
+    .dim {
+        color: var(--dim);
+        font-size: 14px
+    }
+
+    #problem {
+        color: var(--bad);
+        overflow-wrap: anywhere
+    }
+
+    button,
+    label {
+        font: inherit;
+        color: inherit;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: none;
+        padding: 5px 12px;
+        cursor: pointer
+    }
+
+    button:hover,
+    label:hover,
+    label:focus-within {
+        border-color: var(--lit)
+    }
+
+    .main {
+        background: var(--go);
+        border-color: var(--lit);
+        color: #fff;
+        font-size: 18px;
+        padding: 9px 30px;
+        justify-self: center
+    }
+
+    #pick {
+        border-style: dashed;
+        padding: 34px 20px
+    }
+
+    main.over #pick {
+        border-color: var(--lit)
+    }
+
+    input[type=file] {
+        position: absolute;
+        opacity: 0;
+        width: 1px;
+        height: 1px
+    }
+
+    .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        justify-content: center;
+        font-size: 14px
+    }
 </style>
 <canvas tabindex="0"></canvas>
-<main><div>
-  <h1>Infinite Space</h1>
-  <p id="message">Loading…</p>
-  <p id="problem" role="alert" hidden></p>
-  <label id="pick" hidden>Choose your copy of the game, or drop it here<br><span class="dim">A .nds file of the American version</span><input type="file" id="rom"></label>
-  <button id="play" class="main" hidden>Play</button>
-  <div id="more" class="row" hidden>
-    <button id="export">Download saves</button>
-    <label title="perihelion.sav, and perihelion.sav.more if there is one. A .sav file from an emulator works too.">Load saves<input type="file" id="import" multiple></label>
-    <button id="forget">Use another copy</button>
-  </div>
-  <p class="dim" id="hint"></p>
-</div></main>
+<main>
+    <div>
+        <h1>Infinite Space (2009)</h1>
+        <p id="message">Loading…</p>
+        <p id="problem" role="alert" hidden></p>
+        <label id="pick" hidden>Click to upload your ROM<br>
+            <span class="dim">
+                Should work with either the US or EU version, but not the JP version yet.
+            </span>
+            <input type="file" id="rom">
+        </label>
+        <button id="play" class="main" hidden>Play</button>
+        <div id="more" class="row" hidden>
+            <button id="export">Download saves</button>
+            <label
+                title="perihelion.sav, and perihelion.sav.more if there is one. A .sav file from an emulator works too.">Load
+                saves<input type="file" id="import" multiple></label>
+            <button id="forget">Use another copy</button>
+        </div>
+        <p class="dim" id="hint"></p>
+    </div>
+</main>
 
 <script type="module">
-import { isOnly, prepare } from './play.js';
+    import { isOnly, prepare } from './play.js';
 
-const find = id => document.getElementById(id);
-const main = document.querySelector('main'), canvas = document.querySelector('canvas');
+    const find = id => document.getElementById(id);
+    const main = document.querySelector('main'), canvas = document.querySelector('canvas');
 
-/* Size of the card of the original, and how its contents start. Files 6 to 30 come after it. */
-const CARD = 0x40000, NAME = '###SPACE SYS###';
+    /* Size of the card of the original, and how its contents start. Files 6 to 30 come after it. */
+    const CARD = 0x40000, NAME = '###SPACE SYS###';
 
-const show = (...ids) => { for (const id of ['message', 'pick', 'play', 'more']) find(id).hidden = !ids.includes(id) };
-const say = text => { find('message').textContent = text; show('message') };
-const complain = problem => {
-  find('problem').textContent = problem ? problem.message ?? String(problem) : '';
-  find('problem').hidden = !problem;
-};
+    const show = (...ids) => { for (const id of ['message', 'pick', 'play', 'more']) find(id).hidden = !ids.includes(id) };
+    const say = text => { find('message').textContent = text; show('message') };
+    const complain = problem => {
+        find('problem').textContent = problem ? problem.message ?? String(problem) : '';
+        find('problem').hidden = !problem;
+    };
 
-/* Everything is kept in the browser, and nothing is sent anywhere. */
-const result = request => new Promise((resolve, reject) => {
-  request.onsuccess = () => resolve(request.result);
-  request.onerror = () => reject(request.error);
-});
-const opening = indexedDB.open('perihelion', 1);
-opening.onupgradeneeded = () => opening.result.createObjectStore('files');
-const shelf = result(opening);
-shelf.catch(() => {});
+    /* Everything is kept in the browser, and nothing is sent anywhere. */
+    const result = request => new Promise((resolve, reject) => {
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+    });
+    const opening = indexedDB.open('perihelion', 1);
+    opening.onupgradeneeded = () => opening.result.createObjectStore('files');
+    const shelf = result(opening);
+    shelf.catch(() => { });
 
-const read = async name => result((await shelf).transaction('files').objectStore('files').get(name));
-const change = async act => {
-  const work = (await shelf).transaction('files', 'readwrite', { durability: 'strict' });
-  act(work.objectStore('files'));
-  await new Promise((resolve, reject) => { work.oncomplete = resolve; work.onabort = () => reject(work.error) });
-};
-const store = (name, contents) => change(files => files.put(contents, name));
+    const read = async name => result((await shelf).transaction('files').objectStore('files').get(name));
+    const change = async act => {
+        const work = (await shelf).transaction('files', 'readwrite', { durability: 'strict' });
+        act(work.objectStore('files'));
+        await new Promise((resolve, reject) => { work.oncomplete = resolve; work.onabort = () => reject(work.error) });
+    };
+    const store = (name, contents) => change(files => files.put(contents, name));
 
-const download = (name, contents) => {
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(new Blob([contents]));
-  link.download = name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
-};
+    const download = (name, contents) => {
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(new Blob([contents]));
+        link.download = name;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+    };
 
-/* The game gives a path with everything that is to be kept. */
-const keep = async (path, contents) => {
-  if (path === '/save') return store('saves', contents);
-  if (path === '/settings') return store('settings', contents);
+    /* The game gives a path with everything that is to be kept. */
+    const keep = async (path, contents) => {
+        if (path === '/save') return store('saves', contents);
+        if (path === '/settings') return store('settings', contents);
 
-  const time = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
-  const name = `${path.split('/').pop()}-${time}.png`;
-  download(name, contents);
-  return name;
-};
+        const time = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+        const name = `${path.split('/').pop()}-${time}.png`;
+        download(name, contents);
+        return name;
+    };
 
-let game = null;
-const load = async file => {
-  complain();
-  say('Loading the game…');
-  const [contents, saves = new Uint8Array(), settings = '{}'] = await Promise.all([file.arrayBuffer(), read('saves'), read('settings')]);
+    let game = null;
+    const load = async file => {
+        complain();
+        say('Loading the game…');
+        const [contents, saves = new Uint8Array(), settings = '{}'] = await Promise.all([file.arrayBuffer(), read('saves'), read('settings')]);
 
-  game = await prepare({
-    rom: new Uint8Array(contents), card: saves.subarray(0, CARD), more: saves.subarray(CARD), keep,
-    settings: JSON.stringify({ settings: JSON.parse(settings), is_alone: true }),
-  });
-  find('hint').textContent = 'Your saves stay in this browser. To get back to this page, reload it.';
-  find('export').hidden = !saves.length;
-  show('play', 'more');
-};
+        game = await prepare({
+            rom: new Uint8Array(contents), card: saves.subarray(0, CARD), more: saves.subarray(CARD), keep,
+            settings: JSON.stringify({ settings: JSON.parse(settings), is_alone: true }),
+        });
+        find('hint').textContent = 'All saves are stored in your browser storage.';
+        find('export').hidden = !saves.length;
+        show('play', 'more');
+    };
 
-const ask = () => {
-  find('hint').textContent = 'The file stays on your device. This page keeps it, so that you only have to choose it once.';
-  show('pick');
-};
+    const ask = () => {
+        find('hint').textContent = 'Your uploaded ROM is saved to your browser storage for future usage.';
+        show('pick');
+    };
 
-/* A copy is only kept once the game has started to load from it. */
-const choose = async file => {
-  if (!file || game || find('pick').hidden) return;
-  try { await load(file) } catch (problem) { ask(); return complain(`${file.name} cannot be played: ${problem.message ?? problem}`) }
+    /* A copy is only kept once the game has started to load from it. */
+    const choose = async file => {
+        if (!file || game || find('pick').hidden) return;
+        try { await load(file) } catch (problem) { ask(); return complain(`${file.name} cannot be played: ${problem.message ?? problem}`) }
 
-  navigator.storage?.persist?.();
-  await store('rom', file).catch(() => complain('This browser has no room to keep the game, so you will have to choose it again next time.'));
-};
+        navigator.storage?.persist?.();
+        await store('rom', file).catch(() => complain("Can't save the ROM to IndexedDB‽"));
+    };
 
-const collect = async files => {
-  let saves = await read('saves') ?? new Uint8Array(), card = saves.slice(0, CARD), more = saves.slice(CARD);
-  for (const file of files) {
-    const contents = new Uint8Array(await file.arrayBuffer());
-    if (file.name.endsWith('.more')) { more = contents; continue }
-    if (contents.length < CARD || new TextDecoder().decode(contents.subarray(0, NAME.length)) !== NAME) {
-      throw new Error(`${file.name} has no saves of this game`);
+    const collect = async files => {
+        let saves = await read('saves') ?? new Uint8Array(), card = saves.slice(0, CARD), more = saves.slice(CARD);
+        for (const file of files) {
+            const contents = new Uint8Array(await file.arrayBuffer());
+            if (file.name.endsWith('.more')) { more = contents; continue }
+            if (contents.length < CARD || new TextDecoder().decode(contents.subarray(0, NAME.length)) !== NAME) {
+                throw new Error(`${file.name} has no saves !?`);
+            }
+            card = contents.subarray(0, CARD);
+        }
+        if (saves.length && !confirm('This replaces the saves stored here. Continue?')) return;
+
+        /* Without a card, blank memory takes its place. */
+        saves = new Uint8Array(CARD + more.length).fill(0xff);
+        saves.set(card);
+        saves.set(more, CARD);
+        await store('saves', saves);
+        location.reload();
+    };
+
+    find('rom').onchange = event => choose(event.target.files[0]);
+    main.ondragover = event => { event.preventDefault(); main.classList.add('over') };
+    main.ondragleave = () => main.classList.remove('over');
+    main.ondrop = event => { event.preventDefault(); main.classList.remove('over'); choose(event.dataTransfer.files[0]) };
+
+    find('import').onchange = async event => {
+        complain();
+        try { await collect([...event.target.files]) } catch (problem) { complain(problem) }
+        event.target.value = '';
+    };
+    find('export').onclick = async () => {
+        const saves = await read('saves');
+        download('perihelion.sav', saves.subarray(0, CARD));
+        if (saves.length > CARD) download('perihelion.sav.more', saves.subarray(CARD));
+    };
+    find('forget').onclick = async () => {
+        await change(files => files.delete('rom'));
+        location.reload();
+    };
+
+    find('play').onclick = async () => {
+        main.hidden = true;
+        canvas.focus();
+        try { await game.open(canvas) } catch (problem) { main.hidden = false; show(); return complain(problem) }
+
+        setInterval(() => {
+            const failure = game.player.failure();
+            if (!failure || !main.hidden) return;
+            main.hidden = false;
+            show();
+            find('hint').textContent = 'Reload the page to continue from your last save.';
+            complain('The game has failed: ' + failure);
+        }, 1000);
+    };
+
+    try {
+        if (!await isOnly()) throw new Error('The game is already open in another tab!');
+        const rom = await read('rom').catch(() => null);
+        if (rom) await load(rom); else ask();
+    } catch (problem) {
+        show();
+        complain(problem);
     }
-    card = contents.subarray(0, CARD);
-  }
-  if (saves.length && !confirm('This replaces the saves in this browser. Go on?')) return;
-
-  /* Without a card, blank memory takes its place. */
-  saves = new Uint8Array(CARD + more.length).fill(0xff);
-  saves.set(card);
-  saves.set(more, CARD);
-  await store('saves', saves);
-  location.reload();
-};
-
-find('rom').onchange = event => choose(event.target.files[0]);
-main.ondragover = event => { event.preventDefault(); main.classList.add('over') };
-main.ondragleave = () => main.classList.remove('over');
-main.ondrop = event => { event.preventDefault(); main.classList.remove('over'); choose(event.dataTransfer.files[0]) };
-
-find('import').onchange = async event => {
-  complain();
-  try { await collect([...event.target.files]) } catch (problem) { complain(problem) }
-  event.target.value = '';
-};
-find('export').onclick = async () => {
-  const saves = await read('saves');
-  download('perihelion.sav', saves.subarray(0, CARD));
-  if (saves.length > CARD) download('perihelion.sav.more', saves.subarray(CARD));
-};
-find('forget').onclick = async () => {
-  await change(files => files.delete('rom'));
-  location.reload();
-};
-
-find('play').onclick = async () => {
-  main.hidden = true;
-  canvas.focus();
-  try { await game.open(canvas) } catch (problem) { main.hidden = false; show(); return complain(problem) }
-
-  setInterval(() => {
-    const failure = game.player.failure();
-    if (!failure || !main.hidden) return;
-    main.hidden = false;
-    show();
-    find('hint').textContent = 'Reload the page to go on from your last save.';
-    complain('The game has failed: ' + failure);
-  }, 1000);
-};
-
-try {
-  if (!await isOnly()) throw new Error('The game is already open in another tab');
-  const rom = await read('rom').catch(() => null);
-  if (rom) await load(rom); else ask();
-} catch (problem) {
-  show();
-  complain(problem);
-}
 </script>

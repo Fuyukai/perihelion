@@ -385,18 +385,18 @@ impl Window {
     fn settings_menu(&mut self, ui: &mut Ui) {
         let settings = &mut self.settings;
         ui.checkbox(&mut settings.is_smooth, "Smooth")
-            .on_hover_text("Everything moves as smoothly as the display can show it");
-        ui.checkbox(&mut settings.is_sharp, "Sharp")
-            .on_hover_text("Ships and everything else in three dimensions are drawn as large as the window, and not in the size of the original");
-        ui.checkbox(&mut settings.lights_buttons, "Lit buttons")
-            .on_hover_text("Buttons light up whenever they are pressed");
-        ui.checkbox(&mut settings.widens_touch, "Large touch areas")
-            .on_hover_text("The whole row of a post on the crew's chart can be touched");
+            .on_hover_text("Interpolates drawing primitives so the game runs at your refresh rate (recommended).");
+        ui.checkbox(&mut settings.is_sharp, "Hardware rendering")
+            .on_hover_text("Enables hardware rendering at a higher internal resolution (recommended).");
+        ui.checkbox(&mut settings.lights_buttons, "Button animations")
+            .on_hover_text("Enables cut animations on certain buttons.");
+        ui.checkbox(&mut settings.widens_touch, "Larger touch areas")
+            .on_hover_text("Makes some things easier to click, like the crew editor crew slot rows (recommended).");
         ui.checkbox(&mut settings.has_more_slots, "More save slots")
-            .on_hover_text("There are 30 files to save in, and not 5, from the next time on that the list opens. Turning this off only hides them");
+            .on_hover_text("Shows 30+1 save slots instead of 5+1. This never deletes the unshown ones! (recommended)");
         ui.checkbox(&mut settings.skips_logos, "Skip logos")
             .on_hover_text(
-                "The program starts at the title screen, without the logos and the opening",
+                "Skips past the opening logos and film. Needs a reload to take effect.",
             );
 
         ui.separator();
@@ -408,7 +408,7 @@ impl Window {
         });
         let gap = Checkbox::new(&mut settings.has_gap, "Gap between screens");
         ui.add_enabled(settings.layout == Layout::Stacked, gap)
-            .on_hover_text("Stacked screens are as far apart as those of a DS");
+            .on_hover_text("Shows roughly the same screen gap as the original console");
 
         ui.separator();
         ui.horizontal(|ui| {

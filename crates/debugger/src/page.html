@@ -1,767 +1,2758 @@
 <!doctype html>
 <html lang="en">
-<meta charset="utf-8">
-<title>Perihelion</title>
-<link rel="icon" href="data:,">
-<!-- highlighting -->
-<style>
-* { box-sizing: border-box }
-body { margin: 0; height: 100vh; display: grid; grid-template: auto minmax(0, 1fr) / 320px minmax(0, 1fr) 300px; font: 15px/1.45 system-ui, sans-serif; background: var(--bg); color: var(--ink) }
-h1 { font-size: 22px; font-weight: 600; margin: 2px 0 0 }
-h1 small { display: block; font-size: 13px; font-weight: 400; color: var(--dim) }
-h2 { font-size: 13px; font-weight: 600; color: var(--dim); margin: 14px 0 8px }
-button { font: inherit; font-size: 14px; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 11px; cursor: pointer }
-button:hover:enabled { border-color: var(--dim) }
-button:disabled { opacity: .4; cursor: default }
-a { color: var(--link); cursor: pointer }
-.dim { color: var(--dim) } .yes { color: var(--go) } .bad { color: var(--no) } .value { color: var(--change) } .note { white-space: pre-line }
-
-header { grid-column: 1 / -1; display: flex; gap: 6px; align-items: center; padding: 9px 16px; border-bottom: 1px solid var(--line); background: var(--pane) }
-header button { white-space: nowrap }
-header #position { margin: 0 6px; min-width: 150px; text-align: center; font-size: 13px }
-header input { font: inherit; font-size: 14px; width: 260px; min-width: 60px; margin-left: auto; padding: 4px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit }
-
-nav, aside { overflow: auto; padding: 0 14px 20px }
-nav { border-right: 1px solid var(--line) } aside { border-left: 1px solid var(--line) }
-.visit { display: grid; grid-template-columns: 28px 1fr; width: 100%; text-align: left; border: 0; background: none; padding: 5px 6px }
-.visit:hover { background: var(--line) } .visit.on { background: var(--pane) }
-.visit small, .row { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-.visit small { display: block; color: var(--dim); font-size: 13px }
-.outline { margin: 2px 0 8px 18px; border-left: 1px solid var(--line) }
-.row { display: block; width: 100%; text-align: left; border: 0; background: none; border-radius: 5px; padding: 2px 7px; font-size: 13px; color: var(--dim) }
-button.row:hover { background: var(--line) }
-.row.on { background: var(--gobg); color: var(--ink) } .row.group { font-weight: 600; color: var(--ink); margin-top: 5px } .row.call { color: var(--link) }
-.row i { font-style: normal; color: var(--ink); display: inline-block; min-width: 34px }
-
-main { display: flex; flex-direction: column; min-width: 0 }
-#top { flex: none; max-height: 62vh; overflow: auto; padding: 12px 20px 8px; border-bottom: 1px solid var(--line) }
-#body { flex: 1; overflow: auto; padding: 0 20px 30px }
-.way { display: grid; grid-template-columns: minmax(0, 1fr) 26px minmax(0, 1fr); align-items: center; width: 100%; text-align: left; border: 1px solid var(--line); border-radius: 8px; background: var(--pane); padding: 7px 14px; margin: 0 0 6px; font-size: 15px }
-.way.taken { border: 2px solid var(--go); background: var(--gobg) } .way.not_taken { opacity: .65 }
-button.way.not_taken:hover { opacity: 1 }
-.way .arrow { text-align: center; color: var(--dim) } .way.taken .arrow { color: var(--go); font-weight: 700 }
-.way b { font-weight: 600 } .way .code { overflow-wrap: anywhere } .place { color: var(--dim); white-space: pre-wrap }
-.after { margin: -2px 0 10px 14px; padding: 2px 0 2px 12px; border-left: 2px solid var(--line); font-size: 14px } .after > * { overflow-wrap: anywhere }
-.after .code { color: inherit } .remedies { font-size: 13px; margin: 0 0 4px 12px }
-.notice { border: 1px dashed var(--change); border-radius: 6px; color: var(--change); padding: 6px 12px; margin: 10px 0 0; font-size: 14px }
-.speaker { font-weight: 600; margin-top: 10px } .text, .reply { margin-left: 16px; white-space: pre-wrap } .reply.on { color: var(--go); font-weight: 600 }
-.cutscene { margin: 12px 0 4px; padding: 3px 0; border-bottom: 1px solid var(--line); color: var(--dim) } .cutscene b { color: var(--ink); font-weight: 600 }
-.onscreen { margin: 0 -10px; padding: 0 10px; box-shadow: inset 3px 0 var(--go); background: var(--gobg) }
-.command { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 20px } .command code { overflow-wrap: anywhere }
-
-#tabs { flex: none; display: flex; flex-wrap: wrap; gap: 0 4px; padding: 8px 20px 0; border-bottom: 1px solid var(--line) }
-#tabs button { white-space: nowrap; border: 0; background: none; border-bottom: 2px solid transparent; border-radius: 0; color: var(--dim) }
-#tabs button.on { border-color: var(--go); color: var(--ink); font-weight: 600 }
-#state { flex: 1; min-height: 0; display: flex; flex-direction: column }
-#top[hidden], #body[hidden], #state[hidden], #found[hidden], #ask [hidden] { display: none }
-body.state { grid-template-columns: 320px minmax(0, 1fr) 0 } body.state aside { display: none }
-#ask { flex: none; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 20px; font-size: 14px }
-#ask input, #ask select { font: inherit; padding: 4px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit }
-#ask input { width: 230px }
-#found { flex: 1; min-height: 0; overflow: auto; padding: 0 20px 30px }
-.fact { display: grid; grid-template-columns: minmax(150px, 2fr) minmax(0, 3fr); gap: 4px 16px; padding: 3px 6px; border-bottom: 1px solid var(--line); font-size: 14px }
-.fact.changed { background: var(--gobg) } .fact > * { overflow-wrap: anywhere } .fact s { color: var(--dim) }
-.fact.known { grid-template-columns: minmax(150px, 2fr) minmax(0, 2fr) 90px minmax(0, 3fr) }
-.cards { columns: 360px; column-gap: 12px }
-.card { break-inside: avoid; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--pane); padding: 8px 10px } .card .fact { grid-template-columns: 120px minmax(0, 1fr) } .card .fact:last-child { border: 0 }
-.field { position: relative; height: 74px; margin: 8px 0 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--pane) }
-.field > * { position: absolute; white-space: nowrap; font-size: 13px } .field .reach { height: 14px; opacity: .18; background: currentColor }
-.field .at { width: 10px; height: 14px; margin-left: -5px; border-radius: 3px; background: currentColor } .field .fighters { transform: scale(.7) rotate(45deg); width: 12px; height: 12px }
-.field .side0 { color: var(--link) } .field .side1 { color: var(--no) }
-.fleets { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 0 16px } .card.lost { opacity: .6 }
-.meter { margin: 0 6px 8px; font-size: 14px } .meter > div:first-child { display: flex; justify-content: space-between; gap: 10px } .meter.changed { background: var(--gobg) } .meter s { color: var(--dim) }
-.track { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden } .track div { height: 100%; background: var(--go) }
-.weapon { display: grid; grid-template-columns: minmax(0, 1fr) auto 80px; gap: 10px; margin: 0 6px; font-size: 13px } .weapon > :last-child { text-align: right }
-.odds { display: grid; grid-template-columns: 90px 70px minmax(0, 1fr) 44px; gap: 10px; align-items: center; margin: 2px 6px; font-size: 13px } .odds > :last-child { text-align: right }
-.card h4 { font-size: 13px; font-weight: 600; color: var(--dim); margin: 10px 6px 4px } .wait { margin: 0 6px; font-size: 14px }
-.card.ready { border-color: var(--go); background: var(--gobg) } .card h3 span { font-size: 13px }
-.card h3 { font-size: 15px; font-weight: 600; margin: 0 6px 6px }
-.card p { margin: 0 6px 8px; color: var(--dim) } .card p:empty { display: none }
-.stage { margin: 0 6px 8px } .stage details { margin-left: 14px; font-size: 14px; overflow-wrap: anywhere } .stage summary { cursor: pointer } .stage details[open] { padding-bottom: 6px } .stage details > :not(summary) { margin-left: 14px }
-.scripts { columns: 270px; column-gap: 16px } .scripts .entry { overflow-wrap: anywhere }
-.table { height: 100%; display: grid; grid-template-columns: minmax(200px, 1fr) minmax(0, 2fr); gap: 16px }
-.table > div { overflow: auto; min-height: 0 }
-.entry { display: flex; justify-content: space-between; gap: 10px; width: 100%; text-align: left; border: 0; border-radius: 5px; background: none; padding: 2px 7px; font-size: 14px }
-.entry:hover { background: var(--line) } .entry.on { background: var(--gobg) } .entry.changed span:first-child::after { content: " •"; color: var(--change) }
-.set { padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 13px } .set div { display: flex; justify-content: space-between; gap: 10px } .set code { overflow-wrap: anywhere }
-
-dialog { width: min(900px, 90vw); height: 84vh; border: 1px solid var(--line); border-radius: 10px; background: var(--pane); color: inherit; padding: 0 }
-dialog[open] { display: flex; flex-direction: column }
-dialog .bar { display: flex; gap: 8px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line) } dialog .bar b { margin-right: auto; overflow-wrap: anywhere }
-#reading { overflow: auto; flex: 1; padding: 0 16px 16px }
-dialog.sides { width: min(1700px, 96vw) } dialog.sides.narrow { width: min(1100px, 96vw) }
-.sides #reading { min-height: 0; overflow: hidden; display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); padding: 0 }
-.sides.narrow #reading { grid-template-columns: minmax(0, 1fr) } .narrow .segments { display: none }
-.side { overflow: auto; padding: 0 16px 16px } .side + .side { border-left: 1px solid var(--line) }
-.source { font: 13.5px/1.5 ui-monospace, "DejaVu Sans Mono", monospace }
-.line { display: grid; grid-template-columns: 40px minmax(0, 1fr); overflow-wrap: anywhere } .line > div { white-space: pre-wrap; padding-left: 20px; text-indent: -20px }
-.is-text > div { padding-left: 36px } .is-remark { color: var(--dim) } .is-label > div { color: var(--link); font-weight: 600 }
-.line.now { background: var(--gobg) } .source .asked { box-shadow: inset 3px 0 var(--change) }
-.source .mine a { text-decoration: underline; text-underline-offset: 3px } .offset { color: var(--dim); padding-left: 6px } .offset:hover { color: var(--link) }
-#edit { width: min(460px, 90vw); height: fit-content; max-height: 80vh } #edit form { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; min-height: 0 }
-#edit input { font: inherit; padding: 5px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit } #names { overflow: auto } #names:empty { display: none }
-.edit { color: inherit; border-radius: 4px } .edit:hover { background: var(--line) }
-dialog pre { margin: 0; font: 13.5px/1.5 ui-monospace, "DejaVu Sans Mono", monospace; white-space: pre-wrap }
-dialog pre > span { display: block } dialog mark { background: var(--gobg); color: inherit; display: block } dialog .asked { box-shadow: inset 3px 0 var(--change); margin-left: -10px; padding-left: 10px }
-.mention { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 16px; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; padding: 3px 6px }
-.mention:hover { background: var(--line) } .mention > * { overflow-wrap: anywhere }
-</style>
-
-<header>
-  <button id="play" title="Space"></button>
-  <button data-do="last_scene" title="Shift+S">« Scene</button>
-  <button data-do="last_decision" title="Shift+D">« Decision</button>
-  <button data-do="caller" title="Shift+O">« Caller</button>
-  <button data-do="back" title="Left arrow">← Back</button>
-  <span id="position" class="dim"></span>
-  <button data-do="step" title="Right arrow">Step →</button>
-  <button data-do="leave" title="O">Out of group »</button>
-  <button data-do="next_decision" title="D">Decision »</button>
-  <button data-do="next_scene" title="S">Scene »</button>
-  <button data-do="now" title="End">Latest</button>
-  <input id="find" list="groups" placeholder="Read or run a script…" autocomplete="off">
-  <datalist id="groups"></datalist>
-  <button id="restart">Restart</button>
-</header>
-<nav id="nav"></nav>
-<main>
-  <div id="tabs" title="V goes back and forth between the script and the state">
-    <button data-tab="script">Script</button>
-    <button data-tab="changes">Changes</button>
-    <button data-tab="player">Player</button>
-    <button data-tab="battle">Battle</button>
-    <button data-tab="variables">Variables</button>
-    <button data-tab="tables">Tables</button>
-    <button data-tab="blueprints">Blueprints</button>
-    <button data-tab="quests">Quests</button>
-    <button data-tab="scripts">All scripts</button>
-    <button data-tab="gallery" title="Models, textures, and pictures of the game">Gallery</button>
-  </div>
-  <div id="top"></div>
-  <div id="body"></div>
-  <div id="state" hidden>
-    <div id="ask">
-      <select id="table" hidden></select>
-      <select id="kind" hidden></select>
-      <input id="search" placeholder="Search names…" autocomplete="off">
-      <label id="comparing">Compared with <select id="since">
-        <option value="step">before this step</option>
-        <option value="scene">the start of the scene</option>
-        <option value="start">the start of the game</option>
-        <option value="mark" disabled>the mark</option>
-      </select></label>
-      <button id="mark" title="Later moments can be compared with this one">Mark this moment</button>
-      <span id="compared" class="dim"></span>
-    </div>
-    <div id="found"></div>
-  </div>
-</main>
-<aside id="side"></aside>
-<dialog id="script">
-  <div class="bar"><button id="return" title="What was read before">←</button><b></b><button id="segments" title="The segments as they are, beside the program made from them"></button><button id="run">Run from here</button><button id="close">Close</button></div>
-  <div id="reading"></div>
-</dialog>
-
-<dialog id="edit">
-  <div class="bar"><b></b><button id="change">Change</button><button id="leave">Cancel</button></div>
-  <form method="dialog"><input id="number" autocomplete="off"><div id="hint" class="dim"></div><div id="names"></div></form>
-</dialog>
-
-<!-- player -->
-
-<script>
-const $ = id => document.getElementById(id);
-const link = (at, text) => at === null ? escape(text) : '<a data-go="' + at + '">' + escape(text) + '</a>';
-
-/* The longest time in milliseconds that the page stays behind while the game that runs in it does not wait for the player. */
-const LAG = 5000;
-
-let view, looked = null, busy = false, queued = null, rest = 0, seen = 0;
-let tab = 'script', lastTab = 'player', mark = null, asked = 0, scripts = [];
-const question = { find: '', table: 0, row: 0, column: null, kind: 0 };
-/* The kind that was picked last in each tab that has kinds. */
-const kinds = { blueprints: 0, quests: 0, gallery: 0 };
-/* The places whose conditions are shown. */
-const unfolded = new Set();
-
-/* Asks the game that runs in this page, or else the program that has sent the page. */
-async function request(path, question) {
-  const content = question && JSON.stringify(question);
-  if (window.game) return (await window.game).answer(path, content);
-  const reply = await fetch(path, content && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: content });
-  if (!reply.ok) throw new Error(await reply.text());
-  return reply.text();
-}
-
-/* While a request runs, only the latest of the ones that follow is kept. */
-async function send(action) {
-  if (busy) { queued = action; return }
-  busy = true;
-  const started = performance.now();
-  try {
-    view = JSON.parse(await request('/do', action));
-    await draw();
-  } catch (problem) {
-    $('position').textContent = 'No answer: ' + problem.message;
-  }
-  busy = false;
-  seen = performance.now();
-  rest = seen + 10 * (seen - started);
-  if (queued) { const next = queued; queued = null; send(next) }
-}
-
-/* The game goes on by itself, so only what has changed is replaced. */
-function put(element, html) {
-  if (element.shown === html) return;
-  element.innerHTML = element.shown = html;
-}
-
-/* The same for a list, in which every part is one element. */
-function putList(element, parts) {
-  const shown = element.parts ?? [];
-  const isNew = parts.map((part, number) => part !== shown[number]);
-  parts.forEach((part, number) => {
-    if (!isNew[number]) return;
-    const template = document.createElement('template');
-    template.innerHTML = part;
-    if (number < shown.length) element.children[number].replaceWith(template.content);
-    else element.append(template.content);
-  });
-  while (element.children.length > parts.length) element.lastElementChild.remove();
-  element.parts = parts;
-}
-
-const plural = (count, word) => count + ' ' + word + (count === 1 ? '' : 's');
-
-function drawRow(row) {
-  const indent = ' style="padding-left:' + (7 + row.depth * 12) + 'px"';
-  const button = (kind, at, text) => '<button class="row ' + kind + '"' + indent + ' data-go="' + at + '" title="' + escape(row.text) + '">' + text + '</button>';
-  switch (row.kind) {
-    case 'group': return '<div class="row group"' + indent + ' title="' + escape(row.text) + '">' + escape(row.text) + '</div>';
-    case 'call': return button('call', row.at, '▸ ' + escape(row.text) + ' <span class="dim">' + plural(row.steps, 'step') + '</span>');
-    case 'straight': return button('', row.at, plural(row.steps, 'step') + ' without a decision');
-    case 'loop': return '<div class="row"' + indent + '>loop, round ' + row.round + ' of ' + row.rounds + ': <a data-go="' + row.first + '">first</a>, <a data-go="' + row.last + '">last</a></div>';
-    case 'step': return button(row.at === view.position ? 'on' : '', row.at, (row.offset === null ? '' : '<i>+' + row.offset + '</i>') + escape(row.text));
-  }
-}
-
-/* What the source of the scripts says about variables, by name. */
-let notes = {};
-const noteOn = (name, usual = '') => escape(Object.hasOwn(notes, name) ? notes[name] : usual);
-const drawVariable = (id, name, kind = '') => '<a class="' + kind + '" data-uses="' + id + '" title="' + noteOn(name, 'Where scripts set and check it') + '">' + escape(name) + '</a>';
-
-function drawTerm(term) {
-  return '<b>' + (term.variable === null ? escape(term.name) : drawVariable(term.variable, term.name)) + '</b>' + (term.value === null ? '' : ' <span class="value">' + term.value + '</span>' + (term.text ? ' ' + escape(term.text) : ''));
-}
-
-function drawComparison(part) {
-  const outcome = part.holds === null ? '<span class="dim">not checked</span>' : part.holds ? '<span class="yes">yes</span>' : '<span class="bad">no</span>';
-  return '<div class="code">' + drawTerm(part.left) + ' ' + escape(part.relation) + ' ' + drawTerm(part.right) + ' ' + outcome + ' <span class="dim">' + part.join + '</span></div>' + (part.remedies ? drawRemedies(part.remedies) : '');
-}
-
-/* What could have made a comparison hold. */
-function drawRemedies({ places, more }) {
-  if (!places.length) return '';
-  return '<div class="remedies dim">could hold after ' + places.map(place => '<a data-read="' + place.group + '" data-at="' + place.offset + '" title="' + escape(place.text) + '">' + escape(place.name) + ' +' + place.offset + '</a>').join(', ')
-    + (more ? ' and ' + plural(more, 'other place') : '') + '</div>';
-}
-
-function drawEffect(effect) {
-  const checks = effect.checks ? ' <a data-uses="' + effect.variable + '">checked in ' + plural(effect.checks, 'place') + '</a>' : '';
-  return '<div><a class="code" data-read="' + effect.places[0].group + '" data-at="' + effect.places[0].offset + '">' + escape(effect.text) + '</a>' + (effect.is_certain ? '' : ' <span class="dim">if other checks allow it</span>') + checks + '</div>';
-}
-
-/* What only this option changes, before the next choice. */
-function drawConsequences(found) {
-  if (!found) return '';
-  const { changes, more, position, is_partial: isPartial } = found;
-  const story = position.length ? '<div class="dim">Story: ' + position.map(effect => '<code>' + escape(effect.text) + '</code>').join(', ') + '</div>' : '';
-  const rest = more ? '<div class="dim">and ' + plural(more, 'other change') + '</div>' : '';
-  const partial = isPartial ? '<div class="dim">There are too many ways onward to follow, so more may change.</div>' : '';
-  const all = changes.map(drawEffect).join('') + rest + story + partial;
-  return '<div class="after">' + (all || '<span class="dim">Changes nothing that the others do not</span>') + '</div>';
-}
-
-function drawWay(way) {
-  const tag = way.choice === null ? 'div' : 'button';
-  return '<' + tag + ' class="way ' + way.outcome + '"' + (way.choice === null ? '' : ' data-choose="' + way.choice + '"') + '><div>'
-    + (way.text ? (way.choice === null ? escape(way.text) : '<b>' + escape(way.text) + '</b>') : '') + way.comparisons.map(drawComparison).join('')
-    + (way.leads ? '<div class="dim">' + escape(way.leads) + '</div>' : '')
-    + '</div><div class="arrow">→</div><div>' + (way.place.title ? '<b>' + escape(way.place.title) + '</b>' : '')
-    + '<div class="code place">' + way.place.lines.map(escape).join('\n') + '</div></div></' + tag + '>' + drawConsequences(way.consequences);
-}
-
-function drawLine(line) {
-  switch (line.kind) {
-    case 'speaker': return '<div class="speaker">' + escape(line.text) + '</div>';
-    case 'text': return '<div class="text">' + escape(line.text) + '</div>';
-    case 'choose': return '<div class="speaker">The player chooses <code>' + escape(line.text) + '</code></div>';
-    case 'reply': return '<div class="reply' + (line.picked ? ' on' : '') + '">' + (line.picked ? '▸ ' : '') + escape(line.text) + '</div>';
-    case 'cutscene': return '<div class="cutscene">Cutscene <b>' + escape(line.text) + '</b> ' + line.id + '</div>';
-    case 'command': return '<div class="command"><code title="' + escape(helpOn(line.text) ?? '') + '">' + drawStatement(line.text, drawKnown) + '</code><code class="' + (line.change.startsWith('stays') ? 'dim' : 'value') + '">' + escape(line.change) + '</code></div>';
-  }
-}
-
-function drawLines() {
-  const { start, end } = view.page;
-  const lines = view.lines.map(drawLine);
-  if (start === end) return lines.join('');
-  return lines.slice(0, start).join('') + '<div class="onscreen">' + lines.slice(start, end).join('') + '</div>' + lines.slice(end).join('');
-}
-
-/* The state of the game. Only the latest answer counts. */
-async function ask() {
-  if (tab === 'script') return;
-  const number = ++asked;
-  if (tab === 'scripts') { put($('found'), drawScripts()); return }
-  if (tab === 'gallery') { drawGallery(); return }
-  const since = $('since').value === 'mark' ? { moment: mark } : $('since').value;
-  try {
-    const state = JSON.parse(await request('/state', { ...question, part: tab, since }));
-    if (number === asked) drawState(state);
-  } catch (problem) {
-    $('compared').textContent = 'No answer: ' + problem.message;
-  }
-}
-
-function drawWorth(worth) {
-  const number = worth.value === null ? '' : '<code class="value">' + worth.value + '</code>' + (worth.text ? ' ' : '');
-  return number + escape(worth.text) || '<span class="dim">none</span>';
-}
-
-/* A value that a click lets the reader change. */
-const drawEditable = (worth, target) => target ? '<a class="edit" data-edit="' + escape(JSON.stringify(target)) + '" title="Change it">' + drawWorth(worth) + '</a>' : drawWorth(worth);
-
-/* The name of a fact, with the notes on what it mentions. */
-const drawFactName = text => escape(text).replace(/\b[A-Za-z_]\w*/g, name => Object.hasOwn(notes, name) ? drawKnown(name) : name);
-
-function drawFact(fact, name = drawFactName(fact.name), rest = '', kind = '') {
-  const was = fact.was ? '<s>' + drawWorth(fact.was) + '</s> → ' : '';
-  return '<div class="fact ' + kind + (fact.was ? ' changed' : '') + '"><span>' + name + '</span><span>' + was + drawEditable(fact.now, fact.target) + '</span>' + rest + '</div>';
-}
-
-const drawMore = (shown, total) => total > shown ? '<p class="dim">' + (total - shown) + ' more. A search narrows them down.</p>' : '';
-const drawNone = text => '<p class="dim">' + text + '</p>';
-
-function drawTable(state) {
-  put($('table'), state.tables.map((name, number) => '<option value="' + number + '"' + (number === state.table ? ' selected' : '') + '>' + name + '</option>').join(''));
-  const head = state.column === null ? 'Rows' : 'Rows, with ' + escape(state.column) + ' <a data-column="">hide</a>';
-  const rows = state.rows.map(entry => '<button class="entry' + (entry.row === state.row ? ' on' : '') + (entry.changed ? ' changed' : '')
-    + '" data-row="' + entry.row + '"><span><span class="dim">' + entry.row + '</span> ' + escape(entry.name) + '</span>' + (entry.value ? '<span>' + drawWorth(entry.value) + '</span>' : '') + '</button>').join('');
-  const cells = state.cells.map(cell => drawFact(cell, '<a data-column="' + cell.column + '" title="' + noteOn(cell.name, 'Show this column for every row') + '">' + escape(cell.name) + '</a>')).join('');
-  return '<div class="table"><div><h2>' + head + '</h2>' + rows + '</div><div><h2>' + escape(state.title) + '</h2>' + cells + '</div></div>';
-}
-
-function drawNeed(need) {
-  const mark = need.holds === null ? '' : need.holds ? ' <span class="yes">yes</span>' : ' <span class="bad">not now</span>';
-  return '<div><code>' + escape(need.text) + '</code>' + mark + '</div>';
-}
-
-/* A place in the scripts, with what it takes to get there. */
-const drawPlace = (place, before) => '<div class="after"><div>' + before + '<a data-read="' + place.group + '" data-at="' + place.offset + '">' + escape(place.name) + ' +' + place.offset + '</a></div>' + drawConditions(place) + '</div>';
-
-const drawConditions = place => place.needs.map(drawNeed).join('') + (place.is_reached ? '' : '<div class="dim">Its script does not lead here from its start, so there may be more to it</div>') + (place.callers > 1 ? '<div class="dim">' + plural(place.callers, 'place') + ' lead there</div>' : '');
-
-const drawKinds = state => put($('kind'), state.kinds.map((name, number) => '<option value="' + number + '"' + (number === state.kind ? ' selected' : '') + '>' + name + '</option>').join(''));
-
-function drawBlueprint(blueprint) {
-  const hold = ['', ' <span class="value">in stock</span>', ' <span class="yes">owned</span>'][blueprint.hold] ?? '';
-  const ways = blueprint.ways.map(way => drawPlace(way, (way.is_sold ? 'Sold' : 'Given') + ' in ')).join('');
-  return '<div class="card"><h3>' + escape(blueprint.name) + ' <span class="dim">' + blueprint.row + '</span>' + hold + '</h3>' + (ways || drawNone('No script gives or sells it.')) + '</div>';
-}
-
-function drawBlueprints(state) {
-  drawKinds(state);
-  return state.blueprints.length ? '<div class="cards">' + state.blueprints.map(drawBlueprint).join('') + '</div>' : drawNone('Nothing has such a name.');
-}
-
-/* Like drawPlace, but the conditions are folded. Places stay open while the game goes on. */
-function drawFolded(place) {
-  const key = place.group + '+' + place.offset, missing = place.needs.filter(need => need.holds === false).length;
-  const unknown = place.needs.filter(need => need.holds === null && !need.is_choice).length;
-  const mark = missing ? '<span class="bad">' + plural(missing, 'condition') + ' not met now</span>' 
-    : unknown ? '<span class="dim">' + plural(unknown, 'condition') + ' not known</span>' : '<span class="yes">conditions met</span>';
-  return '<details data-place="' + key + '"' + (unfolded.has(key) ? ' open' : '') + '><summary><a data-read="' + place.group + '" data-at="' + place.offset + '">' + escape(place.name) + ' +' + place.offset + '</a> ' + mark + '</summary>' + drawConditions(place) + '</details>';
-}
-
-function drawQuest(quest) {
-  const stages = quest.stages.map(stage => '<div class="stage"><div>' + (stage.is_alternative ? '<span class="dim">or</span> ' : '') + escape(stage.text) + (stage.is_done ? ' <span class="yes">done</span>' : '') + '</div>'
-    + stage.places.map(drawFolded).join('') + '</div>').join('');
-  const standing = { blocked: '', ready: ' <span class="yes">conditions met</span>', done: ' <span class="yes">✓ done</span>' }[quest.standing];
-  return '<div class="card ' + quest.standing + '"><h3>' + escape(quest.title) + standing + '</h3><p>' + escape(quest.summary) + '</p>' + stages + '</div>';
-}
-
-function drawQuests(state) {
-  drawKinds(state);
-  return state.quests.length ? '<div class="cards">' + state.quests.map(drawQuest).join('') + '</div>' : drawNone('No quest mentions that.');
-}
-
-/* All script groups by their kind, which is the first part of their name. */
-function drawScripts() {
-  const words = question.find.toLowerCase().split(/\s+/), kinds = new Map();
-  for (const { id, name } of scripts) {
-    const number = '0x' + id.toString(16);
-    if (!words.every(word => (number + ' ' + name.toLowerCase()).includes(word))) continue;
-    const [kind, ...rest] = name.split(' / ');
-    const title = rest.length ? kind : 'Other';
-    if (!kinds.has(title)) kinds.set(title, []);
-    kinds.get(title).push({ id, number, name: rest.join(' / ') || name });
-  }
-  const byName = (one, other) => one.localeCompare(other, 'en', { numeric: true });
-  const isOther = title => title === 'Other';
-  const sorted = [...kinds].sort(([one], [other]) => isOther(one) - isOther(other) || byName(one, other));
-  return sorted.map(([title, entries]) => '<h2>' + escape(title) + ' · ' + entries.length + '</h2><div class="scripts">'
-    + entries.sort((one, other) => byName(one.name, other.name)).map(entry => '<button class="entry" data-read="' + entry.id + '"><span>' + escape(entry.name) + '</span><span class="dim">' + entry.number + '</span></button>').join('')
-    + '</div>').join('') || drawNone('No script has such a name.');
-}
-
-/* A bar for a number with an end. */
-function drawMeter({ fact, limit }) {
-  const full = limit > 0 ? Math.max(0, Math.min(100, fact.now.value / limit * 100)) : 0;
-  const was = fact.was ? '<s>' + drawWorth(fact.was) + '</s> → ' : '';
-  return '<div class="meter' + (fact.was ? ' changed' : '') + '"><div><span>' + escape(fact.name) + '</span><span>' + was + drawEditable(fact.now, fact.target) + ' <span class="dim">of ' + limit + '</span></span></div>'
-    + '<div class="track"><div style="width: ' + full + '%"></div></div></div>';
-}
-
-const drawWait = wait => '<div class="wait">' + escape(wait.text) + (wait.holds ? ' <span class="yes">yes</span>' : ' <span class="bad">not now</span>') + '</div>';
-
-const drawWeapon = weapon => '<div class="weapon"><span>' + escape(weapon.name) + '</span><span class="dim">strength ' + weapon.strength + ', range ' + weapon.range + '</span>'
-  + (weapon.reaches ? '<span class="yes">reaches</span>' : '<span class="dim">too far</span>') + '</div>';
-
-const drawOdds = odds => '<div class="odds"><span>' + odds.plan + '</span><span class="dim">weight ' + odds.weight + '</span>'
-  + (odds.obstacle ? '<span class="dim">' + odds.obstacle + '</span>' : '<div class="track"><div style="width: ' + odds.percent + '%"></div></div>') + '<span>' + odds.percent + '%</span></div>';
-
-const drawPart = (title, parts) => parts.length ? '<h4>' + title + '</h4>' + parts.join('') : '';
-
-function drawBattleCard(card) {
-  return '<div class="card' + (card.is_lost ? ' lost' : '') + '"><h3>' + escape(card.title) + ' <span class="dim">' + escape(card.subtitle) + '</span></h3>'
-    + card.meters.map(drawMeter).join('') + card.facts.map(fact => drawFact(fact)).join('') + drawPart('Weapons', card.weapons.map(drawWeapon))
-    + drawPart('The plan waits for', card.waits.map(drawWait)) + drawPart('If it made a plan now', card.odds.map(drawOdds)) + '</div>';
-}
-
-/* The battlefield from the side, with the player on the left. */
-function drawField({ length, fleets }) {
-  const part = way => Math.max(0, Math.min(100, way / length * 100));
-  const drawFleet = (fleet, side) => {
-    const [start, end] = side ? [part(fleet.place - fleet.radar), part(fleet.place)] : [part(fleet.place), part(fleet.place + fleet.radar)];
-    const top = side ? 42 : 18, colour = ' side' + side;
-    return '<div class="reach' + colour + '" title="Radar" style="top: ' + top + 'px; left: ' + start + '%; width: ' + (end - start) + '%"></div>'
-      + '<div class="at' + colour + '" title="' + (side ? 'The enemy' : 'The player') + '" style="top: ' + top + 'px; left: ' + part(fleet.place) + '%"></div>'
-      + (fleet.fighters === null ? '' : '<div class="at fighters' + colour + '" title="Fighters" style="top: ' + (top + 1) + 'px; left: ' + part(fleet.fighters) + '%"></div>')
-      + '<span class="' + colour + '" style="top: ' + (side ? 54 : 0) + 'px; ' + (side ? 'right: ' + (100 - part(fleet.place)) : 'left: ' + part(fleet.place)) + '%">' + (side ? 'Enemy' : 'Player') + '</span>';
-  };
-  return '<div class="field">' + fleets.map(drawFleet).join('') + '</div>';
-}
-
-function drawBattle(state) {
-  if (!state.field) return drawNone(escape(state.lead));
-  return '<p>' + escape(state.lead) + '</p>' + drawField(state.field) + state.facts.map(fact => drawFact(fact)).join('')
-    + '<div class="fleets">' + state.fleets.map(fleet => '<div><h2>' + escape(fleet.title) + '</h2>' + fleet.cards.map(drawBattleCard).join('') + '</div>').join('') + '</div>';
-}
-
-function drawState(state) {
-  $('compared').innerHTML = state.since.at === view.position ? '' : link(state.since.at, state.since.text);
-  const scroll = [...document.querySelectorAll('#found, .table > div')].map(part => part.scrollTop);
-  const facts = list => list.map(fact => drawFact(fact)).join('');
-  put($('found'), {
-    changes: () => state.groups.map(group => '<h2>' + escape(group.title) + '</h2>' + facts(group.facts) + drawMore(group.facts.length, group.total)).join('') || drawNone('Nothing changed.'),
-    player: () => '<div class="cards">' + state.cards.map(card => '<div class="card"><h3>' + escape(card.title) + ' <span class="dim">' + escape(card.subtitle) + '</span></h3>' + facts(card.facts) + '</div>').join('') + '</div>',
-    battle: () => drawBattle(state),
-    variables: () => state.variables.map(known => drawFact(known, '<code>' + drawVariable(known.id, known.name) + '</code>', '<span class="dim">' + known.kind + '</span><span>' + link(known.source.at, known.source.text) + '</span>', 'known')).join('')
-      + drawMore(state.variables.length, state.total) || drawNone('No variable has such a name.'),
-    tables: () => drawTable(state),
-    blueprints: () => drawBlueprints(state),
-    quests: () => drawQuests(state),
-  }[state.part]());
-  document.querySelectorAll('#found, .table > div').forEach((part, number) => part.scrollTop = scroll[number] || 0);
-}
-
-function show(name) {
-  if (name !== 'script') lastTab = name;
-  if (name !== tab) put($('found'), '');
-  tab = name;
-  $('top').hidden = $('body').hidden = tab !== 'script';
-  $('state').hidden = tab === 'script';
-  document.body.classList.toggle('state', tab !== 'script');
-  $('table').hidden = tab !== 'tables';
-  $('found').hidden = tab === 'gallery';
-  $('gallery').hidden = tab !== 'gallery';
-  $('kind').hidden = !Object.hasOwn(kinds, tab);
-  question.kind = kinds[tab] ?? 0;
-  $('comparing').hidden = $('mark').hidden = $('compared').hidden = tab === 'scripts' || Object.hasOwn(kinds, tab);
-  for (const button of document.querySelectorAll('[data-tab]')) button.classList.toggle('on', button.dataset.tab === tab);
-  ask();
-}
-
-function draw() {
-  let current = 0;
-  view.visits.forEach((visit, number) => { if (visit.at <= view.position) current = number });
-
-  putList($('nav'), ['<h2>How it got here</h2>', ...view.visits.flatMap((visit, number) => [
-    '<button class="visit' + (number === current ? ' on' : '') + '" data-go="' + visit.at + '"><span class="dim">' + (number + 1) + '</span><span>' + escape(visit.scene)
-    + '<small title="' + escape(visit.about) + '">' + escape(visit.about) + '</small></span></button>',
-    ...(number === current ? ['<div class="outline"></div>'] : [])])]);
-  putList(document.querySelector('.outline'), view.outline.map(drawRow));
-
-  const path = [escape(view.visits[current].scene), ...view.path.map(step => link(step.at, step.text))].join(' › ');
-  const asks = view.ways.some(way => way.choice !== null);
-  const replaces = asks && view.replaces ? '<p class="dim">Choosing differently here replaces the ' + plural(view.replaces, 'step') + ' that came after.</p>' : '';
-  put($('top'), '<div class="dim">' + path + '</div><h1>' + escape(view.title) + '<small>' + escape(view.subtitle)
-    + (view.group === null ? '' : ' · <a data-read="' + view.group + '">whole script</a>') + '</small></h1>'
-    + view.notices.map(text => '<div class="notice">' + escape(text) + '</div>').join('')
-    + view.edits.map(edit => '<div class="notice">Changed by hand before this step: <code>' + escape(edit.name) + '</code> ' + edit.was + ' → ' + edit.value
-      + ' <a data-undo="' + escape(JSON.stringify({ do: 'edit', target: edit.target, value: edit.was })) + '">undo</a></div>').join('')
-    + (view.ways.length ? '<h2>' + escape(view.heading) + '</h2>' : '')
-    + (view.lead ? '<p>' + escape(view.lead) + '</p>' : '') + view.ways.map(drawWay).join('') + replaces);
-
-  put($('body'), view.title === view.visits[current].scene ? '' : '<h2>What happens here</h2>' + (drawLines() || '<p class="dim">Nothing. It only decides where to go.</p>'));
-  put($('side'), '<h2>Values behind it</h2>' + (view.values.map(value =>
-    '<div class="set"><div><code>' + drawVariable(value.id, value.name) + '</code><span>' + drawEditable(value, { kind: 'variable', id: value.id }) + '</span></div>' + link(value.source.at, value.source.text) + '</div>').join('')
-    || '<p class="dim">No condition here.</p>'));
-  const isElsewhere = looked !== view.position;
-  if (isElsewhere) $('top').scrollTop = $('body').scrollTop = 0;
-  looked = view.position;
-  document.querySelector('.onscreen')?.scrollIntoView({ block: 'nearest' });
-
-  $('play').hidden = view.playback === 'unavailable';
-  $('play').textContent = view.playback === 'running' ? 'Pause' : 'Play';
-
-  const behind = view.now - view.position;
-  $('position').textContent = 'scene ' + (current + 1) + (behind ? ', ' + plural(behind, 'step') + ' back' : ', latest');
-  for (const name of ['back', 'last_decision', 'last_scene', 'caller']) document.querySelector('[data-do=' + name + ']').disabled = !view.position;
-  const waits = asks && !behind || !view.ways.length;
-  for (const name of ['step', 'leave', 'next_decision', 'next_scene']) document.querySelector('[data-do=' + name + ']').disabled = waits;
-  document.querySelector('[data-do=now]').disabled = !behind;
-
-  if (isElsewhere) (document.querySelector('.row.on') || document.querySelector('.visit.on'))?.scrollIntoView({ block: 'center' });
-  if (mark > view.now) { mark = null; $('since').value = 'step'; $('since').options[3].disabled = true }
-  return ask();
-}
-
-/* What is read in the dialog, and what was read before it. */
-let trail = [];
-
-const drawMentions = (title, mentions, drawText = text => drawStatement(text, drawKnown)) => mentions.length ? '<h2>' + title + ' · ' + mentions.length + '</h2>' + mentions.map(place =>
-  '<button class="mention" data-read="' + place.group + '" data-at="' + place.offset + '"><span>' + escape(place.name) + ' <span class="dim">+' + place.offset + '</span></span><code>' + drawText(place.text) + '</code></button>').join('') : '';
-
-/* A name in a script. Its notes are shown for it, and what is not a variable has the colour of a value. */
-const drawKnown = name => Object.hasOwn(notes, name) ? '<span class="name" title="' + noteOn(name) + '">' + name + '</span>' : name.includes('_') ? name : paint('worth', name);
-
-/* The same with links to where the variables of a script are used. */
-const drawLinked = variables => name => Object.hasOwn(variables, name) ? drawVariable(variables[name], name, 'name') : drawKnown(name);
-
-const drawSegment = (offset, text) => '<a class="offset" data-segment="' + offset + '" title="Show this segment on both sides">' + text + '</a>';
-
-/* A comment, with links to the segments that it names: 0x26c +22. */
-const drawNote = text => escape(text).replace(/\b0x([0-9a-f]{3}) ?\+(\d+)\b/g, (written, group, offset) =>
-  '<a data-read="' + parseInt(group, 16) + '" data-at="' + offset + '">' + written + '</a>');
-
-/* What a line of a script says, by its kind. */
-function drawSource({ kind, text, group, target }, drawName) {
-  if (kind === 'text') return drawSaid(text, drawName);
-  if (kind === 'comment') return '<span class="mine">' + drawNote(text) + '</span>';
-  if (kind === 'speaker') return paint('speaker', text);
-  if (kind === 'remark' || kind === 'label') return escape(text);
-  if (group === null && target === null) return drawStatement(text, drawName);
-
-  const [flow, place] = splitFlow(text);
-  const goal = group === null ? 'data-segment="' + target + '"' : 'data-read="' + group + '"';
-  return paint('flow', flow) + ' <a ' + goal + '>' + escape(place.trim()) + '</a>';
-}
-
-function drawSourceLine(script, line, group) {
-  const isNow = view.group === group && view.offset === line.offset && line.offset !== null;
-  const help = line.kind === 'flow' || line.kind === 'command' ? helpOn(line.text) : undefined;
-  return '<div class="line is-' + line.kind + (isNow ? ' now' : '') + '"' + (line.offset === null ? '' : ' data-part="' + line.offset + '"') + '><span>' + (line.is_start ? drawSegment(line.offset, '+' + line.offset) : '')
-    + '</span><div style="margin-left:' + line.depth * 20 + 'px"' + (help ? ' title="' + escape(help) + '"' : '') + '>' + drawSource(line, drawLinked(script.variables)) + (line.note ? ' <span class="dim">' + escape(line.note) + '</span>' : '') + '</div></div>';
-}
-
-/* A line of a listing. What the player sees is indented further, and the place to go on at follows an arrow. */
-function drawListed(line, drawName) {
-  const indentation = line.match(/^ */)[0], text = line.slice(indentation.length);
-  if (indentation.length > 4) return indentation + drawSaid(text, drawName);
-  if (/^(?!choose ).*:$/.test(text)) return indentation + paint('speaker', text);
-  return indentation + text.split(/(?<=-> )/).map(part => drawStatement(part, drawName)).join('');
-}
-
-function drawListing(script, group) {
-  const [, ...rest] = script.listing.trimEnd().split('\n');
-  const drawName = drawLinked(script.variables);
-  return rest.join('\n').split(/\n(?=\+)/).map((part, offset) => {
-    const tag = view.group === group && view.offset === offset ? 'mark' : 'span';
-    const [first, ...lines] = part.split('\n');
-    return '<' + tag + ' data-part="' + offset + '">' + drawSegment(offset, first) + '\n' + lines.map(line => drawListed(line, drawName)).join('\n') + '</' + tag + '>';
-  }).join('');
-}
-
-/* Marks a segment in the source and in the listing beside it, and scrolls to it in both. */
-function point(offset) {
-  for (const part of document.querySelectorAll('#reading .asked')) part.classList.remove('asked');
-  for (const side of document.querySelectorAll('#reading .side')) {
-    const parts = side.querySelectorAll('[data-part="' + offset + '"]');
-    parts.forEach(part => part.classList.add('asked'));
-    parts[0]?.scrollIntoView({ block: 'start' });
-  }
-}
-
-/* Shows the last entry of the trail: a script, or where a variable is used. */
-async function open() {
-  const { group, at, variable } = trail.at(-1);
-  const isScript = variable === undefined;
-  const found = JSON.parse(await request(isScript ? '/group/' + group : '/variable/' + variable));
-  const dialog = $('script');
-  dialog.querySelector('b').textContent = isScript ? found.title : found.name;
-  $('run').hidden = $('segments').hidden = !isScript;
-  dialog.classList.toggle('sides', isScript);
-  $('return').hidden = trail.length < 2;
-  $('reading').innerHTML = isScript
-    ? '<div class="side">' + drawMentions('Called from', found.callers, escape) + '<h2>Script ' + group + '</h2><div class="source">' + found.source.map(line => drawSourceLine(found, line, group)).join('') + '</div></div>'
-      + '<div class="side segments"><h2>Segments</h2><pre>' + drawListing(found, group) + '</pre></div>'
-    : (Object.hasOwn(notes, found.name) ? '<p class="note">' + noteOn(found.name) + '</p>' : '') + drawMentions('Set by', found.writes) + drawMentions('Checked by', found.tests) + drawMentions('Used by', found.reads)
-      || drawNone('No script uses it.');
-  $('reading').scrollTop = 0;
-  if (!dialog.open) dialog.showModal();
-  const place = at ?? (isScript && view.group === group ? view.offset : null);
-  if (place !== null) point(place);
-  if (at === null) document.querySelectorAll('#reading .asked').forEach(part => part.classList.remove('asked'));
-}
-
-/* The listing can be hidden, which leaves more room for the source. */
-const drawSides = () => { $('segments').textContent = $('script').classList.contains('narrow') ? 'Show segments' : 'Hide segments' };
-$('script').classList.toggle('narrow', localStorage.segments === 'no');
-drawSides();
-
-function look(entry) {
-  trail = $('script').open ? [...trail, entry] : [entry];
-  open();
-}
-
-/* The number that is being changed. */
-let editing;
-
-/* Asks for a new value of a number in the game. */
-async function change(target) {
-  editing = { target, ...JSON.parse(await request('/target', target)) };
-  const { name, value, range, is_overwritten: isOverwritten, replaces } = editing;
-  $('edit').querySelector('b').textContent = name;
-  $('number').value = value;
-  $('hint').innerHTML = 'From ' + range[0] + ' to ' + range[1] + (editing.names.length ? ', or a name' : '') + '.'
-    + (isOverwritten ? '<br>This step sets it as well, after your change. To keep your number, step onward first.' : '')
-    + (replaces ? '<br>This replaces the ' + plural(replaces, 'step') + ' that came after.' : '');
-  drawValues('');
-  $('edit').showModal();
-  $('number').select();
-}
-
-/* The values whose name or number contains what is typed. */
-const namedValues = text => editing.names.filter(([value, name]) => String(value) === text || name.toLowerCase().includes(text.toLowerCase()));
-
-function drawValues(text) {
-  $('names').innerHTML = namedValues(text).map(([value, name]) => '<button type="button" class="entry' + (value === editing.value ? ' on' : '') + '" data-value="' + value + '"><span>' + escape(name) + '</span><span class="dim">' + value + '</span></button>').join('');
-}
-
-function give(value) {
-  $('edit').close();
-  send({ do: 'edit', target: editing.target, value });
-}
-
-/* Takes what is typed: a number that fits, or else the first name that contains it. */
-function accept() {
-  const text = $('number').value.trim(), [low, high] = editing.range;
-  const value = /^-?\d+$/.test(text) ? +text : text && namedValues(text)[0]?.[0];
-  if (typeof value === 'number' && value >= low && value <= high) give(value);
-  else $('number').select();
-}
-
-$('number').oninput = event => drawValues(event.target.value.trim());
-$('names').onclick = event => { const entry = event.target.closest('[data-value]'); if (entry) give(+entry.dataset.value) };
-$('edit').querySelector('form').onsubmit = event => { event.preventDefault(); accept() };
-$('change').onclick = accept;
-$('leave').onclick = () => $('edit').close();
-$('edit').onclose = () => document.activeElement?.blur();
-
-addEventListener('click', event => {
-  const target = event.target.closest('[data-do], [data-go], [data-choose], [data-read], [data-tab], [data-row], [data-column], [data-uses], [data-segment], [data-edit], [data-undo]');
-  if (!target) return;
-  const { do: action, go, choose, read: group, at, tab: name, row, column, uses, segment, edit, undo } = target.dataset;
-  if (segment) point(segment);
-  else if (edit) change(JSON.parse(edit));
-  else if (undo) send(JSON.parse(undo));
-  else if (name) { target.blur(); show(name) }
-  else if (row) { question.row = +row; ask() }
-  else if (column !== undefined) { question.column = column === '' ? null : +column; ask() }
-  else if (uses) look({ variable: +uses })
-  else if (action) send({ do: action });
-  else if (go) send({ do: 'go', to: +go });
-  else if (choose) send({ do: 'choose', choice: +choose });
-  else if (group) { event.preventDefault(); look({ group: +group, at: at === undefined ? null : +at }) }
-});
-
-addEventListener('toggle', event => {
-  const key = event.target.dataset?.place;
-  if (key) unfolded[event.target.open ? 'add' : 'delete'](key);
-}, true);
-
-addEventListener('keydown', event => {
-  if (event.target.matches('input, select') || document.querySelector('dialog[open]') || event.ctrlKey || event.metaKey || event.altKey) return;
-  if (event.key === ' ' && view.playback !== 'unavailable') { event.preventDefault(); play(); return }
-  if (event.key === 'v') { show(tab === 'script' ? lastTab : 'script'); return }
-  // Nothing here shows what the game does.
-  if (tab === 'gallery') return;
-  const action = { ArrowRight: 'step', ArrowLeft: 'back', d: 'next_decision', D: 'last_decision', s: 'next_scene', S: 'last_scene', o: 'leave', O: 'caller', End: 'now' }[event.key];
-  if (action) { event.preventDefault(); document.querySelector('[data-do=' + action + ']').click(); return }
-  const way = view.ways[event.key - 1];
-  if (way && way.choice !== null) send({ do: 'choose', choice: way.choice });
-});
-
-const play = () => send({ do: view.playback === 'running' ? 'pause' : 'play' });
-$('play').onclick = event => { event.target.blur(); play() };
-
-$('find').onchange = event => {
-  const id = parseInt(event.target.value);
-  if (!isNaN(id)) look({ group: id, at: null });
-  event.target.value = '';
-  event.target.blur();
-};
-$('search').oninput = event => { question.find = event.target.value; ask() };
-$('since').onchange = event => { event.target.blur(); ask() };
-$('table').onchange = event => { Object.assign(question, { table: +event.target.value, row: 0, column: null }); event.target.blur(); ask() };
-$('kind').onchange = event => { question.kind = kinds[tab] = +event.target.value; event.target.blur(); ask() };
-$('mark').onclick = event => {
-  mark = view.position;
-  $('since').options[3].disabled = false;
-  $('since').value = 'mark';
-  event.target.blur();
-  ask();
-};
-$('run').onclick = () => { const { group } = trail.at(-1); $('script').close(); send({ do: 'run', group }) };
-$('return').onclick = () => { trail.pop(); open() };
-$('segments').onclick = () => {
-  localStorage.segments = $('script').classList.toggle('narrow') ? 'no' : 'yes';
-  drawSides();
-};
-$('close').onclick = () => $('script').close();
-$('script').onclose = () => document.activeElement?.blur();
-$('restart').onclick = () => { if (confirm('Start the game again? This clears the history.')) send({ do: 'restart' }) };
-
-request('/notes').then(JSON.parse).then(found => { notes = found });
-request('/groups').then(JSON.parse).then(groups => {
-  scripts = groups;
-  $('groups').innerHTML = groups.map(group => '<option value="0x' + group.id.toString(16) + ' ' + escape(group.name) + '"></option>').join('');
-  if (tab === 'scripts') ask();
-});
-send({ do: 'look' });
-
-/* Looks again whenever something is new, but not all the time where that takes long.
-   A game in this page cannot draw meanwhile, so then this happens where nothing on its screens moves. */
-setInterval(async () => {
-  const isUnseen = document.hidden || document.body.classList.contains('alone');
-  if (busy || !view || isUnseen || performance.now() < rest) return;
-  try {
-    const { revision, is_waiting: isWaiting } = JSON.parse(await request('/progress'));
-    if (revision === view.revision || busy) return;
-    const disturbs = window.game && view.playback === 'running' && !isWaiting;
-    if (!disturbs || performance.now() > seen + LAG) send({ do: 'look' });
-  } catch { }
-}, 250);
-</script>
+    <meta charset="utf-8" />
+    <title>Perihelion</title>
+    <link rel="icon" href="data:," />
+    <!-- highlighting -->
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            height: 100vh;
+            display: grid;
+            grid-template: auto minmax(0, 1fr) / 320px minmax(0, 1fr) 300px;
+            font:
+                15px/1.45 system-ui,
+                sans-serif;
+            background: var(--bg);
+            color: var(--ink);
+        }
+
+        h1 {
+            font-size: 22px;
+            font-weight: 600;
+            margin: 2px 0 0;
+        }
+
+        h1 small {
+            display: block;
+            font-size: 13px;
+            font-weight: 400;
+            color: var(--dim);
+        }
+
+        h2 {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--dim);
+            margin: 14px 0 8px;
+        }
+
+        button {
+            font: inherit;
+            font-size: 14px;
+            color: inherit;
+            background: var(--bg);
+            border: 1px solid var(--line);
+            border-radius: 6px;
+            padding: 4px 11px;
+            cursor: pointer;
+        }
+
+        button:hover:enabled {
+            border-color: var(--dim);
+        }
+
+        button:disabled {
+            opacity: 0.4;
+            cursor: default;
+        }
+
+        a {
+            color: var(--link);
+            cursor: pointer;
+        }
+
+        .dim {
+            color: var(--dim);
+        }
+
+        .yes {
+            color: var(--go);
+        }
+
+        .bad {
+            color: var(--no);
+        }
+
+        .value {
+            color: var(--change);
+        }
+
+        .note {
+            white-space: pre-line;
+        }
+
+        header {
+            grid-column: 1 / -1;
+            display: flex;
+            gap: 6px;
+            align-items: center;
+            padding: 9px 16px;
+            border-bottom: 1px solid var(--line);
+            background: var(--pane);
+        }
+
+        header button {
+            white-space: nowrap;
+        }
+
+        header #position {
+            margin: 0 6px;
+            min-width: 150px;
+            text-align: center;
+            font-size: 13px;
+        }
+
+        header input {
+            font: inherit;
+            font-size: 14px;
+            width: 260px;
+            min-width: 60px;
+            margin-left: auto;
+            padding: 4px 9px;
+            border: 1px solid var(--line);
+            border-radius: 6px;
+            background: var(--bg);
+            color: inherit;
+        }
+
+        nav,
+        aside {
+            overflow: auto;
+            padding: 0 14px 20px;
+        }
+
+        nav {
+            border-right: 1px solid var(--line);
+        }
+
+        aside {
+            border-left: 1px solid var(--line);
+        }
+
+        .visit {
+            display: grid;
+            grid-template-columns: 28px 1fr;
+            width: 100%;
+            text-align: left;
+            border: 0;
+            background: none;
+            padding: 5px 6px;
+        }
+
+        .visit:hover {
+            background: var(--line);
+        }
+
+        .visit.on {
+            background: var(--pane);
+        }
+
+        .visit small,
+        .row {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .visit small {
+            display: block;
+            color: var(--dim);
+            font-size: 13px;
+        }
+
+        .outline {
+            margin: 2px 0 8px 18px;
+            border-left: 1px solid var(--line);
+        }
+
+        .row {
+            display: block;
+            width: 100%;
+            text-align: left;
+            border: 0;
+            background: none;
+            border-radius: 5px;
+            padding: 2px 7px;
+            font-size: 13px;
+            color: var(--dim);
+        }
+
+        button.row:hover {
+            background: var(--line);
+        }
+
+        .row.on {
+            background: var(--gobg);
+            color: var(--ink);
+        }
+
+        .row.group {
+            font-weight: 600;
+            color: var(--ink);
+            margin-top: 5px;
+        }
+
+        .row.call {
+            color: var(--link);
+        }
+
+        .row i {
+            font-style: normal;
+            color: var(--ink);
+            display: inline-block;
+            min-width: 34px;
+        }
+
+        main {
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+        }
+
+        #top {
+            flex: none;
+            max-height: 62vh;
+            overflow: auto;
+            padding: 12px 20px 8px;
+            border-bottom: 1px solid var(--line);
+        }
+
+        #body {
+            flex: 1;
+            overflow: auto;
+            padding: 0 20px 30px;
+        }
+
+        .way {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 26px minmax(0, 1fr);
+            align-items: center;
+            width: 100%;
+            text-align: left;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            background: var(--pane);
+            padding: 7px 14px;
+            margin: 0 0 6px;
+            font-size: 15px;
+        }
+
+        .way.taken {
+            border: 2px solid var(--go);
+            background: var(--gobg);
+        }
+
+        .way.not_taken {
+            opacity: 0.65;
+        }
+
+        button.way.not_taken:hover {
+            opacity: 1;
+        }
+
+        .way .arrow {
+            text-align: center;
+            color: var(--dim);
+        }
+
+        .way.taken .arrow {
+            color: var(--go);
+            font-weight: 700;
+        }
+
+        .way b {
+            font-weight: 600;
+        }
+
+        .way .code {
+            overflow-wrap: anywhere;
+        }
+
+        .place {
+            color: var(--dim);
+            white-space: pre-wrap;
+        }
+
+        .after {
+            margin: -2px 0 10px 14px;
+            padding: 2px 0 2px 12px;
+            border-left: 2px solid var(--line);
+            font-size: 14px;
+        }
+
+        .after > * {
+            overflow-wrap: anywhere;
+        }
+
+        .after .code {
+            color: inherit;
+        }
+
+        .remedies {
+            font-size: 13px;
+            margin: 0 0 4px 12px;
+        }
+
+        .notice {
+            border: 1px dashed var(--change);
+            border-radius: 6px;
+            color: var(--change);
+            padding: 6px 12px;
+            margin: 10px 0 0;
+            font-size: 14px;
+        }
+
+        .speaker {
+            font-weight: 600;
+            margin-top: 10px;
+        }
+
+        .text,
+        .reply {
+            margin-left: 16px;
+            white-space: pre-wrap;
+        }
+
+        .reply.on {
+            color: var(--go);
+            font-weight: 600;
+        }
+
+        .cutscene {
+            margin: 12px 0 4px;
+            padding: 3px 0;
+            border-bottom: 1px solid var(--line);
+            color: var(--dim);
+        }
+
+        .cutscene b {
+            color: var(--ink);
+            font-weight: 600;
+        }
+
+        .onscreen {
+            margin: 0 -10px;
+            padding: 0 10px;
+            box-shadow: inset 3px 0 var(--go);
+            background: var(--gobg);
+        }
+
+        .command {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            gap: 20px;
+        }
+
+        .command code {
+            overflow-wrap: anywhere;
+        }
+
+        #tabs {
+            flex: none;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0 4px;
+            padding: 8px 20px 0;
+            border-bottom: 1px solid var(--line);
+        }
+
+        #tabs button {
+            white-space: nowrap;
+            border: 0;
+            background: none;
+            border-bottom: 2px solid transparent;
+            border-radius: 0;
+            color: var(--dim);
+        }
+
+        #tabs button.on {
+            border-color: var(--go);
+            color: var(--ink);
+            font-weight: 600;
+        }
+
+        #state {
+            flex: 1;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+        }
+
+        #top[hidden],
+        #body[hidden],
+        #state[hidden],
+        #found[hidden],
+        #ask [hidden] {
+            display: none;
+        }
+
+        body.state {
+            grid-template-columns: 320px minmax(0, 1fr) 0;
+        }
+
+        body.state aside {
+            display: none;
+        }
+
+        #ask {
+            flex: none;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+            padding: 10px 20px;
+            font-size: 14px;
+        }
+
+        #ask input,
+        #ask select {
+            font: inherit;
+            padding: 4px 9px;
+            border: 1px solid var(--line);
+            border-radius: 6px;
+            background: var(--bg);
+            color: inherit;
+        }
+
+        #ask input {
+            width: 230px;
+        }
+
+        #found {
+            flex: 1;
+            min-height: 0;
+            overflow: auto;
+            padding: 0 20px 30px;
+        }
+
+        .fact {
+            display: grid;
+            grid-template-columns: minmax(150px, 2fr) minmax(0, 3fr);
+            gap: 4px 16px;
+            padding: 3px 6px;
+            border-bottom: 1px solid var(--line);
+            font-size: 14px;
+        }
+
+        .fact.changed {
+            background: var(--gobg);
+        }
+
+        .fact > * {
+            overflow-wrap: anywhere;
+        }
+
+        .fact s {
+            color: var(--dim);
+        }
+
+        .fact.known {
+            grid-template-columns: minmax(150px, 2fr) minmax(
+                    0,
+                    2fr
+                ) 90px minmax(0, 3fr);
+        }
+
+        .cards {
+            columns: 360px;
+            column-gap: 12px;
+        }
+
+        .card {
+            break-inside: avoid;
+            margin-bottom: 12px;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            background: var(--pane);
+            padding: 8px 10px;
+        }
+
+        .card .fact {
+            grid-template-columns: 120px minmax(0, 1fr);
+        }
+
+        .card .fact:last-child {
+            border: 0;
+        }
+
+        .field {
+            position: relative;
+            height: 74px;
+            margin: 8px 0 14px;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            background: var(--pane);
+        }
+
+        .field > * {
+            position: absolute;
+            white-space: nowrap;
+            font-size: 13px;
+        }
+
+        .field .reach {
+            height: 14px;
+            opacity: 0.18;
+            background: currentColor;
+        }
+
+        .field .at {
+            width: 10px;
+            height: 14px;
+            margin-left: -5px;
+            border-radius: 3px;
+            background: currentColor;
+        }
+
+        .field .fighters {
+            transform: scale(0.7) rotate(45deg);
+            width: 12px;
+            height: 12px;
+        }
+
+        .field .side0 {
+            color: var(--link);
+        }
+
+        .field .side1 {
+            color: var(--no);
+        }
+
+        .fleets {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(330px, 1fr));
+            gap: 0 16px;
+        }
+
+        .card.lost {
+            opacity: 0.6;
+        }
+
+        .meter {
+            margin: 0 6px 8px;
+            font-size: 14px;
+        }
+
+        .meter > div:first-child {
+            display: flex;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .meter.changed {
+            background: var(--gobg);
+        }
+
+        .meter s {
+            color: var(--dim);
+        }
+
+        .track {
+            height: 6px;
+            border-radius: 3px;
+            background: var(--line);
+            overflow: hidden;
+        }
+
+        .track div {
+            height: 100%;
+            background: var(--go);
+        }
+
+        .weapon {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto 80px;
+            gap: 10px;
+            margin: 0 6px;
+            font-size: 13px;
+        }
+
+        .weapon > :last-child {
+            text-align: right;
+        }
+
+        .odds {
+            display: grid;
+            grid-template-columns: 90px 70px minmax(0, 1fr) 44px;
+            gap: 10px;
+            align-items: center;
+            margin: 2px 6px;
+            font-size: 13px;
+        }
+
+        .odds > :last-child {
+            text-align: right;
+        }
+
+        .card h4 {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--dim);
+            margin: 10px 6px 4px;
+        }
+
+        .wait {
+            margin: 0 6px;
+            font-size: 14px;
+        }
+
+        .card.ready {
+            border-color: var(--go);
+            background: var(--gobg);
+        }
+
+        .card h3 span {
+            font-size: 13px;
+        }
+
+        .card h3 {
+            font-size: 15px;
+            font-weight: 600;
+            margin: 0 6px 6px;
+        }
+
+        .card p {
+            margin: 0 6px 8px;
+            color: var(--dim);
+        }
+
+        .card p:empty {
+            display: none;
+        }
+
+        .stage {
+            margin: 0 6px 8px;
+        }
+
+        .stage details {
+            margin-left: 14px;
+            font-size: 14px;
+            overflow-wrap: anywhere;
+        }
+
+        .stage summary {
+            cursor: pointer;
+        }
+
+        .stage details[open] {
+            padding-bottom: 6px;
+        }
+
+        .stage details > :not(summary) {
+            margin-left: 14px;
+        }
+
+        .scripts {
+            columns: 270px;
+            column-gap: 16px;
+        }
+
+        .scripts .entry {
+            overflow-wrap: anywhere;
+        }
+
+        .table {
+            height: 100%;
+            display: grid;
+            grid-template-columns: minmax(200px, 1fr) minmax(0, 2fr);
+            gap: 16px;
+        }
+
+        .table > div {
+            overflow: auto;
+            min-height: 0;
+        }
+
+        .entry {
+            display: flex;
+            justify-content: space-between;
+            gap: 10px;
+            width: 100%;
+            text-align: left;
+            border: 0;
+            border-radius: 5px;
+            background: none;
+            padding: 2px 7px;
+            font-size: 14px;
+        }
+
+        .entry:hover {
+            background: var(--line);
+        }
+
+        .entry.on {
+            background: var(--gobg);
+        }
+
+        .entry.changed span:first-child::after {
+            content: " •";
+            color: var(--change);
+        }
+
+        .set {
+            padding: 7px 0;
+            border-bottom: 1px solid var(--line);
+            font-size: 13px;
+        }
+
+        .set div {
+            display: flex;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .set code {
+            overflow-wrap: anywhere;
+        }
+
+        dialog {
+            width: min(900px, 90vw);
+            height: 84vh;
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            background: var(--pane);
+            color: inherit;
+            padding: 0;
+        }
+
+        dialog[open] {
+            display: flex;
+            flex-direction: column;
+        }
+
+        dialog .bar {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            padding: 10px 16px;
+            border-bottom: 1px solid var(--line);
+        }
+
+        dialog .bar b {
+            margin-right: auto;
+            overflow-wrap: anywhere;
+        }
+
+        #reading {
+            overflow: auto;
+            flex: 1;
+            padding: 0 16px 16px;
+        }
+
+        dialog.sides {
+            width: min(1700px, 96vw);
+        }
+
+        dialog.sides.narrow {
+            width: min(1100px, 96vw);
+        }
+
+        .sides #reading {
+            min-height: 0;
+            overflow: hidden;
+            display: grid;
+            grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+            padding: 0;
+        }
+
+        .sides.narrow #reading {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .narrow .segments {
+            display: none;
+        }
+
+        .side {
+            overflow: auto;
+            padding: 0 16px 16px;
+        }
+
+        .side + .side {
+            border-left: 1px solid var(--line);
+        }
+
+        .source {
+            font:
+                13.5px/1.5 ui-monospace,
+                "DejaVu Sans Mono",
+                monospace;
+        }
+
+        .line {
+            display: grid;
+            grid-template-columns: 40px minmax(0, 1fr);
+            overflow-wrap: anywhere;
+        }
+
+        .line > div {
+            white-space: pre-wrap;
+            padding-left: 20px;
+            text-indent: -20px;
+        }
+
+        .is-text > div {
+            padding-left: 36px;
+        }
+
+        .is-remark {
+            color: var(--dim);
+        }
+
+        .is-label > div {
+            color: var(--link);
+            font-weight: 600;
+        }
+
+        .line.now {
+            background: var(--gobg);
+        }
+
+        .source .asked {
+            box-shadow: inset 3px 0 var(--change);
+        }
+
+        .source .mine a {
+            text-decoration: underline;
+            text-underline-offset: 3px;
+        }
+
+        .offset {
+            color: var(--dim);
+            padding-left: 6px;
+        }
+
+        .offset:hover {
+            color: var(--link);
+        }
+
+        #edit {
+            width: min(460px, 90vw);
+            height: fit-content;
+            max-height: 80vh;
+        }
+
+        #edit form {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            padding: 12px 16px;
+            min-height: 0;
+        }
+
+        #edit input {
+            font: inherit;
+            padding: 5px 9px;
+            border: 1px solid var(--line);
+            border-radius: 6px;
+            background: var(--bg);
+            color: inherit;
+        }
+
+        #names {
+            overflow: auto;
+        }
+
+        #names:empty {
+            display: none;
+        }
+
+        .edit {
+            color: inherit;
+            border-radius: 4px;
+        }
+
+        .edit:hover {
+            background: var(--line);
+        }
+
+        dialog pre {
+            margin: 0;
+            font:
+                13.5px/1.5 ui-monospace,
+                "DejaVu Sans Mono",
+                monospace;
+            white-space: pre-wrap;
+        }
+
+        dialog pre > span {
+            display: block;
+        }
+
+        dialog mark {
+            background: var(--gobg);
+            color: inherit;
+            display: block;
+        }
+
+        dialog .asked {
+            box-shadow: inset 3px 0 var(--change);
+            margin-left: -10px;
+            padding-left: 10px;
+        }
+
+        .mention {
+            display: grid;
+            grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+            gap: 16px;
+            width: 100%;
+            text-align: left;
+            border: 0;
+            border-bottom: 1px solid var(--line);
+            border-radius: 0;
+            background: none;
+            padding: 3px 6px;
+        }
+
+        .mention:hover {
+            background: var(--line);
+        }
+
+        .mention > * {
+            overflow-wrap: anywhere;
+        }
+    </style>
+
+    <header>
+        <button id="play" title="Space"></button>
+        <button data-do="last_scene" title="Shift+S">« Scene</button>
+        <button data-do="last_decision" title="Shift+D">« Decision</button>
+        <button data-do="caller" title="Shift+O">« Caller</button>
+        <button data-do="back" title="Left arrow">← Back</button>
+        <span id="position" class="dim"></span>
+        <button data-do="step" title="Right arrow">Step →</button>
+        <button data-do="leave" title="O">Out of group »</button>
+        <button data-do="next_decision" title="D">Decision »</button>
+        <button data-do="next_scene" title="S">Scene »</button>
+        <button data-do="now" title="End">Latest</button>
+        <input
+            id="find"
+            list="groups"
+            placeholder="Read or run a script…"
+            autocomplete="off"
+        />
+        <datalist id="groups"></datalist>
+        <button id="restart">Restart</button>
+    </header>
+    <nav id="nav"></nav>
+    <main>
+        <div
+            id="tabs"
+            title="V goes back and forth between the script and the state"
+        >
+            <button data-tab="script">Script</button>
+            <button data-tab="changes">Changes</button>
+            <button data-tab="player">Player</button>
+            <button data-tab="battle">Battle</button>
+            <button data-tab="variables">Variables</button>
+            <button data-tab="tables">Tables</button>
+            <button data-tab="blueprints">Blueprints</button>
+            <button data-tab="quests">Quests</button>
+            <button data-tab="scripts">All scripts</button>
+            <button
+                data-tab="gallery"
+                title="Models, textures, and pictures of the game"
+            >
+                Gallery
+            </button>
+        </div>
+        <div id="top"></div>
+        <div id="body"></div>
+        <div id="state" hidden>
+            <div id="ask">
+                <select id="table" hidden></select>
+                <select id="kind" hidden></select>
+                <input
+                    id="search"
+                    placeholder="Search names…"
+                    autocomplete="off"
+                />
+                <label id="comparing"
+                    >Compared with
+                    <select id="since">
+                        <option value="step">before this step</option>
+                        <option value="scene">the start of the scene</option>
+                        <option value="start">the start of the game</option>
+                        <option value="mark" disabled>the mark</option>
+                    </select></label
+                >
+                <button
+                    id="mark"
+                    title="Later moments can be compared with this one"
+                >
+                    Mark this moment
+                </button>
+                <span id="compared" class="dim"></span>
+            </div>
+            <div id="found"></div>
+        </div>
+    </main>
+    <aside id="side"></aside>
+    <dialog id="script">
+        <div class="bar">
+            <button id="return" title="What was read before">←</button><b></b
+            ><button
+                id="segments"
+                title="The segments as they are, beside the program made from them"
+            ></button
+            ><button id="run">Run from here</button
+            ><button id="close">Close</button>
+        </div>
+        <div id="reading"></div>
+    </dialog>
+
+    <dialog id="edit">
+        <div class="bar">
+            <b></b><button id="change">Change</button
+            ><button id="leave">Cancel</button>
+        </div>
+        <form method="dialog">
+            <input id="number" autocomplete="off" />
+            <div id="hint" class="dim"></div>
+            <div id="names"></div>
+        </form>
+    </dialog>
+
+    <!-- player -->
+
+    <script>
+        const $ = (id) => document.getElementById(id);
+        const link = (at, text) =>
+            at === null
+                ? escape(text)
+                : '<a data-go="' + at + '">' + escape(text) + "</a>";
+
+        /* The longest time in milliseconds that the page stays behind while the game that runs in it does not wait for the player. */
+        const LAG = 5000;
+
+        let view,
+            looked = null,
+            busy = false,
+            queued = null,
+            rest = 0,
+            seen = 0;
+        let tab = "script",
+            lastTab = "player",
+            mark = null,
+            asked = 0,
+            scripts = [];
+        const question = { find: "", table: 0, row: 0, column: null, kind: 0 };
+        /* The kind that was picked last in each tab that has kinds. */
+        const kinds = { blueprints: 0, quests: 0, gallery: 0 };
+        /* The places whose conditions are shown. */
+        const unfolded = new Set();
+
+        /* Asks the game that runs in this page, or else the program that has sent the page. */
+        async function request(path, question) {
+            const content = question && JSON.stringify(question);
+            if (window.game) return (await window.game).answer(path, content);
+            const reply = await fetch(
+                path,
+                content && {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: content,
+                },
+            );
+            if (!reply.ok) throw new Error(await reply.text());
+            return reply.text();
+        }
+
+        /* While a request runs, only the latest of the ones that follow is kept. */
+        async function send(action) {
+            if (busy) {
+                queued = action;
+                return;
+            }
+            busy = true;
+            const started = performance.now();
+            try {
+                view = JSON.parse(await request("/do", action));
+                await draw();
+            } catch (problem) {
+                $("position").textContent = "No answer: " + problem.message;
+            }
+            busy = false;
+            seen = performance.now();
+            rest = seen + 10 * (seen - started);
+            if (queued) {
+                const next = queued;
+                queued = null;
+                send(next);
+            }
+        }
+
+        /* The game goes on by itself, so only what has changed is replaced. */
+        function put(element, html) {
+            if (element.shown === html) return;
+            element.innerHTML = element.shown = html;
+        }
+
+        /* The same for a list, in which every part is one element. */
+        function putList(element, parts) {
+            const shown = element.parts ?? [];
+            const isNew = parts.map((part, number) => part !== shown[number]);
+            parts.forEach((part, number) => {
+                if (!isNew[number]) return;
+                const template = document.createElement("template");
+                template.innerHTML = part;
+                if (number < shown.length)
+                    element.children[number].replaceWith(template.content);
+                else element.append(template.content);
+            });
+            while (element.children.length > parts.length)
+                element.lastElementChild.remove();
+            element.parts = parts;
+        }
+
+        const plural = (count, word) =>
+            count + " " + word + (count === 1 ? "" : "s");
+
+        function drawRow(row) {
+            const indent =
+                ' style="padding-left:' + (7 + row.depth * 12) + 'px"';
+            const button = (kind, at, text) =>
+                '<button class="row ' +
+                kind +
+                '"' +
+                indent +
+                ' data-go="' +
+                at +
+                '" title="' +
+                escape(row.text) +
+                '">' +
+                text +
+                "</button>";
+            switch (row.kind) {
+                case "group":
+                    return (
+                        '<div class="row group"' +
+                        indent +
+                        ' title="' +
+                        escape(row.text) +
+                        '">' +
+                        escape(row.text) +
+                        "</div>"
+                    );
+                case "call":
+                    return button(
+                        "call",
+                        row.at,
+                        "▸ " +
+                            escape(row.text) +
+                            ' <span class="dim">' +
+                            plural(row.steps, "step") +
+                            "</span>",
+                    );
+                case "straight":
+                    return button(
+                        "",
+                        row.at,
+                        plural(row.steps, "step") + " without a decision",
+                    );
+                case "loop":
+                    return (
+                        '<div class="row"' +
+                        indent +
+                        ">loop, round " +
+                        row.round +
+                        " of " +
+                        row.rounds +
+                        ': <a data-go="' +
+                        row.first +
+                        '">first</a>, <a data-go="' +
+                        row.last +
+                        '">last</a></div>'
+                    );
+                case "step":
+                    return button(
+                        row.at === view.position ? "on" : "",
+                        row.at,
+                        (row.offset === null
+                            ? ""
+                            : "<i>+" + row.offset + "</i>") + escape(row.text),
+                    );
+            }
+        }
+
+        /* What the source of the scripts says about variables, by name. */
+        let notes = {};
+        const noteOn = (name, usual = "") =>
+            escape(Object.hasOwn(notes, name) ? notes[name] : usual);
+        const drawVariable = (id, name, kind = "") =>
+            '<a class="' +
+            kind +
+            '" data-uses="' +
+            id +
+            '" title="' +
+            noteOn(name, "Where scripts set and check it") +
+            '">' +
+            escape(name) +
+            "</a>";
+
+        function drawTerm(term) {
+            return (
+                "<b>" +
+                (term.variable === null
+                    ? escape(term.name)
+                    : drawVariable(term.variable, term.name)) +
+                "</b>" +
+                (term.value === null
+                    ? ""
+                    : ' <span class="value">' +
+                      term.value +
+                      "</span>" +
+                      (term.text ? " " + escape(term.text) : ""))
+            );
+        }
+
+        function drawComparison(part) {
+            const outcome =
+                part.holds === null
+                    ? '<span class="dim">not checked</span>'
+                    : part.holds
+                      ? '<span class="yes">yes</span>'
+                      : '<span class="bad">no</span>';
+            return (
+                '<div class="code">' +
+                drawTerm(part.left) +
+                " " +
+                escape(part.relation) +
+                " " +
+                drawTerm(part.right) +
+                " " +
+                outcome +
+                ' <span class="dim">' +
+                part.join +
+                "</span></div>" +
+                (part.remedies ? drawRemedies(part.remedies) : "")
+            );
+        }
+
+        /* What could have made a comparison hold. */
+        function drawRemedies({ places, more }) {
+            if (!places.length) return "";
+            return (
+                '<div class="remedies dim">could hold after ' +
+                places
+                    .map(
+                        (place) =>
+                            '<a data-read="' +
+                            place.group +
+                            '" data-at="' +
+                            place.offset +
+                            '" title="' +
+                            escape(place.text) +
+                            '">' +
+                            escape(place.name) +
+                            " +" +
+                            place.offset +
+                            "</a>",
+                    )
+                    .join(", ") +
+                (more ? " and " + plural(more, "other place") : "") +
+                "</div>"
+            );
+        }
+
+        function drawEffect(effect) {
+            const checks = effect.checks
+                ? ' <a data-uses="' +
+                  effect.variable +
+                  '">checked in ' +
+                  plural(effect.checks, "place") +
+                  "</a>"
+                : "";
+            return (
+                '<div><a class="code" data-read="' +
+                effect.places[0].group +
+                '" data-at="' +
+                effect.places[0].offset +
+                '">' +
+                escape(effect.text) +
+                "</a>" +
+                (effect.is_certain
+                    ? ""
+                    : ' <span class="dim">if other checks allow it</span>') +
+                checks +
+                "</div>"
+            );
+        }
+
+        /* What only this option changes, before the next choice. */
+        function drawConsequences(found) {
+            if (!found) return "";
+            const { changes, more, position, is_partial: isPartial } = found;
+            const story = position.length
+                ? '<div class="dim">Story: ' +
+                  position
+                      .map(
+                          (effect) =>
+                              "<code>" + escape(effect.text) + "</code>",
+                      )
+                      .join(", ") +
+                  "</div>"
+                : "";
+            const rest = more
+                ? '<div class="dim">and ' +
+                  plural(more, "other change") +
+                  "</div>"
+                : "";
+            const partial = isPartial
+                ? '<div class="dim">There are too many ways onward to follow, so more may change.</div>'
+                : "";
+            const all =
+                changes.map(drawEffect).join("") + rest + story + partial;
+            return (
+                '<div class="after">' +
+                (all ||
+                    '<span class="dim">Changes nothing that the others do not</span>') +
+                "</div>"
+            );
+        }
+
+        function drawWay(way) {
+            const tag = way.choice === null ? "div" : "button";
+            return (
+                "<" +
+                tag +
+                ' class="way ' +
+                way.outcome +
+                '"' +
+                (way.choice === null
+                    ? ""
+                    : ' data-choose="' + way.choice + '"') +
+                "><div>" +
+                (way.text
+                    ? way.choice === null
+                        ? escape(way.text)
+                        : "<b>" + escape(way.text) + "</b>"
+                    : "") +
+                way.comparisons.map(drawComparison).join("") +
+                (way.leads
+                    ? '<div class="dim">' + escape(way.leads) + "</div>"
+                    : "") +
+                '</div><div class="arrow">→</div><div>' +
+                (way.place.title
+                    ? "<b>" + escape(way.place.title) + "</b>"
+                    : "") +
+                '<div class="code place">' +
+                way.place.lines.map(escape).join("\n") +
+                "</div></div></" +
+                tag +
+                ">" +
+                drawConsequences(way.consequences)
+            );
+        }
+
+        function drawLine(line) {
+            switch (line.kind) {
+                case "speaker":
+                    return (
+                        '<div class="speaker">' + escape(line.text) + "</div>"
+                    );
+                case "text":
+                    return '<div class="text">' + escape(line.text) + "</div>";
+                case "choose":
+                    return (
+                        '<div class="speaker">The player chooses <code>' +
+                        escape(line.text) +
+                        "</code></div>"
+                    );
+                case "reply":
+                    return (
+                        '<div class="reply' +
+                        (line.picked ? " on" : "") +
+                        '">' +
+                        (line.picked ? "▸ " : "") +
+                        escape(line.text) +
+                        "</div>"
+                    );
+                case "cutscene":
+                    return (
+                        '<div class="cutscene">Cutscene <b>' +
+                        escape(line.text) +
+                        "</b> " +
+                        line.id +
+                        "</div>"
+                    );
+                case "command":
+                    return (
+                        '<div class="command"><code title="' +
+                        escape(helpOn(line.text) ?? "") +
+                        '">' +
+                        drawStatement(line.text, drawKnown) +
+                        '</code><code class="' +
+                        (line.change.startsWith("stays") ? "dim" : "value") +
+                        '">' +
+                        escape(line.change) +
+                        "</code></div>"
+                    );
+            }
+        }
+
+        function drawLines() {
+            const { start, end } = view.page;
+            const lines = view.lines.map(drawLine);
+            if (start === end) return lines.join("");
+            return (
+                lines.slice(0, start).join("") +
+                '<div class="onscreen">' +
+                lines.slice(start, end).join("") +
+                "</div>" +
+                lines.slice(end).join("")
+            );
+        }
+
+        /* The state of the game. Only the latest answer counts. */
+        async function ask() {
+            if (tab === "script") return;
+            const number = ++asked;
+            if (tab === "scripts") {
+                put($("found"), drawScripts());
+                return;
+            }
+            if (tab === "gallery") {
+                drawGallery();
+                return;
+            }
+            const since =
+                $("since").value === "mark"
+                    ? { moment: mark }
+                    : $("since").value;
+            try {
+                const state = JSON.parse(
+                    await request("/state", { ...question, part: tab, since }),
+                );
+                if (number === asked) drawState(state);
+            } catch (problem) {
+                $("compared").textContent = "No answer: " + problem.message;
+            }
+        }
+
+        function drawWorth(worth) {
+            const number =
+                worth.value === null
+                    ? ""
+                    : '<code class="value">' +
+                      worth.value +
+                      "</code>" +
+                      (worth.text ? " " : "");
+            return (
+                number + escape(worth.text) || '<span class="dim">none</span>'
+            );
+        }
+
+        /* A value that a click lets the reader change. */
+        const drawEditable = (worth, target) =>
+            target
+                ? '<a class="edit" data-edit="' +
+                  escape(JSON.stringify(target)) +
+                  '" title="Change it">' +
+                  drawWorth(worth) +
+                  "</a>"
+                : drawWorth(worth);
+
+        /* The name of a fact, with the notes on what it mentions. */
+        const drawFactName = (text) =>
+            escape(text).replace(/\b[A-Za-z_]\w*/g, (name) =>
+                Object.hasOwn(notes, name) ? drawKnown(name) : name,
+            );
+
+        function drawFact(
+            fact,
+            name = drawFactName(fact.name),
+            rest = "",
+            kind = "",
+        ) {
+            const was = fact.was ? "<s>" + drawWorth(fact.was) + "</s> → " : "";
+            return (
+                '<div class="fact ' +
+                kind +
+                (fact.was ? " changed" : "") +
+                '"><span>' +
+                name +
+                "</span><span>" +
+                was +
+                drawEditable(fact.now, fact.target) +
+                "</span>" +
+                rest +
+                "</div>"
+            );
+        }
+
+        const drawMore = (shown, total) =>
+            total > shown
+                ? '<p class="dim">' +
+                  (total - shown) +
+                  " more. A search narrows them down.</p>"
+                : "";
+        const drawNone = (text) => '<p class="dim">' + text + "</p>";
+
+        function drawTable(state) {
+            put(
+                $("table"),
+                state.tables
+                    .map(
+                        (name, number) =>
+                            '<option value="' +
+                            number +
+                            '"' +
+                            (number === state.table ? " selected" : "") +
+                            ">" +
+                            name +
+                            "</option>",
+                    )
+                    .join(""),
+            );
+            const head =
+                state.column === null
+                    ? "Rows"
+                    : "Rows, with " +
+                      escape(state.column) +
+                      ' <a data-column="">hide</a>';
+            const rows = state.rows
+                .map(
+                    (entry) =>
+                        '<button class="entry' +
+                        (entry.row === state.row ? " on" : "") +
+                        (entry.changed ? " changed" : "") +
+                        '" data-row="' +
+                        entry.row +
+                        '"><span><span class="dim">' +
+                        entry.row +
+                        "</span> " +
+                        escape(entry.name) +
+                        "</span>" +
+                        (entry.value
+                            ? "<span>" + drawWorth(entry.value) + "</span>"
+                            : "") +
+                        "</button>",
+                )
+                .join("");
+            const cells = state.cells
+                .map((cell) =>
+                    drawFact(
+                        cell,
+                        '<a data-column="' +
+                            cell.column +
+                            '" title="' +
+                            noteOn(
+                                cell.name,
+                                "Show this column for every row",
+                            ) +
+                            '">' +
+                            escape(cell.name) +
+                            "</a>",
+                    ),
+                )
+                .join("");
+            return (
+                '<div class="table"><div><h2>' +
+                head +
+                "</h2>" +
+                rows +
+                "</div><div><h2>" +
+                escape(state.title) +
+                "</h2>" +
+                cells +
+                "</div></div>"
+            );
+        }
+
+        function drawNeed(need) {
+            const mark =
+                need.holds === null
+                    ? ""
+                    : need.holds
+                      ? ' <span class="yes">yes</span>'
+                      : ' <span class="bad">not now</span>';
+            return (
+                "<div><code>" + escape(need.text) + "</code>" + mark + "</div>"
+            );
+        }
+
+        /* A place in the scripts, with what it takes to get there. */
+        const drawPlace = (place, before) =>
+            '<div class="after"><div>' +
+            before +
+            '<a data-read="' +
+            place.group +
+            '" data-at="' +
+            place.offset +
+            '">' +
+            escape(place.name) +
+            " +" +
+            place.offset +
+            "</a></div>" +
+            drawConditions(place) +
+            "</div>";
+
+        const drawConditions = (place) =>
+            place.needs.map(drawNeed).join("") +
+            (place.is_reached
+                ? ""
+                : '<div class="dim">Its script does not lead here from its start, so there may be more to it</div>') +
+            (place.callers > 1
+                ? '<div class="dim">' +
+                  plural(place.callers, "place") +
+                  " lead there</div>"
+                : "");
+
+        const drawKinds = (state) =>
+            put(
+                $("kind"),
+                state.kinds
+                    .map(
+                        (name, number) =>
+                            '<option value="' +
+                            number +
+                            '"' +
+                            (number === state.kind ? " selected" : "") +
+                            ">" +
+                            name +
+                            "</option>",
+                    )
+                    .join(""),
+            );
+
+        function drawBlueprint(blueprint) {
+            const hold =
+                [
+                    "",
+                    ' <span class="value">in stock</span>',
+                    ' <span class="yes">owned</span>',
+                ][blueprint.hold] ?? "";
+            const ways = blueprint.ways
+                .map((way) =>
+                    drawPlace(way, (way.is_sold ? "Sold" : "Given") + " in "),
+                )
+                .join("");
+            return (
+                '<div class="card"><h3>' +
+                escape(blueprint.name) +
+                ' <span class="dim">' +
+                blueprint.row +
+                "</span>" +
+                hold +
+                "</h3>" +
+                (ways || drawNone("No script gives or sells it.")) +
+                "</div>"
+            );
+        }
+
+        function drawBlueprints(state) {
+            drawKinds(state);
+            return state.blueprints.length
+                ? '<div class="cards">' +
+                      state.blueprints.map(drawBlueprint).join("") +
+                      "</div>"
+                : drawNone("Nothing has such a name.");
+        }
+
+        /* Like drawPlace, but the conditions are folded. Places stay open while the game goes on. */
+        function drawFolded(place) {
+            const key = place.group + "+" + place.offset,
+                missing = place.needs.filter(
+                    (need) => need.holds === false,
+                ).length;
+            const unknown = place.needs.filter(
+                (need) => need.holds === null && !need.is_choice,
+            ).length;
+            const mark = missing
+                ? '<span class="bad">' +
+                  plural(missing, "condition") +
+                  " not met now</span>"
+                : unknown
+                  ? '<span class="dim">' +
+                    plural(unknown, "condition") +
+                    " not known</span>"
+                  : '<span class="yes">conditions met</span>';
+            return (
+                '<details data-place="' +
+                key +
+                '"' +
+                (unfolded.has(key) ? " open" : "") +
+                '><summary><a data-read="' +
+                place.group +
+                '" data-at="' +
+                place.offset +
+                '">' +
+                escape(place.name) +
+                " +" +
+                place.offset +
+                "</a> " +
+                mark +
+                "</summary>" +
+                drawConditions(place) +
+                "</details>"
+            );
+        }
+
+        function drawQuest(quest) {
+            const stages = quest.stages
+                .map(
+                    (stage) =>
+                        '<div class="stage"><div>' +
+                        (stage.is_alternative
+                            ? '<span class="dim">or</span> '
+                            : "") +
+                        escape(stage.text) +
+                        (stage.is_done
+                            ? ' <span class="yes">done</span>'
+                            : "") +
+                        "</div>" +
+                        stage.places.map(drawFolded).join("") +
+                        "</div>",
+                )
+                .join("");
+            const standing = {
+                blocked: "",
+                ready: ' <span class="yes">conditions met</span>',
+                done: ' <span class="yes">✓ done</span>',
+            }[quest.standing];
+            return (
+                '<div class="card ' +
+                quest.standing +
+                '"><h3>' +
+                escape(quest.title) +
+                standing +
+                "</h3><p>" +
+                escape(quest.summary) +
+                "</p>" +
+                stages +
+                "</div>"
+            );
+        }
+
+        function drawQuests(state) {
+            drawKinds(state);
+            return state.quests.length
+                ? '<div class="cards">' +
+                      state.quests.map(drawQuest).join("") +
+                      "</div>"
+                : drawNone("No quest mentions that.");
+        }
+
+        /* All script groups by their kind, which is the first part of their name. */
+        function drawScripts() {
+            const words = question.find.toLowerCase().split(/\s+/),
+                kinds = new Map();
+            for (const { id, name } of scripts) {
+                const number = "0x" + id.toString(16);
+                if (
+                    !words.every((word) =>
+                        (number + " " + name.toLowerCase()).includes(word),
+                    )
+                )
+                    continue;
+                const [kind, ...rest] = name.split(" / ");
+                const title = rest.length ? kind : "Other";
+                if (!kinds.has(title)) kinds.set(title, []);
+                kinds
+                    .get(title)
+                    .push({ id, number, name: rest.join(" / ") || name });
+            }
+            const byName = (one, other) =>
+                one.localeCompare(other, "en", { numeric: true });
+            const isOther = (title) => title === "Other";
+            const sorted = [...kinds].sort(
+                ([one], [other]) =>
+                    isOther(one) - isOther(other) || byName(one, other),
+            );
+            return (
+                sorted
+                    .map(
+                        ([title, entries]) =>
+                            "<h2>" +
+                            escape(title) +
+                            " · " +
+                            entries.length +
+                            '</h2><div class="scripts">' +
+                            entries
+                                .sort((one, other) =>
+                                    byName(one.name, other.name),
+                                )
+                                .map(
+                                    (entry) =>
+                                        '<button class="entry" data-read="' +
+                                        entry.id +
+                                        '"><span>' +
+                                        escape(entry.name) +
+                                        '</span><span class="dim">' +
+                                        entry.number +
+                                        "</span></button>",
+                                )
+                                .join("") +
+                            "</div>",
+                    )
+                    .join("") || drawNone("No script has such a name.")
+            );
+        }
+
+        /* A bar for a number with an end. */
+        function drawMeter({ fact, limit }) {
+            const full =
+                limit > 0
+                    ? Math.max(0, Math.min(100, (fact.now.value / limit) * 100))
+                    : 0;
+            const was = fact.was ? "<s>" + drawWorth(fact.was) + "</s> → " : "";
+            return (
+                '<div class="meter' +
+                (fact.was ? " changed" : "") +
+                '"><div><span>' +
+                escape(fact.name) +
+                "</span><span>" +
+                was +
+                drawEditable(fact.now, fact.target) +
+                ' <span class="dim">of ' +
+                limit +
+                "</span></span></div>" +
+                '<div class="track"><div style="width: ' +
+                full +
+                '%"></div></div></div>'
+            );
+        }
+
+        const drawWait = (wait) =>
+            '<div class="wait">' +
+            escape(wait.text) +
+            (wait.holds
+                ? ' <span class="yes">yes</span>'
+                : ' <span class="bad">not now</span>') +
+            "</div>";
+
+        const drawWeapon = (weapon) =>
+            '<div class="weapon"><span>' +
+            escape(weapon.name) +
+            '</span><span class="dim">strength ' +
+            weapon.strength +
+            ", range " +
+            weapon.range +
+            "</span>" +
+            (weapon.reaches
+                ? '<span class="yes">reaches</span>'
+                : '<span class="dim">too far</span>') +
+            "</div>";
+
+        const drawOdds = (odds) =>
+            '<div class="odds"><span>' +
+            odds.plan +
+            '</span><span class="dim">weight ' +
+            odds.weight +
+            "</span>" +
+            (odds.obstacle
+                ? '<span class="dim">' + odds.obstacle + "</span>"
+                : '<div class="track"><div style="width: ' +
+                  odds.percent +
+                  '%"></div></div>') +
+            "<span>" +
+            odds.percent +
+            "%</span></div>";
+
+        const drawPart = (title, parts) =>
+            parts.length ? "<h4>" + title + "</h4>" + parts.join("") : "";
+
+        function drawBattleCard(card) {
+            return (
+                '<div class="card' +
+                (card.is_lost ? " lost" : "") +
+                '"><h3>' +
+                escape(card.title) +
+                ' <span class="dim">' +
+                escape(card.subtitle) +
+                "</span></h3>" +
+                card.meters.map(drawMeter).join("") +
+                card.facts.map((fact) => drawFact(fact)).join("") +
+                drawPart("Weapons", card.weapons.map(drawWeapon)) +
+                drawPart("The plan waits for", card.waits.map(drawWait)) +
+                drawPart("If it made a plan now", card.odds.map(drawOdds)) +
+                "</div>"
+            );
+        }
+
+        /* The battlefield from the side, with the player on the left. */
+        function drawField({ length, fleets }) {
+            const part = (way) =>
+                Math.max(0, Math.min(100, (way / length) * 100));
+            const drawFleet = (fleet, side) => {
+                const [start, end] = side
+                    ? [part(fleet.place - fleet.radar), part(fleet.place)]
+                    : [part(fleet.place), part(fleet.place + fleet.radar)];
+                const top = side ? 42 : 18,
+                    colour = " side" + side;
+                return (
+                    '<div class="reach' +
+                    colour +
+                    '" title="Radar" style="top: ' +
+                    top +
+                    "px; left: " +
+                    start +
+                    "%; width: " +
+                    (end - start) +
+                    '%"></div>' +
+                    '<div class="at' +
+                    colour +
+                    '" title="' +
+                    (side ? "The enemy" : "The player") +
+                    '" style="top: ' +
+                    top +
+                    "px; left: " +
+                    part(fleet.place) +
+                    '%"></div>' +
+                    (fleet.fighters === null
+                        ? ""
+                        : '<div class="at fighters' +
+                          colour +
+                          '" title="Fighters" style="top: ' +
+                          (top + 1) +
+                          "px; left: " +
+                          part(fleet.fighters) +
+                          '%"></div>') +
+                    '<span class="' +
+                    colour +
+                    '" style="top: ' +
+                    (side ? 54 : 0) +
+                    "px; " +
+                    (side
+                        ? "right: " + (100 - part(fleet.place))
+                        : "left: " + part(fleet.place)) +
+                    '%">' +
+                    (side ? "Enemy" : "Player") +
+                    "</span>"
+                );
+            };
+            return (
+                '<div class="field">' +
+                fleets.map(drawFleet).join("") +
+                "</div>"
+            );
+        }
+
+        function drawBattle(state) {
+            if (!state.field) return drawNone(escape(state.lead));
+            return (
+                "<p>" +
+                escape(state.lead) +
+                "</p>" +
+                drawField(state.field) +
+                state.facts.map((fact) => drawFact(fact)).join("") +
+                '<div class="fleets">' +
+                state.fleets
+                    .map(
+                        (fleet) =>
+                            "<div><h2>" +
+                            escape(fleet.title) +
+                            "</h2>" +
+                            fleet.cards.map(drawBattleCard).join("") +
+                            "</div>",
+                    )
+                    .join("") +
+                "</div>"
+            );
+        }
+
+        function drawState(state) {
+            $("compared").innerHTML =
+                state.since.at === view.position
+                    ? ""
+                    : link(state.since.at, state.since.text);
+            const scroll = [
+                ...document.querySelectorAll("#found, .table > div"),
+            ].map((part) => part.scrollTop);
+            const facts = (list) => list.map((fact) => drawFact(fact)).join("");
+            put(
+                $("found"),
+                {
+                    changes: () =>
+                        state.groups
+                            .map(
+                                (group) =>
+                                    "<h2>" +
+                                    escape(group.title) +
+                                    "</h2>" +
+                                    facts(group.facts) +
+                                    drawMore(group.facts.length, group.total),
+                            )
+                            .join("") || drawNone("Nothing changed."),
+                    player: () =>
+                        '<div class="cards">' +
+                        state.cards
+                            .map(
+                                (card) =>
+                                    '<div class="card"><h3>' +
+                                    escape(card.title) +
+                                    ' <span class="dim">' +
+                                    escape(card.subtitle) +
+                                    "</span></h3>" +
+                                    facts(card.facts) +
+                                    "</div>",
+                            )
+                            .join("") +
+                        "</div>",
+                    battle: () => drawBattle(state),
+                    variables: () =>
+                        state.variables
+                            .map((known) =>
+                                drawFact(
+                                    known,
+                                    "<code>" +
+                                        drawVariable(known.id, known.name) +
+                                        "</code>",
+                                    '<span class="dim">' +
+                                        known.kind +
+                                        "</span><span>" +
+                                        link(
+                                            known.source.at,
+                                            known.source.text,
+                                        ) +
+                                        "</span>",
+                                    "known",
+                                ),
+                            )
+                            .join("") +
+                            drawMore(state.variables.length, state.total) ||
+                        drawNone("No variable has such a name."),
+                    tables: () => drawTable(state),
+                    blueprints: () => drawBlueprints(state),
+                    quests: () => drawQuests(state),
+                }[state.part](),
+            );
+            document
+                .querySelectorAll("#found, .table > div")
+                .forEach(
+                    (part, number) => (part.scrollTop = scroll[number] || 0),
+                );
+        }
+
+        function show(name) {
+            if (name !== "script") lastTab = name;
+            if (name !== tab) put($("found"), "");
+            tab = name;
+            $("top").hidden = $("body").hidden = tab !== "script";
+            $("state").hidden = tab === "script";
+            document.body.classList.toggle("state", tab !== "script");
+            $("table").hidden = tab !== "tables";
+            $("found").hidden = tab === "gallery";
+            $("gallery").hidden = tab !== "gallery";
+            $("kind").hidden = !Object.hasOwn(kinds, tab);
+            question.kind = kinds[tab] ?? 0;
+            $("comparing").hidden =
+                $("mark").hidden =
+                $("compared").hidden =
+                    tab === "scripts" || Object.hasOwn(kinds, tab);
+            for (const button of document.querySelectorAll("[data-tab]"))
+                button.classList.toggle("on", button.dataset.tab === tab);
+            ask();
+        }
+
+        function draw() {
+            let current = 0;
+            view.visits.forEach((visit, number) => {
+                if (visit.at <= view.position) current = number;
+            });
+
+            putList($("nav"), [
+                "<h2>How it got here</h2>",
+                ...view.visits.flatMap((visit, number) => [
+                    '<button class="visit' +
+                        (number === current ? " on" : "") +
+                        '" data-go="' +
+                        visit.at +
+                        '"><span class="dim">' +
+                        (number + 1) +
+                        "</span><span>" +
+                        escape(visit.scene) +
+                        '<small title="' +
+                        escape(visit.about) +
+                        '">' +
+                        escape(visit.about) +
+                        "</small></span></button>",
+                    ...(number === current
+                        ? ['<div class="outline"></div>']
+                        : []),
+                ]),
+            ]);
+            putList(
+                document.querySelector(".outline"),
+                view.outline.map(drawRow),
+            );
+
+            const path = [
+                escape(view.visits[current].scene),
+                ...view.path.map((step) => link(step.at, step.text)),
+            ].join(" › ");
+            const asks = view.ways.some((way) => way.choice !== null);
+            const replaces =
+                asks && view.replaces
+                    ? '<p class="dim">Choosing differently here replaces the ' +
+                      plural(view.replaces, "step") +
+                      " that came after.</p>"
+                    : "";
+            put(
+                $("top"),
+                '<div class="dim">' +
+                    path +
+                    "</div><h1>" +
+                    escape(view.title) +
+                    "<small>" +
+                    escape(view.subtitle) +
+                    (view.group === null
+                        ? ""
+                        : ' · <a data-read="' +
+                          view.group +
+                          '">whole script</a>') +
+                    "</small></h1>" +
+                    view.notices
+                        .map(
+                            (text) =>
+                                '<div class="notice">' +
+                                escape(text) +
+                                "</div>",
+                        )
+                        .join("") +
+                    view.edits
+                        .map(
+                            (edit) =>
+                                '<div class="notice">Changed by hand before this step: <code>' +
+                                escape(edit.name) +
+                                "</code> " +
+                                edit.was +
+                                " → " +
+                                edit.value +
+                                ' <a data-undo="' +
+                                escape(
+                                    JSON.stringify({
+                                        do: "edit",
+                                        target: edit.target,
+                                        value: edit.was,
+                                    }),
+                                ) +
+                                '">undo</a></div>',
+                        )
+                        .join("") +
+                    (view.ways.length
+                        ? "<h2>" + escape(view.heading) + "</h2>"
+                        : "") +
+                    (view.lead ? "<p>" + escape(view.lead) + "</p>" : "") +
+                    view.ways.map(drawWay).join("") +
+                    replaces,
+            );
+
+            put(
+                $("body"),
+                view.title === view.visits[current].scene
+                    ? ""
+                    : "<h2>What happens here</h2>" +
+                          (drawLines() ||
+                              '<p class="dim">Nothing. It only decides where to go.</p>'),
+            );
+            put(
+                $("side"),
+                "<h2>Values behind it</h2>" +
+                    (view.values
+                        .map(
+                            (value) =>
+                                '<div class="set"><div><code>' +
+                                drawVariable(value.id, value.name) +
+                                "</code><span>" +
+                                drawEditable(value, {
+                                    kind: "variable",
+                                    id: value.id,
+                                }) +
+                                "</span></div>" +
+                                link(value.source.at, value.source.text) +
+                                "</div>",
+                        )
+                        .join("") || '<p class="dim">No condition here.</p>'),
+            );
+            const isElsewhere = looked !== view.position;
+            if (isElsewhere) $("top").scrollTop = $("body").scrollTop = 0;
+            looked = view.position;
+            document
+                .querySelector(".onscreen")
+                ?.scrollIntoView({ block: "nearest" });
+
+            $("play").hidden = view.playback === "unavailable";
+            $("play").textContent =
+                view.playback === "running" ? "Pause" : "Play";
+
+            const behind = view.now - view.position;
+            $("position").textContent =
+                "scene " +
+                (current + 1) +
+                (behind ? ", " + plural(behind, "step") + " back" : ", latest");
+            for (const name of [
+                "back",
+                "last_decision",
+                "last_scene",
+                "caller",
+            ])
+                document.querySelector("[data-do=" + name + "]").disabled =
+                    !view.position;
+            const waits = (asks && !behind) || !view.ways.length;
+            for (const name of ["step", "leave", "next_decision", "next_scene"])
+                document.querySelector("[data-do=" + name + "]").disabled =
+                    waits;
+            document.querySelector("[data-do=now]").disabled = !behind;
+
+            if (isElsewhere)
+                (
+                    document.querySelector(".row.on") ||
+                    document.querySelector(".visit.on")
+                )?.scrollIntoView({ block: "center" });
+            if (mark > view.now) {
+                mark = null;
+                $("since").value = "step";
+                $("since").options[3].disabled = true;
+            }
+            return ask();
+        }
+
+        /* What is read in the dialog, and what was read before it. */
+        let trail = [];
+
+        const drawMentions = (
+            title,
+            mentions,
+            drawText = (text) => drawStatement(text, drawKnown),
+        ) =>
+            mentions.length
+                ? "<h2>" +
+                  title +
+                  " · " +
+                  mentions.length +
+                  "</h2>" +
+                  mentions
+                      .map(
+                          (place) =>
+                              '<button class="mention" data-read="' +
+                              place.group +
+                              '" data-at="' +
+                              place.offset +
+                              '"><span>' +
+                              escape(place.name) +
+                              ' <span class="dim">+' +
+                              place.offset +
+                              "</span></span><code>" +
+                              drawText(place.text) +
+                              "</code></button>",
+                      )
+                      .join("")
+                : "";
+
+        /* A name in a script. Its notes are shown for it, and what is not a variable has the colour of a value. */
+        const drawKnown = (name) =>
+            Object.hasOwn(notes, name)
+                ? '<span class="name" title="' +
+                  noteOn(name) +
+                  '">' +
+                  name +
+                  "</span>"
+                : name.includes("_")
+                  ? name
+                  : paint("worth", name);
+
+        /* The same with links to where the variables of a script are used. */
+        const drawLinked = (variables) => (name) =>
+            Object.hasOwn(variables, name)
+                ? drawVariable(variables[name], name, "name")
+                : drawKnown(name);
+
+        const drawSegment = (offset, text) =>
+            '<a class="offset" data-segment="' +
+            offset +
+            '" title="Show this segment on both sides">' +
+            text +
+            "</a>";
+
+        /* A comment, with links to the segments that it names: 0x26c +22. */
+        const drawNote = (text) =>
+            escape(text).replace(
+                /\b0x([0-9a-f]{3}) ?\+(\d+)\b/g,
+                (written, group, offset) =>
+                    '<a data-read="' +
+                    parseInt(group, 16) +
+                    '" data-at="' +
+                    offset +
+                    '">' +
+                    written +
+                    "</a>",
+            );
+
+        /* What a line of a script says, by its kind. */
+        function drawSource({ kind, text, group, target }, drawName) {
+            if (kind === "text") return drawSaid(text, drawName);
+            if (kind === "comment")
+                return '<span class="mine">' + drawNote(text) + "</span>";
+            if (kind === "speaker") return paint("speaker", text);
+            if (kind === "remark" || kind === "label") return escape(text);
+            if (group === null && target === null)
+                return drawStatement(text, drawName);
+
+            const [flow, place] = splitFlow(text);
+            const goal =
+                group === null
+                    ? 'data-segment="' + target + '"'
+                    : 'data-read="' + group + '"';
+            return (
+                paint("flow", flow) +
+                " <a " +
+                goal +
+                ">" +
+                escape(place.trim()) +
+                "</a>"
+            );
+        }
+
+        function drawSourceLine(script, line, group) {
+            const isNow =
+                view.group === group &&
+                view.offset === line.offset &&
+                line.offset !== null;
+            const help =
+                line.kind === "flow" || line.kind === "command"
+                    ? helpOn(line.text)
+                    : undefined;
+            return (
+                '<div class="line is-' +
+                line.kind +
+                (isNow ? " now" : "") +
+                '"' +
+                (line.offset === null
+                    ? ""
+                    : ' data-part="' + line.offset + '"') +
+                "><span>" +
+                (line.is_start
+                    ? drawSegment(line.offset, "+" + line.offset)
+                    : "") +
+                '</span><div style="margin-left:' +
+                line.depth * 20 +
+                'px"' +
+                (help ? ' title="' + escape(help) + '"' : "") +
+                ">" +
+                drawSource(line, drawLinked(script.variables)) +
+                (line.note
+                    ? ' <span class="dim">' + escape(line.note) + "</span>"
+                    : "") +
+                "</div></div>"
+            );
+        }
+
+        /* A line of a listing. What the player sees is indented further, and the place to go on at follows an arrow. */
+        function drawListed(line, drawName) {
+            const indentation = line.match(/^ */)[0],
+                text = line.slice(indentation.length);
+            if (indentation.length > 4)
+                return indentation + drawSaid(text, drawName);
+            if (/^(?!choose ).*:$/.test(text))
+                return indentation + paint("speaker", text);
+            return (
+                indentation +
+                text
+                    .split(/(?<=-> )/)
+                    .map((part) => drawStatement(part, drawName))
+                    .join("")
+            );
+        }
+
+        function drawListing(script, group) {
+            const [, ...rest] = script.listing.trimEnd().split("\n");
+            const drawName = drawLinked(script.variables);
+            return rest
+                .join("\n")
+                .split(/\n(?=\+)/)
+                .map((part, offset) => {
+                    const tag =
+                        view.group === group && view.offset === offset
+                            ? "mark"
+                            : "span";
+                    const [first, ...lines] = part.split("\n");
+                    return (
+                        "<" +
+                        tag +
+                        ' data-part="' +
+                        offset +
+                        '">' +
+                        drawSegment(offset, first) +
+                        "\n" +
+                        lines
+                            .map((line) => drawListed(line, drawName))
+                            .join("\n") +
+                        "</" +
+                        tag +
+                        ">"
+                    );
+                })
+                .join("");
+        }
+
+        /* Marks a segment in the source and in the listing beside it, and scrolls to it in both. */
+        function point(offset) {
+            for (const part of document.querySelectorAll("#reading .asked"))
+                part.classList.remove("asked");
+            for (const side of document.querySelectorAll("#reading .side")) {
+                const parts = side.querySelectorAll(
+                    '[data-part="' + offset + '"]',
+                );
+                parts.forEach((part) => part.classList.add("asked"));
+                parts[0]?.scrollIntoView({ block: "start" });
+            }
+        }
+
+        /* Shows the last entry of the trail: a script, or where a variable is used. */
+        async function open() {
+            const { group, at, variable } = trail.at(-1);
+            const isScript = variable === undefined;
+            const found = JSON.parse(
+                await request(
+                    isScript ? "/group/" + group : "/variable/" + variable,
+                ),
+            );
+            const dialog = $("script");
+            dialog.querySelector("b").textContent = isScript
+                ? found.title
+                : found.name;
+            $("run").hidden = $("segments").hidden = !isScript;
+            dialog.classList.toggle("sides", isScript);
+            $("return").hidden = trail.length < 2;
+            $("reading").innerHTML = isScript
+                ? '<div class="side">' +
+                  drawMentions("Called from", found.callers, escape) +
+                  "<h2>Script " +
+                  group +
+                  '</h2><div class="source">' +
+                  found.source
+                      .map((line) => drawSourceLine(found, line, group))
+                      .join("") +
+                  "</div></div>" +
+                  '<div class="side segments"><h2>Segments</h2><pre>' +
+                  drawListing(found, group) +
+                  "</pre></div>"
+                : (Object.hasOwn(notes, found.name)
+                      ? '<p class="note">' + noteOn(found.name) + "</p>"
+                      : "") +
+                      drawMentions("Set by", found.writes) +
+                      drawMentions("Checked by", found.tests) +
+                      drawMentions("Used by", found.reads) ||
+                  drawNone("No script uses it.");
+            $("reading").scrollTop = 0;
+            if (!dialog.open) dialog.showModal();
+            const place =
+                at ?? (isScript && view.group === group ? view.offset : null);
+            if (place !== null) point(place);
+            if (at === null)
+                document
+                    .querySelectorAll("#reading .asked")
+                    .forEach((part) => part.classList.remove("asked"));
+        }
+
+        /* The listing can be hidden, which leaves more room for the source. */
+        const drawSides = () => {
+            $("segments").textContent = $("script").classList.contains("narrow")
+                ? "Show segments"
+                : "Hide segments";
+        };
+        $("script").classList.toggle("narrow", localStorage.segments === "no");
+        drawSides();
+
+        function look(entry) {
+            trail = $("script").open ? [...trail, entry] : [entry];
+            open();
+        }
+
+        /* The number that is being changed. */
+        let editing;
+
+        /* Asks for a new value of a number in the game. */
+        async function change(target) {
+            editing = {
+                target,
+                ...JSON.parse(await request("/target", target)),
+            };
+            const {
+                name,
+                value,
+                range,
+                is_overwritten: isOverwritten,
+                replaces,
+            } = editing;
+            $("edit").querySelector("b").textContent = name;
+            $("number").value = value;
+            $("hint").innerHTML =
+                "From " +
+                range[0] +
+                " to " +
+                range[1] +
+                (editing.names.length ? ", or a name" : "") +
+                "." +
+                (isOverwritten
+                    ? "<br>This step sets it as well, after your change. To keep your number, step onward first."
+                    : "") +
+                (replaces
+                    ? "<br>This replaces the " +
+                      plural(replaces, "step") +
+                      " that came after."
+                    : "");
+            drawValues("");
+            $("edit").showModal();
+            $("number").select();
+        }
+
+        /* The values whose name or number contains what is typed. */
+        const namedValues = (text) =>
+            editing.names.filter(
+                ([value, name]) =>
+                    String(value) === text ||
+                    name.toLowerCase().includes(text.toLowerCase()),
+            );
+
+        function drawValues(text) {
+            $("names").innerHTML = namedValues(text)
+                .map(
+                    ([value, name]) =>
+                        '<button type="button" class="entry' +
+                        (value === editing.value ? " on" : "") +
+                        '" data-value="' +
+                        value +
+                        '"><span>' +
+                        escape(name) +
+                        '</span><span class="dim">' +
+                        value +
+                        "</span></button>",
+                )
+                .join("");
+        }
+
+        function give(value) {
+            $("edit").close();
+            send({ do: "edit", target: editing.target, value });
+        }
+
+        /* Takes what is typed: a number that fits, or else the first name that contains it. */
+        function accept() {
+            const text = $("number").value.trim(),
+                [low, high] = editing.range;
+            const value = /^-?\d+$/.test(text)
+                ? +text
+                : text && namedValues(text)[0]?.[0];
+            if (typeof value === "number" && value >= low && value <= high)
+                give(value);
+            else $("number").select();
+        }
+
+        $("number").oninput = (event) => drawValues(event.target.value.trim());
+        $("names").onclick = (event) => {
+            const entry = event.target.closest("[data-value]");
+            if (entry) give(+entry.dataset.value);
+        };
+        $("edit").querySelector("form").onsubmit = (event) => {
+            event.preventDefault();
+            accept();
+        };
+        $("change").onclick = accept;
+        $("leave").onclick = () => $("edit").close();
+        $("edit").onclose = () => document.activeElement?.blur();
+
+        addEventListener("click", (event) => {
+            const target = event.target.closest(
+                "[data-do], [data-go], [data-choose], [data-read], [data-tab], [data-row], [data-column], [data-uses], [data-segment], [data-edit], [data-undo]",
+            );
+            if (!target) return;
+            const {
+                do: action,
+                go,
+                choose,
+                read: group,
+                at,
+                tab: name,
+                row,
+                column,
+                uses,
+                segment,
+                edit,
+                undo,
+            } = target.dataset;
+            if (segment) point(segment);
+            else if (edit) change(JSON.parse(edit));
+            else if (undo) send(JSON.parse(undo));
+            else if (name) {
+                target.blur();
+                show(name);
+            } else if (row) {
+                question.row = +row;
+                ask();
+            } else if (column !== undefined) {
+                question.column = column === "" ? null : +column;
+                ask();
+            } else if (uses) look({ variable: +uses });
+            else if (action) send({ do: action });
+            else if (go) send({ do: "go", to: +go });
+            else if (choose) send({ do: "choose", choice: +choose });
+            else if (group) {
+                event.preventDefault();
+                look({ group: +group, at: at === undefined ? null : +at });
+            }
+        });
+
+        addEventListener(
+            "toggle",
+            (event) => {
+                const key = event.target.dataset?.place;
+                if (key) unfolded[event.target.open ? "add" : "delete"](key);
+            },
+            true,
+        );
+
+        addEventListener("keydown", (event) => {
+            if (
+                event.target.matches("input, select") ||
+                document.querySelector("dialog[open]") ||
+                event.ctrlKey ||
+                event.metaKey ||
+                event.altKey
+            )
+                return;
+            if (event.key === " " && view.playback !== "unavailable") {
+                event.preventDefault();
+                play();
+                return;
+            }
+            if (event.key === "v") {
+                show(tab === "script" ? lastTab : "script");
+                return;
+            }
+            // Nothing here shows what the game does.
+            if (tab === "gallery") return;
+            const action = {
+                ArrowRight: "step",
+                ArrowLeft: "back",
+                d: "next_decision",
+                D: "last_decision",
+                s: "next_scene",
+                S: "last_scene",
+                o: "leave",
+                O: "caller",
+                End: "now",
+            }[event.key];
+            if (action) {
+                event.preventDefault();
+                document.querySelector("[data-do=" + action + "]").click();
+                return;
+            }
+            const way = view.ways[event.key - 1];
+            if (way && way.choice !== null)
+                send({ do: "choose", choice: way.choice });
+        });
+
+        const play = () =>
+            send({ do: view.playback === "running" ? "pause" : "play" });
+        $("play").onclick = (event) => {
+            event.target.blur();
+            play();
+        };
+
+        $("find").onchange = (event) => {
+            const id = parseInt(event.target.value);
+            if (!isNaN(id)) look({ group: id, at: null });
+            event.target.value = "";
+            event.target.blur();
+        };
+        $("search").oninput = (event) => {
+            question.find = event.target.value;
+            ask();
+        };
+        $("since").onchange = (event) => {
+            event.target.blur();
+            ask();
+        };
+        $("table").onchange = (event) => {
+            Object.assign(question, {
+                table: +event.target.value,
+                row: 0,
+                column: null,
+            });
+            event.target.blur();
+            ask();
+        };
+        $("kind").onchange = (event) => {
+            question.kind = kinds[tab] = +event.target.value;
+            event.target.blur();
+            ask();
+        };
+        $("mark").onclick = (event) => {
+            mark = view.position;
+            $("since").options[3].disabled = false;
+            $("since").value = "mark";
+            event.target.blur();
+            ask();
+        };
+        $("run").onclick = () => {
+            const { group } = trail.at(-1);
+            $("script").close();
+            send({ do: "run", group });
+        };
+        $("return").onclick = () => {
+            trail.pop();
+            open();
+        };
+        $("segments").onclick = () => {
+            localStorage.segments = $("script").classList.toggle("narrow")
+                ? "no"
+                : "yes";
+            drawSides();
+        };
+        $("close").onclick = () => $("script").close();
+        $("script").onclose = () => document.activeElement?.blur();
+        $("restart").onclick = () => {
+            if (confirm("Start the game again? This clears the history."))
+                send({ do: "restart" });
+        };
+
+        request("/notes")
+            .then(JSON.parse)
+            .then((found) => {
+                notes = found;
+            });
+        request("/groups")
+            .then(JSON.parse)
+            .then((groups) => {
+                scripts = groups;
+                $("groups").innerHTML = groups
+                    .map(
+                        (group) =>
+                            '<option value="0x' +
+                            group.id.toString(16) +
+                            " " +
+                            escape(group.name) +
+                            '"></option>',
+                    )
+                    .join("");
+                if (tab === "scripts") ask();
+            });
+        send({ do: "look" });
+
+        /* Looks again whenever something is new, but not all the time where that takes long.
+       A game in this page cannot draw meanwhile, so then this happens where nothing on its screens moves. */
+        setInterval(async () => {
+            const isUnseen =
+                document.hidden || document.body.classList.contains("alone");
+            if (busy || !view || isUnseen || performance.now() < rest) return;
+            try {
+                const { revision, is_waiting: isWaiting } = JSON.parse(
+                    await request("/progress"),
+                );
+                if (revision === view.revision || busy) return;
+                const disturbs =
+                    window.game && view.playback === "running" && !isWaiting;
+                if (!disturbs || performance.now() > seen + LAG)
+                    send({ do: "look" });
+            } catch {}
+        }, 250);
+    </script>
+</html>

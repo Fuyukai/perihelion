@@ -1,4 +1,4 @@
-/*! fzstd 0.1.1, https://github.com/101arrowz/fzstd, unchanged except for this notice.
+/*! fzstd 0.1.1, https://github.com/101arrowz/fzstd
 
 MIT License
 
