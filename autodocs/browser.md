@@ -131,6 +131,10 @@ What keeps the time down:
 - A page has at most 4 GB of memory. The history grows by about 25 MB per minute on voyages.
 - The game stands still while its tab is hidden.
 - The page needs the program. It does not work from a plain web server.
+- Protection against fingerprinting can spoil screenshots with hardware rendering, since they are read back with `readPixels`.
+  The extension CanvasBlocker (1.13) makes them black: it calls `readPixels` on another WebGL context, where the buffer for the
+  result is not bound, so the buffer stays empty. The page has to be allowed in the extension. In Firefox 162,
+  `privacy.resistFingerprinting` gave pictures without a single dark value, which look randomised, but nobody has looked at them.
 
 ## Checks
 
