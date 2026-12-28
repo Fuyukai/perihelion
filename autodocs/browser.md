@@ -135,6 +135,7 @@ What keeps the time down:
   The extension CanvasBlocker (1.13) makes them black: it calls `readPixels` on another WebGL context, where the buffer for the
   result is not bound, so the buffer stays empty. The page has to be allowed in the extension. In Firefox 162,
   `privacy.resistFingerprinting` replaces the picture with coloured stripes.
+  A test pattern is therefore read back with every picture (`Painter::expose`), and if it has changed, the game shows an error and keeps nothing.
 
 ## Checks
 

@@ -11,6 +11,8 @@ use crate::Keeper;
 
 /// Seconds for which the player is told where a picture is.
 const NOTICE: f64 = 4.0;
+/// Seconds for which the player is told why there is no picture, which takes longer to read.
+const PROBLEM_NOTICE: f64 = 10.0;
 
 /// A picture that is to be kept.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -68,14 +70,24 @@ impl Camera {
             match shot.develop() {
                 None => self.taken = Some((scene, shot)),
                 Some(Ok(file)) => keeper.keep_photo(Photo { scene, file }, self.sender.clone()),
-                Some(Err(problem)) => self.notice = Some((Err(problem), now + NOTICE)),
+                Some(Err(problem)) => self.notify(Err(problem), now),
             }
         }
 
         if let Ok(outcome) = self.receiver.try_recv() {
-            self.notice = Some((outcome, now + NOTICE));
+            self.notify(outcome, now);
         }
         self.notice.take_if(|(_, end)| *end < now);
+    }
+
+    /// Starts to tell the player what became of a picture.
+    fn notify(&mut self, outcome: Outcome, now: f64) {
+        let duration = if outcome.is_ok() {
+            NOTICE
+        } else {
+            PROBLEM_NOTICE
+        };
+        self.notice = Some((outcome, now + duration));
     }
 
     /// Tells the player for a while what became of the last picture, with the text at the top of an area.

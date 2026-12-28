@@ -184,7 +184,7 @@ impl Screen {
     }
 }
 
-fn texture(
+pub(crate) fn texture(
     device: &Device,
     [width, height]: [u32; 2],
     format: TextureFormat,
@@ -220,7 +220,7 @@ fn buffer(device: &Device, size: u64, usage: BufferUsages) -> Buffer {
 }
 
 /// Replaces a whole texture.
-fn fill(queue: &Queue, texture: &Texture, bytes: &[u8]) {
+pub(crate) fn fill(queue: &Queue, texture: &Texture, bytes: &[u8]) {
     let layout = TexelCopyBufferLayout {
         offset: 0,
         bytes_per_row: Some(bytes.len() as u32 / texture.height()),
