@@ -74,6 +74,24 @@ this happens.
 This build uses SIMD, and `lto = "fat"` with one codegen unit, which took 10 to 25% off the time for a frame. The stack has
 4 MiB, because the views are large.
 
+## Size
+
+On 2026-12-28 `player.wasm` went from 11.0 to 6.3 MB, and from 2.83 to 2.00 MB after `zstd --ultra -22`:
+
+- The profile `browser` in `Cargo.toml` compiles everything for size, except for the crates that work in every frame. With the
+  libraries, the debugger, and the window made small, frames took as long as before in Chromium. With `game` made small as
+  well, they took twice as long on SAVE, and with everything made small also on TITLE.
+- WebGPU is left out, since the page only uses WebGL2. For that, `eframe` has `wgpu_no_default_features`, and `crates/web` and
+  `crates/app` ask for what they need.
+- The window has a single font, Ubuntu Light, also for text of fixed width. Whatever it lacks is shown as a box.
+- `crates/script` reads the numbers in the labels by itself. `encoding_rs` brings the tables of all its encodings.
+- The names of functions are removed. Panics still say where they happened, but stack traces in the browser's console have
+  no names. For those, take `remove_name_section` out of `build.rs`.
+
+`wasm-opt` made the file 5% smaller, but not once it was compressed, so it is not used. Most of what is left is the game itself,
+`naga` and `wgpu`, which translate shaders in the page, and what `egui` needs for text. The font is 150 kB of the compressed
+file, and would be far smaller with only the letters that are used.
+
 ## Speed
 
 The game, its pictures, and the debugger share one thread of the page. WebGL is quick here, and the time of the

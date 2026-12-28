@@ -8,8 +8,9 @@ use std::{
 use eframe::{
     CreationContext,
     egui::{
-        self, Align2, Button, CentralPanel, Checkbox, Color32, InputState, Key, MouseWheelUnit,
-        Panel, PointerButton, Popup, PopupCloseBehavior, Pos2, Rect, Slider, Ui,
+        self, Align2, Button, CentralPanel, Checkbox, Color32, FontData, FontDefinitions,
+        InputState, Key, MouseWheelUnit, Panel, PointerButton, Popup, PopupCloseBehavior, Pos2,
+        Rect, Slider, Ui,
         containers::menu::{MenuButton, MenuConfig},
     },
 };
@@ -227,6 +228,7 @@ impl Window {
             audio,
         } = setup;
 
+        creation.egui_ctx.set_fonts(fonts());
         let view = Box::new(GameView::new(&data)?);
         let display = Display::new(creation, settings.is_sharp)?;
         let fitted = (settings.layout, settings.has_gap);
@@ -554,6 +556,20 @@ fn typed(input: &InputState) -> Vec<Typed> {
         }
     }
     keys
+}
+
+/// Returns the font of the window, for every kind of text.
+fn fonts() -> FontDefinitions {
+    const NAME: &str = "Ubuntu-Light";
+
+    let mut fonts = FontDefinitions::empty();
+    let font = FontData::from_static(epaint_default_fonts::UBUNTU_LIGHT);
+    fonts.font_data.insert(NAME.to_owned(), Arc::new(font));
+    for names in fonts.families.values_mut() {
+        names.push(NAME.to_owned());
+    }
+
+    fonts
 }
 
 fn lock(session: &Mutex<Session>) -> MutexGuard<'_, Session> {

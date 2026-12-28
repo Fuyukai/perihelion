@@ -1,7 +1,5 @@
 use std::ops::Range;
 
-use encoding_rs::SHIFT_JIS;
-
 const GROUP_LABEL_SIZE: usize = 0x20;
 const RECORD_SIZE: usize = 0x40;
 
@@ -93,7 +91,7 @@ impl Character {
     }
 
     fn parse(record: &[u8]) -> Self {
-        let value: u16 = decode(&record[RECORD_SIZE / 2..])
+        let value: u16 = read_numbers(&record[RECORD_SIZE / 2..])
             .parse()
             .unwrap_or_default();
 
@@ -105,7 +103,7 @@ impl Character {
 }
 
 fn cutscene_files(record: &[u8]) -> CutsceneFiles {
-    let value = decode(&record[RECORD_SIZE / 2..]);
+    let value = read_numbers(&record[RECORD_SIZE / 2..]);
     let mut numbers = value
         .split(',')
         .map(|number| number.trim().parse().unwrap_or_default());
@@ -113,21 +111,27 @@ fn cutscene_files(record: &[u8]) -> CutsceneFiles {
     [(); 3].map(|()| numbers.next().unwrap_or_default()).into()
 }
 
-/// Decodes a zero-terminated label, and narrows its full-width Latin characters.
-fn decode(field: &[u8]) -> String {
-    let length = field
-        .iter()
-        .position(|byte| *byte == 0)
-        .unwrap_or(field.len());
-    let (text, _) = SHIFT_JIS.decode_without_bom_handling(&field[..length]);
+/// Reads a zero-terminated number, or a list of them, whose characters may have their full width.
+fn read_numbers(field: &[u8]) -> String {
+    let mut bytes = field.iter().copied().take_while(|byte| *byte != 0);
+    let mut text = String::new();
 
-    text.chars()
-        .map(|character| match character {
-            '\u{3000}' => ' ',
-            '\u{ff01}'..='\u{ff5e}' => {
-                char::from_u32(u32::from(character) - 0xfee0).unwrap_or(character)
-            }
-            _ => character,
-        })
-        .collect()
+    while let Some(byte) = bytes.next() {
+        // In Shift JIS, these begin a character of two bytes.
+        let character = match byte {
+            0x81..=0x9f | 0xe0..=0xfc => match (byte, bytes.next()) {
+                (0x81, Some(0x40)) => ' ',
+                (0x81, Some(0x43)) => ',',
+                (0x81, Some(0x7b)) => '+',
+                (0x81, Some(0x7c)) => '-',
+                (0x82, Some(digit @ 0x4f..=0x58)) => char::from(digit - 0x4f + b'0'),
+                _ => char::REPLACEMENT_CHARACTER,
+            },
+            0x80.. => char::REPLACEMENT_CHARACTER,
+            _ => char::from(byte),
+        };
+        text.push(character);
+    }
+
+    text
 }

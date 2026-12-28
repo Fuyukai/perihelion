@@ -16,6 +16,8 @@ mod browser {
     use wasm_bindgen_cli_support::Bindgen;
 
     const TARGET: &str = "wasm32-unknown-unknown";
+    /// How it is compiled, which `Cargo.toml` describes.
+    const PROFILE: &str = "browser";
     /// The views of the scenes are large, so the stack has 4 MiB.
     const FLAGS: &str = "-Ctarget-feature=+simd128 -Clink-arg=-zstack-size=4194304";
 
@@ -32,7 +34,7 @@ mod browser {
         let place = root.join("target/browser");
         let mut cargo = Command::new(env::var("CARGO")?);
         cargo
-            .args(["build", "--locked", "--release", "--package"])
+            .args(["build", "--locked", "--profile", PROFILE, "--package"])
             .args(["perihelion-web", "--target", TARGET])
             .arg("--target-dir")
             .arg(&place)
@@ -41,20 +43,18 @@ mod browser {
         for name in ["CARGO_ENCODED_RUSTFLAGS", "RUSTC_WORKSPACE_WRAPPER"] {
             cargo.env_remove(name);
         }
-        cargo
-            .env("RUSTFLAGS", FLAGS)
-            .env("CARGO_PROFILE_RELEASE_LTO", "fat")
-            .env("CARGO_PROFILE_RELEASE_CODEGEN_UNITS", "1");
+        cargo.env("RUSTFLAGS", FLAGS);
         if !cargo.status()?.success() {
             return Err("see above".into());
         }
 
-        let program = place.join(TARGET).join("release/perihelion_web.wasm");
+        let program = place.join(TARGET).join(PROFILE).join("perihelion_web.wasm");
         Bindgen::new()
             .input_path(program)
             .out_name("player")
             .web(true)?
             .typescript(false)
+            .remove_name_section(true)
             .generate(env::var("OUT_DIR")?)?;
         Ok(())
     }

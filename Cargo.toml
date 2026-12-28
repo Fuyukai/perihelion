@@ -25,8 +25,10 @@ perihelion-window = { path = "crates/window" }
 base64 = "0.22"
 cpal = "0.18"
 clap = { version = "4", features = ["derive", "env"] }
-eframe = { version = "0.38", default-features = false, features = ["default_fonts", "wayland", "wgpu", "x11"] }
+eframe = { version = "0.38", default-features = false, features = ["wayland", "wgpu_no_default_features", "x11"] }
+egui-wgpu = { version = "0.38", default-features = false }
 encoding_rs = "0.8"
+epaint_default_fonts = "0.38"
 js-sys = "0.3"
 png = "0.18"
 serde = { version = "1", features = ["derive"] }
@@ -46,6 +48,34 @@ missing_docs = "warn"
 
 [workspace.lints.clippy]
 unnecessary_wraps = "warn"
+
+# Browsers have to load all of it, so only what runs in every frame is made for speed.
+[profile.browser]
+inherits = "release"
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+
+[profile.browser.package.perihelion-film]
+opt-level = 3
+
+[profile.browser.package.perihelion-fixed]
+opt-level = 3
+
+[profile.browser.package.perihelion-game]
+opt-level = 3
+
+[profile.browser.package.perihelion-gpu]
+opt-level = 3
+
+[profile.browser.package.perihelion-graphics]
+opt-level = 3
+
+[profile.browser.package.perihelion-sound]
+opt-level = 3
+
+[profile.browser.package.perihelion-view]
+opt-level = 3
 
 [profile.dev]
 opt-level = 1

@@ -15,6 +15,7 @@ perihelion-script.workspace = true
 perihelion-sound.workspace = true
 perihelion-view.workspace = true
 eframe.workspace = true
+epaint_default_fonts.workspace = true
 png.workspace = true
 serde.workspace = true
 
