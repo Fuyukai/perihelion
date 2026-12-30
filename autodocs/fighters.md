@@ -20,8 +20,9 @@ It works like [the screen for weapons](weapons.md). `Drawer` holds the list, `Sh
 - The list has the types whose blueprints the player has (variable 198 is 2). It can be narrowed down by size (413) or by class
   (203), but not by both. Then it only has those that cost no more than the money that the player had at first.
 - Equip replaces all fighters by a single one of the new type, and closes the list. Plus and minus change how many there are.
-- Plus looks off if the next fighter has no room or costs too much. It still works without room, up to 60 places. The battle
-  only counts those that the ship has room for.
+- Plus looks off if the next fighter has no room or costs too much. In the original it still works without room, up to 60
+  places, and Equip does not look at the room at all. The battle only counts those that the ship has room for. Ours sells
+  nothing that has no room, and such types look off in the list.
 - The player pays for what is added, and gets 80% of the price back for what is taken away. For another type, all old ones
   count as taken away, and all new ones as added.
 - If the player does not have the blueprint of the fighters on the ship, the original shows none. Finish then removes them, but

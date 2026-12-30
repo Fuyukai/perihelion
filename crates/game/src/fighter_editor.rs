@@ -142,8 +142,8 @@ pub struct FighterRow {
     pub fighter: Option<Fighter>,
     /// Whether the player has chosen it.
     pub is_selected: bool,
-    /// Whether the player can pay for one of them.
-    pub is_affordable: bool,
+    /// Whether the ship has room for one of them, and the player can pay for it.
+    pub is_available: bool,
 }
 
 /// What the screens show from the pass after on.
@@ -329,7 +329,7 @@ impl FighterEditor {
         let offers = find_fighters(data, world, script, FighterFilter::Everything);
         let mut choices: Vec<Choice> = offers
             .iter()
-            .filter(|offer| offer.price <= money && Some(offer.number) != self.number())
+            .filter(|offer| self.can_board(offer, money) && Some(offer.number) != self.number())
             .filter_map(|offer| Some(Choice::Board(u16::try_from(offer.number).ok()?)))
             .collect();
 
@@ -413,20 +413,21 @@ impl FighterEditor {
         }
     }
 
-    /// Tells whether the player can have one more, even if the ship has no room for it.
+    /// Tells whether the player can have one fighter more.
     ///
     /// Without a blueprint, they can only take back those that the ship had at first.
     fn can_add(&self, money: i32) -> bool {
         self.fighters.is_some_and(|fighter| {
-            self.is_available(fighter)
-                && (self.count + 1) * fighter.traits.size <= HANGAR_LIMIT
+            // The original sells up to 60 places, even if the ship has no room for them.
+            (fighter.has_blueprint || self.count < self.backup.count)
+                && (self.count + 1) * fighter.traits.size <= self.room
                 && fighter.price <= money
         })
     }
 
-    /// Tells whether there is one more of the fighters on the ship.
-    const fn is_available(&self, fighter: Fighter) -> bool {
-        fighter.has_blueprint || self.count < self.backup.count
+    /// Tells whether the player can replace the fighters on the ship by one of a type.
+    const fn can_board(&self, offer: &Fighter, money: i32) -> bool {
+        offer.traits.size <= self.room && offer.price <= money
     }
 
     /// Lets the player use the buttons beside the list.
@@ -481,10 +482,7 @@ impl FighterEditor {
             _ => {}
         }
 
-        let has_room = self.fighters.is_some_and(|fighter| {
-            (self.count + 1) * fighter.traits.size <= self.room && self.can_add(money)
-        });
-        self.more.turn(ready_if(has_room), STEADY);
+        self.more.turn(ready_if(self.can_add(money)), STEADY);
         self.less.turn(ready_if(self.count > 1), STEADY);
         choice
     }
@@ -511,7 +509,7 @@ impl FighterEditor {
         self.has_offer = true;
 
         let offer = self.offers.get(self.drawer.chosen).copied();
-        let offer = offer.filter(|offer| offer.price <= money);
+        let offer = offer.filter(|offer| self.can_board(offer, money));
         let is_ready = self.drawer.stage == DrawerStage::Open;
         let touched = if input.pressed.any(Buttons::L.with(Buttons::R)) {
             CLOSE
@@ -560,7 +558,7 @@ impl FighterEditor {
                 FighterRow {
                     fighter,
                     is_selected: row == self.drawer.chosen,
-                    is_affordable: fighter.is_some_and(|fighter| fighter.price <= money),
+                    is_available: fighter.is_some_and(|fighter| self.can_board(&fighter, money)),
                 }
             })
             .collect()

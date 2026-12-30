@@ -329,7 +329,7 @@ fn write_row(show: &mut impl FnMut(i32, [i32; 2]), row: &FighterRow, y: i32) {
         show(NOTHING, [LEFT, y]);
         return;
     };
-    let look = i32::from(row.is_selected) + 2 * i32::from(!row.is_affordable);
+    let look = i32::from(row.is_selected) + 2 * i32::from(!row.is_available);
     let digits = PairDigits {
         zeros: look * DIGITS_SIZE,
         blank: None,

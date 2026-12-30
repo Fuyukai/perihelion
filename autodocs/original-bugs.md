@@ -41,6 +41,7 @@ Always:
 - [A stationary camera](#a-stationary-camera-drifts-past-the-end-of-its-file) stands still.
 - [The command gauge](#the-command-gauge-has-a-hole-at-one-level) has no hole.
 - [Fighters without a blueprint](#finish-can-remove-fighters-you-already-own) show up in the hangar, and Finish keeps them.
+- [The fighter shop](#the-fighter-shop-sells-more-fighters-than-fit) only sells fighters that the ship has room for.
 - In the weapon and fighter editors, the old model no longer
   [wears the texture of the next one](#parts-of-the-picture-arrive-late).
 
@@ -127,6 +128,9 @@ board, and anti-air fire once they were out. Without an anti-air weapon, it fire
 **Recorded.** When a ship runs out of room, the plus button looks disabled but still
 takes your money. You can keep buying up to the editor’s limit of 60 spaces.
 Only the fighters that fit count in battle.
+
+In the port, the button does what it looks like. The port also won’t put a type on a ship that has no room for even
+one of them.
 
 ### Finish can remove fighters you already own
 
