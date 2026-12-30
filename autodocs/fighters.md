@@ -24,8 +24,8 @@ It works like [the screen for weapons](weapons.md). `Drawer` holds the list, `Sh
   only counts those that the ship has room for.
 - The player pays for what is added, and gets 80% of the price back for what is taken away. For another type, all old ones
   count as taken away, and all new ones as added.
-- If the player does not have the blueprint of the fighters on the ship, the screen shows none. Finish then removes them, but
-  leaves their number in the record.
+- If the player does not have the blueprint of the fighters on the ship, the original shows none. Finish then removes them, but
+  leaves their number in the record. Ours shows and keeps them. Plus only brings back those that the ship had at first.
 
 ## The screens
 
@@ -72,7 +72,7 @@ In the main loop, `sp` is `0x027e39f0`.
 | Finish after Clear | 372 |
 | A ship without fighters, and little money | 1100 |
 | A ship whose fighters were changed before | 290 |
-| A ship with fighters that the player has no blueprint of | 273 |
+| A ship with fighters that the player has no blueprint of, before ours kept them | 273 |
 
 State and geometry are the same in every pass. After Finish and Back, the variables and tables are the same. Sounds were compared
 in five of the recordings, and are the same. The pictures are the same except for the last copy before the scene changes, as in

@@ -40,6 +40,8 @@ pub struct Fighter {
     pub number: i32,
     /// Whether the player has had one before.
     pub is_known: bool,
+    /// Whether the player can buy more of them.
+    pub has_blueprint: bool,
     pub price: i32,
     pub class: i32,
     /// Its two weapons, as rows of their own list of names.
@@ -66,6 +68,8 @@ const PRICE: usize = 199;
 impl Fighter {
     fn read(data: &GameData, world: &World, number: i32) -> Self {
         const IS_KNOWN: usize = 197;
+        const BLUEPRINT: usize = 198;
+        const OWNED: i32 = 2;
         const CLASS: usize = 203;
         const WEAPONS: [usize; 2] = [410, 205];
         const SPEED: usize = 201;
@@ -80,6 +84,7 @@ impl Fighter {
         Self {
             number,
             is_known: cell(IS_KNOWN) != 0,
+            has_blueprint: cell(BLUEPRINT) == OWNED,
             price: cell(PRICE),
             class: cell(CLASS),
             weapons: WEAPONS.map(cell),
@@ -267,14 +272,16 @@ impl FighterEditor {
         };
         editor.list_offers(data, world, script);
 
-        // Without a blueprint, the original does not find the fighters that are there.
         let kind = ship_number(ship, SHIP_FIGHTERS);
-        let row = editor.offers.iter().position(|offer| offer.number == kind);
-        if let Some(row) = row.filter(|_| kind != 0) {
-            editor.fighters = editor.offers.get(row).copied();
-            editor.drawer.chosen = row;
-            editor.has_offer = true;
+        if kind == 0 {
+            return editor;
         }
+
+        // The original only looks among the offers, and loses fighters without a blueprint.
+        editor.fighters = Some(Fighter::read(data, world, kind));
+        editor.has_offer = true;
+        let row = editor.offers.iter().position(|offer| offer.number == kind);
+        editor.drawer.chosen = row.unwrap_or_default();
         editor
     }
 
@@ -407,10 +414,19 @@ impl FighterEditor {
     }
 
     /// Tells whether the player can have one more, even if the ship has no room for it.
+    ///
+    /// Without a blueprint, they can only take back those that the ship had at first.
     fn can_add(&self, money: i32) -> bool {
         self.fighters.is_some_and(|fighter| {
-            (self.count + 1) * fighter.traits.size <= HANGAR_LIMIT && fighter.price <= money
+            self.is_available(fighter)
+                && (self.count + 1) * fighter.traits.size <= HANGAR_LIMIT
+                && fighter.price <= money
         })
+    }
+
+    /// Tells whether there is one more of the fighters on the ship.
+    const fn is_available(&self, fighter: Fighter) -> bool {
+        fighter.has_blueprint || self.count < self.backup.count
     }
 
     /// Lets the player use the buttons beside the list.
@@ -466,7 +482,7 @@ impl FighterEditor {
         }
 
         let has_room = self.fighters.is_some_and(|fighter| {
-            (self.count + 1) * fighter.traits.size <= self.room && fighter.price <= money
+            (self.count + 1) * fighter.traits.size <= self.room && self.can_add(money)
         });
         self.more.turn(ready_if(has_room), STEADY);
         self.less.turn(ready_if(self.count > 1), STEADY);
@@ -720,14 +736,11 @@ fn find_fighters(
     script: &ScriptState,
     filter: FighterFilter,
 ) -> Vec<Fighter> {
-    const BLUEPRINT: usize = 198;
-    const OWNED: i32 = 2;
-
     let money = credits(script);
     let rows = i32::try_from(world.table(Table::Cv).rows()).unwrap_or(i32::MAX);
     (0..rows)
-        .filter(|row| world.cell(data, Table::Cv, *row, BLUEPRINT) == OWNED)
         .map(|row| Fighter::read(data, world, row))
+        .filter(|fighter| fighter.has_blueprint)
         .filter(|fighter| match filter {
             FighterFilter::Everything => true,
             FighterFilter::Size(size) => fighter.traits.size == size + 1 && fighter.price <= money,

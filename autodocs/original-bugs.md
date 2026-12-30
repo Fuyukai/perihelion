@@ -40,6 +40,7 @@ Always:
 - [Adult crew members](#adult-crew-voices-sit-unused-on-the-cartridge) have adult voices.
 - [A stationary camera](#a-stationary-camera-drifts-past-the-end-of-its-file) stands still.
 - [The command gauge](#the-command-gauge-has-a-hole-at-one-level) has no hole.
+- [Fighters without a blueprint](#finish-can-remove-fighters-you-already-own) show up in the hangar, and Finish keeps them.
 - In the weapon and fighter editors, the old model no longer
   [wears the texture of the next one](#parts-of-the-picture-arrive-late).
 
@@ -132,6 +133,8 @@ Only the fighters that fit count in battle.
 **Recorded.** If the ship carries a type you lack blueprints for, the
 [fighter editor](fighters.md) shows an empty hangar. Choosing Finish clears the
 fighter type and leaves the old count in the ship’s record.
+
+The port shows these fighters and keeps them. You can take some away and put them back, but not buy more.
 
 ### On a voyage, the flagship's crew comes back at once
 
