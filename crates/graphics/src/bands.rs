@@ -17,7 +17,8 @@ pub struct Rows {
     /// Distance from each to the next. The parts of a screen have to be divisible by it, and it
     /// cannot be two.
     pub step: usize,
-    /// Distance between the pixels of a row that are needed, from the first one on.
+    /// Distance between the pixels of a row that are needed, from the first one on. It is a power
+    /// of two.
     pub columns: usize,
 }
 

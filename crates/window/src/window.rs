@@ -9,8 +9,8 @@ use eframe::{
     CreationContext,
     egui::{
         self, Align2, Button, CentralPanel, Checkbox, Color32, FontData, FontDefinitions,
-        InputState, Key, MouseWheelUnit, Panel, PointerButton, Popup, PopupCloseBehavior, Pos2,
-        Rect, Slider, Ui,
+        InputState, Key, Label, MouseWheelUnit, Panel, PointerButton, Popup, PopupCloseBehavior,
+        Pos2, Rect, Slider, Ui,
         containers::menu::{MenuButton, MenuConfig},
     },
 };
@@ -487,7 +487,7 @@ impl Window {
                 .config(config)
                 .ui(ui, |ui| ui.label(KEY_HELP));
             if self.settings.shows_rate {
-                ui.label(self.meter.text());
+                ui.add(Label::new(self.meter.text()).extend());
             }
             for problem in [&self.card_problem, &self.settings_problem]
                 .into_iter()

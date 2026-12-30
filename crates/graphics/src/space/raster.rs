@@ -510,11 +510,11 @@ impl Band<'_> {
 
         let row_start = (row - self.first) * WIDTH;
         let is_drawn = self.field.is_drawn(row);
-        let columns = self.field.rows.columns as i32;
+        let between = self.field.rows.columns as i32 - 1;
 
         for x in start.place..limit {
             // How much of a pixel is covered depends on the ones before it, but only if it is drawn.
-            let is_needed = x % columns == 0;
+            let is_needed = x & between == 0;
             if !is_needed && !is_drawn {
                 continue;
             }

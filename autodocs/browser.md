@@ -117,13 +117,33 @@ in Node.js. At 60 Hz there are 16.7.
 | ENCOUNTER | 19.6 | 8.6 | 11 |
 | GAME | 15.3 | 9.9 | 36 |
 
+On 2026-12-30 the same was split up with `pace` in Node.js, before and after some more work. A step is every 60th of a
+second, and "mesh" is needed for every picture, so a display with 120 Hz needs it twice as often.
+
+| Scene | Step before | Step | Mesh before | Mesh |
+|---|---|---|---|---|
+| TITLE | 2.9 | 2.4 | 2.4 | 1.5 |
+| SPACEPORT | 0.8 | 0.3 | 4.8 | 3.0 |
+| MAP3 | 0.9 | 0.5 | 1.6 | 1.1 |
+| NAVI | 3.0 | 1.8 | 5.5 | 2.8 |
+| ENCOUNTER | 4.1 | 3.2 | 5.3 | 2.8 |
+| GAME | 6.3 | 4.1 | 5.1 | 3.3 |
+
+The page also needs about 2 ms to hand a picture to WebGL. How long the graphics card takes is not known for phones.
+"Frame rate" in the options shows the pictures per second, and how long the processor takes for each. A low rate with
+a short time means that the graphics card is what takes long.
+
 Where it takes longer, fewer pictures are shown, but the game keeps its speed. Smooth without Sharp uses the software
 renderer for every picture, and takes longer than with Sharp.
 
 What keeps the time down:
 
-- A scene keeps its polygons, so its geometry runs once.
-- The cockpit's monitor and the glints only draw the rows that they use (`Rows`).
+- A scene only works out its polygons as the original draws them once something needs them, and then keeps them.
+- The cockpit's monitor and the glints only draw the rows that they use (`Rows`). Lines around polygons also need the rows
+  next to those, but only their depths and groups.
+- Triangles share their corners, and only the rows of textures that have changed are loaded again.
+- A `Command` has 16 bytes. Matrices are kept elsewhere, since a picture has thousands of commands for vertices.
+- Compiling `wgpu` and `egui` for speed made the file 7% larger and hardly saved time.
 - Flat layers are only drawn and loaded again when they have changed, which is at most every other frame.
 - The debugger's page replaces only what has changed, looks less often where that takes long, and rests while it is hidden.
 - While the game runs, the page only looks again once the game waits for the player, or after five seconds (`LAG` in `page.html`).
@@ -145,7 +165,8 @@ What keeps the time down:
 ## Checks
 
 `tools/digest/wasm.sh ROM SAVE` opens every scene natively and in WebAssembly, and compares pictures, sounds, and state. On
-2026-12-25 all 29 runs were the same.
+2026-12-25 all 29 runs were the same. `node wasm.mjs ROM SAVE pace` measures speed there, once `pace` is built for
+`wasm32-wasip1`. More arguments name scenes.
 
 On the same day the page was tried in Chromium 159 and Firefox 162, with graphics drawn in software: loading a save, touches, the debugger's
 buttons and history, Sharp, and sound. In Firefox the sound went on without a gap while the page was blocked for two seconds. Saving, options, the wheel, resizing, and a second tab were only tried in Chromium. Typing the name

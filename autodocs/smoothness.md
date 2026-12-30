@@ -81,7 +81,8 @@ The tools are in `tools/digest`. Both take the paths of the ROM and a save:
   steps of each scene. It fits if it is closer to both than they are to each other. "Held" is the
   same as the step before. With a directory, it keeps the others and the ghosts between their neighbours, as raw pixels.
   In SHIPEDIT, it builds in the same module four times, and picks up one after another.
-- `cargo run --release --bin pace -- ROM SAVE` measures how long steps and moments take.
+- `cargo run --release --bin pace -- ROM SAVE` measures how long steps and moments take. More arguments name scenes, and
+  `software` adds moments without a graphics card.
 
 On 2026-12-25, nearly all moments of SAVE, SPACEPORT, NAVI, ENCOUNTER, GAME, and CONFIG fitted. Of the others, a
 selection was looked at. The held ones were changes of text, highlights, and blinking marks. The rest were

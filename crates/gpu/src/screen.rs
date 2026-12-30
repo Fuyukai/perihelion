@@ -170,17 +170,12 @@ impl Screen {
 
     fn load_flat(&mut self, queue: &Queue, picture: &Picture) {
         let panes = picture.panes();
-        let fronts: Vec<_> = panes
-            .iter()
-            .flat_map(|pane| pixel(pane.front, pane.glow[0]))
-            .collect();
-        let backs: Vec<_> = panes
-            .iter()
-            .flat_map(|pane| pixel(pane.back, pane.glow[1]))
-            .collect();
+        let fronts = panes.iter().map(|pane| pixel(pane.front, pane.glow[0]));
+        let backs = panes.iter().map(|pane| pixel(pane.back, pane.glow[1]));
+        let [fronts, backs]: [Vec<_>; 2] = [fronts.collect(), backs.collect()];
 
-        fill(queue, &self.fronts, &fronts);
-        fill(queue, &self.backs, &backs);
+        fill(queue, &self.fronts, fronts.as_flattened());
+        fill(queue, &self.backs, backs.as_flattened());
         self.flat = Some(picture.clone());
     }
 
@@ -258,7 +253,7 @@ fn fill_changes(queue: &Queue, texture: &Texture, old: Option<&[u8]>, new: &[u8]
     let row_size = new.len() / texture.height() as usize;
     let rows = old.chunks(row_size).zip(new.chunks(row_size)).enumerate();
     let mut changes: Vec<Range<usize>> = Vec::new();
-    for (row, _) in rows.filter(|(_, (old, new))| old != new) {
+    for (row, _) in rows.filter(|(_, (old, new))| !is_same(old, new)) {
         match changes.last_mut() {
             Some(last) if row <= last.end + GAP => last.end = row + 1,
             _ => changes.push(row..row + 1),
@@ -269,6 +264,15 @@ fn fill_changes(queue: &Queue, texture: &Texture, old: Option<&[u8]>, new: &[u8]
         let bytes = &new[rows.start * row_size..rows.end * row_size];
         fill_rows(queue, texture, rows.start as u32, bytes, row_size);
     }
+}
+
+/// Compares two rows of the same size, in large steps, which is much faster in WebAssembly.
+fn is_same(old: &[u8], new: &[u8]) -> bool {
+    let [(old, old_rest), (new, new_rest)] = [old, new].map(<[u8]>::as_chunks);
+    let mut pairs = old.iter().zip(new);
+
+    pairs.all(|(old, new)| u128::from_ne_bytes(*old) == u128::from_ne_bytes(*new))
+        && old_rest == new_rest
 }
 
 /// Replaces some rows of a texture.
