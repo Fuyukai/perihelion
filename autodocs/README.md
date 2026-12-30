@@ -3,6 +3,7 @@
 | Document | Contents |
 |---|---|
 | [next.md](next.md) | Where to continue, and what is open |
+| [performance-plan.md](performance-plan.md) | What to do next to make pictures faster, in which order, and then turbo |
 | [story-debugger.md](story-debugger.md) | The debugger that explains choices and side content: the plan, what is known, and what could come later |
 | [script-engine.md](script-engine.md) | How scripts work, and how our interpreter was checked |
 | [script-source.md](script-source.md) | The scripts as files that can be annotated, changed, and compiled: the notation, and how it was checked |
