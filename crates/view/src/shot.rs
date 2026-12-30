@@ -46,12 +46,10 @@ impl Shot {
 
     /// Returns some rows of the screen as the original draws it.
     pub fn rows(&self, rows: Rows) -> Frame {
-        let needs_all = self.scene.as_ref().is_some_and(SpaceScene::has_outlines);
-        if needs_all || self.frame.get().is_some() {
-            return self.frame().rows(rows);
+        match self.frame.get() {
+            Some(frame) => frame.rows(rows),
+            None => self.draw(rows),
         }
-
-        self.draw(rows)
     }
 
     fn draw(&self, rows: Rows) -> Frame {

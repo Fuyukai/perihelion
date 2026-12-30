@@ -2,7 +2,7 @@ use std::ops::Range;
 #[cfg(not(target_family = "wasm"))]
 use std::{panic::resume_unwind, thread};
 
-use crate::{HEIGHT, WIDTH};
+use crate::HEIGHT;
 
 /// Parts of the screen that are drawn at the same time.
 const COUNT: usize = 4;
@@ -14,13 +14,20 @@ const ROWS: usize = HEIGHT / COUNT;
 pub struct Rows {
     /// The first of them, which comes before `step`.
     pub first: usize,
-    /// Distance from each to the next. The parts of a screen have to be divisible by it.
+    /// Distance from each to the next. The parts of a screen have to be divisible by it, and it
+    /// cannot be two.
     pub step: usize,
+    /// Distance between the pixels of a row that are needed, from the first one on.
+    pub columns: usize,
 }
 
 impl Rows {
     /// Every row.
-    pub const ALL: Self = Self { first: 0, step: 1 };
+    pub const ALL: Self = Self {
+        first: 0,
+        step: 1,
+        columns: 1,
+    };
 
     /// Returns how many there are.
     pub const fn count(self) -> usize {
@@ -55,9 +62,9 @@ pub(crate) fn draw_rows<Pixels: Send>(
     });
 }
 
-/// Splits the pixels of some rows into the parts that are drawn at the same time.
-pub(crate) fn split<Pixel>(pixels: &mut [Pixel], rows: Rows) -> impl Iterator<Item = &mut [Pixel]> {
-    pixels.chunks_mut(ROWS / rows.step * WIDTH)
+/// Splits the pixels of all rows that are kept into the parts that are drawn at the same time.
+pub(crate) fn split<Pixel>(pixels: &mut [Pixel]) -> impl Iterator<Item = &mut [Pixel]> {
+    pixels.chunks_mut(pixels.len() / COUNT)
 }
 
 /// Does two things, at the same time where there are threads.

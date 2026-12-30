@@ -533,14 +533,15 @@ impl Picture {
         layers.sort_by_key(|layer| layer.plane.priority);
 
         let mut pixels = vec![Pixel::default(); WIDTH * rows.count()];
-        draw_rows(split(&mut pixels, rows), |part, pixels| {
+        draw_rows(split(&mut pixels), |part, pixels| {
             let mut planes = vec![[0; WIDTH]; layers.len()];
             let drawn = part.filter(|y| rows.contains(*y));
             for (y, row) in drawn.zip(pixels.chunks_mut(WIDTH)) {
                 for (layer, row) in layers.iter().zip(&mut planes) {
                     layer.plane.row(y, row);
                 }
-                for ((x, sprite), pixel) in self.sprites(y).into_iter().enumerate().zip(row) {
+                let sprites = self.sprites(y).into_iter().enumerate();
+                for ((x, sprite), pixel) in sprites.zip(row).step_by(rows.columns) {
                     *pixel = make(self.pane((&layers, &planes), sprite, [x, y]), x, y);
                 }
             }

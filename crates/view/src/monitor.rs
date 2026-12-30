@@ -20,6 +20,7 @@ impl Monitor {
         let rows = Rows {
             first: 0,
             step: STEP,
+            columns: STEP,
         };
         self.outside.push((passes, shot.rows(rows).texture(STEP)));
     }

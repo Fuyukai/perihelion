@@ -4,12 +4,17 @@ use super::geometry::Vertex;
 ///
 /// The first `kept` vertices come from the last polygon of a strip, and stay as they are.
 /// If `far` is not set, polygons that reach behind the far end disappear as a whole.
-pub(super) fn clip(mut vertices: Vec<Vertex>, kept: usize, far: bool) -> Vec<Vertex> {
+pub(super) fn clip(corners: &[Vertex], kept: usize, far: bool) -> Vec<Vertex> {
+    if kept == 0 && is_outside(corners) {
+        return Vec::new();
+    }
+
+    let mut vertices = corners.to_vec();
     // Most polygons are visible as a whole.
-    let is_inside = |vertex: &Vertex| {
-        (0..3).all(|axis| [1, -1].iter().all(|side| is_inside(vertex, axis, *side)))
-    };
-    if vertices.iter().all(is_inside) {
+    let is_whole = vertices
+        .iter()
+        .all(|vertex| (0..3).all(|axis| [1, -1].iter().all(|side| is_inside(vertex, axis, *side))));
+    if is_whole {
         vertices.iter_mut().for_each(fill_colour);
         return vertices;
     }
@@ -19,13 +24,38 @@ pub(super) fn clip(mut vertices: Vec<Vertex>, kept: usize, far: bool) -> Vec<Ver
             return Vec::new();
         }
 
-        vertices = cut(&vertices, kept, axis, 1);
-        vertices = cut(&vertices, kept, axis, -1);
+        for side in [1, -1] {
+            if !vertices.iter().all(|vertex| is_inside(vertex, axis, side)) {
+                vertices = cut(&vertices, kept, axis, side);
+            }
+        }
 
         vertices.iter_mut().for_each(fill_colour);
     }
 
     vertices
+}
+
+/// Tells whether all vertices are so far behind the same plane that nothing can be visible.
+fn is_outside(vertices: &[Vertex]) -> bool {
+    /// More than what the points at which lines cross planes can be off.
+    const MARGIN: i32 = 16;
+    /// Farther away, the numbers of the hardware do not suffice.
+    const LIMIT: i32 = 1 << 28;
+
+    let is_exact = |vertex: &Vertex| {
+        vertex
+            .place
+            .iter()
+            .all(|part| (-LIMIT..LIMIT).contains(part))
+    };
+    let is_behind = |axis: usize, side: i32| {
+        let mut vertices = vertices.iter();
+        vertices.all(|vertex| side * vertex.place[axis] > vertex.place[3] + MARGIN)
+    };
+
+    vertices.iter().all(is_exact)
+        && (0..3).any(|axis| [1, -1].into_iter().any(|side| is_behind(axis, side)))
 }
 
 /// Tells whether a vertex is on the near side of a plane.

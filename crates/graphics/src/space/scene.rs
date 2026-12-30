@@ -33,11 +33,6 @@ impl SpaceScene {
         self
     }
 
-    /// Tells whether the picture has lines around polygons, which need all rows to be drawn.
-    pub const fn has_outlines(&self) -> bool {
-        self.backing.outlines.is_some()
-    }
-
     /// Returns the tangent of half the angle that its narrowest lens sees, from top to bottom.
     pub fn narrowest_view(&self) -> Option<f64> {
         let mut mode = None;

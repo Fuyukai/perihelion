@@ -83,7 +83,12 @@ impl GlintView {
         // The rows of a search are all equally far apart.
         let shown = shown.zip(glints.starts.first()).map(|(shot, [_, y])| {
             let first = *y as usize % STEP;
-            shot.rows(Rows { first, step: STEP }).texture(1)
+            let rows = Rows {
+                first,
+                step: STEP,
+                columns: 1,
+            };
+            shot.rows(rows).texture(1)
         });
         let is_white = |x: usize, y: i32| {
             let at = y as usize / STEP * WIDTH + x;

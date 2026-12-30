@@ -608,7 +608,7 @@ impl Geometry {
         }
 
         let whole = corners.len();
-        let mut vertices = clip(corners.to_vec(), kept, self.attributes.crosses_far_end());
+        let mut vertices = clip(corners, kept, self.attributes.crosses_far_end());
         let is_full = self.building.len() >= POLYGON_LIMIT
             || self.vertex_count + vertices.len() > VERTEX_LIMIT;
         // Scenes are only sure to fit, and to be near enough, as their own cameras see them.

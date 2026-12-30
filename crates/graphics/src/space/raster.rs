@@ -110,7 +110,50 @@ pub fn draw(geometry: &Geometry, textures: &TextureMemory, backing: &Backing) ->
     draw_polygons(&geometry.shown, textures, backing, Rows::ALL)
 }
 
-/// Draws some rows of a picture with polygons. Lines around them need all rows.
+/// The rows that are kept while some of a picture are drawn. Lines around polygons also depend on
+/// the rows next to each.
+#[derive(Debug, Clone, Copy)]
+struct Field {
+    rows: Rows,
+    /// How many rows are kept on each side of one that is drawn.
+    margin: usize,
+}
+
+impl Field {
+    fn new(rows: Rows, has_outlines: bool) -> Self {
+        Self {
+            rows,
+            // Without gaps between them, the rows are next to each other anyway.
+            margin: usize::from(has_outlines && rows.step > 1),
+        }
+    }
+
+    /// Returns how many rows are kept for each that is drawn.
+    const fn group(self) -> usize {
+        1 + 2 * self.margin
+    }
+
+    /// Returns the lines that belong to a part of the screen.
+    fn lines(self, part: &Range<usize>) -> Range<i32> {
+        let shift = self.rows.first as i32 - self.margin as i32;
+        part.start as i32 + shift..part.end as i32 + shift
+    }
+
+    /// Returns the place of a line among the rows that are kept, if it is one.
+    fn find(self, line: usize) -> Option<usize> {
+        let line = (line + self.margin).checked_sub(self.rows.first)?;
+        let [group, row] = [line / self.rows.step, line % self.rows.step];
+
+        (row < self.group()).then_some(group * self.group() + row)
+    }
+
+    /// Tells whether a row that is kept is also drawn.
+    const fn is_drawn(self, row: usize) -> bool {
+        row % self.group() == self.margin
+    }
+}
+
+/// Draws some rows of a picture with polygons.
 pub(super) fn draw_polygons(
     polygons: &[Polygon],
     textures: &TextureMemory,
@@ -130,15 +173,18 @@ pub(super) fn draw_polygons(
         edge: None,
     };
 
+    let field = Field::new(rows, backing.outlines.is_some());
     let mut canvas = Canvas {
-        layers: [(); 2].map(|()| vec![empty; WIDTH * rows.count()]),
+        field,
+        layers: [(); 2].map(|()| vec![empty; WIDTH * rows.count() * field.group()]),
     };
     let [front, behind] = &mut canvas.layers;
-    let parts = split(front, rows).zip(split(behind, rows));
+    let parts = split(front).zip(split(behind));
     draw_rows(parts, |part, (front, behind)| {
         let mut band = Band {
-            rows: part,
-            drawn: rows,
+            lines: field.lines(&part),
+            first: part.start / rows.step * field.group(),
+            field,
             layers: [front, behind],
         };
         for polygon in polygons {
@@ -366,14 +412,17 @@ fn outermost(polygon: &Polygon, is_right: bool) -> usize {
 
 /// The visible pixels, and those right behind them, which show through at edges.
 struct Canvas {
+    field: Field,
     layers: [Vec<Cell>; 2],
 }
 
 /// Some rows of the pixels, into which polygons are drawn.
 struct Band<'canvas> {
-    rows: Range<usize>,
-    /// Which of them are drawn.
-    drawn: Rows,
+    /// The lines of the screen that they are among.
+    lines: Range<i32>,
+    /// Number of the first row.
+    first: usize,
+    field: Field,
     layers: [&'canvas mut [Cell]; 2],
 }
 
@@ -386,8 +435,8 @@ impl Band<'_> {
             return;
         }
 
-        let lines = top..bottom.max(top + 1).min(self.rows.end as i32);
-        let first = self.rows.start as i32;
+        let lines = top..bottom.max(top + 1).min(self.lines.end);
+        let first = self.lines.start;
         if lines.end <= first || lines.is_empty() {
             return;
         }
@@ -399,20 +448,23 @@ impl Band<'_> {
                 left.advance(line);
                 right.advance(line);
             }
-            if line < first || !self.drawn.contains(line as usize) {
+            if line < first {
                 continue;
             }
+            let Some(row) = self.field.find(line as usize) else {
+                continue;
+            };
 
             self.fill_line(
                 brush,
                 [&left, &right],
-                line,
+                row,
                 line == top || line == bottom - 1,
             );
         }
     }
 
-    fn fill_line(&mut self, brush: &Brush, sides: [&Side; 2], line: i32, is_rim: bool) {
+    fn fill_line(&mut self, brush: &Brush, sides: [&Side; 2], row: usize, is_rim: bool) {
         let mut ends = sides.map(Side::end);
         let edges = sides.map(|side| &side.edge);
 
@@ -441,7 +493,19 @@ impl Band<'_> {
         let mut left_cover = Slope::new(left_cover, false);
         let mut right_cover = Slope::new(right_cover, true);
 
+        let row_start = (row - self.first) * WIDTH;
+        // How much of a pixel is covered depends on the ones before it, but only matters if drawn.
+        let step = if self.field.is_drawn(row) {
+            1
+        } else {
+            self.field.rows.columns as i32
+        };
+
         for x in start.place..limit {
+            if x % step != 0 {
+                continue;
+            }
+
             let mut inside = None;
             let cover = if x < left_limit {
                 Some(&mut left_cover)
@@ -455,7 +519,7 @@ impl Band<'_> {
 
             blend.go_to(x);
             let depth = blend.depth(start.depth, end.depth);
-            let at = (line as usize - self.rows.start) / self.drawn.step * WIDTH + x as usize;
+            let at = row_start + x as usize;
             self.put(brush, at, depth, cover, || {
                 let shade = std::array::from_fn(|at| blend.value(start.shade[at], end.shade[at]));
                 let point = std::array::from_fn(|at| {
@@ -527,7 +591,7 @@ impl Canvas {
                 (x > 0).then(|| at - 1),
                 (x + 1 < WIDTH).then_some(at + 1),
                 (y > 0).then(|| at - WIDTH),
-                (y + 1 < HEIGHT).then_some(at + WIDTH),
+                (at + WIDTH < cells.len()).then_some(at + WIDTH),
             ];
 
             neighbours.into_iter().any(|neighbour| {
@@ -539,6 +603,9 @@ impl Canvas {
         };
 
         for at in 0..cells.len() {
+            if !self.field.is_drawn(at / WIDTH) {
+                continue;
+            }
             if cells[at].edge.is_none() || !stands_out(cells, at) {
                 continue;
             }
@@ -558,10 +625,11 @@ impl Canvas {
 
     /// Smooths the edges.
     fn finish(self) -> SpaceFrame {
-        let [front, behind] = self.layers;
-        front
-            .into_iter()
-            .zip(behind)
+        let [front, behind] = &self.layers;
+        let rows = front.chunks(WIDTH).zip(behind.chunks(WIDTH)).enumerate();
+
+        rows.filter(|(row, _)| self.field.is_drawn(*row))
+            .flat_map(|(_, (front, behind))| front.iter().zip(behind))
             .map(|(front, behind)| match front.edge {
                 None | Some(OPAQUE) => front.pixel,
                 Some(0) => behind.pixel,
