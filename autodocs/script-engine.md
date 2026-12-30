@@ -12,8 +12,8 @@ unconditional branch is the fallback. With no branch, the script stops until the
 scene runs it again.
 
 - A return without a caller continues at segment 0.
-- The stack holds 127 callers. A call with a full stack still happens, but its caller is not noted, so a later return
-  goes to an older one. Leaving a scene empties the stack. Seven sets of scripts call each other in circles and can fill
+- In the original, the stack holds 127 callers. A call with a full stack still happens, but its caller is not noted, so a
+  later return goes to an older one. Ours has no limit. Leaving a scene empties the stack. Seven sets of scripts call each other in circles and can fill
   it, see [original-bugs.md](original-bugs.md#too-many-talks-with-a-bartender-lock-up-the-game).
 - No segment uses the jump to a group, but the interpreter supports it. It leaves the stack alone, so it can replace a
   call that has no branches after it, or whose target never returns.

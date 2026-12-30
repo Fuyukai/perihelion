@@ -7,7 +7,7 @@ emulator or a real DS. Nothing here is done. It waits for the system for patchin
 ## Scripts that call each other in circles
 
 [The bug](original-bugs.md#too-many-talks-with-a-bartender-lock-up-the-game): each round leaves entries on the stack of
-callers, which holds 127. The owner's plan of 2026-12-28 is to use the jump to a group, which replaces the current
+callers, which holds 127. The port has no such limit, so this only matters for a patched ROM. The owner's plan of 2026-12-28 is to use the jump to a group, which replaces the current
 script instead of adding an entry. No segment of the original uses it, but its interpreter supports it.
 
 How it works, read at `0x01ff8910` and not yet tried with a changed script: bit `0x04` of the byte at `0x19` of a

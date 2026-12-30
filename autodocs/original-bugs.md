@@ -43,6 +43,8 @@ Always:
 - [Fighters without a blueprint](#finish-can-remove-fighters-you-already-own) show up in the hangar, and Finish keeps them.
 - [The fighter shop](#the-fighter-shop-sells-more-fighters-than-fit) only sells fighters that the ship has room for.
 - [Sounds of enemy ships](#enemy-ships-sound-as-if-they-faced-the-other-way) come from where their effects are.
+- [Long talks with bartenders](#too-many-talks-with-a-bartender-lock-up-the-game) no longer lock up the game, nor does the
+  prison on Lari go back in the story.
 - In the weapon and fighter editors, the old model no longer
   [wears the texture of the next one](#parts-of-the-picture-arrive-late).
 
@@ -654,6 +656,9 @@ We set the chapter, the place, and the progress in memory, and started the headq
 about Ian in the middle, without the scripts that lead there. In play, their stack fills up a few entries earlier. We
 didn't try Leo on Chios and Volos, whose talk returns like Rhea's. Leaving a scene empties the stack, so leaving the
 tavern now and then avoids all this.
+
+In the port, the stack has no limit. After 60 talks on Chios it held 241 entries, and the talk with friends led back to
+the menu. The scripts themselves are unchanged, so the original program needs [other scripts](script-fixes.md) for this.
 
 ### Some pages have more text than the screen
 

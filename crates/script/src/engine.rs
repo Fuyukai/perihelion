@@ -5,7 +5,6 @@ use crate::{
     VariableKind,
 };
 
-const MAX_CALLS: usize = 0x7f;
 const MAX_VALUE: i32 = 0x7fff;
 
 /// A request for something outside of the script engine.
@@ -224,9 +223,8 @@ impl<'game, Host: ScriptHost> Engine<'game, Host> {
         let step = match transfer {
             Transfer::None => return self.branch(id),
             Transfer::Call(group) => {
-                if self.state.calls.len() < MAX_CALLS {
-                    self.state.calls.push(id);
-                }
+                // The original notes at most 127 callers, and later returns to the wrong ones.
+                self.state.calls.push(id);
                 (Next::Segment(self.group_start(group)?), StepReason::Call)
             }
             Transfer::Jump(group) => (Next::Segment(self.group_start(group)?), StepReason::Jump),
