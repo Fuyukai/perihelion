@@ -61,6 +61,8 @@ The directory works on any web server, also below another page, as all its links
 
 - `site.rs` writes the files, and `site.html` is the page. The player chooses a ROM once. It stays in the browser, in the
   database `perihelion` with the store `files`: `rom`, `saves` (the card, and what is beside it), `settings`, and `state/0` to `state/8`. Nothing is sent anywhere.
+- All files name each other with their build (`play.js?c83c7241`), a number made from what is in them. Browsers can keep them for as long
+  as they like, since a new `index.html` asks for new ones. The page shows the version and the build.
 - A ROM is only kept once the game has loaded from it.
 - Saves can be downloaded as `perihelion.sav` and `perihelion.sav.more`, and loaded from such files.
   This is only offered before the game starts, so that nothing replaces the saves of a running game.
@@ -137,6 +139,22 @@ a short time means that the graphics card is what takes long.
 
 Where it takes longer, fewer pictures are shown, but the game keeps its speed. Smooth without Sharp uses the software
 renderer for every picture, and takes longer than with Sharp.
+
+On 2026-12-30 the graphics chip was what took long in battles, on a phone (Mali-G68) and on a GTX 1050 Ti. A window with 4 pixels
+for each one of the DS and 2 by 2 points for each of those has 64 times the points of the original. One point for each pixel
+takes about a third of the time (Mesa's software Vulkan, both screens, in milliseconds):
+
+| Scene | Antialiasing | Without |
+|---|---|---|
+| TEXT | 59 | 22 |
+| SPACEPORT | 104 | 38 |
+| NAVI | 100 | 38 |
+| ENCOUNTER | 69 | 28 |
+| GAME | 153 | 52 |
+
+"Antialiasing" in the options chooses between them. Automatic starts with it, and turns it off after two seconds in which pictures came
+later than 55 in a second would, and the processor was busy for less than three quarters of the time (`strain.rs`). It stays off until
+the size of the screens changes, or the game is started again.
 
 What keeps the time down:
 

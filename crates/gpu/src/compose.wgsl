@@ -38,22 +38,24 @@ fn mark(at: vec2i) -> u32 {
     return textureLoad(marks, at, 0).r;
 }
 
+// Tells whether a point is in front of another one, which is in another group.
+fn is_before(own: u32, at: vec2i) -> bool {
+    let other = mark(at);
+    return (other >> 24u) != (own >> 24u) && (own & 0xffffffu) < (other & 0xffffffu);
+}
+
 // Tells whether a point is on the line around a polygon, in front of one from another group.
 fn is_outline(at: vec2i, own: u32) -> bool {
     let reach = max(settings.scale * settings.points / 2, 1);
     let slant = max(reach * 7 / 10, 1);
-    var steps = array<vec2i, 8>(
-        vec2i(reach, 0), vec2i(-reach, 0), vec2i(0, reach), vec2i(0, -reach),
-        vec2i(slant, slant), vec2i(-slant, slant), vec2i(slant, -slant), vec2i(-slant, -slant),
-    );
-
-    for (var step = 0; step < 8; step++) {
-        let other = mark(at + steps[step]);
-        if (other >> 24u) != (own >> 24u) && (own & 0xffffffu) < (other & 0xffffffu) {
-            return true;
-        }
-    }
-    return false;
+    return is_before(own, at + vec2i(reach, 0))
+        || is_before(own, at + vec2i(-reach, 0))
+        || is_before(own, at + vec2i(0, reach))
+        || is_before(own, at + vec2i(0, -reach))
+        || is_before(own, at + vec2i(slant, slant))
+        || is_before(own, at + vec2i(-slant, slant))
+        || is_before(own, at + vec2i(slant, -slant))
+        || is_before(own, at + vec2i(-slant, -slant));
 }
 
 // Returns a point of the scene over what is behind it.

@@ -10,7 +10,7 @@ pixels. Only the pictures change, as with "Smooth", and both work together.
   renderer, so lights, matrices, and clipping are shared.
 - `Picture::panes` turns the flat layers into what lies in front of the scene and what lies behind it.
 - `crates/gpu` draws the mesh, and then puts the panes around it. Each pixel of the window is the average of
-  2 by 2 points (`POINTS`).
+  2 by 2 points, or a single point without "Antialiasing" (see Speed in `browser.md`).
 - Textures are decoded in the shader, from a copy of the texture memory. They are not smoothed, as on the DS.
 - Depth is the distance, as on the DS. Translucent polygons keep their order, and the stencil keeps those of one
   group from covering each other.

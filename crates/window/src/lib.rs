@@ -15,6 +15,7 @@ mod password;
 mod settings;
 mod shelf;
 mod start;
+mod strain;
 mod window;
 
 pub use audio::{Audio, Order};
@@ -22,7 +23,7 @@ pub use camera::Photo;
 pub use keeper::Keeper;
 pub use layout::first_size;
 pub use mixer::Mixer;
-pub use settings::{Layout, Settings};
+pub use settings::{Antialiasing, Layout, Settings};
 pub use shelf::STATE_COUNT;
 pub use start::Start;
 pub use window::{Setup, Window};

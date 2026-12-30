@@ -10,6 +10,17 @@ pub enum Layout {
     SideBySide,
 }
 
+/// Whether edges in scenes are smooth.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Antialiasing {
+    /// Until the graphics card turns out to be too slow for it.
+    Automatic,
+    /// Always.
+    On,
+    /// Never.
+    Off,
+}
+
 /// What the player prefers, whichever game is played.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -20,6 +31,8 @@ pub struct Settings {
     /// Whether scenes in three dimensions are drawn in the size of the window, and not in that of
     /// the original.
     pub is_sharp: bool,
+    /// Whether edges are smooth in the size of the window.
+    pub antialiasing: Antialiasing,
     /// Where the two screens are.
     pub layout: Layout,
     /// Whether stacked screens are as far apart as those of a DS.
@@ -45,6 +58,7 @@ impl Default for Settings {
         Self {
             is_smooth: true,
             is_sharp: true,
+            antialiasing: Antialiasing::Automatic,
             layout: Layout::Stacked,
             has_gap: false,
             text_speed: TextSpeed::Fast,

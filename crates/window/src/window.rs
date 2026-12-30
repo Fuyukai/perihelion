@@ -22,7 +22,7 @@ use perihelion_sound::Request as SoundRequest;
 use perihelion_view::GameView;
 
 use crate::{
-    Audio, Keeper, Layout, Settings,
+    Antialiasing, Audio, Keeper, Layout, Settings,
     camera::Camera,
     display::Display,
     flight::Flight,
@@ -31,6 +31,7 @@ use crate::{
     notice::Notice,
     password::Password,
     shelf::{QUICK, Shelf, Wish},
+    strain::Strain,
 };
 
 /// Frames that the DS shows in a second.
@@ -96,6 +97,7 @@ pub struct Window {
     display: Display,
     camera: Camera,
     meter: Meter,
+    strain: Strain,
     shelf: Shelf,
     /// What the player wants to do with a save state, before the next frame.
     wish: Option<Wish>,
@@ -143,7 +145,9 @@ pub struct Window {
 impl eframe::App for Window {
     fn logic(&mut self, context: &egui::Context, frame: &mut eframe::Frame) {
         let work = frame.info().cpu_usage.unwrap_or_default();
-        self.meter.count(context.input(|input| input.time), work);
+        let time = context.input(|input| input.time);
+        self.meter.count(time, work);
+        self.strain.count(time, work);
 
         let (is_typing, scene) = {
             let session = lock(&self.session);
@@ -242,6 +246,11 @@ impl eframe::App for Window {
 
         // Whatever moves is drawn as often as the display can show it.
         let wait = if moves { 0.0 } else { self.due - now };
+        if self.settings.is_sharp {
+            self.strain.expect(now + wait);
+        } else {
+            self.strain.rest();
+        }
         context.request_repaint_after(Duration::from_secs_f64(wait));
     }
 
@@ -262,7 +271,13 @@ impl eframe::App for Window {
             let density = ui.pixels_per_point();
             let [upper, lower] = arrange(ui.max_rect(), density, &self.settings);
             let scale = (upper.height() * density / SCREEN.y).round() as u32;
-            if self.display.adapt(self.settings.is_sharp, scale) {
+            self.strain.fit(scale);
+            let is_smooth = match self.settings.antialiasing {
+                Antialiasing::Automatic => !self.strain.is_high,
+                Antialiasing::On => true,
+                Antialiasing::Off => false,
+            };
+            if self.display.adapt(self.settings.is_sharp, scale, is_smooth) {
                 self.is_settled = false;
                 ui.ctx().request_repaint();
             }
@@ -319,6 +334,7 @@ impl Window {
             display,
             camera: Camera::new(),
             meter: Meter::default(),
+            strain: Strain::default(),
             shelf: Shelf::new(states),
             wish: None,
             notice: Notice::default(),
@@ -620,6 +636,17 @@ impl Window {
             .on_hover_text(
                 "Enables hardware rendering at a higher internal resolution (recommended).",
             );
+        ui.horizontal(|ui| {
+            let choice = &mut settings.antialiasing;
+            ui.add_enabled_ui(settings.is_sharp, |ui| {
+                ui.label("Antialiasing").on_hover_text(
+                    "Smooths edges with hardware rendering. Automatic turns it off if the graphics card is too slow for it.",
+                );
+                ui.selectable_value(choice, Antialiasing::Automatic, "Automatic");
+                ui.selectable_value(choice, Antialiasing::On, "On");
+                ui.selectable_value(choice, Antialiasing::Off, "Off");
+            });
+        });
         ui.checkbox(&mut settings.lights_buttons, "Button animations")
             .on_hover_text("Enables cut animations on certain buttons.");
         ui.checkbox(&mut settings.widens_touch, "Larger touch areas")

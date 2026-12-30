@@ -14,8 +14,8 @@ use crate::{
     space::{self, COLOURS, Canvas, DEPTHS, MARKS},
 };
 
-/// Points of a scene along each side of a pixel, so that edges are smooth.
-pub const POINTS: u32 = 2;
+/// The most points of a scene along each side of a pixel.
+pub const MOST_POINTS: u32 = 2;
 
 /// Size of the picture that holds the texels.
 const TEXELS: [u32; 2] = [1024, 512];
@@ -28,6 +28,8 @@ const ORIGINAL: [u32; 2] = [WIDTH as u32, HEIGHT as u32];
 pub struct Screen {
     /// Pixels along each side of one of the original.
     scale: u32,
+    /// Points of the scene along each side of a pixel.
+    points: u32,
     view: TextureView,
     canvas: Canvas,
 
@@ -50,10 +52,13 @@ pub struct Screen {
 
 impl Screen {
     /// Creates a black screen, with a number of pixels along each side of one of the original.
-    pub fn new(painter: &Painter, scale: u32) -> Self {
+    ///
+    /// Smooth edges take four times the work.
+    pub fn new(painter: &Painter, scale: u32, is_smooth: bool) -> Self {
         let device = &painter.device;
+        let points_per_side = if is_smooth { MOST_POINTS } else { 1 };
         let size = ORIGINAL.map(|side| side * scale);
-        let points = size.map(|side| side * POINTS);
+        let points = size.map(|side| side * points_per_side);
 
         let picture = TextureUsages::RENDER_ATTACHMENT | TextureUsages::TEXTURE_BINDING;
         let view = view(&texture(
@@ -95,6 +100,7 @@ impl Screen {
 
         Self {
             scale,
+            points: points_per_side,
             view,
             canvas,
             texels,
@@ -117,6 +123,11 @@ impl Screen {
         self.scale
     }
 
+    /// Tells whether the edges in scenes are smooth.
+    pub const fn is_smooth(&self) -> bool {
+        self.points > 1
+    }
+
     /// Returns what was drawn last.
     pub const fn view(&self) -> &TextureView {
         &self.view
@@ -129,7 +140,7 @@ impl Screen {
             self.load_flat(queue, picture);
         }
 
-        let settings = compose::settings_bytes(picture, mesh, [self.scale, POINTS]);
+        let settings = compose::settings_bytes(picture, mesh, [self.scale, self.points]);
         self.settings.load(queue, settings);
 
         let Some(mesh) = mesh else {

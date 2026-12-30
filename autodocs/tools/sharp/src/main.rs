@@ -31,7 +31,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let (device, queue) = pollster::block_on(open())?;
     let painter = Painter::new(device.clone(), queue.clone());
-    let mut screen = Screen::new(&painter, scale);
+    let mut screen = Screen::new(&painter, scale, true);
 
     for mut game in starts(&data, &card) {
         let scene = game.scene();

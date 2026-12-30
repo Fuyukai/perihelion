@@ -38,7 +38,7 @@ impl Display {
             (texture, Arc::clone(&black))
         });
         let sharp = [(); 2].map(|()| {
-            let screen = Screen::new(&painter, 1);
+            let screen = Screen::new(&painter, 1, true);
             let name = render.renderer.write().register_native_texture(
                 &render.device,
                 screen.view(),
@@ -56,20 +56,22 @@ impl Display {
         })
     }
 
-    /// Chooses how sharp scenes are, and how many pixels of the window show one of the original.
+    /// Chooses how sharp scenes are, how many pixels of the window show one of the original, and whether
+    /// edges are smooth in sharp scenes.
     ///
     /// Returns whether the screens have to be drawn again.
-    pub fn adapt(&mut self, is_sharp: bool, scale: u32) -> bool {
+    pub fn adapt(&mut self, is_sharp: bool, scale: u32, is_smooth: bool) -> bool {
         let scale = scale.clamp(1, self.painter.largest_scale());
         let is_other = self.is_sharp != is_sharp;
         self.is_sharp = is_sharp;
-        if !is_sharp || self.sharp.iter().all(|(screen, _)| screen.scale() == scale) {
+        let fits = |screen: &Screen| screen.scale() == scale && screen.is_smooth() == is_smooth;
+        if !is_sharp || self.sharp.iter().all(|(screen, _)| fits(screen)) {
             return is_other;
         }
 
         let mut renderer = self.render.renderer.write();
         for (screen, name) in &mut self.sharp {
-            *screen = Screen::new(&self.painter, scale);
+            *screen = Screen::new(&self.painter, scale, is_smooth);
             renderer.update_egui_texture_from_wgpu_texture(
                 &self.render.device,
                 screen.view(),

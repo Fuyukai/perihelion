@@ -5,7 +5,7 @@ use wgpu::{
     Queue, ShaderStages, TextureSampleType, TextureViewDimension,
 };
 
-use crate::{Screen, compose::Composer, screen::POINTS, space::SpacePainter};
+use crate::{Screen, compose::Composer, screen::MOST_POINTS, space::SpacePainter};
 
 /// Draws screens with a graphics card.
 pub struct Painter {
@@ -28,7 +28,7 @@ impl Painter {
 
     /// Returns the most pixels that can be along each side of one of the original.
     pub fn largest_scale(&self) -> u32 {
-        self.device.limits().max_texture_dimension_2d / (WIDTH as u32 * POINTS)
+        self.device.limits().max_texture_dimension_2d / (WIDTH as u32 * MOST_POINTS)
     }
 
     /// Draws pictures on screens, each over a scene in three dimensions if there is one.
