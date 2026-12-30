@@ -62,16 +62,16 @@ window starts with `Fast`, and comparisons use `Original`.
 ## Text that does not fit
 
 The original loses text below the third line, see
-[original-bugs.md](original-bugs.md#some-pages-have-more-text-than-the-screen). With "Fix cut-off text"
-(`Input::splits_pages`), `split` in `layout.rs` cuts such a page after its layout. The window starts with it, and
-comparisons do without.
+[original-bugs.md](original-bugs.md#some-pages-have-more-text-than-the-screen). In ours, `split` in `layout.rs` cuts such
+a page after its layout. **A comparison with the original therefore differs on these pages.**
 
 - The first part ends with a `\r` that is not in the script, so it waits for the player like any other page.
 - Codes between the parts, such as a change of speaker, act with the second one. Commands that act during
   layout still run once, before the first.
 - Both parts count as the same page for the debugger. Pages with choices are not cut.
-- [tools/digest/src/bin/pages.rs](tools/digest/src/bin/pages.rs) plays every segment with and without this. On 2026-12-30, 81 of
-  37,391 pages were cut in two, none lost any text, and the others stayed as they were. Pages after a choice are not reached.
+- [tools/digest/src/bin/pages.rs](tools/digest/src/bin/pages.rs) plays every segment and lists these pages. On 2026-12-30, 81 of
+  37,391 were cut in two. A comparison with the version before showed that none lost any text, and that the others stayed
+  as they were. Pages after a choice are not reached.
 
 ## Comparison with the original
 
@@ -127,7 +127,7 @@ describes the cutscenes of both.
 | Objects | `T000OBJ.obd`: window (1), choice box (2), hidden mark (9), prompt (10) | |
 
 - A character is an 8x16 object with tile `code + 0x103`, moved left by
-  `(8 - width) / 2`. At most 107 are drawn. Codes 0 and 1 are not.
+  `(8 - width) / 2`. 107 objects are set aside for them, but the original does not check that. Codes 0 and 1 are not drawn.
 - Sprites are added twice a pass, one animation step apart.
 - The portrait has a level from 0 to 31, in steps of 2, and shows from level 4. It
   is darkened by `16 - level / 2` sixteenths with the blend unit. It slides in from

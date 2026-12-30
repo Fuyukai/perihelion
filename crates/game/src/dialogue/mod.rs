@@ -176,8 +176,6 @@ pub struct Dialogue {
     rate: i32,
     /// How fast this page appears, apart from the rate.
     text_speed: TextSpeed,
-    /// Whether pages that do not fit on the screen are shown in parts.
-    splits_pages: bool,
     /// Whether the player wants the rest of the page at once.
     hurried: bool,
     wait: i32,
@@ -222,7 +220,6 @@ impl Default for Dialogue {
             page: 0..0,
             rate: NORMAL_RATE,
             text_speed: TextSpeed::Original,
-            splits_pages: false,
             hurried: false,
             wait: 0,
             hold: Hold::None,
@@ -429,7 +426,6 @@ impl Dialogue {
         self.cooldown = (self.cooldown - 1).max(0);
         self.skip = skip;
         self.text_speed = input.text_speed;
-        self.splits_pages = input.splits_pages;
 
         if self.hidden {
             if start {
@@ -580,7 +576,8 @@ impl Dialogue {
         let page = &rest[..page_end(rest)];
         self.page = self.page.end..self.page.end + page.len();
         self.items = self.layout.arrange(engine, font, ship_name, page)?;
-        if self.splits_pages && self.layout.choices.count == 0 {
+        if self.layout.choices.count == 0 {
+            // The original loses what does not fit, and writes past its list of sprites.
             (self.items, self.rest) = split(mem::take(&mut self.items));
         }
         self.jammed = false;

@@ -30,8 +30,6 @@ pub struct Settings {
     pub lights_buttons: bool,
     /// Whether things can be touched wherever they are seen.
     pub widens_touch: bool,
-    /// Whether dialogue that does not fit on the screen goes on after a page break.
-    pub splits_pages: bool,
     /// Whether the list of saves has more slots than fit on the card.
     pub has_more_slots: bool,
     /// Whether the program starts at the title screen.
@@ -50,7 +48,6 @@ impl Default for Settings {
             text_speed: TextSpeed::Fast,
             lights_buttons: true,
             widens_touch: true,
-            splits_pages: true,
             has_more_slots: true,
             skips_logos: false,
             volume: 1.0,

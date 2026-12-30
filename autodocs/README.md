@@ -45,7 +45,7 @@
 | [save-states.md](save-states.md) | Reading melonDS save states as reference data |
 | [memory.md](memory.md) | How the original fills its memory, how much is free in each scene, and what the largest blocks hold |
 | [tools/digest](tools/digest/compare.sh) | Tells whether a change alters any scene, by comparing with an earlier commit. Also measures smoothness and speed |
-| [tools/digest/src/bin/pages.rs](tools/digest/src/bin/pages.rs) | Plays every segment, and lists the pages with text that the original shows off the screen |
+| [tools/digest/src/bin/pages.rs](tools/digest/src/bin/pages.rs) | Plays every segment, lists the pages with text that the original shows off the screen, and checks that ours does not |
 | [tools/digest/wasm.sh](tools/digest/wasm.sh) | Tells whether the game behaves the same in WebAssembly |
 | [tools/sharp](tools/sharp/src/main.rs) | Draws every scene with both renderers, and compares the pictures |
 | [tools/disassemble.py](tools/disassemble.py) | Disassembles functions from the memory of a save state |

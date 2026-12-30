@@ -7,6 +7,7 @@ records can pay you for pirates you fought five chapters ago.
 
 These findings come from rebuilding the US version of the game. **Story spoilers follow.**
 
+- [Fixed in the port](#fixed-in-the-port)
 - [Fighters and carriers](#fighters-and-carriers)
 - [Training and recruitment](#training-and-recruitment)
 - [Story, Fame and rewards](#story-fame-and-rewards)
@@ -29,6 +30,25 @@ a full playthrough to establish whether a player can reach that state.
 Script groups are in hexadecimal and segment numbers in decimal. The port generally
 follows the original, including its quirks. We mention known differences below.
 Some of the behaviour may have been deliberate.
+
+## Fixed in the port
+
+Always:
+
+- [Text that ran off the screen](#some-pages-have-more-text-than-the-screen) goes on after a page break. This also ends the
+  writes past the list of sprites.
+- [Adult crew members](#adult-crew-voices-sit-unused-on-the-cartridge) have adult voices.
+- [A stationary camera](#a-stationary-camera-drifts-past-the-end-of-its-file) stands still.
+- [The command gauge](#the-command-gauge-has-a-hole-at-one-level) has no hole.
+- In the weapon and fighter editors, the old model no longer
+  [wears the texture of the next one](#parts-of-the-picture-arrive-late).
+
+With an option, on by default:
+
+- **Button animations:** [space port buttons](#spaceport-buttons-light-up-on-alternate-passes) always light up, and so do
+  [the choices in dialogue](#dialogue-choices-have-a-flash-that-never-plays).
+- **Larger touch areas:** the whole row of [a post in Edit Crew](#aim-low-when-assigning-crew) responds.
+- **Hardware rendering:** [patches of a planet](#patches-of-a-planet-flicker) fade in instead of flickering.
 
 ## Fighters and carriers
 
@@ -637,7 +657,14 @@ memory for one that wraps (segment 675), by starting the segments directly. The 
 segment in the port, whose layout matches the original's. [tools/digest/src/bin/pages.rs](tools/digest/src/bin/pages.rs)
 lists them. We did not check which of them a player can reach.
 
-The port adds a page break after the third line, unless **Fix cut-off text** is turned off.
+**The longest pages also write past the end of a list.** Each visible character is a sprite, including those below the
+edge. The function that makes them (`0x020378c0`) has no limit. The first 107 of the 128 sprites are meant for text, and
+20 pages have more characters than that. Five have more than 128: segments 117, 1865, 7313, 9543, and 10571. What is too
+much lands in the colours of the backgrounds, which follow the list at `0x020d5834`. We recorded this for the longest page, with 151
+visible characters: it wrote as far as `0x020d58e9`, over the first 91 colours, except for every fourth. We
+have not seen it change the picture.
+
+The port adds a page break after the third line.
 
 ### A missing number blocks the rest of a page’s commands
 

@@ -75,7 +75,4 @@ pub struct Input {
     /// Whether things can be touched wherever they are seen. The original has areas for some that
     /// are smaller, and lie a little lower.
     pub widens_touch: bool,
-    /// Whether dialogue that does not fit on the screen goes on after a page break. In the original,
-    /// it is lost below the edge.
-    pub splits_pages: bool,
 }
