@@ -55,6 +55,12 @@ const KEYS: [(Key, Buttons); 11] = [
     (Key::ArrowLeft, Buttons::LEFT),
     (Key::ArrowRight, Buttons::RIGHT),
 ];
+/// How long the slider for the volume is, in points. Its label is shorter than that.
+///
+/// With it, a window of the first size has room for all controls in one row.
+const VOLUME_WIDTH: f32 = 50.0;
+/// What the keys do, for the player.
+const KEY_HELP: &str = "Z: A\nB: B\nEnter: Start\nQ: L\nW or X: R\nArrows: Up, Down, Left, Right\nF2: Saves a screenshot\nF4: Saves the quick state\nF9: Loads the quick state\nWheel: scrolls, or moves the view\nA ship's name can be typed";
 /// The key that saves a picture of the screens.
 const PHOTO_KEY: Key = Key::F2;
 /// Keys for the quick save state, far enough from each other.
@@ -92,6 +98,8 @@ pub struct Window {
     /// What the player wants to do with a save state, before the next frame.
     wish: Option<Wish>,
     notice: Notice,
+    /// Whether the player was told why there is no sound, if there is none.
+    has_started: bool,
     flight: Flight,
     password: Password,
     /// Whether the player has found the cheats.
@@ -204,6 +212,11 @@ impl eframe::App for Window {
         if let Some(news) = news.or_else(|| self.shelf.problem().map(Err)) {
             self.notice.tell(news, now);
         }
+        if !std::mem::replace(&mut self.has_started, true)
+            && let Err(problem) = &self.audio
+        {
+            self.notice.tell(Err(problem.clone()), now);
+        }
         self.notice.go_on(now);
 
         let card = Arc::clone(lock(&self.session).card());
@@ -303,6 +316,7 @@ impl Window {
             shelf: Shelf::new(states),
             wish: None,
             notice: Notice::default(),
+            has_started: false,
             flight: Flight::new(),
             password: Password::default(),
             has_cheats: false,
@@ -407,7 +421,8 @@ impl Window {
     }
 
     fn controls(&mut self, ui: &mut Ui, playback: Playback, draws: bool) {
-        ui.horizontal_centered(|ui| {
+        // Narrow screens, such as those of phones, need more than one row.
+        ui.horizontal_wrapped(|ui| {
             let (label, request) = match playback {
                 Playback::Running => ("Pause", Request::Pause),
                 _ => ("Play", Request::Play),
@@ -423,7 +438,7 @@ impl Window {
             apply(&self.settings, &mut lock(&self.session));
             if self.has_cheats {
                 MenuButton::new("Cheats")
-                    .config(config)
+                    .config(config.clone())
                     .ui(ui, |ui| self.cheats_menu(ui));
             }
 
@@ -443,19 +458,28 @@ impl Window {
 
             match &self.audio {
                 Ok(audio) => {
+                    ui.spacing_mut().slider_width = VOLUME_WIDTH;
+                    if ui.available_size_before_wrap().x < VOLUME_WIDTH * 2.0 {
+                        ui.end_row();
+                    }
                     ui.label("Sound");
-                    let slider = Slider::new(&mut self.settings.volume, 0.0..=1.0).show_value(false);
+                    let slider =
+                        Slider::new(&mut self.settings.volume, 0.0..=1.0).show_value(false);
                     if ui.add(slider).changed() {
                         audio.set_volume(self.settings.volume);
                     }
                 }
                 Err(problem) => {
-                    ui.weak("No sound").on_hover_text(problem);
+                    // Without a mouse nothing hovers, so this has to open as well.
+                    MenuButton::new("No sound")
+                        .config(config.clone())
+                        .ui(ui, |ui| ui.label(problem));
                 }
             }
 
-            ui.weak("Keys")
-                .on_hover_text("Z: A\nB: B\nEnter: Start\nQ: L\nW or X: R\nArrows: Up, Down, Left, Right\nF2: Saves a screenshot\nF4: Saves the quick state\nF9: Loads the quick state\nWheel: scrolls, or moves the view\nA ship's name can be typed");
+            MenuButton::new("Keys")
+                .config(config)
+                .ui(ui, |ui| ui.label(KEY_HELP));
             for problem in [&self.card_problem, &self.settings_problem]
                 .into_iter()
                 .flatten()

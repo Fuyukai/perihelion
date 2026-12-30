@@ -42,6 +42,10 @@ Arguments go after it, such as `cargo browser --save FILE`.
   (`Sound` in `crates/web`). An audio worklet (`speaker.js`) asks the worker for them, keeps 40 ms ready, and plays them.
   On the desktop, `output.rs` does both with the same `Mixer`.
 - Browsers only allow audio worklets at `localhost`, `127.0.0.1`, or with https. Elsewhere there is no sound.
+  A message says so at the start, and "No sound" in the bar opens it again.
+- The bar takes more rows on a narrow screen. To test this, start Chromium with `--force-device-scale-factor` and put
+  the page in a narrow frame. Its emulation of phones gives the canvas too few pixels, so that all is too large and
+  taps miss.
 - Browsers only allow sound after a click, so the page starts with a button.
 - The game is on the right. A button in the page's header moves it to the other side, and the browser remembers the side and the size.
 - A second tab refuses to start, since two games would replace each other's saves.
