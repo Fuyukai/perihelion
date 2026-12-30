@@ -9,7 +9,7 @@ const VERTEX_LIMIT: usize = 6144;
 const FARTHEST: i32 = 0xff_ffff;
 
 /// A corner of a polygon.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Copy, Default)]
 pub(super) struct Vertex {
     /// Position in the visible space, with the distance from the viewer last.
     pub place: [i32; 4],
@@ -23,6 +23,10 @@ pub(super) struct Vertex {
     pub clipped: bool,
     /// Position on the screen.
     pub screen: [i32; 2],
+    /// Distance, scaled so that those of the polygon fit into 16 bits.
+    pub distance: i32,
+    /// Distance as it is compared with that of other polygons.
+    pub depth: i32,
 }
 
 impl Vertex {
@@ -101,10 +105,6 @@ impl Attributes {
 #[derive(Debug, Clone)]
 pub(super) struct Polygon {
     pub vertices: Vec<Vertex>,
-    /// Distance of each vertex, scaled so that those of the polygon fit into 16 bits.
-    pub distances: Vec<i32>,
-    /// Distance of each vertex as it is compared with that of other polygons.
-    pub depths: Vec<i32>,
     pub attributes: Attributes,
     pub texture: u32,
     pub palette: u16,
@@ -113,11 +113,20 @@ pub(super) struct Polygon {
     pub is_front: bool,
     /// The highest and the lowest vertex.
     pub ends: [usize; 2],
-    /// The vertices before clipping.
-    pub whole: Vec<Vertex>,
+    /// The vertices before clipping, if it has changed them.
+    uncut: Vec<Vertex>,
 }
 
 impl Polygon {
+    /// Returns the vertices before clipping.
+    pub fn whole(&self) -> &[Vertex] {
+        if self.uncut.is_empty() {
+            &self.vertices
+        } else {
+            &self.uncut
+        }
+    }
+
     /// Returns the first line, and the one after the last.
     pub fn lines(&self) -> [i32; 2] {
         self.ends.map(|end| self.vertices[end].screen[1])
@@ -206,6 +215,8 @@ pub struct Geometry {
     slot: u8,
 
     pub(super) lighting: Lighting,
+    /// Whether only the state matters, and no polygons.
+    is_blind: bool,
     lights: [Light; 4],
     material: Material,
     viewport: Viewport,
@@ -247,6 +258,7 @@ impl Default for Geometry {
             slots: [[Matrix::IDENTITY; 2]; 32],
             slot: 0,
             lighting: Lighting::default(),
+            is_blind: false,
             lights: [Light::default(); 4],
             material: Material::default(),
             viewport: Viewport::new([0, 0, 255, 191]),
@@ -274,6 +286,15 @@ impl Geometry {
     pub(super) fn look_from(&mut self, viewpoint: Option<Viewpoint>) {
         self.viewpoint = viewpoint;
         self.whole = None;
+    }
+
+    /// Carries out commands whose polygons nobody needs, so that later ones continue from there.
+    pub(super) fn skim(&mut self, commands: &[Command]) {
+        self.is_blind = true;
+        for command in commands {
+            self.run(command);
+        }
+        self.is_blind = false;
     }
 
     /// Carries out a command.
@@ -512,6 +533,10 @@ impl Geometry {
     }
 
     fn add_vertex(&mut self) {
+        if self.is_blind {
+            return;
+        }
+
         let corner = self.corner.map(i64::from);
         let [position, projection] = [&self.position, &self.projection];
         let aspect = self.viewport.aspect();
@@ -542,17 +567,19 @@ impl Geometry {
             return;
         }
 
-        let mut corners = std::mem::take(&mut self.pending);
+        let mut corners = [Vertex::default(); 4];
+        let corners = &mut corners[..needed];
+        corners.copy_from_slice(&self.pending);
         match self.primitive {
-            Primitive::Triangles | Primitive::Quads => {}
+            Primitive::Triangles | Primitive::Quads => self.pending.clear(),
             Primitive::TriangleStrip => {
-                self.pending = corners[1..].to_vec();
+                self.pending.remove(0);
                 if self.group_count % 2 == 1 {
                     corners.swap(0, 1);
                 }
             }
             Primitive::QuadStrip => {
-                self.pending = corners[2..].to_vec();
+                self.pending.drain(..2);
                 corners.swap(2, 3);
             }
         }
@@ -564,8 +591,8 @@ impl Geometry {
     /// Adds a polygon if any of it is visible.
     ///
     /// Returns its number if the next polygon of a strip can share its vertices.
-    fn add_polygon(&mut self, mut corners: Vec<Vertex>) -> Option<usize> {
-        let facing = facing(&corners);
+    fn add_polygon(&mut self, corners: &mut [Vertex]) -> Option<usize> {
+        let facing = facing(corners);
         let hidden = (facing < 0 && !self.attributes.shows_front())
             || (facing > 0 && !self.attributes.shows_back());
         if hidden {
@@ -581,7 +608,7 @@ impl Geometry {
         }
 
         let whole = corners.len();
-        let mut vertices = clip(corners.clone(), kept, self.attributes.crosses_far_end());
+        let mut vertices = clip(corners.to_vec(), kept, self.attributes.crosses_far_end());
         let is_full = self.building.len() >= POLYGON_LIMIT
             || self.vertex_count + vertices.len() > VERTEX_LIMIT;
         // Scenes are only sure to fit, and to be near enough, as their own cameras see them.
@@ -602,10 +629,11 @@ impl Geometry {
         }
 
         self.vertex_count += vertices.len() - if vertices.len() == whole { kept } else { 0 };
-        let distances = distances(&vertices);
+        measure_distances(&mut vertices);
+        let is_same =
+            |(vertex, corner): (&Vertex, &Vertex)| !vertex.clipped && vertex.place == corner.place;
+        let is_whole = vertices.len() == whole && vertices.iter().zip(corners.iter()).all(is_same);
         self.building.push(Polygon {
-            distances: distances.iter().map(|(scaled, _)| *scaled).collect(),
-            depths: distances.iter().map(|(_, depth)| *depth).collect(),
             attributes: self.attributes,
             texture: self.texture,
             palette: self.palette,
@@ -613,7 +641,11 @@ impl Geometry {
             is_front: facing <= 0,
             ends: ends(&vertices),
             vertices,
-            whole: corners,
+            uncut: if is_whole {
+                Vec::new()
+            } else {
+                corners.to_vec()
+            },
         });
 
         Some(self.building.len() - 1)
@@ -633,7 +665,7 @@ impl Geometry {
             return None;
         }
 
-        Some(shared.map(|at| last[at].clone()))
+        Some(shared.map(|at| last[at]))
     }
 
     /// Returns the position of a vertex on the screen.
@@ -722,23 +754,20 @@ fn facing(corners: &[Vertex]) -> i64 {
         .sum()
 }
 
-/// Returns the distance of each vertex, scaled to 16 bits, and the depth that remains of it.
-fn distances(vertices: &[Vertex]) -> Vec<(i32, i32)> {
+/// Sets the distance of each vertex, scaled to 16 bits, and the depth that remains of it.
+fn measure_distances(vertices: &mut [Vertex]) {
     let all = vertices.iter().fold(0, |all, vertex| all | vertex.place[3]);
     let bits = (32 - all.leading_zeros()).next_multiple_of(4);
 
-    vertices
-        .iter()
-        .map(|vertex| {
-            let distance = vertex.place[3];
-            if bits < 16 {
-                return (distance << (16 - bits), distance);
-            }
-
+    for vertex in vertices {
+        let distance = vertex.place[3];
+        [vertex.distance, vertex.depth] = if bits < 16 {
+            [distance << (16 - bits), distance]
+        } else {
             let scaled = distance >> (bits - 16);
-            (scaled, scaled << (bits - 16))
-        })
-        .collect()
+            [scaled, scaled << (bits - 16)]
+        };
+    }
 }
 
 /// Returns the highest and the lowest vertex. The rightmost one counts as lowest among equals.

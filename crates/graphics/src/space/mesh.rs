@@ -5,7 +5,7 @@ use super::surface::triangles;
 use super::{Backing, TextureMemory};
 use crate::flat::{HEIGHT, WIDTH};
 
-/// A corner of a triangle, together with the look of the whole triangle.
+/// A corner of triangles, together with the look of all of each.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Corner {
     /// Position in the visible space of the whole screen, with the distance from the viewer last.
@@ -25,7 +25,7 @@ pub struct Corner {
 /// Triangles next to each other in a mesh that cover what is behind them in part.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Veil {
-    /// Their corners.
+    /// Their places in the order of the mesh.
     pub corners: Range<u32>,
     /// Their group. Of those in the same one, only the first shows.
     pub group: u8,
@@ -38,9 +38,11 @@ pub struct Veil {
 /// A picture in three dimensions as triangles.
 #[derive(Debug, Clone)]
 pub struct Mesh {
-    /// Corners of all triangles. The opaque ones come first.
+    /// Corners of all triangles.
     pub corners: Vec<Corner>,
-    /// Number of corners of opaque triangles.
+    /// The numbers of the corners of each triangle, one after another. The opaque ones come first.
+    pub order: Vec<u32>,
+    /// Number of places in the order that belong to opaque triangles.
     pub opaque: u32,
     /// The other triangles, in the order in which they are drawn.
     pub veils: Vec<Veil>,
@@ -59,7 +61,8 @@ impl Mesh {
         has_flat_art: bool,
     ) -> Self {
         let mut mesh = Self {
-            corners: Vec::new(),
+            corners: Vec::with_capacity(polygons.len() * 4),
+            order: Vec::with_capacity(polygons.len() * 6),
             opaque: 0,
             veils: Vec::new(),
             textures: Arc::clone(textures),
@@ -82,16 +85,20 @@ impl Mesh {
             return;
         }
 
-        let start = self.corner_count();
+        let start = self.order.len() as u32;
+        let first = self.corners.len() as u32;
         if faces_screen(polygon) {
             let corners = corners(polygon, has_pixels);
-            for pair in corners[1..].windows(2) {
-                self.corners.extend([corners[0], pair[0], pair[1]]);
-            }
+            let fan = (1..corners.len() as u32 - 1).flat_map(|at| [0, at, at + 1]);
+            self.order.extend(fan.map(|at| first + at));
+            self.corners.extend(corners);
         } else {
             let palette = polygon.first_colour();
-            triangles(polygon, |triangle| {
-                self.corners.extend(triangle.iter().map(|point| Corner {
+            triangles(polygon, |points, triangles| {
+                let first = self.corners.len() as u32;
+                let numbers = triangles.as_flattened().iter();
+                self.order.extend(numbers.map(|at| first + at));
+                self.corners.extend(points.iter().map(|point| Corner {
                     place: whole_screen(polygon, point.place),
                     shade: point.shade.map(|part| part as f32),
                     texture: point.texture.map(|part| part as f32 / 16.0),
@@ -102,7 +109,7 @@ impl Mesh {
             });
         }
 
-        let end = self.corner_count();
+        let end = self.order.len() as u32;
         if !polygon.is_translucent() {
             self.opaque = end;
             return;
@@ -118,10 +125,6 @@ impl Mesh {
             Some(last) if last.continues_with(&veil) => last.corners.end = end,
             _ => self.veils.push(veil),
         }
-    }
-
-    fn corner_count(&self) -> u32 {
-        self.corners.len() as u32
     }
 }
 

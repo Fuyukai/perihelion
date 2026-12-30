@@ -2,12 +2,12 @@ use perihelion_graphics::{Backing, Fog, Mesh};
 use wgpu::{
     BindGroup, BindGroupDescriptor, BindGroupLayout, BindGroupLayoutDescriptor, BlendComponent,
     BlendState, Color, ColorTargetState, ColorWrites, CommandEncoder, CompareFunction,
-    DepthBiasState, DepthStencilState, Device, FragmentState, LoadOp, MultisampleState, Operations,
-    PipelineCompilationOptions, PipelineLayout, PrimitiveState, RenderPassColorAttachment,
-    RenderPassDepthStencilAttachment, RenderPassDescriptor, RenderPipeline,
-    RenderPipelineDescriptor, ShaderModule, StencilFaceState, StencilOperation, StencilState,
-    StoreOp, TextureFormat, TextureSampleType, TextureView, VertexAttribute, VertexBufferLayout,
-    VertexState, VertexStepMode, include_wgsl, vertex_attr_array,
+    DepthBiasState, DepthStencilState, Device, FragmentState, IndexFormat, LoadOp,
+    MultisampleState, Operations, PipelineCompilationOptions, PipelineLayout, PrimitiveState,
+    RenderPassColorAttachment, RenderPassDepthStencilAttachment, RenderPassDescriptor,
+    RenderPipeline, RenderPipelineDescriptor, ShaderModule, StencilFaceState, StencilOperation,
+    StencilState, StoreOp, TextureFormat, TextureSampleType, TextureView, VertexAttribute,
+    VertexBufferLayout, VertexState, VertexStepMode, include_wgsl, vertex_attr_array,
 };
 
 use crate::{
@@ -109,13 +109,13 @@ impl SpacePainter {
         })
     }
 
-    /// Draws a mesh, whose corners are in a buffer.
+    /// Draws a mesh, whose corners and their order are in buffers.
     pub fn draw(
         &self,
         encoder: &mut CommandEncoder,
         canvas: &Canvas,
         mesh: &Mesh,
-        corners: &wgpu::Buffer,
+        [corners, order]: [&wgpu::Buffer; 2],
         bindings: &BindGroup,
     ) {
         let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
@@ -138,8 +138,9 @@ impl SpacePainter {
         });
         pass.set_bind_group(0, bindings, &[]);
         pass.set_vertex_buffer(0, corners.slice(..));
+        pass.set_index_buffer(order.slice(..), IndexFormat::Uint32);
         pass.set_pipeline(&self.opaque);
-        pass.draw(0..mesh.opaque, 0..1);
+        pass.draw_indexed(0..mesh.opaque, 0, 0..1);
         drop(pass);
 
         if mesh.veils.is_empty() {
@@ -154,17 +155,18 @@ impl SpacePainter {
         });
         pass.set_bind_group(0, bindings, &[]);
         pass.set_vertex_buffer(0, corners.slice(..));
+        pass.set_index_buffer(order.slice(..), IndexFormat::Uint32);
         for veil in &mesh.veils {
             if veil.has_opaque_points {
                 pass.set_stencil_reference(0);
                 pass.set_pipeline(&self.opaque_points);
-                pass.draw(veil.corners.clone(), 0..1);
+                pass.draw_indexed(veil.corners.clone(), 0, 0..1);
             }
 
             // Zero stands for no veil at all.
             pass.set_stencil_reference(u32::from(veil.group) + 1);
             pass.set_pipeline(&self.veils[usize::from(veil.sets_depth)]);
-            pass.draw(veil.corners.clone(), 0..1);
+            pass.draw_indexed(veil.corners.clone(), 0, 0..1);
         }
     }
 }
@@ -234,15 +236,29 @@ impl Recipe<'_> {
 
 /// Returns the corners of a mesh as the shaders read them.
 pub fn corner_bytes(mesh: &Mesh) -> Vec<u8> {
-    let mut bytes = Bytes::default();
+    let mut bytes = Vec::with_capacity(mesh.corners.len() * CORNER_SIZE as usize);
     for corner in &mesh.corners {
-        bytes.floats(&corner.place);
-        bytes.floats(&corner.shade);
-        bytes.floats(&corner.texture);
-        bytes.whole(&[corner.attributes, corner.picture, corner.palette]);
+        let [x, y, z, w] = corner.place.map(f32::to_bits);
+        let [red, green, blue] = corner.shade.map(f32::to_bits);
+        let [across, down] = corner.texture.map(f32::to_bits);
+        let look = [corner.attributes, corner.picture, corner.palette];
+        let words = [
+            x, y, z, w, red, green, blue, across, down, look[0], look[1], look[2],
+        ];
+        bytes.extend_from_slice(words.map(u32::to_le_bytes).as_flattened());
     }
 
-    bytes.0
+    bytes
+}
+
+/// Returns the order of the corners of a mesh as the graphics card reads it.
+pub fn order_bytes(mesh: &Mesh) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(mesh.order.len() * size_of::<u32>());
+    for number in &mesh.order {
+        bytes.extend_from_slice(&number.to_le_bytes());
+    }
+
+    bytes
 }
 
 /// Returns the settings of a scene as the shaders read them.

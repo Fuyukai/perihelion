@@ -46,7 +46,7 @@ fn cut(vertices: &[Vertex], kept: usize, axis: usize, side: i32) -> Vec<Vertex> 
 
     for (at, vertex) in vertices.iter().enumerate().skip(kept) {
         if inside(vertex) {
-            result.push(vertex.clone());
+            result.push(*vertex);
             continue;
         }
 

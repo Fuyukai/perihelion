@@ -335,8 +335,8 @@ impl<'polygon> Side<'polygon> {
 
         End {
             place: self.edge.place(),
-            distance: blend.value(self.polygon.distances[from], self.polygon.distances[to]),
-            depth: blend.depth(self.polygon.depths[from], self.polygon.depths[to]),
+            distance: blend.value(first.distance, second.distance),
+            depth: blend.depth(first.depth, second.depth),
             shade: std::array::from_fn(|at| blend.value(first.shade[at], second.shade[at])),
             texture: std::array::from_fn(|at| blend.value(first.texture[at], second.texture[at])),
         }
@@ -348,7 +348,7 @@ fn edge(polygon: &Polygon, is_right: bool, vertices: [usize; 2], line: i32) -> E
     Edge::new(
         is_right,
         points,
-        vertices.map(|at| polygon.distances[at]),
+        vertices.map(|at| polygon.vertices[at].distance),
         line,
     )
 }

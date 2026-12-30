@@ -1,6 +1,6 @@
 use std::{
     collections::HashMap,
-    hash::{Hash, Hasher},
+    hash::{BuildHasherDefault, Hash, Hasher},
     mem::discriminant,
     ops::Range,
 };
@@ -45,7 +45,7 @@ pub(super) struct Things {
     /// The commands that belong to none of them, such as those for cameras and lights.
     settings: Vec<usize>,
     /// Where each command that places a part puts it.
-    spots: HashMap<usize, Spot>,
+    spots: Table<usize, Spot>,
 }
 
 impl Things {
@@ -67,6 +67,9 @@ impl Things {
     }
 }
 
+/// A table whose keys are numbers, of which many are looked up in every step.
+type Table<Key, Value> = HashMap<Key, Value, BuildHasherDefault<Look>>;
+
 /// Sums up what a thing looks like. Many of them are compared in every step.
 #[derive(Default)]
 struct Look(u64);
@@ -82,6 +85,10 @@ impl Hasher for Look {
 
     fn write_u32(&mut self, number: u32) {
         self.write_u64(number.into());
+    }
+
+    fn write_usize(&mut self, number: usize) {
+        self.write_u64(number as u64);
     }
 
     fn write_u64(&mut self, number: u64) {
@@ -102,9 +109,9 @@ pub struct Motion {
     /// Positions in the earlier list, each with the command that it turns into.
     changes: Vec<(usize, Command)>,
     /// How far each thing and each camera in the later list has moved, by its first command.
-    strides: HashMap<usize, f64>,
+    strides: Table<usize, f64>,
     /// The way that each thing in the later list has come, by its first command.
-    drifts: HashMap<usize, Place<PLACE_SIZE>>,
+    drifts: Table<usize, Place<PLACE_SIZE>>,
     /// The matrix that turns the lights at the start of the later list.
     direction: Option<Matrix>,
     /// Whether the later list shows something else.
@@ -144,7 +151,7 @@ impl Motion {
         let partners = last.partners(&old.units, &new.units, &mut motion.drifts);
 
         // How many things there are of each look, and how many of them leap.
-        let mut looks: HashMap<u64, [usize; 2]> = HashMap::new();
+        let mut looks: Table<u64, [usize; 2]> = Table::default();
         for (unit, partner) in old.units.iter().zip(partners) {
             let [count, leaps] = looks.entry(unit.look).or_default();
             *count += 1;
@@ -192,9 +199,9 @@ impl Motion {
         &self,
         old: &[Unit],
         new: &[Unit],
-        drifts: &mut HashMap<usize, Place<PLACE_SIZE>>,
+        drifts: &mut Table<usize, Place<PLACE_SIZE>>,
     ) -> Vec<Option<usize>> {
-        let mut groups: HashMap<u64, [Vec<usize>; 2]> = HashMap::new();
+        let mut groups: Table<u64, [Vec<usize>; 2]> = Table::default();
         for (side, units) in [old, new].into_iter().enumerate() {
             for (at, unit) in units.iter().enumerate() {
                 groups.entry(unit.look).or_default()[side].push(at);
@@ -290,8 +297,8 @@ impl Spot {
 }
 
 /// Finds where each command that places a part puts it.
-fn spots(commands: &[Command]) -> HashMap<usize, Spot> {
-    let mut spots = HashMap::new();
+fn spots(commands: &[Command]) -> Table<usize, Spot> {
+    let mut spots = Table::default();
     let mut mode = None;
     let mut lens = Matrix::IDENTITY;
 
@@ -611,7 +618,7 @@ mod tests {
         let now = scene(1000, &[1000, 2000]);
 
         let [old, new] = [&before, &now].map(|commands| Things::new(commands));
-        let partners = Motion::default().partners(&old.units, &new.units, &mut HashMap::new());
+        let partners = Motion::default().partners(&old.units, &new.units, &mut Table::default());
         assert_eq!(partners, [None, Some(0), Some(1)]);
     }
 

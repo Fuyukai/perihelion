@@ -4,6 +4,21 @@ use super::geometry::{Polygon, Vertex};
 
 /// Cells on each side of an uneven quadrilateral.
 const CELLS: usize = 4;
+/// Points on each side of it.
+const SIDE: usize = CELLS + 1;
+/// The corners of the triangles in an uneven quadrilateral, as numbers of its points.
+const GRID: [[u32; 3]; CELLS * CELLS * 2] = {
+    let mut triangles = [[0; 3]; CELLS * CELLS * 2];
+    let mut cell = 0;
+    while cell < CELLS * CELLS {
+        let a = (cell / CELLS * SIDE + cell % CELLS) as u32;
+        let [b, c, d] = [a + 1, a + 1 + SIDE as u32, a + SIDE as u32];
+        triangles[cell * 2] = [a, b, c];
+        triangles[cell * 2 + 1] = [a, c, d];
+        cell += 1;
+    }
+    triangles
+};
 
 /// A point of a polygon. Everything in it changes evenly between two of them.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -43,32 +58,40 @@ impl Point {
     }
 }
 
-/// Passes on the visible triangles of a polygon.
+/// Passes on the visible triangles of a polygon: some points, and the numbers of those at the corners of each triangle.
 ///
 /// The hardware fills polygons line by line, so the texture of an uneven quadrilateral has no crease.
 /// Two triangles would have one, and many small ones hide it.
-pub(super) fn triangles(polygon: &Polygon, mut add: impl FnMut(&[Point; 3])) {
+pub(super) fn triangles(polygon: &Polygon, mut add: impl FnMut(&[Point], &[[u32; 3]])) {
     let is_cut = polygon.vertices.iter().any(|vertex| vertex.clipped);
-    let mut add = |triangle: [Point; 3]| {
-        if is_cut && !triangle.iter().all(is_visible) {
-            visible(&triangle).iter().for_each(&mut add);
-        } else {
-            add(&triangle);
+    let mut add = |points: &[Point], triangles: &[[u32; 3]]| {
+        if !is_cut || points.iter().all(is_visible) {
+            add(points, triangles);
+            return;
+        }
+
+        for corners in triangles {
+            let triangle = corners.map(|at| points[at as usize]);
+            if triangle.iter().all(is_visible) {
+                add(&triangle, &[[0, 1, 2]]);
+            } else {
+                visible(&triangle)
+                    .iter()
+                    .for_each(|part| add(part, &[[0, 1, 2]]));
+            }
         }
     };
 
-    match &polygon.whole[..] {
+    match polygon.whole() {
         [a, b, c, d] => {
             let corners = [a, b, c, d].map(Point::new);
-            let [a, b, c, d] = corners;
             if is_uneven(&corners) {
-                grid(&corners, add);
+                add(grid(&corners).as_flattened(), &GRID);
             } else {
-                add([a, b, c]);
-                add([a, c, d]);
+                add(&corners, &[[0, 1, 2], [0, 2, 3]]);
             }
         }
-        [a, b, c] => add([a, b, c].map(Point::new)),
+        [a, b, c] => add(&[a, b, c].map(Point::new), &[[0, 1, 2]]),
         _ => {}
     }
 }
@@ -99,22 +122,13 @@ fn is_uneven([a, b, c, d]: &[Point; 4]) -> bool {
         || exceeds([a, b, c, d].map(|point| point.texture), LIMIT)
 }
 
-/// Divides a quadrilateral into small triangles.
-fn grid([a, b, c, d]: &[Point; 4], mut add: impl FnMut([Point; 3])) {
+/// Returns points all over a quadrilateral, from which [`GRID`] makes small triangles.
+fn grid([a, b, c, d]: &[Point; 4]) -> [[Point; SIDE]; SIDE] {
     let share = |step: usize| step as f64 / CELLS as f64;
-    let points: [[Point; CELLS + 1]; CELLS + 1] = std::array::from_fn(|row| {
+    std::array::from_fn(|row| {
         let [left, right] = [a.toward(d, share(row)), b.toward(c, share(row))];
         std::array::from_fn(|column| left.toward(&right, share(column)))
-    });
-
-    for rows in points.windows(2) {
-        for column in 0..CELLS {
-            let [a, b] = [rows[0][column], rows[0][column + 1]];
-            let [c, d] = [rows[1][column + 1], rows[1][column]];
-            add([a, b, c]);
-            add([a, c, d]);
-        }
-    }
+    })
 }
 
 /// Returns the parts of a triangle inside the visible space.

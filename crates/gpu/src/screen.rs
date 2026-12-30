@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{ops::Range, sync::Arc};
 
 use perihelion_graphics::{HEIGHT, Mesh, Picture, TextureMemory, WIDTH};
 use wgpu::{
@@ -41,6 +41,7 @@ pub struct Screen {
     backs: Texture,
 
     corners: Buffer,
+    order: Buffer,
     space_settings: Buffer,
     settings: Buffer,
     space_bindings: BindGroup,
@@ -103,6 +104,7 @@ impl Screen {
             fronts,
             backs,
             corners: buffer(device, 1 << 16, BufferUsages::VERTEX),
+            order: buffer(device, 1 << 14, BufferUsages::INDEX),
             space_settings,
             settings,
             space_bindings,
@@ -135,18 +137,33 @@ impl Screen {
         };
         let is_loaded = |memory| Arc::ptr_eq(memory, &mesh.textures);
         if !self.memory.as_ref().is_some_and(is_loaded) {
-            fill(queue, &self.texels, &mesh.textures.texels);
-            fill(queue, &self.palettes, &mesh.textures.palettes);
+            let old = self.memory.as_deref();
+            let new = &mesh.textures;
+            let texels = old.map(|old| &old.texels[..]);
+            let palettes = old.map(|old| &old.palettes[..]);
+            fill_changes(queue, &self.texels, texels, &new.texels);
+            fill_changes(queue, &self.palettes, palettes, &new.palettes);
             self.memory = Some(Arc::clone(&mesh.textures));
         }
 
-        let corners = space::corner_bytes(mesh);
-        let size = corners.len() as u64;
-        if size > self.corners.size() {
-            let size = size.next_power_of_two();
-            self.corners = buffer(&painter.device, size, BufferUsages::VERTEX);
+        for (buffer, usage, bytes) in [
+            (
+                &mut self.corners,
+                BufferUsages::VERTEX,
+                space::corner_bytes(mesh),
+            ),
+            (
+                &mut self.order,
+                BufferUsages::INDEX,
+                space::order_bytes(mesh),
+            ),
+        ] {
+            let size = bytes.len() as u64;
+            if size > buffer.size() {
+                *buffer = self::buffer(&painter.device, size.next_power_of_two(), usage);
+            }
+            queue.write_buffer(buffer, 0, &bytes);
         }
-        queue.write_buffer(&self.corners, 0, &corners);
         let settings = space::settings_bytes(&mesh.backing);
         queue.write_buffer(&self.space_settings, 0, &settings);
     }
@@ -176,9 +193,13 @@ impl Screen {
     ) {
         if let Some(mesh) = mesh {
             let bindings = &self.space_bindings;
-            painter
-                .space
-                .draw(encoder, &self.canvas, mesh, &self.corners, bindings);
+            painter.space.draw(
+                encoder,
+                &self.canvas,
+                mesh,
+                [&self.corners, &self.order],
+                bindings,
+            );
         }
         painter.composer.draw(encoder, &self.view, &self.bindings);
     }
@@ -221,10 +242,47 @@ fn buffer(device: &Device, size: u64, usage: BufferUsages) -> Buffer {
 
 /// Replaces a whole texture.
 pub(crate) fn fill(queue: &Queue, texture: &Texture, bytes: &[u8]) {
+    let row_size = bytes.len() / texture.height() as usize;
+    fill_rows(queue, texture, 0, bytes, row_size);
+}
+
+/// Replaces the rows of a texture that differ from what it holds, if that is known.
+fn fill_changes(queue: &Queue, texture: &Texture, old: Option<&[u8]>, new: &[u8]) {
+    /// Rows that are the same between two changes, and are cheaper to replace than to leave out.
+    const GAP: usize = 8;
+
+    let Some(old) = old else {
+        return fill(queue, texture, new);
+    };
+
+    let row_size = new.len() / texture.height() as usize;
+    let rows = old.chunks(row_size).zip(new.chunks(row_size)).enumerate();
+    let mut changes: Vec<Range<usize>> = Vec::new();
+    for (row, _) in rows.filter(|(_, (old, new))| old != new) {
+        match changes.last_mut() {
+            Some(last) if row <= last.end + GAP => last.end = row + 1,
+            _ => changes.push(row..row + 1),
+        }
+    }
+
+    for rows in changes {
+        let bytes = &new[rows.start * row_size..rows.end * row_size];
+        fill_rows(queue, texture, rows.start as u32, bytes, row_size);
+    }
+}
+
+/// Replaces some rows of a texture.
+fn fill_rows(queue: &Queue, texture: &Texture, first: u32, bytes: &[u8], row_size: usize) {
     let layout = TexelCopyBufferLayout {
         offset: 0,
-        bytes_per_row: Some(bytes.len() as u32 / texture.height()),
+        bytes_per_row: Some(row_size as u32),
         rows_per_image: None,
     };
-    queue.write_texture(texture.as_image_copy(), bytes, layout, texture.size());
+    let mut place = texture.as_image_copy();
+    place.origin.y = first;
+    let size = Extent3d {
+        height: (bytes.len() / row_size) as u32,
+        ..texture.size()
+    };
+    queue.write_texture(place, bytes, layout, size);
 }

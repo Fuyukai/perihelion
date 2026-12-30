@@ -16,8 +16,8 @@ pub struct SpaceScene {
     /// The geometry engine as it was before the commands.
     start: Geometry,
     commands: Vec<Command>,
-    /// The polygons that the commands make.
-    polygons: Vec<Polygon>,
+    /// The polygons that the commands make, once they are needed.
+    polygons: OnceLock<Vec<Polygon>>,
     things: OnceLock<Things>,
     textures: Arc<TextureMemory>,
     backing: Backing,
@@ -59,7 +59,7 @@ impl SpaceScene {
 
     /// Draws some rows of the picture.
     pub fn draw(&self, rows: Rows) -> SpaceFrame {
-        draw_polygons(&self.polygons, &self.textures, &self.backing, rows)
+        draw_polygons(self.polygons(), &self.textures, &self.backing, rows)
     }
 
     /// Compares it with the next picture. `last` is what led to this one.
@@ -108,13 +108,24 @@ impl SpaceScene {
         engine.shown
     }
 
+    fn polygons(&self) -> &[Polygon] {
+        self.polygons.get_or_init(|| {
+            let mut engine = self.start.clone();
+            for command in &self.commands {
+                engine.run(command);
+            }
+
+            engine.shown
+        })
+    }
+
     fn things(&self) -> &Things {
         self.things.get_or_init(|| Things::new(&self.commands))
     }
 }
 
 impl Geometry {
-    /// Carries out commands, and returns the picture that they make.
+    /// Carries out commands, and returns the picture that they make. They have to end with a swap.
     pub fn record(
         &mut self,
         commands: Vec<Command>,
@@ -123,14 +134,12 @@ impl Geometry {
     ) -> SpaceScene {
         self.shown.clear();
         let start = self.clone();
-        for command in &commands {
-            self.run(command);
-        }
+        self.skim(&commands);
 
         SpaceScene {
             start,
             commands,
-            polygons: std::mem::take(&mut self.shown),
+            polygons: OnceLock::new(),
             things: OnceLock::new(),
             textures: Arc::clone(textures),
             backing,
