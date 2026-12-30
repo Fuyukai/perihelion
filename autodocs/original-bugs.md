@@ -623,7 +623,10 @@ tavern now and then avoids all this.
 **Recorded and read.** The dialogue box shows three lines. 54 pages have four to six, and the rest is
 below the edge of the screen. The text does not scroll, and the next page goes on after the missing part.
 
-Lennox's introduction (segment 10571) stops at “The director of the Galactic Federation's Federation Security
+Only two of them are in the database: Lennox (segment 10571) and a civilian escort ship (segment 3857). The other 52 are
+in conversations and narration all over the story, in 47 scripts.
+
+Lennox's entry stops at “The director of the Galactic Federation's Federation Security
 Network (FSN).” The player never sees the rest: “Under orders from the Galactic Federation president, Brad is secretly
 keeping an eye on Yuri.”
 
