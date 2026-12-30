@@ -35,4 +35,10 @@ impl Keeper for Files {
         // Without a window nobody asks.
         let _ = report.send(outcome);
     }
+
+    fn keep_state(&mut self, place: usize, file: Arc<Vec<u8>>, report: Sender<Result<(), String>>) {
+        let stored = self.storage.store_state(place, &file);
+        // Without a window nobody asks.
+        let _ = report.send(stored.map_err(|problem| problem.to_string()));
+    }
 }

@@ -3,6 +3,7 @@
 //! A [`Game`] advances one script segment or one player's choice at a time. It is
 //! an ordinary value, so any moment of it can be kept and continued from.
 
+mod arrays;
 mod battle;
 mod battlefield;
 mod blueprints;

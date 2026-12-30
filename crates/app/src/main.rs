@@ -166,6 +166,10 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn Error>> {
         session,
         data,
         settings: start.settings,
+        states: files
+            .storage
+            .states()
+            .map_err(|problem| format!("The save states cannot be read: {problem}"))?,
         keeper: Box::new(files),
         audio: Audio::open(rom).map_err(|problem| format!("There is no sound: {problem}")),
     };

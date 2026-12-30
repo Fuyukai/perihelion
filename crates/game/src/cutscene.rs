@@ -1,6 +1,7 @@
 //! Cutscenes: a camera that moves among models, with events at set moments.
 
 use perihelion_script::CutsceneFiles;
+use serde::{Deserialize, Serialize};
 
 use crate::{GameData, effects::Burst};
 
@@ -20,7 +21,7 @@ const BACKDROPS: &str = "P000";
 const FLAGSHIP: &str = "S000";
 
 /// Where the camera is, and where it looks.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CameraPose {
     /// Position in space.
     pub position: [i32; 3],
@@ -39,7 +40,7 @@ impl Default for CameraPose {
 }
 
 /// A moment at which the camera has a known pose.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 struct Key {
     time: i32,
     position: [i32; 3],
@@ -47,7 +48,7 @@ struct Key {
 }
 
 /// Something that happens at a set moment of a cutscene.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 struct Event {
     time: i32,
     kind: i32,
@@ -89,7 +90,7 @@ pub(crate) enum Happening {
 }
 
 /// Pictures of the region of space in which the game takes place.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Area {
     /// Numbers of the two models that surround the camera.
     pub backdrops: [u32; 2],
@@ -109,7 +110,7 @@ pub struct Area {
 }
 
 /// A light that comes from far away.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Light {
     /// Where it shines to, where 512 stands for one.
     pub direction: [i16; 3],
@@ -177,7 +178,7 @@ impl Area {
 }
 
 /// A model that takes part in a cutscene.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Actor {
     /// Name of its files.
     pub name: String,
@@ -203,7 +204,7 @@ pub struct Setting {
 }
 
 /// A cutscene that plays.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Cutscene {
     /// Steps that have passed.
     pub time: i32,

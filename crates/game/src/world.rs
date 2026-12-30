@@ -3,10 +3,12 @@ use std::sync::Arc;
 use perihelion_script::{
     DebugPrint, Effect, NativeField, Operand, ScriptHost, ScriptState, Table, read_name,
 };
+use serde::{Deserialize, Serialize};
 
 use crate::{
     Area, Bill, BlueprintKind, Bookmark, Card, Category, DataTable, Dice, Dock, Emblem, Errand,
     GameData, HelpPlace, PlayTime, Reel, Route, Site,
+    arrays::{long, records},
     cutscene::Setting,
     sounds::{Sounds, recording},
 };
@@ -96,12 +98,14 @@ const FIRST_ENEMY: usize = 5;
 const PARTY_ROWS: usize = 10;
 
 /// Everything outside of the script engine that scripts can change.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct World {
     tables: Vec<Arc<DataTable>>,
     /// Who has each post on the flagship, as rows of the table of characters. Zero stands for
     /// nobody.
+    #[serde(with = "long")]
     pub crew: [i32; POST_COUNT],
+    #[serde(with = "records")]
     pub(crate) ships: Arc<[[u8; SHIP_SIZE]; SHIP_COUNT]>,
     /// The region of space in which the game takes place.
     pub area: Area,
@@ -150,6 +154,7 @@ pub struct World {
     /// The segment with which the dialogue scene opens, instead of asking a script.
     pub next_segment: Option<usize>,
     /// The saves.
+    #[serde(skip)]
     pub card: Arc<Card>,
     /// Whether the list of saves also has the slots beside the card.
     pub has_more_slots: bool,
@@ -164,6 +169,13 @@ pub struct World {
 }
 
 impl World {
+    /// Turns the tables into their differences from those in the ROM, or such differences back into the tables.
+    pub(crate) fn differ(&mut self, data: &GameData) {
+        for (table, original) in self.tables.iter_mut().zip(&data.tables) {
+            Arc::make_mut(table).differ(original);
+        }
+    }
+
     /// Creates the world of a newly started game.
     pub fn new(data: &GameData, card: Arc<Card>, dice: Dice) -> Self {
         const FIRST_GAZE: [i32; 2] = [3000, 41_564];

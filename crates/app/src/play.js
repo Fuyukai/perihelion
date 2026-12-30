@@ -50,12 +50,15 @@ const loadProgram = async () => {
   return WebAssembly.compile(decompress(new Uint8Array(await reply.arrayBuffer())));
 };
 
-/* Loads the game from the contents of its ROM and its saves. `settings` say in JSON how it starts, and `keep` gets a path
+/* Places for save states, as `STATE_COUNT` in `crates/window` has them. */
+export const STATES = 9;
+
+/* Loads the game from the contents of its ROM, its saves, and its save states, which can be empty. `settings` say in JSON how it starts, and `keep` gets a path
    and what is to be kept there. The ROM cannot be used afterwards. */
-export const prepare = async ({ rom, card, more, settings, keep }) => {
+export const prepare = async ({ rom, card, more, states, settings, keep }) => {
   const [{ default: load, Player }, program] = await Promise.all([import('./player.js'), loadProgram()]);
   await load({ module_or_path: program });
-  const player = new Player(rom, card, more, settings, keep);
+  const player = new Player(rom, card, more, states, settings, keep);
   const sound = openSound(program, rom.buffer);
   sound.catch(() => {});
 

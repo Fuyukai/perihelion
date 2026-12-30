@@ -1,9 +1,10 @@
 use perihelion_script::Table;
+use serde::{Deserialize, Serialize};
 
 use crate::{Dice, GameData, World};
 
 /// Where the camera is, and what it looks at.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Viewpoint {
     /// The point that it looks at.
     pub target: [i32; 3],
@@ -14,7 +15,7 @@ pub struct Viewpoint {
 }
 
 /// The part of a flight that the camera shows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Shot {
     /// The ship appears.
     First,
@@ -25,7 +26,7 @@ pub enum Shot {
 }
 
 /// A ship that flies past a camera, again and again.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Flight {
     /// Length, width, and height of the ship.
     pub size: [i32; 3],

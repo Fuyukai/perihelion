@@ -1,5 +1,7 @@
 //! What a melee looks and sounds like. The rules do not depend on any of it.
 
+use serde::{Deserialize, Serialize};
+
 use crate::{
     Buttons, EffectTable, Effects, Viewpoint, World,
     effects::{Burst, Dice},
@@ -40,7 +42,7 @@ const LOSSES: [usize; 2] = [0xc9, 0xe7];
 const YAWS: [u16; 2] = [0, 0x8000];
 
 /// Someone who fights in a melee.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 struct Fighter {
     position: [i32; 3],
     /// Steps until the next move.
@@ -51,7 +53,7 @@ struct Fighter {
 }
 
 /// The people who fight in a melee, first the player's and then the enemy's.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Crowd {
     rows: [[Fighter; ROW_COUNT]; 2],
     /// What both sides do.
@@ -215,7 +217,7 @@ const fn noise(command: i32) -> i32 {
 }
 
 /// The camera of a melee.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct CrowdCamera {
     position: [i32; 3],
     /// The side whose leader it follows, if it does.

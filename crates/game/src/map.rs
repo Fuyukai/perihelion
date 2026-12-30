@@ -1,4 +1,5 @@
 use perihelion_script::{Scene, ScriptState, Table};
+use serde::{Deserialize, Serialize};
 
 use crate::{
     Area, Button, Buttons, Choice, Effects, Face, GameData, Input, Place, Route, Situation, World,
@@ -29,7 +30,7 @@ const LIGHT_SPACING: i32 = 128_000;
 const EFFECT_LIMIT: usize = 250;
 
 /// What a sign on the map stands for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Symbol {
     /// The landmark with this position in [`StarMap::landmarks`].
     Landmark(usize),
@@ -57,7 +58,7 @@ pub enum Symbol {
 }
 
 /// A sign on the map.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Sign {
     /// What it stands for.
     pub symbol: Symbol,
@@ -70,7 +71,7 @@ pub struct Sign {
 }
 
 /// Everything that is drawn for a layer of the map, in this order.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Sheet {
     /// Signs.
     pub signs: Vec<Sign>,
@@ -88,7 +89,7 @@ pub(crate) enum Parting {
 }
 
 /// The map of the places in a star system (MAP3).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StarMap {
     /// Whether the fleet is between two places.
     pub is_underway: bool,

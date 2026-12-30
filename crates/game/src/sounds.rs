@@ -4,6 +4,7 @@ use std::mem;
 
 use perihelion_script::{ScriptState, Table};
 use perihelion_sound::{PIECE_VOLUME, Request};
+use serde::{Deserialize, Serialize};
 
 use crate::{GameData, Reel, World, cutscene::Cue};
 
@@ -30,7 +31,7 @@ pub(crate) enum Reply {
 }
 
 /// The requests that nobody has carried out yet.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Sounds {
     requests: Vec<Request>,
     /// Name of the recording that plays in place of music.

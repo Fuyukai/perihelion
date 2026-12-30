@@ -1,3 +1,5 @@
+use serde::{Deserialize, Serialize};
+
 /// Steps from open to closed.
 const CLOSED: i32 = 17;
 /// Level from which the screens are entirely white.
@@ -5,7 +7,7 @@ const FULL: i32 = 15;
 const FULL_WHITENESS: i32 = 16;
 
 /// The fade through white between scenes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Curtain {
     level: i32,
 }

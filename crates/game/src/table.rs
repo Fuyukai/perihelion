@@ -1,5 +1,7 @@
+use serde::{Deserialize, Serialize};
+
 /// One of the game's tables of numbers.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DataTable {
     columns: usize,
     cells: Vec<u16>,
@@ -58,6 +60,13 @@ impl DataTable {
         let target = self.cells.chunks_mut(self.columns.max(1)).nth(row);
         for (target, cell) in target.into_iter().flatten().zip(cells) {
             *target = *cell;
+        }
+    }
+
+    /// Turns the cells into their differences from another table, or such differences back into the cells.
+    pub(crate) fn differ(&mut self, from: &Self) {
+        for (cell, other) in self.cells.iter_mut().zip(&from.cells) {
+            *cell ^= other;
         }
     }
 

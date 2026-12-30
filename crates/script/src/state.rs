@@ -1,7 +1,9 @@
+use serde::{Deserialize, Serialize};
+
 use crate::{Operand, Script, ScriptFault};
 
 /// How a variable reacts to being read and written.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum VariableKind {
     /// Holds zero or a positive number.
     Number,
@@ -40,7 +42,7 @@ impl From<VariableKind> for u16 {
 }
 
 /// A script variable.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Variable {
     /// Behaviour of the variable.
     pub kind: VariableKind,
@@ -49,7 +51,7 @@ pub struct Variable {
 }
 
 /// The game's random number generator.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Random {
     /// Current seed.
     pub seed: u32,
@@ -67,7 +69,7 @@ impl Random {
 }
 
 /// Everything a running script can change by itself.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScriptState {
     /// Every script variable.
     pub variables: Vec<Variable>,

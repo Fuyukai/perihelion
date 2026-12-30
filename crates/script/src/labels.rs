@@ -1,5 +1,7 @@
 use std::ops::Range;
 
+use serde::{Deserialize, Serialize};
+
 const GROUP_LABEL_SIZE: usize = 0x20;
 const RECORD_SIZE: usize = 0x40;
 
@@ -19,7 +21,7 @@ pub struct Labels {
 }
 
 /// Numbers of the files that make up a cutscene, each missing if it has none.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct CutsceneFiles {
     /// Camera movement.
     pub camera: Option<i32>,

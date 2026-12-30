@@ -1,4 +1,5 @@
 use perihelion_script::Table;
+use serde::{Deserialize, Serialize};
 
 use crate::{GameData, World};
 
@@ -137,7 +138,7 @@ impl World {
 }
 
 /// The way that the player's fleet takes through the star map.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Route {
     /// Rows of the places on the way. The original leaves old ones after the end.
     pub nodes: [i32; ROUTE_LIMIT],

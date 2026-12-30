@@ -1,6 +1,7 @@
 use std::fmt::{self, Display, Formatter};
 
 use perihelion_script::{ScriptState, Table};
+use serde::{Deserialize, Serialize};
 
 use crate::{
     Button, Buttons, Choice, Face, GameData, Input, Inquiry, World,
@@ -31,7 +32,7 @@ const IN_STOCK: i32 = 1;
 const OWNED: u16 = 2;
 
 /// What a blueprint is for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[allow(missing_docs, reason = "the names say everything")]
 pub enum BlueprintKind {
     Ships,
@@ -80,7 +81,7 @@ impl BlueprintKind {
 }
 
 /// A blueprint that is for sale.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Blueprint {
     /// The row in the table of its kind.
     pub row: i32,
@@ -135,7 +136,7 @@ fn share(price: i32, part: f32) -> i32 {
 }
 
 /// What the shop asks the player, or tells them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ShopQuestion {
     /// Whether to buy the blueprints.
     Buy,
@@ -146,7 +147,7 @@ pub enum ShopQuestion {
 }
 
 /// What the lower screen does.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ShopStage {
     /// It lets the player do something.
     Idle,
@@ -159,7 +160,7 @@ pub enum ShopStage {
 }
 
 /// The buttons on the lower screen.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[allow(missing_docs, reason = "the names say everything")]
 pub struct ShopButtons {
     pub buy: Button,
@@ -197,7 +198,7 @@ impl ShopButtons {
 }
 
 /// What the screens show, which is how everything was at the end of the pass before.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ShopLabels {
     /// The buttons.
     pub buttons: ShopButtons,
@@ -208,7 +209,7 @@ pub struct ShopLabels {
 }
 
 /// A row of the list.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ShopRow {
     /// The blueprint in it, unless the row is empty.
     pub blueprint: Option<Blueprint>,
@@ -219,7 +220,7 @@ pub struct ShopRow {
 }
 
 /// A shop that sells blueprints (PLAN).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BlueprintShop {
     /// What the blueprints are for.
     pub kind: BlueprintKind,

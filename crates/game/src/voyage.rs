@@ -1,4 +1,5 @@
 use perihelion_script::{ScriptState, Table};
+use serde::{Deserialize, Serialize};
 
 use crate::{
     Button, Buttons, Effects, Face, GameData, Input, World, button::hit, effects::Burst,
@@ -60,7 +61,7 @@ impl Incident {
 }
 
 /// The state of a ship as the lower screen shows it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Unit {
     /// Remaining and full strength of its hull.
     pub health: [i32; 2],
@@ -71,7 +72,7 @@ pub struct Unit {
 }
 
 /// The numbers on the screens.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Gauges {
     /// Distance to the end of the route.
     pub distance: i32,
@@ -90,7 +91,7 @@ pub struct Gauges {
 }
 
 /// The models that show the journey.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Scenery {
     /// Number of the cockpit.
     pub cockpit: i32,
@@ -103,7 +104,7 @@ pub struct Scenery {
 }
 
 /// The fleet on its way through space (NAVI).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Voyage {
     /// What the screens show it with.
     pub scenery: Scenery,

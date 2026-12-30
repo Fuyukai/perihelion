@@ -1,3 +1,5 @@
+use serde::{Deserialize, Serialize};
+
 use crate::{
     Button, Face, GameData, Input, World,
     button::hit_small,
@@ -32,7 +34,7 @@ pub(crate) enum NamingWish {
 }
 
 /// The keyboard with which the player names a ship.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Naming {
     /// The name so far, as character numbers.
     pub name: [u8; SHIP_NAME_LENGTH],
@@ -53,7 +55,7 @@ pub struct Naming {
 }
 
 /// The sign for where the next character goes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Cursor {
     /// Number of characters before it.
     pub place: usize,

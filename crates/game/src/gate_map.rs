@@ -1,4 +1,5 @@
 use perihelion_script::{Scene, ScriptState, Table};
+use serde::{Deserialize, Serialize};
 
 use crate::{Button, Buttons, Choice, Face, GameData, Input, World, button::hit, sounds::Reply};
 
@@ -37,7 +38,7 @@ struct StarSystem {
 }
 
 /// What a sign on the map of the galaxy stands for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GateSymbol {
     /// The ring around the destination.
     Destination,
@@ -55,7 +56,7 @@ pub enum GateSymbol {
 }
 
 /// A sign on the map of the galaxy.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GateSign {
     /// What it stands for.
     pub symbol: GateSymbol,
@@ -75,7 +76,7 @@ pub(crate) enum GateWish {
 }
 
 /// The map of the galaxy, on which the player chooses where a void gate leads (MAP4).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GateMap {
     /// Row of the star system in which the player is.
     pub origin: i32,

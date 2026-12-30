@@ -1,6 +1,7 @@
 use std::{ops::RangeInclusive, sync::Arc};
 
 use perihelion_script::{ScriptState, Table};
+use serde::{Deserialize, Serialize};
 
 use crate::{
     Buttons, Choice, Face, GameData, Input, Inquiry, Part, World,
@@ -78,7 +79,7 @@ const SHAPES: [[[u8; 3]; 3]; SHAPE_COUNT] = [
 ];
 
 /// Something to build into a ship.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[allow(missing_docs, reason = "the names say everything")]
 pub struct Module {
     /// Its row in the table of modules.
@@ -154,7 +155,7 @@ fn price(data: &GameData, world: &World, number: i32, size: i32) -> i32 {
 }
 
 /// How a module of a ship is doing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Hold {
     /// It is not in its place yet.
     Loose,
@@ -165,7 +166,7 @@ pub enum Hold {
 }
 
 /// A module that a ship has or will have.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Fitting {
     /// The module.
     pub module: Module,
@@ -176,7 +177,7 @@ pub struct Fitting {
 }
 
 /// By what the list can be narrowed down.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[allow(missing_docs, reason = "the names say everything")]
 pub enum Trait {
     Shape,
@@ -184,7 +185,7 @@ pub enum Trait {
 }
 
 /// The modules that the list has: those with one shape or in one category, or all of them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Selection {
     /// What they have in common.
     pub by: Trait,
@@ -203,7 +204,7 @@ impl Selection {
 }
 
 /// What the scene asks the player, or tells them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ModuleQuestion {
     /// Whether to accept the changes.
     Accept,
@@ -220,7 +221,7 @@ pub enum ModuleQuestion {
 }
 
 /// What the upper screen is about.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 enum Topic {
     Nothing,
     /// A row of the list.
@@ -230,7 +231,7 @@ enum Topic {
 }
 
 /// A row of the list.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ModuleRow {
     /// What is in it, unless it is empty.
     pub module: Option<Module>,
@@ -251,7 +252,7 @@ enum PlanButton {
 }
 
 /// What the screens show of a pass. Some of it shows at once, and some only in the pass after.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ModuleLabels {
     /// Passes since the buttons for being done, for going back, for taking a module out, and for
     /// taking out all of them were pressed, if they ever were.
@@ -281,7 +282,7 @@ pub struct ModuleLabels {
 }
 
 /// The ship that is remodeled.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 struct Frame {
     /// How much larger everything is than in the smallest ships.
     size: i32,
@@ -292,7 +293,7 @@ struct Frame {
 }
 
 /// The screen on which the player builds modules into a ship (SHIPEDIT).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ModuleEditor {
     /// Type of the ship.
     pub ship: i32,

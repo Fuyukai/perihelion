@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use perihelion_script::{ScriptState, Table};
+use serde::{Deserialize, Serialize};
 
 use crate::{
     Button, Buttons, Choice, Face, GameData, Input, Inquiry, Part, World,
@@ -35,7 +36,7 @@ const FIXED_SLOT: i32 = 1;
 const EMPTY: i32 = -1;
 
 /// A weapon for a ship.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[allow(missing_docs, reason = "the names say everything")]
 pub struct Armament {
     /// Its row in the table of weapons.
@@ -52,7 +53,7 @@ pub struct Armament {
 }
 
 /// What a weapon can do.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WeaponTraits {
     /// How much a shot destroys.
     pub power: i32,
@@ -118,7 +119,7 @@ fn class(data: &GameData, world: &World, number: i32) -> usize {
 }
 
 /// A place on the ship for a weapon.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WeaponSlot {
     /// How large it is. The ship does not have it if this is 0, and cannot be without its weapon if
     /// this is 1.
@@ -128,7 +129,7 @@ pub struct WeaponSlot {
 }
 
 /// What the scene asks the player.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum WeaponQuestion {
     /// Whether to accept the changes.
     Accept,
@@ -137,7 +138,7 @@ pub enum WeaponQuestion {
 }
 
 /// What the upper screen is about.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 enum Topic {
     Nothing,
     /// A row of the list.
@@ -147,7 +148,7 @@ enum Topic {
 }
 
 /// A row of the list.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WeaponRow {
     /// What is in it, unless it is empty.
     pub weapon: Option<Armament>,
@@ -167,7 +168,7 @@ const UNUSED_BUTTON: Button = Button {
 
 /// The button for emptying a slot. The one beside the slots and the one beside the list are the
 /// same, so while one of them is in use, the other stays as it is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 struct ClearButton {
     button: Button,
     is_in_list: bool,
@@ -204,7 +205,7 @@ impl ClearButton {
 }
 
 /// What the screens show from the pass after on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WeaponLabels {
     /// Passes since the buttons for being done and for going back were pressed, if they ever were.
     pub pressed: [Option<u32>; 2],
@@ -231,7 +232,7 @@ pub struct WeaponLabels {
 }
 
 /// The screen on which the player changes the weapons of a ship (WEPEDIT).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WeaponEditor {
     /// The slots of the ship.
     pub slots: [WeaponSlot; WEAPON_COUNT],

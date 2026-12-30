@@ -8,6 +8,7 @@ use perihelion_script::{
     Destination, Engine, Next, Operand, Scene, ScriptFault, ScriptState, Step, Table, TextPart,
     read_name,
 };
+use serde::{Deserialize, Serialize};
 
 use crate::{
     Article, Battle, BlueprintKind, BlueprintShop, Bookmark, Card, Category, ConfigScreen,
@@ -82,7 +83,7 @@ const TRIUMPH: i32 = 0x4c;
 const GAME_OVER_FADE: i32 = 20;
 
 /// Something the player can do at a moment when the game waits.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Choice {
     /// Picks one of the choices in dialogue, by position.
     Reply(i16),
@@ -265,7 +266,7 @@ pub enum Pending {
 }
 
 /// What happened when the game advanced.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Event {
     /// The segment that ran, if any.
     pub step: Option<Step>,
@@ -287,7 +288,7 @@ impl From<Choice> for Event {
 }
 
 /// What a scene does with the route its script asks for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 enum Exit {
     Follow,
     Ignore,
@@ -317,7 +318,7 @@ impl Exit {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 enum Activity {
     Script(Exit),
     Waiting,
@@ -325,7 +326,7 @@ enum Activity {
 }
 
 /// The scenes whose main loop runs, with their state.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[allow(missing_docs, reason = "the names are those of the scenes")]
 pub enum SceneState {
     /// The main loop of the scene does not run.
@@ -358,7 +359,7 @@ pub enum SceneState {
 }
 
 /// How the current scene ends once it has disappeared.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 struct Departure {
     /// What ends it.
     event: Event,
@@ -368,7 +369,7 @@ struct Departure {
 }
 
 /// The whole state of a running game.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Game {
     /// State of the script engine.
     pub script: ScriptState,
@@ -640,6 +641,20 @@ impl Game {
             SceneState::Formation(formation) => Some(formation),
             _ => None,
         }
+    }
+
+    /// Prepares the game to be written to a file, where little of the ROM should be.
+    pub fn pack(&mut self, data: &GameData) {
+        self.world.differ(data);
+    }
+
+    /// Prepares the game to go on after it was read from a file, with a card for the saves.
+    pub fn unpack(&mut self, data: &GameData, card: Arc<Card>) {
+        self.world.differ(data);
+        if let SceneState::Saves(screen) = &mut self.state {
+            screen.look_up(&card);
+        }
+        self.world.card = card;
     }
 
     /// Keeps a voyage or a battle where it is, while everything else goes on.

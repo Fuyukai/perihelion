@@ -85,7 +85,7 @@ impl GameData {
         let tables = TABLE_FILES
             .iter()
             .map(|name| {
-                let file = rom.file(&format!("/data/tbl/{name}.bin"))?;
+                let file = rom.file(&table_path(name))?;
                 let table = DataTable::parse(file).ok_or(LoadError::Table(name))?;
                 Ok(Arc::new(table))
             })
@@ -102,6 +102,23 @@ impl GameData {
             tables,
             rom,
         })
+    }
+
+    /// Returns a number that differs between ROMs whose scripts or tables do.
+    pub fn fingerprint(&self) -> u64 {
+        const SCRIPT: &str = "/data/Event/SpaceShip.scx";
+        /// The constants of the hash function FNV-1a.
+        const START: u64 = 0xcbf2_9ce4_8422_2325;
+        const FACTOR: u64 = 0x100_0000_01b3;
+
+        let tables = TABLE_FILES.iter().map(|name| table_path(name));
+        std::iter::once(SCRIPT.to_owned())
+            .chain(tables)
+            .filter_map(|path| self.rom.file(&path).ok())
+            .flatten()
+            .fold(START, |hash, byte| {
+                (hash ^ u64::from(*byte)).wrapping_mul(FACTOR)
+            })
     }
 
     /// Returns the contents of a file in the ROM.
@@ -129,4 +146,8 @@ impl GameData {
             .file(&format!("/data/defship/SHIP{id:03}.sdp"))
             .ok()
     }
+}
+
+fn table_path(name: &str) -> String {
+    format!("/data/tbl/{name}.bin")
 }

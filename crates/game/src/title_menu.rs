@@ -1,4 +1,5 @@
 use perihelion_script::ScriptState;
+use serde::{Deserialize, Serialize};
 
 use crate::{
     Button, Category, Choice, Face, GameData, Input, World,
@@ -29,7 +30,7 @@ enum Entry {
 }
 
 /// Which list the menu shows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Page {
     /// The main menu.
     Main,
@@ -42,7 +43,7 @@ pub enum Page {
 }
 
 /// An entry of a list.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Label {
     /// Its place in the list, from 1 to 5, if it is there.
     pub row: Option<u8>,
@@ -51,7 +52,7 @@ pub struct Label {
 }
 
 /// The menu after the title screen (TITMENU).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TitleMenu {
     /// Which list it shows.
     pub page: Page,

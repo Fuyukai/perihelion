@@ -1,3 +1,5 @@
+use serde::{Deserialize, Serialize};
+
 use crate::{
     Buttons, DockShip, Input, SortKey,
     scroller::{Scroller, Track},
@@ -20,7 +22,7 @@ pub(crate) const TURN: u16 = 0x32;
 const SHOWN: i32 = 31;
 
 /// A menu that opens over the lower screen.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Menu {
     /// It has not been open since the page appeared.
     Untouched,
@@ -48,7 +50,7 @@ impl Menu {
 }
 
 /// What the player has chosen for the list, and the menus for that.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Order {
     /// The class of the ships in the list, if it only has those of one class.
     pub class: Option<i32>,
@@ -76,7 +78,7 @@ impl Order {
 }
 
 /// A row of the list.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DockRow {
     /// The ship in it, unless the row is empty.
     pub ship: Option<DockShip>,
@@ -87,7 +89,7 @@ pub struct DockRow {
 }
 
 /// How the page on the upper screen turns.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Flip {
     /// The page disappears.
     Out,
@@ -96,7 +98,7 @@ pub enum Flip {
 }
 
 /// A list of ships, and what the upper screen shows of the chosen one.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Showroom {
     /// The ships in the list.
     pub ships: Vec<DockShip>,

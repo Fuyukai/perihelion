@@ -4,7 +4,9 @@ use std::{
 };
 
 use perihelion_script::{Effect, ScriptHost, ScriptState, Table};
+use serde::{Deserialize, Serialize};
 
+use crate::arrays::records;
 use crate::{
     GameData, SHIP_COUNT, World, WorldHost,
     sorting::sort,
@@ -19,7 +21,7 @@ use crate::{
 pub(crate) const BLANK: u8 = b'y';
 
 /// What a shipyard is open for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DockPage {
     /// To buy ships.
     Yard,
@@ -44,7 +46,7 @@ impl DockPage {
 }
 
 /// What can be changed about a ship.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[allow(missing_docs, reason = "the names say everything")]
 pub enum Part {
     Modules,
@@ -63,7 +65,7 @@ impl Display for Part {
 }
 
 /// What the changes to a ship cost, for each [`Part`].
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Bill {
     /// Prices of what has been added.
     pub spent: [i32; 3],
@@ -79,7 +81,7 @@ impl Bill {
 }
 
 /// What a shipyard and the screens for changing a ship have in common.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Dock {
     /// What the shipyard opens for.
     pub page: DockPage,
@@ -90,6 +92,7 @@ pub struct Dock {
     /// Price of the ship that the player looks at before buying it.
     pub price: i32,
     /// The player's ships before the changes.
+    #[serde(with = "records")]
     pub(crate) backup: Arc<[[u8; SHIP_SIZE]; SHIP_COUNT]>,
 }
 
@@ -110,7 +113,7 @@ impl Dock {
 }
 
 /// By what a list of ships is sorted. The highest value comes first.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[allow(missing_docs, reason = "the names say everything")]
 pub enum SortKey {
     AntiAir,
@@ -134,7 +137,7 @@ impl SortKey {
 }
 
 /// A ship in the list of a shipyard.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DockShip {
     /// Its row in the table of ships.
     pub kind: i32,

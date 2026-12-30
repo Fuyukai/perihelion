@@ -3,10 +3,12 @@ use std::{
     fmt::{self, Display, Formatter},
 };
 
+use serde::{Deserialize, Serialize};
+
 use crate::{Script, Transfer};
 
 /// A part of the game that runs on its own until it hands over to another.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[allow(missing_docs, reason = "the names are those used by the game")]
 pub enum Scene {
     Logo,

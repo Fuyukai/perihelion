@@ -2,6 +2,7 @@
 
 use perihelion_fixed::sine_cosine;
 use perihelion_rom::{Rom, RomError};
+use serde::{Deserialize, Serialize};
 
 const ROW_SIZE: usize = 60;
 const TEMPLATE_COUNT: usize = 512;
@@ -26,7 +27,7 @@ const INDEPENDENT: u32 = 0x1_0000;
 const FAR_VISIBLE: u32 = 0x2_0000;
 
 /// A source of random numbers.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Dice {
     /// Current state.
     pub state: u64,
@@ -185,7 +186,7 @@ impl Template {
 }
 
 /// Where and how an effect starts.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Burst {
     /// Number of the effect.
     pub effect: usize,
@@ -202,7 +203,7 @@ pub(crate) struct Burst {
 }
 
 /// A shape that flies through a cutscene.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Particle {
     /// Number of the set that its shape is in.
     pub set: usize,
@@ -366,7 +367,7 @@ impl Particle {
 }
 
 /// The effects of a scene.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Effects {
     /// The most particles that can exist at once.
     limit: usize,

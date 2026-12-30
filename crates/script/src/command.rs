@@ -1,8 +1,10 @@
+use serde::{Deserialize, Serialize};
+
 /// Longest command argument the game accepts, in bytes.
 const MAX_ARGUMENT: usize = 7;
 
 /// A value used by a command: a script variable, or a literal number.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Operand {
     /// The current value of a script variable.
     Variable(u16),
@@ -30,7 +32,7 @@ impl Operand {
 }
 
 /// An arithmetic operator in an assignment.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum BinaryOp {
     /// Addition.
     Add,
@@ -61,7 +63,7 @@ impl BinaryOp {
 }
 
 /// One of the game's numeric data tables.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[allow(missing_docs, reason = "the names are those used by the game")]
 pub enum Table {
     Party,
@@ -149,7 +151,7 @@ pub enum NativeField {
 }
 
 /// A script command that runs outside of displayed text.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Command {
     /// Copies a value into a variable.
     Assign {

@@ -1,3 +1,5 @@
+use serde::{Deserialize, Serialize};
+
 use crate::{
     Input,
     scroller::{Scroller, Track},
@@ -14,7 +16,7 @@ const FEWEST_ROWS: usize = 4;
 const FULL_FADE: i32 = 31;
 
 /// Whether a list is there.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DrawerStage {
     /// It is not there.
     Closed,
@@ -27,7 +29,7 @@ pub enum DrawerStage {
 }
 
 /// The list at the right of the lower screen with what a ship can get.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Drawer {
     /// Where it starts on the screen.
     pub left: i32,

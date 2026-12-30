@@ -27,7 +27,9 @@ use crate::{
     display::Display,
     flight::Flight,
     layout::{SCREEN, arrange, fit_window},
+    notice::Notice,
     password::Password,
+    shelf::{QUICK, Shelf, Wish},
 };
 
 /// Frames that the DS shows in a second.
@@ -55,6 +57,8 @@ const KEYS: [(Key, Buttons); 11] = [
 ];
 /// The key that saves a picture of the screens.
 const PHOTO_KEY: Key = Key::F2;
+/// Keys for the quick save state, far enough from each other.
+const STATE_KEYS: [(Key, Wish); 2] = [(Key::F4, Wish::Save(QUICK)), (Key::F9, Wish::Load(QUICK))];
 /// Frames that a touch lasts at least, so that both screens have had their turn.
 const TOUCH_FRAMES: u32 = 2;
 
@@ -69,6 +73,8 @@ pub struct Setup {
     pub data: Arc<GameData>,
     /// What the player prefers.
     pub settings: Settings,
+    /// Files with the save states, of which those that do not exist are empty.
+    pub states: Vec<Vec<u8>>,
     /// Where all of that is kept.
     pub keeper: Box<dyn Keeper>,
     /// The sound output, or why there is none.
@@ -82,6 +88,10 @@ pub struct Window {
     view: Box<GameView>,
     display: Display,
     camera: Camera,
+    shelf: Shelf,
+    /// What the player wants to do with a save state, before the next frame.
+    wish: Option<Wish>,
+    notice: Notice,
     flight: Flight,
     password: Password,
     /// Whether the player has found the cheats.
@@ -162,6 +172,15 @@ impl eframe::App for Window {
             self.toggle_cheats();
         }
 
+        let key = context.input(|input| {
+            STATE_KEYS
+                .into_iter()
+                .find_map(|(key, wish)| goes_down(input, key).then_some(wish))
+        });
+        if let Some(wish) = key.or(self.wish.take()) {
+            self.fulfil(wish, now);
+        }
+
         for _ in 0..MOST_FRAMES {
             if self.due > now {
                 break;
@@ -181,7 +200,11 @@ impl eframe::App for Window {
         if context.input(|input| goes_down(input, PHOTO_KEY)) {
             self.take_photo();
         }
-        self.camera.go_on(&mut *self.keeper, now);
+        let news = self.camera.go_on(&mut *self.keeper);
+        if let Some(news) = news.or_else(|| self.shelf.problem().map(Err)) {
+            self.notice.tell(news, now);
+        }
+        self.notice.go_on(now);
 
         let card = Arc::clone(lock(&self.session).card());
         self.card_problem = self
@@ -239,7 +262,7 @@ impl eframe::App for Window {
             } else {
                 self.show_options(ui, upper.union(lower));
             }
-            self.camera
+            self.notice
                 .show(ui.ctx(), ui.max_rect().center_top(), ui.max_rect().width());
         });
     }
@@ -252,6 +275,7 @@ impl Window {
             session,
             data,
             settings,
+            states,
             keeper,
             audio,
         } = setup;
@@ -276,6 +300,9 @@ impl Window {
             view,
             display,
             camera: Camera::new(),
+            shelf: Shelf::new(states),
+            wish: None,
+            notice: Notice::default(),
             flight: Flight::new(),
             password: Password::default(),
             has_cheats: false,
@@ -355,6 +382,18 @@ impl Window {
         moves
     }
 
+    /// Does what the player wants with a save state.
+    fn fulfil(&mut self, wish: Wish, now: f64) {
+        let mut session = lock(&self.session);
+        let outcome = self.shelf.fulfil(wish, &mut session, &mut *self.keeper);
+
+        if matches!(wish, Wish::Load(_)) && outcome.is_ok() {
+            self.flight.reset();
+            self.typed.clear();
+        }
+        self.notice.tell(outcome, now);
+    }
+
     /// Saves a picture of the screens, if the scene is drawn.
     fn take_photo(&mut self) {
         let scene = {
@@ -388,6 +427,12 @@ impl Window {
                     .ui(ui, |ui| self.cheats_menu(ui));
             }
 
+            MenuButton::new("States").ui(ui, |ui| {
+                if let Some(wish) = self.shelf.show(ui) {
+                    self.wish = Some(wish);
+                }
+            });
+
             let photo = ui.add_enabled(draws, Button::new("Screenshot"));
             if photo
                 .on_hover_text("Saves a picture of both screens (F2)")
@@ -410,7 +455,7 @@ impl Window {
             }
 
             ui.weak("Keys")
-                .on_hover_text("Z: A\nB: B\nEnter: Start\nQ: L\nW or X: R\nArrows: Up, Down, Left, Right\nF2: Saves a screenshot\nWheel: scrolls, or moves the view\nA ship's name can be typed");
+                .on_hover_text("Z: A\nB: B\nEnter: Start\nQ: L\nW or X: R\nArrows: Up, Down, Left, Right\nF2: Saves a screenshot\nF4: Saves the quick state\nF9: Loads the quick state\nWheel: scrolls, or moves the view\nA ship's name can be typed");
             for problem in [&self.card_problem, &self.settings_problem]
                 .into_iter()
                 .flatten()

@@ -152,7 +152,7 @@
 </main>
 
 <script type="module">
-    import { isOnly, prepare } from './play.js';
+    import { isOnly, prepare, STATES } from './play.js';
 
     const find = id => document.getElementById(id);
     const main = document.querySelector('main'), canvas = document.querySelector('canvas');
@@ -197,6 +197,7 @@
     const keep = async (path, contents) => {
         if (path === '/save') return store('saves', contents);
         if (path === '/settings') return store('settings', contents);
+        if (path.startsWith('/state/')) return store(path.slice(1), contents);
 
         const time = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
         const name = `${path.split('/').pop()}-${time}.png`;
@@ -208,10 +209,14 @@
     const load = async file => {
         complain();
         say('Loading the game…');
-        const [contents, saves = new Uint8Array(), settings = '{}'] = await Promise.all([file.arrayBuffer(), read('saves'), read('settings')]);
+        const places = Array.from({ length: STATES }, (_, place) => read(`state/${place}`));
+        const [contents, saves = new Uint8Array(), settings = '{}', ...states] = await Promise.all([
+            file.arrayBuffer(), read('saves'), read('settings'), ...places,
+        ]);
 
         game = await prepare({
             rom: new Uint8Array(contents), card: saves.subarray(0, CARD), more: saves.subarray(CARD), keep,
+            states: states.map(state => state ?? new Uint8Array()),
             settings: JSON.stringify({ settings: JSON.parse(settings), is_alone: true }),
         });
         find('hint').textContent = 'All saves are stored in your browser storage.';

@@ -1,6 +1,7 @@
 use std::fmt::{self, Display, Formatter};
 
 use perihelion_script::{Scene, ScriptState, Table};
+use serde::{Deserialize, Serialize};
 
 use crate::{Area, Button, Face, GameData, Input, Light, World, button::hit, cutscene::numbers};
 
@@ -58,7 +59,7 @@ const ON_GROUND: Outlook = Outlook {
 };
 
 /// Something that the player can choose at a space port.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[allow(missing_docs, reason = "the names are those on the buttons")]
 pub enum Offer {
     Cta,
@@ -155,7 +156,7 @@ pub(crate) enum Outcome {
 }
 
 /// A panel with choices that slides over the menu.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Panel {
     /// What the player can do with the crew and the fleet.
     Cta,
@@ -188,7 +189,7 @@ impl Panel {
 }
 
 /// How far a panel is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[allow(missing_docs, reason = "the names say it all")]
 pub enum Motion {
     Start,
@@ -199,7 +200,7 @@ pub enum Motion {
 }
 
 /// What the scene shows, and what it waits for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Mode {
     /// The menu of the station.
     Menu,
@@ -218,7 +219,7 @@ pub enum Mode {
 }
 
 /// Where the models are, relative to the camera.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Outlook {
     /// The station, or the buildings on the ground.
     pub station: [i32; 3],
@@ -239,7 +240,7 @@ impl Outlook {
 }
 
 /// The models of one of the two views, and their light.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Vista {
     /// Number of the station's model, or of the buildings on the ground.
     pub station: u32,
@@ -252,7 +253,7 @@ pub struct Vista {
 }
 
 /// What a space port looks like.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Site {
     /// The view from orbit.
     pub orbit: Vista,
@@ -310,7 +311,7 @@ impl Site {
 }
 
 /// A button of the menu.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Entry {
     /// What it stands for. Some rows are empty.
     pub offer: Option<Offer>,
@@ -321,7 +322,7 @@ pub struct Entry {
 }
 
 /// The button that has moved to the top while its panel is open.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Header {
     /// Its row in the menu.
     pub row: usize,
@@ -332,7 +333,7 @@ pub struct Header {
 }
 
 /// How far the fleet is with leaving.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 enum Departure {
     /// It stays.
     None,
@@ -354,7 +355,7 @@ pub(crate) enum Wish {
 }
 
 /// A space port, or a place on the ground below it (SPACEPORT).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Port {
     /// Row of the place in the table of places.
     pub place: i32,

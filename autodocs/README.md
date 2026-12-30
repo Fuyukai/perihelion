@@ -41,6 +41,7 @@
 | [smoothness.md](smoothness.md) | How pictures are drawn between the steps of the original, at any refresh rate |
 | [scenes.md](scenes.md) | Which scenes run, how they start their scripts, and what is missing |
 | [debugger.md](debugger.md) | How the game is played in the window, how the debugger keeps history, and what it shows of the state and of the models and pictures in the ROM |
+| [snapshots.md](snapshots.md) | Our save states: what is in them, where they are kept, and how they were checked |
 | [cheats.md](cheats.md) | The hidden cheats, what they change, and how they were checked |
 | [browser.md](browser.md) | How the game runs in a browser, next to the debugger |
 | [windows.md](windows.md) | How the game is built for Windows, its icon, and what was checked |
@@ -49,6 +50,7 @@
 | [tools/digest](tools/digest/compare.sh) | Tells whether a change alters any scene, by comparing with an earlier commit. Also measures smoothness and speed |
 | [tools/digest/src/bin/pages.rs](tools/digest/src/bin/pages.rs) | Plays every segment, lists the pages with text that the original shows off the screen, and checks that ours does not |
 | [tools/digest/wasm.sh](tools/digest/wasm.sh) | Tells whether the game behaves the same in WebAssembly |
+| [tools/digest/src/bin/states.rs](tools/digest/src/bin/states.rs) | Checks that the game goes on from a save state as if nothing had happened |
 | [tools/sharp](tools/sharp/src/main.rs) | Draws every scene with both renderers, and compares the pictures |
 | [tools/disassemble.py](tools/disassemble.py) | Disassembles functions from the memory of a save state |
 | [tools/heap.py](tools/heap.py) | Shows how full the original's heap is in save states |

@@ -1,7 +1,9 @@
+use serde::{Deserialize, Serialize};
+
 use crate::{Buttons, Input};
 
 /// How a list moves, in pixels.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Track {
     /// How far the list can move.
     pub length: i32,
@@ -21,7 +23,7 @@ pub(crate) struct Track {
 
 /// A list that the player moves with the knob beside it, with buttons, or with the
 /// wheel.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Scroller {
     /// How far the list has moved.
     pub position: i32,

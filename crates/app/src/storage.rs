@@ -6,6 +6,7 @@ use std::{
 };
 
 use perihelion_game::Card;
+use perihelion_window::STATE_COUNT;
 
 /// The file that holds the contents of the game card, and the one next to it with more slots.
 #[derive(Debug)]
@@ -53,6 +54,26 @@ impl Storage {
 
         self.card = Arc::clone(card);
         Ok(())
+    }
+
+    /// Reads the save states, which are beside the file. Those that do not exist are empty.
+    pub fn states(&self) -> io::Result<Vec<Vec<u8>>> {
+        (0..STATE_COUNT)
+            .map(|place| read(&self.state_path(place)))
+            .collect()
+    }
+
+    /// Replaces a save state.
+    pub fn store_state(&self, place: usize, file: &[u8]) -> io::Result<()> {
+        if let Some(directory) = self.path.parent() {
+            fs::create_dir_all(directory)?;
+        }
+
+        replace(&self.state_path(place), &[file])
+    }
+
+    fn state_path(&self, place: usize) -> PathBuf {
+        beside(&self.path, &format!(".state{place}"))
     }
 
     /// Returns where the file is.

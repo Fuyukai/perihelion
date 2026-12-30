@@ -1,5 +1,7 @@
+use serde::{Deserialize, Serialize};
+
 use crate::{
-    Button, Face, GameData, Input, Slot, World,
+    Button, Card, Face, GameData, Input, Slot, World,
     button::hit,
     card::{AUTOMATIC_SLOT, SEALED_PLACE, SLOT_COUNT},
     scroller::{Scroller, Track},
@@ -50,7 +52,7 @@ pub const fn file_number(slot: usize) -> usize {
 }
 
 /// Why the player goes to the list of saves.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Errand {
     /// To save.
     Save,
@@ -61,7 +63,7 @@ pub enum Errand {
 }
 
 /// What a notice says.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Message {
     /// Asks whether to replace a save.
     Overwrite,
@@ -80,7 +82,7 @@ pub enum Message {
 }
 
 /// Something that slides over the list.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Notice {
     /// What it says.
     pub message: Message,
@@ -97,7 +99,7 @@ pub struct Notice {
 }
 
 /// What the screen does.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Phase {
     /// It lets the player look through the list.
     Browse,
@@ -122,7 +124,7 @@ pub(crate) enum SaveWish {
 }
 
 /// The list of saves (SAVE).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SaveScreen {
     /// Why the player is here.
     pub errand: Errand,
@@ -157,6 +159,13 @@ pub struct SaveScreen {
 }
 
 impl SaveScreen {
+    /// Looks at what is in the slots of a card.
+    pub(crate) fn look_up(&mut self, card: &Card) {
+        for (slot, now) in self.slots.iter_mut().zip(card.slots()) {
+            *slot = now;
+        }
+    }
+
     /// Opens the list.
     pub(crate) fn open(world: &World, must_save: bool) -> Self {
         let button = Button {

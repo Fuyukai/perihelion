@@ -1,6 +1,7 @@
 use std::fmt::{self, Display, Formatter};
 
 use perihelion_script::ScriptState;
+use serde::{Deserialize, Serialize};
 
 use crate::{Button, Buttons, Choice, Face, GameData, Input, World, button::hit, sounds::Reply};
 
@@ -30,7 +31,7 @@ const FULL: i32 = 31;
 const ROW_COUNT: usize = 8;
 
 /// An article in the help.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Article {
     /// What it is about, by position.
     pub topic: usize,
@@ -82,7 +83,7 @@ impl Display for Article {
 }
 
 /// A list that moves by whole rows.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HelpList {
     /// The first row in view, once the list has stopped.
     pub first: i32,
@@ -117,7 +118,7 @@ fn last_first(count: usize) -> i32 {
 }
 
 /// Where the player was in the help.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HelpPlace {
     /// The topic about which the player has read something.
     pub topic: usize,
@@ -130,7 +131,7 @@ pub struct HelpPlace {
 }
 
 /// What the lower screen does.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum HelpStage {
     /// It lists the topics, or hides them once one is chosen.
     Topics,
@@ -145,7 +146,7 @@ pub enum HelpStage {
 }
 
 /// How something in a list looks.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum HelpLook {
     /// The player can choose it.
     Ready,
@@ -156,7 +157,7 @@ pub enum HelpLook {
 }
 
 /// The name of a topic in front of everything else.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HelpSign {
     /// Its position.
     pub topic: usize,
@@ -169,7 +170,7 @@ pub struct HelpSign {
 }
 
 /// The name of an article.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HelpLabel {
     /// The article.
     pub article: Article,
@@ -182,7 +183,7 @@ pub struct HelpLabel {
 /// A name that the original is about to write, and the row for it.
 ///
 /// It cannot be changed before it is written completely.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 struct Draft {
     label: HelpLabel,
     row: usize,
@@ -199,7 +200,7 @@ impl Draft {
 }
 
 /// The buttons on the lower screen.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HelpButtons {
     /// Moves the list up by a row.
     pub up: Button,
@@ -212,7 +213,7 @@ pub struct HelpButtons {
 }
 
 /// The help (HELPG).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HelpScreen {
     /// What the lower screen does.
     pub stage: HelpStage,

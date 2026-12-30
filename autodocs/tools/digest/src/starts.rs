@@ -115,7 +115,9 @@ pub fn starts(data: &GameData, card: &Arc<Card>) -> Vec<Game> {
         Scene::FighterEdit,
     ]
     .map(|scene| open(data, &port, scene));
-    let mut starts = vec![title, menu, text, saves, port, map, voyage, encounter, battle];
+    let mut starts = vec![
+        title, menu, text, saves, port, map, voyage, encounter, battle,
+    ];
     starts.extend(results);
     starts.extend(others);
     starts.extend([shop, gate, logo, film, silent_film, last_logos, opening]);

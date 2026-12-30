@@ -1,7 +1,9 @@
+use serde::{Deserialize, Serialize};
+
 use crate::GameData;
 
 /// A button that is drawn on the lower screen.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Button {
     /// How it looks.
     pub face: Face,
@@ -10,7 +12,7 @@ pub struct Button {
 }
 
 /// How a button looks.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Face {
     /// It can be pressed.
     Ready,

@@ -1,4 +1,5 @@
 use perihelion_script::{ScriptState, Table};
+use serde::{Deserialize, Serialize};
 
 use crate::{Area, Buttons, Choice, Dice, Flight, GameData, Glints, Input, Viewpoint, World};
 
@@ -12,7 +13,7 @@ const PATIENCE: u32 = 1800;
 const SONG_PATIENCE: u32 = 15_000;
 
 /// The title screen (TITLE), on which a ship flies past.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Title {
     /// Row of the ship in the table of ships, if there is one that the player can know.
     pub ship: Option<i32>,

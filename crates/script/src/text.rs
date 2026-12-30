@@ -1,9 +1,11 @@
+use serde::{Deserialize, Serialize};
+
 use crate::{Command, Operand, command::Arguments};
 
 const GLYPH_LEAD: u8 = 0x80;
 
 /// One element of a segment, as interpreted by the dialogue scene.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum TextPart {
     /// Characters to display.
     Text(String),

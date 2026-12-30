@@ -28,6 +28,7 @@ Arguments go after it, such as `cargo browser --save FILE`.
 | `GET /fzstd.js` | What unpacks it |
 | `GET /mixer.js`, `GET /speaker.js` | The two threads for its sound |
 | `GET /rom`, `GET /save`, `GET /save/more`, `GET /start` | The ROM, the two files with saves, and the options |
+| `GET /states`, `PUT /state/N` | The [save states](snapshots.md) |
 | `PUT /save`, `PUT /settings` | Keep what has changed, in the same files as the window. Both files with saves come as one, the card first |
 | `PUT /screenshot/SCENE` | Keeps a PNG file in the directory for screenshots, and answers where it is |
 
@@ -55,7 +56,7 @@ cargo export target/site    writes the page to a directory
 The directory works on any web server, also below another page, as all its links are relative. The server needs https for the sound, unless it is at `localhost`. Nothing of the game is in it.
 
 - `site.rs` writes the files, and `site.html` is the page. The player chooses a ROM once. It stays in the browser, in the
-  database `perihelion` with the store `files`: `rom`, `saves` (the card, and what is beside it), and `settings`. Nothing is sent anywhere.
+  database `perihelion` with the store `files`: `rom`, `saves` (the card, and what is beside it), `settings`, and `state/0` to `state/8`. Nothing is sent anywhere.
 - A ROM is only kept once the game has loaded from it.
 - Saves can be downloaded as `perihelion.sav` and `perihelion.sav.more`, and loaded from such files.
   This is only offered before the game starts, so that nothing replaces the saves of a running game.

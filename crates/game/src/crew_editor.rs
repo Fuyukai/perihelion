@@ -1,5 +1,7 @@
 use perihelion_script::Table;
+use serde::{Deserialize, Serialize};
 
+use crate::arrays::long;
 use crate::{
     Button, Buttons, Choice, Face, GameData, Input, Inquiry, POST_COUNT, Wheel, World,
     button::hit,
@@ -56,7 +58,7 @@ const DUTIES: [Duty; POST_COUNT] = {
 };
 
 /// What somebody with a post does.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Duty {
     /// The field that they work in, of which there are ten.
     pub field: usize,
@@ -65,7 +67,7 @@ pub struct Duty {
 }
 
 /// Somebody who can have a post.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[allow(missing_docs, reason = "the names say everything")]
 pub struct Candidate {
     /// The row in the table of characters.
@@ -125,7 +127,7 @@ fn portrait(data: &GameData, world: &World, person: i32) -> i32 {
 }
 
 /// What the scene asks the player.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CrewQuestion {
     /// Whether to accept who has which post.
     Accept,
@@ -136,7 +138,7 @@ pub enum CrewQuestion {
 }
 
 /// The buttons on the lower screen.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[allow(missing_docs, reason = "the names say everything")]
 pub struct CrewButtons {
     pub assign: Button,
@@ -186,7 +188,7 @@ impl CrewButtons {
 }
 
 /// The menu with everything that the list can be sorted by.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SortMenu {
     /// Whether it is open.
     pub is_open: bool,
@@ -195,7 +197,7 @@ pub struct SortMenu {
 }
 
 /// What the screens show of all this, which is how everything was at the end of the pass before.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CrewLabels {
     /// The buttons.
     pub buttons: CrewButtons,
@@ -208,7 +210,7 @@ pub struct CrewLabels {
 }
 
 /// A row of the list.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CrewRow {
     /// Who is in it, unless the row is empty.
     pub person: Option<i32>,
@@ -221,7 +223,7 @@ pub struct CrewRow {
 }
 
 /// The chart of all posts, which is higher than the screen.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PostChart {
     /// How far it has moved.
     pub position: i32,
@@ -306,7 +308,7 @@ impl PostChart {
 }
 
 /// What there is to say about somebody.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Profile {
     /// Who that is, unless the chosen post is empty.
     pub candidate: Option<Candidate>,
@@ -317,7 +319,7 @@ pub struct Profile {
 }
 
 /// How good somebody else would be in the chosen post.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Comparison {
     /// What the post is for.
     pub duty: Duty,
@@ -328,7 +330,7 @@ pub struct Comparison {
 }
 
 /// Whom the upper screen describes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Subject {
     /// The chosen person in the list.
     Selected,
@@ -337,7 +339,7 @@ pub enum Subject {
 }
 
 /// The screen on which the player gives people their posts (CHREDIT).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CrewEditor {
     /// The player's people, in the order of the list.
     pub people: Vec<Candidate>,
@@ -370,8 +372,10 @@ pub struct CrewEditor {
     /// How the chosen person compares with whoever has the post.
     pub comparison: Option<Comparison>,
     /// Numbers of the pictures on the chart.
+    #[serde(with = "long")]
     pub faces: [Option<i32>; POST_COUNT],
     /// Steps of the light around each post so far, which only moves while the post is chosen.
+    #[serde(with = "long")]
     pub glow: [u32; POST_COUNT],
     /// The menu with everything that the list can be sorted by.
     pub menu: SortMenu,
@@ -384,6 +388,7 @@ pub struct CrewEditor {
     /// Passes so far.
     pub passes: u32,
     /// Who had which post at first.
+    #[serde(with = "long")]
     backup: [i32; POST_COUNT],
     /// Whether the player has accepted the changes.
     is_accepted: bool,

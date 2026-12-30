@@ -50,9 +50,34 @@ impl Keeper for PageKeeper {
     fn keep_photo(&mut self, photo: Photo, report: Sender<Result<String, String>>) {
         let path = format!("/screenshot/{}", photo.scene);
         let file = Uint8Array::from(photo.file.as_slice());
+        self.post(&path, &file, move |outcome| {
+            let place = outcome.map(|place| place.as_string().unwrap_or_default());
+            // Without a window nobody asks.
+            let _ = report.send(place);
+        });
+    }
+
+    fn keep_state(&mut self, place: usize, file: Arc<Vec<u8>>, report: Sender<Result<(), String>>) {
+        let path = format!("/state/{place}");
+        let file = Uint8Array::from(file.as_slice());
+        self.post(&path, &file, move |outcome| {
+            // Without a window nobody asks.
+            let _ = report.send(outcome.map(drop));
+        });
+    }
+}
+
+impl PageKeeper {
+    /// Gives a file to the page, and reports what became of it.
+    fn post(
+        &self,
+        path: &str,
+        file: &Uint8Array,
+        report: impl FnOnce(Result<JsValue, String>) + 'static,
+    ) {
         let called = self
             .keep
-            .call2(&JsValue::NULL, &path.into(), &file.into())
+            .call2(&JsValue::NULL, &path.into(), file)
             .map(JsCast::unchecked_into::<Promise>);
 
         spawn_local(async move {
@@ -60,9 +85,7 @@ impl Keeper for PageKeeper {
                 Ok(promise) => JsFuture::from(promise).await,
                 Err(problem) => Err(problem),
             };
-            let place = outcome.map(|place| place.as_string().unwrap_or_default());
-            // Without a window nobody asks.
-            let _ = report.send(place.map_err(describe));
+            report(outcome.map_err(describe));
         });
     }
 }

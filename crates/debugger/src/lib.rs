@@ -13,6 +13,7 @@ mod history;
 mod quest;
 mod reference;
 mod session;
+mod snapshot;
 mod source;
 pub mod state;
 mod tree;
@@ -26,6 +27,7 @@ pub use gallery::{Album, Exhibit, Gallery, Sheet};
 pub use history::{History, Record};
 pub use reference::{Script, VariableUses};
 pub use session::{Playback, Request, Session};
+pub use snapshot::{Heading, SnapshotError};
 
 use perihelion_script::{HIGHLIGHTING, HIGHLIGHTING_PLACE};
 

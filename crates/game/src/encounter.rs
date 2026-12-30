@@ -1,4 +1,5 @@
 use perihelion_script::{ScriptState, Table};
+use serde::{Deserialize, Serialize};
 
 use crate::{
     Button, Choice, Cutscene, Dice, Face, Flight, GameData, Glints, Input, Shot, Viewpoint, World,
@@ -16,7 +17,7 @@ const FIRST_VIEW: Viewpoint = Viewpoint {
 };
 
 /// A ship of the enemy.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Enemy {
     /// Its row in the table of ships.
     pub ship: i32,
@@ -25,7 +26,7 @@ pub struct Enemy {
 }
 
 /// How the enemy's fleet is shown, which the player can choose in the settings.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Display {
     /// The fleet waits, and the camera follows a path made for its flagship.
     Path(Box<Cutscene>),
@@ -41,7 +42,7 @@ pub enum Display {
 }
 
 /// The screen before a battle (ENCOUNTER), which shows the enemy.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Encounter {
     /// The enemy's ships, by their place in the fleet.
     pub enemies: [Option<Enemy>; 5],

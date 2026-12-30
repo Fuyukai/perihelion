@@ -7,10 +7,12 @@ mod flight;
 mod keeper;
 mod layout;
 mod mixer;
+mod notice;
 #[cfg(not(target_family = "wasm"))]
 mod output;
 mod password;
 mod settings;
+mod shelf;
 mod start;
 mod window;
 
@@ -20,5 +22,6 @@ pub use keeper::Keeper;
 pub use layout::first_size;
 pub use mixer::Mixer;
 pub use settings::{Layout, Settings};
+pub use shelf::STATE_COUNT;
 pub use start::Start;
 pub use window::{Setup, Window};

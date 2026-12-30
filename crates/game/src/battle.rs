@@ -1,6 +1,7 @@
 use std::fmt::{self, Display, Formatter};
 
 use perihelion_script::{Effect, Engine, Next, ScriptFault, ScriptState, Table};
+use serde::{Deserialize, Serialize};
 
 use crate::{
     Battlefield, Buttons, Curtain, Cutscene, GameData, Glints, Input, World, WorldHost,
@@ -74,7 +75,7 @@ const FLEET_SIZE: i32 = 5;
 const EFFECT_LIMIT: usize = 10;
 
 /// What the player orders between two steps of a battle.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Orders {
     /// What the fleet does.
     pub command: Option<Command>,
@@ -118,7 +119,7 @@ impl Display for Orders {
 }
 
 /// A command for the fleet.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[allow(missing_docs, reason = "the names are those on the buttons")]
 pub enum Command {
     Barrage,
@@ -167,7 +168,7 @@ impl Display for Command {
 }
 
 /// Where the fleet goes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[allow(missing_docs, reason = "the names are those on the buttons")]
 pub enum Movement {
     StandBy,
@@ -190,7 +191,7 @@ impl Display for Movement {
 }
 
 /// What the crew does in a melee.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[allow(missing_docs, reason = "the names are those on the buttons")]
 pub enum MeleeOrder {
     Leader,
@@ -217,7 +218,7 @@ impl Display for MeleeOrder {
 }
 
 /// How a battle ends.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[allow(missing_docs, reason = "the names say everything")]
 pub enum Outcome {
     Victory = 1,
@@ -246,7 +247,7 @@ impl Outcome {
 }
 
 /// The state of a button.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Key {
     /// It can be chosen.
     Ready,
@@ -257,7 +258,7 @@ pub enum Key {
 }
 
 /// How a button for moving back looks.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Retreat {
     /// The fleet moves back.
     Back,
@@ -268,7 +269,7 @@ pub enum Retreat {
 }
 
 /// What is known about a ship of the enemy.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Foe {
     /// Number of its class.
     pub class: i32,
@@ -281,7 +282,7 @@ pub struct Foe {
 }
 
 /// A weapon of a ship.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Weapon {
     /// Number of its kind.
     pub kind: i32,
@@ -290,7 +291,7 @@ pub struct Weapon {
 }
 
 /// What is known about one of the player's ships.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Vessel {
     /// Its weapons.
     pub weapons: [Option<Weapon>; 5],
@@ -303,7 +304,7 @@ pub struct Vessel {
 }
 
 /// Where everyone is on the battlefield, in the units of the scripts.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Field {
     /// How far the player's fleet has come.
     pub player: i32,
@@ -318,7 +319,7 @@ pub struct Field {
 }
 
 /// What is known about a crew in a melee.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Crew {
     /// How many people there are.
     pub count: i32,
@@ -339,7 +340,7 @@ pub struct Crew {
 }
 
 /// Everything that the labels on both screens say.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Board {
     /// The power for commands, and how high that can be.
     pub gauge: [i32; 2],
@@ -370,7 +371,7 @@ pub struct Board {
 }
 
 /// The name of what happens during an event.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EventLabel {
     /// Whether the enemy does it.
     pub is_enemy: bool,
@@ -381,7 +382,7 @@ pub struct EventLabel {
 }
 
 /// Something that the upper screen shows from close by.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BattleEvent {
     /// Its row in the table of events.
     pub kind: i32,
@@ -392,7 +393,7 @@ pub struct BattleEvent {
 }
 
 /// How far a melee has come.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Melee {
     /// There is none.
     None,
@@ -420,7 +421,7 @@ impl Melee {
 }
 
 /// A battle (GAME). A script decides what happens in it.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Battle {
     /// How it ended, once that is decided.
     pub outcome: Option<Outcome>,

@@ -1,11 +1,12 @@
 use std::fmt::{self, Display, Formatter};
 
 use perihelion_script::ScriptState;
+use serde::{Deserialize, Serialize};
 
 use crate::{Button, Choice, Face, GameData, Input, button::hit};
 
 /// Something that the player can set, in the order of the screen.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Setting {
     /// Whether the game saves by itself.
     Autosave,
@@ -61,7 +62,7 @@ impl Setting {
 }
 
 /// One of the two options of a setting.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct SettingOption {
     /// What it belongs to.
     pub setting: Setting,
@@ -77,7 +78,7 @@ impl Display for SettingOption {
 }
 
 /// The settings of the game (CONFIG).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ConfigScreen {
     /// The options that are chosen, from top to bottom.
     pub options: Vec<SettingOption>,

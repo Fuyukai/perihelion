@@ -1,9 +1,11 @@
 use std::ops::Range;
 
+use serde::{Deserialize, Serialize};
+
 use crate::Dice;
 
 /// Glints on white spots of a screen, which are looked for in a different place every time.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Glints {
     /// Where the search starts in each of the rows that have one.
     pub starts: Vec<[i32; 2]>,

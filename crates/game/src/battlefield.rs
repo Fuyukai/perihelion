@@ -2,6 +2,7 @@
 
 use perihelion_fixed::sine_cosine;
 use perihelion_script::{CutsceneFiles, ScriptState, Table};
+use serde::{Deserialize, Serialize};
 
 use crate::{
     Buttons, Cutscene, EffectTable, Effects, GameData, Input, Viewpoint, World,
@@ -78,7 +79,7 @@ const SEAT_ANGLES: [u16; 2] = [1650, 3090];
 const SEAT_DISTANCE: i32 = 2048;
 
 /// How a ship looks.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Look {
     /// Whether it is damaged.
     pub is_broken: bool,
@@ -87,7 +88,7 @@ pub struct Look {
 }
 
 /// A ship on the battlefield.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Hull {
     /// Row of the ship in the table of ships.
     pub ship: i32,
@@ -106,7 +107,7 @@ pub struct Hull {
 }
 
 /// How far the battle has given way to a melee.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum Phase {
     /// Not at all.
     Battle,
@@ -129,7 +130,7 @@ pub(crate) struct Moment {
 }
 
 /// The battlefield, with everything that is seen on it.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Battlefield {
     /// Number of the cockpit.
     pub cockpit: i32,

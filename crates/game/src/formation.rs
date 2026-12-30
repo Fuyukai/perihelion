@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use perihelion_script::ScriptState;
+use serde::{Deserialize, Serialize};
 
 use crate::{
     Button, Choice, DockShip, Face, Flip, GameData, Input, Inquiry, Order, SHIP_COUNT, Showroom,
@@ -29,7 +30,7 @@ const FLAGSHIP: i32 = 1;
 const MUST_STAY: usize = 2072;
 
 /// What the scene asks the player, or tells them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum FormationQuestion {
     /// Whether to accept the formation.
     Accept,
@@ -44,7 +45,7 @@ pub enum FormationQuestion {
 }
 
 /// What the screens do.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum FormationStage {
     /// They let the player do something.
     Idle,
@@ -59,7 +60,7 @@ pub enum FormationStage {
 }
 
 /// A place in the formation.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Cell {
     /// The number of the ship that belongs here, or zero if none can.
     pub number: i32,
@@ -68,7 +69,7 @@ pub struct Cell {
 }
 
 /// The buttons on the lower screen.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[allow(missing_docs, reason = "the names say everything")]
 pub struct FormationButtons {
     pub equip: Button,
@@ -106,7 +107,7 @@ impl FormationButtons {
 }
 
 /// What the buttons and menus show, which is how everything was at the end of the pass before.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FormationLabels {
     /// What the player has chosen for the list.
     pub order: Order,
@@ -117,7 +118,7 @@ pub struct FormationLabels {
 }
 
 /// The screen on which the player arranges the fleet (FORMATION).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Formation {
     /// The list of ships, and the upper screen.
     pub room: Showroom,

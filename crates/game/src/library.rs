@@ -1,6 +1,7 @@
 use std::fmt::{self, Display, Formatter};
 
 use perihelion_script::Table;
+use serde::{Deserialize, Serialize};
 
 use crate::{
     Button, Buttons, Choice, Face, GameData, Input, World,
@@ -22,7 +23,7 @@ const FEWEST_ROWS: usize = 5;
 const PUSH: i32 = 0x2_ffff;
 
 /// A part of the database of what the player has seen.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Category {
     /// Ships.
     Ships,
@@ -75,7 +76,7 @@ impl Category {
 }
 
 /// What is known of a record in the database.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Details {
     /// It is a ship.
     Ship {
@@ -105,7 +106,7 @@ pub enum Details {
 }
 
 /// Something in the database.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Record {
     /// Its row in the table of its category.
     pub row: i32,
@@ -150,7 +151,7 @@ impl Record {
 }
 
 /// Where the player was in a category of the database.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Bookmark {
     /// Position of the chosen record in the list.
     pub selected: usize,
@@ -196,7 +197,7 @@ impl Zoom {
 }
 
 /// A category of the database of what the player has seen (LIBRARY).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Library {
     /// Which category it is.
     pub category: Category,

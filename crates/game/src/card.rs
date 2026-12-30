@@ -1,6 +1,7 @@
 use std::{iter, ops::Range, sync::Arc};
 
 use perihelion_script::{ScriptState, Table, Variable, VariableKind};
+use serde::{Deserialize, Serialize};
 
 use crate::{World, world::SHIP_SIZE};
 
@@ -131,7 +132,7 @@ const SEEN: [(Table, i32, usize, usize); 5] = [
 ];
 
 /// What the list of saves shows about one of them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Summary {
     /// Seconds that it took to get there.
     pub seconds: i32,
@@ -145,7 +146,7 @@ pub struct Summary {
 }
 
 /// A place on the card for a save.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Slot {
     /// There is nothing in it.
     Empty,
@@ -464,7 +465,7 @@ impl Extract {
 }
 
 /// How long the player has been playing.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlayTime {
     /// Seconds until the game was last loaded.
     before: i32,

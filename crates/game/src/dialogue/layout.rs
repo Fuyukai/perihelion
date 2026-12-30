@@ -1,6 +1,7 @@
 use std::collections::VecDeque;
 
 use perihelion_script::{Command, Engine, Operand, ScriptFault, ScriptHost, TextPart};
+use serde::{Deserialize, Serialize};
 
 use super::{Font, stage::BLANK};
 
@@ -18,7 +19,7 @@ const CHOICE_SPACING: i32 = 32;
 const CHOICE_CODE: &[u8] = b"[\\x";
 
 /// What a place in a page stands for.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Mark {
     /// A character of dialogue.
     Text(Glyph),
@@ -29,7 +30,7 @@ pub enum Mark {
 }
 
 /// A character on the screen.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Glyph {
     /// Number of the character in the font.
     pub code: u16,
@@ -54,7 +55,7 @@ impl Glyph {
 }
 
 /// One element of a page, in the order in which it is revealed.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Item {
     /// What it stands for.
     pub mark: Mark,
@@ -65,7 +66,7 @@ pub struct Item {
 }
 
 /// Choices offered by a page.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Choices {
     /// Number of choices on the screen.
     pub count: i32,
@@ -74,7 +75,7 @@ pub struct Choices {
 }
 
 /// Places the characters of a page, and runs the commands between them.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub(super) struct Layout {
     colour: i32,
     line: i32,

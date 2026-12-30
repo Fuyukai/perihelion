@@ -1,4 +1,5 @@
 use perihelion_script::{ScriptState, Table};
+use serde::{Deserialize, Serialize};
 
 use crate::{
     Button, Buttons, Choice, Face, GameData, Input, World, button::hit, sorting::sort,
@@ -10,7 +11,7 @@ const PLACE_COUNT: usize = 100;
 const ROW_HEIGHT: i32 = 16;
 
 /// A fleet in the ranking.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RankedFleet {
     /// The row in the table of fleets. The player's is 0.
     pub row: i32,
@@ -21,7 +22,7 @@ pub struct RankedFleet {
 }
 
 /// The buttons on the lower screen.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RankingButtons {
     /// Goes to the start of the list.
     pub top: Button,
@@ -36,7 +37,7 @@ pub struct RankingButtons {
 }
 
 /// The ranking of the most famous fleets (RANKING).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Ranking {
     /// The fleets in the list, from the most famous one on.
     pub fleets: Vec<RankedFleet>,

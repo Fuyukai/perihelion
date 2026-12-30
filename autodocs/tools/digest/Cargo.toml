@@ -9,6 +9,7 @@ default-run = "digest"
 [workspace]
 
 [dependencies]
+perihelion-debugger = { path = "../../../crates/debugger" }
 perihelion-game = { path = "../../../crates/game" }
 perihelion-graphics = { path = "../../../crates/graphics" }
 perihelion-rom = { path = "../../../crates/rom" }

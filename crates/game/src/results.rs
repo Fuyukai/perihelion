@@ -1,4 +1,5 @@
 use perihelion_script::{ScriptState, Table};
+use serde::{Deserialize, Serialize};
 
 use crate::{
     Button, Face, Flight, GameData, Glints, Input, Outcome, Viewpoint, World,
@@ -12,7 +13,7 @@ const OWN_ROWS: [i32; 5] = [0, 1, 2, 3, 4];
 const ENEMY_ROWS: [i32; 5] = [5, 6, 7, 8, 9];
 
 /// What the screen after a battle shows in front of the fleet.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Headline {
     /// How the battle ended.
     Outcome,
@@ -23,7 +24,7 @@ pub enum Headline {
 }
 
 /// A total that is counted up.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Tally {
     /// What it comes to.
     pub total: i32,
@@ -51,7 +52,7 @@ impl Tally {
 }
 
 /// Somebody in the crew who has reached a higher level.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Promotion {
     /// Row in the table of characters.
     pub character: i32,
@@ -60,7 +61,7 @@ pub struct Promotion {
 }
 
 /// What a pass paints on the screens besides the totals.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Painting {
     /// What it paints in front of the fleet, once that has been there for a pass.
     pub headline: Option<Headline>,
@@ -75,7 +76,7 @@ pub struct Painting {
 }
 
 /// The screen after a battle (RESULT), with what the player has gained.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Results {
     /// How the battle ended.
     pub outcome: Outcome,

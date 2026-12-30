@@ -1,3 +1,5 @@
+use serde::{Deserialize, Serialize};
+
 use super::{Glyph, Item, Mark, Portrait};
 
 /// The last character of the font that shows nothing.
@@ -19,7 +21,7 @@ const SLIDE_RATE: f32 = 0.35;
 pub(super) const MARK_STEPS: u32 = 2;
 
 /// Everything on the lower screen that is not in three dimensions.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Stage {
     /// The speaker's portrait.
     pub figure: Figure,
@@ -47,7 +49,7 @@ pub struct Stage {
 }
 
 /// A portrait on its way onto the screen.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Figure {
     /// Number of the nameplate, times 100, plus the number of the expression.
     pub number: i16,
@@ -64,7 +66,7 @@ impl Figure {
 }
 
 /// A picture on the nameplate.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Plate {
     /// Number of its animation.
     pub animation: u16,

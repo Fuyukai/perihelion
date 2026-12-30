@@ -14,6 +14,7 @@ use crate::{
     Cheats, Gift, History,
     edit::{Target, edits},
     gallery::Casts,
+    snapshot::{Snapshot, SnapshotError},
     source::Approach,
     state::{Question, State},
     view::{Options, View},
@@ -109,6 +110,8 @@ pub(crate) enum Showing {
     Still,
     /// It is being played, or was until it was paused.
     Live,
+    /// The same, but it comes from a save state and has not been drawn yet.
+    Restored,
 }
 
 /// A script group that can be looked up.
@@ -208,6 +211,11 @@ impl Session {
     ///
     /// Returns the screens that have to be drawn again: 0 is the lower one, and 1 the upper.
     pub fn frame(&mut self, input: Input) -> &'static [usize] {
+        if self.showing == Showing::Restored {
+            self.showing = Showing::Live;
+            return &[0, 1];
+        }
+
         if self.playback == Playback::Running {
             self.forget();
             return self.run(input);
@@ -380,6 +388,49 @@ impl Session {
         }
 
         self.shown.drawn(lower)
+    }
+
+    /// Writes the current moment as a save state.
+    pub fn snapshot(&self) -> Result<Vec<u8>, String> {
+        let start = self.game();
+        let is_live = matches!(self.showing, Showing::Live | Showing::Restored);
+        let snapshot = Snapshot {
+            shown: if is_live {
+                self.shown.clone()
+            } else {
+                start.clone()
+            },
+            start,
+            is_lower: is_live && self.lower,
+        };
+
+        snapshot.write(&self.data)
+    }
+
+    /// Goes on from a save state, and forgets everything that has happened. The saves on the card stay as they are.
+    pub fn restore(&mut self, file: &[u8]) -> Result<(), SnapshotError> {
+        let Snapshot {
+            mut start,
+            mut shown,
+            is_lower,
+        } = Snapshot::read(file, &self.data)?;
+        let has_more_slots = self.shown.world.has_more_slots;
+        for game in [&mut start, &mut shown] {
+            game.unpack(&self.data, Arc::clone(self.history.card()));
+            game.world.has_more_slots = has_more_slots;
+        }
+
+        self.history = History::new(&self.data, start);
+        self.position = 0;
+        self.halt = None;
+        self.gifts.clear();
+        self.shown = shown;
+        self.showing = Showing::Restored;
+        self.lower = is_lower;
+        self.has_jumped = true;
+        self.adjust_sounds();
+        self.revision += 1;
+        Ok(())
     }
 
     /// Changes the game as the player cheats. It goes on where it is.

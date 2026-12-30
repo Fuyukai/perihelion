@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use perihelion_script::{ScriptState, Table};
+use serde::{Deserialize, Serialize};
 
 use crate::{
     Button, Buttons, Choice, Face, GameData, Input, Inquiry, Part, World,
@@ -33,7 +34,7 @@ pub const HANGAR_LIMIT: i32 = 60;
 const STEADY: u32 = 2;
 
 /// A type of fighters.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[allow(missing_docs, reason = "the names say everything")]
 pub struct Fighter {
     /// Its row in the table of fighters.
@@ -50,7 +51,7 @@ pub struct Fighter {
 }
 
 /// What a fighter can do.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[allow(missing_docs, reason = "the names say everything")]
 pub struct FighterTraits {
     pub speed: i32,
@@ -101,7 +102,7 @@ impl Fighter {
 }
 
 /// What the scene asks the player.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum FighterQuestion {
     /// Whether to accept the changes.
     Accept,
@@ -112,7 +113,7 @@ pub enum FighterQuestion {
 }
 
 /// Which fighters the list has.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum FighterFilter {
     /// All that the player can get.
     Everything,
@@ -123,7 +124,7 @@ pub enum FighterFilter {
 }
 
 /// The menus with what the list can be narrowed down to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum FighterMenu {
     /// None of them was ever open.
     Untouched,
@@ -136,7 +137,7 @@ pub enum FighterMenu {
 }
 
 /// A row of the list.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FighterRow {
     /// What is in it, unless it is empty.
     pub fighter: Option<Fighter>,
@@ -147,7 +148,7 @@ pub struct FighterRow {
 }
 
 /// What the screens show from the pass after on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FighterLabels {
     /// Passes since the buttons for being done, for taking all fighters away, and for going back
     /// were pressed, if they ever were.
@@ -177,7 +178,7 @@ pub struct FighterLabels {
 }
 
 /// The screen on which the player changes the fighters of a ship (CVEDIT).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FighterEditor {
     /// The fighters on the ship.
     pub fighters: Option<Fighter>,
@@ -220,7 +221,7 @@ pub struct FighterEditor {
 }
 
 /// The fighters that a ship had at first.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 struct Backup {
     number: i32,
     count: i32,

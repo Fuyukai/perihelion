@@ -66,7 +66,7 @@ impl TextSpeed {
 }
 
 /// Why the text does not go on.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 enum Hold {
     #[default]
     None,
@@ -79,14 +79,14 @@ enum Hold {
 }
 
 /// A portrait that dialogue has introduced.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Portrait {
     /// Number of the nameplate, times 100, plus the number of the expression.
     pub number: i16,
 }
 
 /// A stage in the change from one cutscene to another.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 enum Change {
     #[default]
     None,
@@ -96,7 +96,7 @@ enum Change {
 }
 
 /// One of the two layers on which cutscenes play.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Layer {
     /// Files of the cutscene that is shown.
     pub shown: CutsceneFiles,
@@ -112,7 +112,7 @@ pub struct Layer {
 }
 
 /// A screen shake.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Shake {
     /// How far it moves the picture.
     pub strength: i32,
@@ -145,7 +145,7 @@ impl Shake {
 }
 
 /// The state of the dialogue scene.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Dialogue {
     /// Elements of the current page.
     pub items: Vec<Item>,

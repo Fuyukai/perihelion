@@ -1,7 +1,9 @@
+use serde::{Deserialize, Serialize};
+
 use crate::{Buttons, Choice, Input};
 
 /// A logo that the game shows when it starts.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Emblem {
     /// That of the publisher.
     Sega,
@@ -25,7 +27,7 @@ impl Emblem {
 }
 
 /// The scenes that show a logo for a while.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Logo {
     /// The logo.
     pub emblem: Emblem,

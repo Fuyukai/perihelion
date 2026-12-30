@@ -171,6 +171,17 @@
         };
         const bytes = async path => new Uint8Array(await (await get(path)).arrayBuffer());
 
+        /* Each state comes after its length. */
+        const split = contents => {
+            const view = new DataView(contents.buffer), states = [];
+            for (let at = 0; at < contents.length;) {
+                const start = at + 4;
+                at = start + view.getUint32(at, true);
+                states.push(contents.slice(start, at));
+            }
+            return states;
+        };
+
         let open;
         window.game = (async () => {
             const { isOnly, prepare } = await import('/play.js');
@@ -178,7 +189,8 @@
             const [rom, card, more, settings] = await Promise.all([
                 bytes('/rom'), bytes('/save'), bytes('/save/more'), get('/start').then(reply => reply.text()),
             ]);
-            const prepared = await prepare({ rom, card, more, settings, keep });
+            const states = split(await bytes('/states'));
+            const prepared = await prepare({ rom, card, more, states, settings, keep });
             open = prepared.open;
             return prepared.player;
         })();

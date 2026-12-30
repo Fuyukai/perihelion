@@ -1,4 +1,5 @@
 use perihelion_script::ScriptState;
+use serde::{Deserialize, Serialize};
 
 use crate::{
     Button, Choice, DockPage, DockShip, Face, Flip, GameData, Input, Inquiry, Naming, Order, Part,
@@ -25,7 +26,7 @@ const ANSWERS: Answers = Answers {
 };
 
 /// What a shipyard asks the player.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Question {
     /// Whether to buy a ship.
     Buy,
@@ -46,7 +47,7 @@ pub enum Question {
 }
 
 /// What the screens do.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DockStage {
     /// They let the player do something.
     Idle,
@@ -63,7 +64,7 @@ pub enum DockStage {
 }
 
 /// What the buttons, menus, and sums show, which is how everything was at the end of the pass before.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Labels {
     /// What the player has chosen for the list.
     pub order: Order,
@@ -96,7 +97,7 @@ impl Default for Labels {
 }
 
 /// The buttons of all pages except for the one with the keyboard.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[allow(missing_docs, reason = "the names say everything")]
 pub struct DockButtons {
     pub buy: Button,
@@ -173,7 +174,7 @@ pub(crate) enum DockWish {
 }
 
 /// The shipyard (SHIPMENU).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ShipMenu {
     /// What it shows.
     pub page: DockPage,

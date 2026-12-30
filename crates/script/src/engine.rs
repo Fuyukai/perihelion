@@ -1,3 +1,4 @@
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::{
@@ -44,7 +45,7 @@ pub enum Effect {
 }
 
 /// Values that the developers wanted to see, which the original skips.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct DebugPrint {
     /// Segment with the command.
     pub segment: usize,
@@ -74,7 +75,7 @@ pub trait ScriptHost {
 }
 
 /// An operation that stops the original game.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Error)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Error, Serialize, Deserialize)]
 pub enum ScriptFault {
     /// A command wrote to a variable that cannot be written.
     #[error("segment {segment} writes to read-only variable {variable}")]
@@ -104,7 +105,7 @@ impl ScriptFault {
 }
 
 /// Why execution moved on from a segment.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum StepReason {
     /// A branch was taken, identified by its position in the segment that owns it.
     Branch {
@@ -129,7 +130,7 @@ pub enum StepReason {
 }
 
 /// What happens after a segment.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Next {
     /// Another segment runs.
     Segment(usize),
@@ -145,7 +146,7 @@ pub enum Next {
 }
 
 /// A record of one executed segment.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Step {
     /// Segment that ran.
     pub segment: usize,

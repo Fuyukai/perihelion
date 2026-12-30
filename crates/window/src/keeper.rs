@@ -18,4 +18,9 @@ pub trait Keeper {
     ///
     /// The report is sent when that is done, and says where the picture is, or why it could not be kept.
     fn keep_photo(&mut self, photo: Photo, report: Sender<Result<String, String>>);
+
+    /// Keeps a save state in a place, instead of the one that was there.
+    ///
+    /// The report is sent when that is done, or says why it could not be kept.
+    fn keep_state(&mut self, place: usize, file: Arc<Vec<u8>>, report: Sender<Result<(), String>>);
 }

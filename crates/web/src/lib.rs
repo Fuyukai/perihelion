@@ -11,7 +11,7 @@ use eframe::{
     egui_wgpu::{WgpuConfiguration, WgpuSetup, WgpuSetupCreateNew},
     wgpu::{Backends, DeviceDescriptor},
 };
-use js_sys::{Function, Math};
+use js_sys::{Function, Math, Uint8Array};
 use perihelion_debugger::{Answer, Outcome, Session};
 use perihelion_game::{Card, Dice, GameData};
 use perihelion_rom::Rom;
@@ -26,6 +26,7 @@ use crate::keeper::PageKeeper;
 pub struct Player {
     data: Arc<GameData>,
     settings: Settings,
+    states: Vec<Vec<u8>>,
     session: Arc<Mutex<Session>>,
     keeper: PageKeeper,
     runner: WebRunner,
@@ -33,7 +34,8 @@ pub struct Player {
 
 #[wasm_bindgen]
 impl Player {
-    /// Loads the game from its ROM, the contents of its card, and those of the slots beside it.
+    /// Loads the game from its ROM, the contents of its card, those of the slots beside it, and the save states,
+    /// which are empty where there is none.
     ///
     /// `start` says in JSON how it starts. `keep` is called with a path and what is to be kept there,
     /// and returns a promise.
@@ -42,6 +44,7 @@ impl Player {
         rom: Vec<u8>,
         card: &[u8],
         more: &[u8],
+        states: Vec<Uint8Array>,
         start: &str,
         keep: Function,
     ) -> Result<Self, JsError> {
@@ -63,6 +66,7 @@ impl Player {
             data,
             keeper: PageKeeper::new(keep, card, start.settings.clone()),
             settings: start.settings,
+            states: states.iter().map(Uint8Array::to_vec).collect(),
             session: Arc::new(Mutex::new(session)),
             runner,
         })
@@ -81,6 +85,7 @@ impl Player {
             session: Arc::clone(&self.session),
             data: Arc::clone(&self.data),
             settings: self.settings.clone(),
+            states: self.states.clone(),
             keeper: Box::new(self.keeper.clone()),
             audio,
         };

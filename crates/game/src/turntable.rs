@@ -1,5 +1,7 @@
+use serde::{Deserialize, Serialize};
+
 /// A model that turns on the upper screen, and changes with what the player looks at.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Turntable {
     /// What the model shows, as a row of its table.
     pub number: i32,

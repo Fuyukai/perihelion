@@ -1,3 +1,5 @@
+use serde::{Deserialize, Serialize};
+
 use crate::{
     GameData,
     button::hit,
@@ -15,7 +17,7 @@ pub(crate) struct Answers {
 }
 
 /// A question that slides over the lower screen.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Inquiry<Question> {
     /// What it asks.
     pub question: Question,

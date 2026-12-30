@@ -1,4 +1,5 @@
 use perihelion_script::{ScriptState, Table};
+use serde::{Deserialize, Serialize};
 
 use crate::{
     Button, Choice, Face, GameData, Input, World,
@@ -7,7 +8,7 @@ use crate::{
 };
 
 /// What the player has done so far, and what belongs to them.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Totals {
     /// The average level of the crew.
     pub level: i32,
@@ -85,7 +86,7 @@ fn rows_with(data: &GameData, world: &World, table: Table, column: usize, value:
 }
 
 /// The overview of the player's progress (STATUS).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StatusScreen {
     /// The numbers on both screens.
     pub totals: Totals,

@@ -1,9 +1,10 @@
 use perihelion_film::{BLOCK_SAMPLES, Film, Header};
+use serde::{Deserialize, Serialize};
 
 use crate::{Buttons, Choice, GameData, Input};
 
 /// A film over the whole of the upper screen.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Reel {
     /// The one that plays before the title screen, and when nobody touches that.
     Opening,
@@ -46,7 +47,7 @@ impl Reel {
 const CLOCK: u64 = 33_513_982;
 
 /// The scene that shows a film.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Movie {
     /// The film.
     pub reel: Reel,
