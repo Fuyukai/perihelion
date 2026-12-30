@@ -27,7 +27,7 @@ The game calls this scene NAVI. `Voyage` in `perihelion-game` holds its state, a
 - Pictures of the moving displays leave out cells that stay the same. What shows
   depends on all earlier steps of a round.
 - The original keeps the fighters of ship 5 in the same animation slot (`0x53`) as the first
-  display, so that display is missing with five ships. Ours does the same.
+  display, so that display is missing with five ships. Ours shows it.
 - Colours on ships and in the cockpit take turns and pulse with the frame counter. Those of
   the ships are one upper picture late.
 - Ships of the same type each have their own texture.

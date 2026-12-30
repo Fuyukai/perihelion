@@ -45,6 +45,7 @@ Always:
 - [Sounds of enemy ships](#enemy-ships-sound-as-if-they-faced-the-other-way) come from where their effects are.
 - [Long talks with bartenders](#too-many-talks-with-a-bartender-lock-up-the-game) no longer lock up the game, nor does the
   prison on Lari go back in the story.
+- [The cockpit display](#a-fifth-ship-switches-off-a-cockpit-display) stays on with five ships.
 - In the weapon and fighter editors, the old model no longer
   [wears the texture of the next one](#parts-of-the-picture-arrive-late).
 
@@ -500,7 +501,7 @@ and the ship shines in the colours of whichever region the menu last showed.
 
 **Recorded.** During a voyage, the fifth ship’s fighter count takes animation
 slot `0x53`. One of the small moving cockpit displays uses that same slot
-and disappears.
+and disappears. The port shows both.
 
 ### The command gauge has a hole at one level
 
