@@ -63,8 +63,22 @@ At most the first 7.3 KiB had been written in any state, about 170 characters. T
 left from loading the script during the start. A longer text would have replaced them, so this covers everything shown
 since the console was turned on, not just the text on screen.
 
-A buffer for 1,000 characters would take 43 KiB, and free almost 400 KiB. The longest text in the script has not been
-looked up, so the smallest safe size is not known.
+**181 records, 7.8 KiB, would be enough for the shipped script.** The largest of its 57,183 pages needs 180, and one more
+is needed because the text of hidden choices is written to the next record and then dropped. 256 records would take
+11 KiB, leave room to spare, and free 429 KiB.
+
+- The layout (`0x020372f8`) starts at the first record for each page, and makes one record for each character and each
+  code. It does not check the size of the buffer. Nothing else calls it than the loader of dialogue (`0x02033d58`).
+- [tools/page_sizes.py](tools/page_sizes.py) counts this for every page. It assumes 15 characters for each inserted
+  name or number, the most that fits, and that every choice is shown. Its way of counting gave the original's own count
+  in all 14 save states.
+- The four largest pages with text were also run in melonDS, and needed 180, 172, 171, and 170 records, as computed:
+  segments 9543, 7313, 10571, and 1865.
+- One page without text needs 170 records too, for its codes alone: the first of segment 8738.
+
+The size probably comes from the buffer for the text of a page, at `0x020de718`. That has 10,240 bytes, and the list
+has 10,240 records, one for each byte. But a character takes two bytes, so 5,120 records would do for any page
+without insertions. The longest page has 3,301 bytes.
 
 ### The segments and conditions
 
@@ -82,7 +96,8 @@ runs. See [script-engine.md](script-engine.md) for what segments and conditions 
 - Each has room for the numbers of four conditions, 8 bytes. 9,592 segments (63%) have no condition, and none has
   four, so the fourth takes 30 KiB for nothing.
 - Each has 4 bytes for the address of its commands once loaded, 60 KiB in total, although few are loaded at a time.
-- The last two bytes are always zero, another 30 KiB.
+- The last two bytes are always zero, another 30 KiB. This is probably padding: the fields end after 26 bytes, and the
+  address makes the compiler round the size up to a multiple of 4.
 
 ## Still open
 

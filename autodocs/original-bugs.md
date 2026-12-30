@@ -618,6 +618,18 @@ about Ian in the middle, without the scripts that lead there. In play, their sta
 didn't try Leo on Chios and Volos, whose talk returns like Rhea's. Leaving a scene empties the stack, so leaving the
 tavern now and then avoids all this.
 
+### Some pages have more text than the screen
+
+**Recorded and read.** The dialogue box shows three lines. 54 pages have four to six, and the rest is
+below the edge of the screen. The text does not scroll, and the next page goes on after the missing part.
+
+Lennox's introduction (segment 10571) stops at “The director of the Galactic Federation's Federation Security
+Network (FSN).” The player never sees the rest: “Under orders from the Galactic Federation president, Brad is secretly
+keeping an eye on Yuri.”
+
+We looked at this page and one more (segment 1865) in the original, by starting their segments directly. The others were counted with
+[tools/page_sizes.py](tools/page_sizes.py), which lists them. We did not check which of them a player can reach.
+
 ### A missing number blocks the rest of a page’s commands
 
 **Read and recorded.** In segments 53 and 54, the command `\c,8` lacks a

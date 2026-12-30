@@ -49,6 +49,7 @@
 | [tools/sharp](tools/sharp/src/main.rs) | Draws every scene with both renderers, and compares the pictures |
 | [tools/disassemble.py](tools/disassemble.py) | Disassembles functions from the memory of a save state |
 | [tools/heap.py](tools/heap.py) | Shows how full the original's heap is in save states |
+| [tools/page_sizes.py](tools/page_sizes.py) | Counts how much buffer each page of dialogue needs, and lists pages with too many lines |
 | [tools/fold.py](tools/fold.py) | Turns disassembly into short statements, also where Ghidra fails |
 | [tools/upgrade_state.py](tools/upgrade_state.py) | Converts old save states for melonDS 1.1 |
 | [tools/drive_page.py](tools/drive_page.py) | Tries the debugger page in a browser |
