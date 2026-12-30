@@ -42,8 +42,8 @@ pub struct Screen {
 
     corners: Buffer,
     order: Buffer,
-    space_settings: Buffer,
-    settings: Buffer,
+    space_settings: Settings,
+    settings: Settings,
     space_bindings: BindGroup,
     bindings: BindGroup,
 }
@@ -79,16 +79,16 @@ impl Screen {
         let [fronts, backs] =
             [(); 2].map(|()| texture(device, ORIGINAL, TextureFormat::Rgba8Uint, loaded));
 
-        let space_settings = buffer(device, 32 * 16 + 32 + 8 * 16, BufferUsages::UNIFORM);
-        let settings = buffer(device, 32 + 8 * 16, BufferUsages::UNIFORM);
+        let space_settings = Settings::new(device, 32 * 16 + 32 + 8 * 16);
+        let settings = Settings::new(device, 32 + 8 * 16);
         let space_bindings = painter.space.bind(
             device,
-            &space_settings,
+            &space_settings.buffer,
             [&self::view(&texels), &self::view(&palettes)],
         );
         let bindings = painter.composer.bind(
             device,
-            &settings,
+            &settings.buffer,
             &canvas,
             [&self::view(&fronts), &self::view(&backs)],
         );
@@ -130,7 +130,7 @@ impl Screen {
         }
 
         let settings = compose::settings_bytes(picture, mesh, [self.scale, POINTS]);
-        queue.write_buffer(&self.settings, 0, &settings);
+        self.settings.load(queue, settings);
 
         let Some(mesh) = mesh else {
             return;
@@ -165,7 +165,7 @@ impl Screen {
             queue.write_buffer(buffer, 0, &bytes);
         }
         let settings = space::settings_bytes(&mesh.backing);
-        queue.write_buffer(&self.space_settings, 0, &settings);
+        self.space_settings.load(queue, settings);
     }
 
     fn load_flat(&mut self, queue: &Queue, picture: &Picture) {
@@ -197,6 +197,28 @@ impl Screen {
             );
         }
         painter.composer.draw(encoder, &self.view, &self.bindings);
+    }
+}
+
+/// Settings for shaders, which are the same in most pictures.
+struct Settings {
+    buffer: Buffer,
+    loaded: Vec<u8>,
+}
+
+impl Settings {
+    fn new(device: &Device, size: u64) -> Self {
+        Self {
+            buffer: buffer(device, size, BufferUsages::UNIFORM),
+            loaded: Vec::new(),
+        }
+    }
+
+    fn load(&mut self, queue: &Queue, bytes: Vec<u8>) {
+        if self.loaded != bytes {
+            queue.write_buffer(&self.buffer, 0, &bytes);
+            self.loaded = bytes;
+        }
     }
 }
 

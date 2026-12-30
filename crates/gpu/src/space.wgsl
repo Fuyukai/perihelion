@@ -196,6 +196,16 @@ fn draw_opaque(point: Point) -> OpaquePixel {
     return OpaquePixel(colour, group << 24u | u32(depth), depth / FARTHEST);
 }
 
+// Draws the points of opaque polygons in scenes without lines around them.
+@fragment
+fn draw_plain(point: Point) -> Pixel {
+    let look = look_of(point);
+    if look.a < 0.5 {
+        discard;
+    }
+    return Pixel(vec4f(cloud(point, look.rgb), 1.0), depth_of(point) / FARTHEST);
+}
+
 // Draws the opaque points of polygons whose other points are not.
 @fragment
 fn draw_opaque_points(point: Point) -> Pixel {

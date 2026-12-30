@@ -3,6 +3,7 @@ use super::command::{Command, Matrix, MatrixMode, ONE, Primitive};
 use super::shell::Shell;
 use super::sketch::Sketch;
 use super::viewpoint::Viewpoint;
+use crate::flat::{HEIGHT, WIDTH};
 
 /// The hardware has room for no more polygons and vertices than this.
 pub(super) const POLYGON_LIMIT: usize = 2048;
@@ -159,6 +160,10 @@ pub(super) struct Viewport {
 }
 
 impl Viewport {
+    pub fn is_whole_screen(&self) -> bool {
+        self.starts == [0; 2] && self.extents == [WIDTH as u32, HEIGHT as u32]
+    }
+
     /// Returns its width for a height of one.
     fn aspect(&self) -> f64 {
         let [width, height] = self.extents.map(f64::from);

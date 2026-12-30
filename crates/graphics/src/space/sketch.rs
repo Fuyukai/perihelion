@@ -11,6 +11,9 @@ use super::surface::{Point, SIDE, grid_point, grid_row, is_uneven};
 /// Stands for a corner that is not in the mesh yet.
 const MISSING: u32 = u32::MAX;
 
+/// How far from the middle of the screen points can be for graphics cards, where its edge is at one.
+const MARGIN: i64 = 16;
+
 /// Polygons on their way into a mesh.
 #[derive(Debug, Clone, Default)]
 pub(super) struct Sketch {
@@ -48,6 +51,8 @@ pub(super) enum Form {
 struct Placed {
     place: [i32; 4],
     is_inside: bool,
+    /// Whether graphics cards can cut off what lies beside the screen here.
+    is_near: bool,
     /// Position on the screen, once something visible needs it.
     screen: [i32; 2],
     is_projected: bool,
@@ -140,19 +145,24 @@ impl Geometry {
         sketch: &mut Sketch,
     ) {
         let whole = self.position.then(&self.projection);
+        let is_whole_screen = self.viewport.is_whole_screen();
         sketch.points.clear();
         sketch.points.extend(strip.points.iter().map(|point| {
             let [x, y, z] = point.corner.map(i64::from);
             let place = whole.apply([x, y, z, ONE.into()]);
             let distance = place[3];
-            let is_inside = (1..=FARTHEST).contains(&distance)
-                && place[..3]
-                    .iter()
-                    .all(|part| (-distance..=distance).contains(part));
+            let is_ahead =
+                (1..=FARTHEST).contains(&distance) && (-distance..=distance).contains(&place[2]);
+            let reaches = |limit: i64| {
+                let limit = i64::from(distance) * limit;
+                let mut sides = place[..2].iter().map(|side| i64::from(*side));
+                is_ahead && sides.all(|side| (-limit..=limit).contains(&side))
+            };
 
             Placed {
                 place,
-                is_inside,
+                is_inside: reaches(1),
+                is_near: is_whole_screen && reaches(MARGIN),
                 screen: [0; 2],
                 is_projected: false,
                 corner: MISSING,
@@ -218,8 +228,8 @@ impl Geometry {
             return Last::None;
         }
 
-        let is_whole = corners.iter().all(|at| sketch.points[*at].is_inside)
-            && places.iter().any(|place| place[3] != places[0][3]);
+        let is_slanted = places.iter().any(|place| place[3] != places[0][3]);
+        let is_whole = is_slanted && corners.iter().all(|at| sketch.points[*at].is_inside);
         if !is_whole {
             let vertices = corners.map(|at| {
                 let point = &strip.points[at];
@@ -234,7 +244,17 @@ impl Geometry {
                     ..Vertex::default()
                 }
             });
-            return self.draw_rest(vertices, facing, last, sketch);
+            let last = self.draw_rest(vertices, facing, last, sketch);
+            if last == Last::Polygon
+                && is_slanted
+                && corners.iter().all(|at| sketch.points[*at].is_near)
+            {
+                let form = self.form(plan, strip, before, corners, sketch);
+                if let Some(piece) = sketch.pieces.last_mut() {
+                    piece.form = form;
+                }
+            }
+            return last;
         }
 
         let shares = match last {
@@ -261,18 +281,7 @@ impl Geometry {
             lines = [top.min(placed.screen[1]), bottom.max(placed.screen[1])];
         }
 
-        let form = if is_crooked(&corners, &places, strip, before.1) {
-            self.draw_grid(plan, strip, before, &corners, sketch)
-        } else {
-            let mut numbers = [0; COUNT];
-            for (number, at) in numbers.iter_mut().zip(corners) {
-                *number = self.corner_of(plan, &strip.points[at], before, at, sketch);
-            }
-            match numbers[..] {
-                [a, b, c, d] => Form::Quad([a, b, c, d]),
-                _ => Form::Triangle([numbers[0], numbers[1], numbers[2]]),
-            }
-        };
+        let form = self.form(plan, strip, before, corners, sketch);
         sketch.pieces.push(Piece {
             form,
             attributes: self.attributes.0,
@@ -280,6 +289,30 @@ impl Geometry {
             lines,
         });
         Last::Whole
+    }
+
+    /// Adds the corners of a polygon between some points of a strip.
+    fn form<const COUNT: usize>(
+        &mut self,
+        plan: &Plan,
+        strip: &Strip,
+        before: (Paint, [i32; 2]),
+        corners: [usize; COUNT],
+        sketch: &mut Sketch,
+    ) -> Form {
+        let places = corners.map(|at| sketch.points[at].place);
+        if is_crooked(&corners, &places, strip, before.1) {
+            return self.draw_grid(plan, strip, before, &corners, sketch);
+        }
+
+        let mut numbers = [0; COUNT];
+        for (number, at) in numbers.iter_mut().zip(corners) {
+            *number = self.corner_of(plan, &strip.points[at], before, at, sketch);
+        }
+        match numbers[..] {
+            [a, b, c, d] => Form::Quad([a, b, c, d]),
+            _ => Form::Triangle([numbers[0], numbers[1], numbers[2]]),
+        }
     }
 
     /// Returns the number of the corner at a point of a strip, which is only added once.

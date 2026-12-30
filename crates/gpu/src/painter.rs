@@ -31,14 +31,18 @@ impl Painter {
         self.device.limits().max_texture_dimension_2d / (WIDTH as u32 * POINTS)
     }
 
-    /// Draws a picture over a scene in three dimensions, if there is one.
-    pub fn draw(&self, screen: &mut Screen, mesh: Option<&Mesh>, picture: &Picture) {
-        screen.load(self, mesh, picture);
-
+    /// Draws pictures on screens, each over a scene in three dimensions if there is one.
+    pub fn draw<'part>(
+        &self,
+        parts: impl IntoIterator<Item = (&'part mut Screen, Option<&'part Mesh>, &'part Picture)>,
+    ) {
         let mut encoder = self
             .device
             .create_command_encoder(&CommandEncoderDescriptor::default());
-        screen.draw(self, &mut encoder, mesh);
+        for (screen, mesh, picture) in parts {
+            screen.load(self, mesh, picture);
+            screen.draw(self, &mut encoder, mesh);
+        }
         self.queue.submit([encoder.finish()]);
     }
 }

@@ -122,12 +122,14 @@ second, and "mesh" is needed for every picture, so a display with 120 Hz needs i
 
 | Scene | Step before | Step | Mesh before | Mesh |
 |---|---|---|---|---|
-| TITLE | 2.9 | 2.4 | 2.4 | 1.5 |
-| SPACEPORT | 0.8 | 0.3 | 4.8 | 3.0 |
-| MAP3 | 0.9 | 0.5 | 1.6 | 1.1 |
-| NAVI | 3.0 | 1.8 | 5.5 | 2.8 |
-| ENCOUNTER | 4.1 | 3.2 | 5.3 | 2.8 |
-| GAME | 6.3 | 4.1 | 5.1 | 3.3 |
+| TITLE | 2.9 | 2.2 | 2.4 | 1.1 |
+| SPACEPORT | 0.8 | 0.03 | 4.8 | 1.4 |
+| MAP3 | 0.9 | 0.2 | 1.6 | 0.8 |
+| NAVI | 3.0 | 1.3 | 5.5 | 1.6 |
+| ENCOUNTER | 4.1 | 1.9 | 5.3 | 1.6 |
+| GAME | 6.3 | 3.4 | 5.1 | 1.6 |
+
+Most of what is left of a step on NAVI, ENCOUNTER, and GAME is the software renderer, for the monitor and the glints.
 
 The page also needs about 2 ms to hand a picture to WebGL. How long the graphics card takes is not known for phones.
 "Frame rate" in the options shows the pictures per second, and how long the processor takes for each. A low rate with
@@ -141,6 +143,12 @@ What keeps the time down:
 - A scene only works out its polygons as the original draws them once something needs them, and then keeps them.
 - The cockpit's monitor and the glints only draw the rows that they use (`Rows`). Lines around polygons also need the rows
   next to those, but only their depths and groups.
+- A surface of a model is a single command (`Shell`), which knows its polygons (`Plan`). A picture has a few hundred commands and
+  not 18,000, and only works out where the points are, and the light on those that can be seen (`sketch.rs`). Polygons that need more,
+  such as flat art and those that cross the near end, still take the way of the software renderer.
+- The graphics card cuts off what lies beside the screen. This changes a few pixels at its edge, by rounding.
+- Scenes without outlines are drawn in one pass, and depths are never kept after the last one. Graphics chips of phones have to
+  write everything to memory between two passes. Both screens are handed over together.
 - Triangles share their corners, and only the rows of textures that have changed are loaded again.
 - A `Command` has 16 bytes. Matrices are kept elsewhere, since a picture has thousands of commands for vertices.
 - Compiling `wgpu` and `egui` for speed made the file 7% larger and hardly saved time.

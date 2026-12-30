@@ -113,19 +113,15 @@ impl Display {
         shares: [Share; 2],
         viewpoints: [Option<Viewpoint>; 2],
     ) -> bool {
-        let mut moves = false;
         let moments = view.moments(shares, viewpoints);
-        for ((screen, _), moment) in self.sharp.iter_mut().zip(moments) {
-            let Some(moment) = moment else {
-                continue;
-            };
+        let screens = self.sharp.iter_mut().zip(&moments);
+        self.painter
+            .draw(screens.filter_map(|((screen, _), moment)| {
+                let moment = moment.as_ref()?;
+                Some((screen, moment.mesh.as_ref(), &*moment.picture))
+            }));
 
-            moves |= moment.moves;
-            self.painter
-                .draw(screen, moment.mesh.as_ref(), &moment.picture);
-        }
-
-        moves
+        moments.iter().flatten().any(|moment| moment.moves)
     }
 
     /// Takes a picture of both screens as they are now, with the upper one on top.

@@ -4,7 +4,7 @@ use wgpu::{
     BlendState, Color, ColorTargetState, ColorWrites, CommandEncoder, CompareFunction,
     DepthBiasState, DepthStencilState, Device, FragmentState, IndexFormat, LoadOp,
     MultisampleState, Operations, PipelineCompilationOptions, PipelineLayout, PrimitiveState,
-    RenderPassColorAttachment, RenderPassDepthStencilAttachment, RenderPassDescriptor,
+    RenderPass, RenderPassColorAttachment, RenderPassDepthStencilAttachment, RenderPassDescriptor,
     RenderPipeline, RenderPipelineDescriptor, ShaderModule, StencilFaceState, StencilOperation,
     StencilState, StoreOp, TextureFormat, TextureSampleType, TextureView, VertexAttribute,
     VertexBufferLayout, VertexState, VertexStepMode, include_wgsl, vertex_attr_array,
@@ -38,7 +38,10 @@ pub struct Canvas {
 /// Draws scenes in three dimensions.
 pub struct SpacePainter {
     layout: BindGroupLayout,
-    opaque: RenderPipeline,
+    /// Draws opaque polygons with marks, from which the lines around them are found.
+    marked: RenderPipeline,
+    /// Draws opaque polygons without marks.
+    plain: RenderPipeline,
     opaque_points: RenderPipeline,
     /// Draws veils that do not change the depth, and those that do.
     veils: [RenderPipeline; 2],
@@ -83,7 +86,8 @@ impl SpacePainter {
         let clears = [CompareFunction::Always, CompareFunction::Always];
         let is_new = [CompareFunction::NotEqual, CompareFunction::NotEqual];
         Self {
-            opaque: recipe.pipeline("draw_opaque", &[colours(None), marks], clears, true),
+            marked: recipe.pipeline("draw_opaque", &[colours(None), marks], clears, true),
+            plain: recipe.pipeline("draw_plain", &[colours(None)], clears, true),
             opaque_points: recipe.pipeline("draw_opaque_points", &[colours(None)], clears, true),
             veils: [false, true]
                 .map(|depth| recipe.pipeline("draw_veil", &[colours(over)], is_new, depth)),
@@ -118,44 +122,28 @@ impl SpacePainter {
         [corners, order]: [&wgpu::Buffer; 2],
         bindings: &BindGroup,
     ) {
-        let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
-            label: Some("opaque polygons"),
-            color_attachments: &[
-                Some(attachment(
-                    &canvas.colours,
-                    LoadOp::Clear(backdrop(&mesh.backing)),
-                )),
-                Some(attachment(
-                    &canvas.marks,
-                    LoadOp::Clear(Color {
-                        r: f64::from(NOTHING),
-                        ..Color::TRANSPARENT
-                    }),
-                )),
-            ],
-            depth_stencil_attachment: Some(depths(canvas, LoadOp::Clear(1.0), LoadOp::Clear(0))),
-            ..Default::default()
-        });
-        pass.set_bind_group(0, bindings, &[]);
-        pass.set_vertex_buffer(0, corners.slice(..));
-        pass.set_index_buffer(order.slice(..), IndexFormat::Uint32);
-        pass.set_pipeline(&self.opaque);
-        pass.draw_indexed(0..mesh.opaque, 0, 0..1);
-        drop(pass);
+        let clear = LoadOp::Clear(backdrop(&mesh.backing));
+        let mut pass = if mesh.backing.outlines.is_some() {
+            self.draw_marked(encoder, canvas, mesh, [corners, order], bindings, clear);
+            if mesh.veils.is_empty() {
+                return;
+            }
 
-        if mesh.veils.is_empty() {
-            return;
+            begin(encoder, canvas, LoadOp::Load, (LoadOp::Load, LoadOp::Load))
+        } else {
+            begin(
+                encoder,
+                canvas,
+                clear,
+                (LoadOp::Clear(1.0), LoadOp::Clear(0)),
+            )
+        };
+        set_up(&mut pass, [corners, order], bindings);
+        if mesh.backing.outlines.is_none() {
+            pass.set_pipeline(&self.plain);
+            pass.draw_indexed(0..mesh.opaque, 0, 0..1);
         }
 
-        let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
-            label: Some("translucent polygons"),
-            color_attachments: &[Some(attachment(&canvas.colours, LoadOp::Load))],
-            depth_stencil_attachment: Some(depths(canvas, LoadOp::Load, LoadOp::Load)),
-            ..Default::default()
-        });
-        pass.set_bind_group(0, bindings, &[]);
-        pass.set_vertex_buffer(0, corners.slice(..));
-        pass.set_index_buffer(order.slice(..), IndexFormat::Uint32);
         for veil in &mesh.veils {
             if veil.has_opaque_points {
                 pass.set_stencil_reference(0);
@@ -169,6 +157,64 @@ impl SpacePainter {
             pass.draw_indexed(veil.corners.clone(), 0, 0..1);
         }
     }
+
+    /// Draws the opaque polygons of a mesh, together with their marks.
+    fn draw_marked(
+        &self,
+        encoder: &mut CommandEncoder,
+        canvas: &Canvas,
+        mesh: &Mesh,
+        buffers: [&wgpu::Buffer; 2],
+        bindings: &BindGroup,
+        clear: LoadOp<Color>,
+    ) {
+        let nothing = Color {
+            r: f64::from(NOTHING),
+            ..Color::TRANSPARENT
+        };
+        let store = if mesh.veils.is_empty() {
+            StoreOp::Discard
+        } else {
+            StoreOp::Store
+        };
+        let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
+            color_attachments: &[
+                Some(attachment(&canvas.colours, clear)),
+                Some(attachment(&canvas.marks, LoadOp::Clear(nothing))),
+            ],
+            depth_stencil_attachment: Some(depths(
+                canvas,
+                LoadOp::Clear(1.0),
+                LoadOp::Clear(0),
+                store,
+            )),
+            ..Default::default()
+        });
+        set_up(&mut pass, buffers, bindings);
+        pass.set_pipeline(&self.marked);
+        pass.draw_indexed(0..mesh.opaque, 0, 0..1);
+    }
+}
+
+/// Starts to draw a scene without marks. Its depths are not needed afterwards.
+fn begin<'encoder>(
+    encoder: &'encoder mut CommandEncoder,
+    canvas: &Canvas,
+    colours: LoadOp<Color>,
+    (depth, stencil): (LoadOp<f32>, LoadOp<u32>),
+) -> RenderPass<'encoder> {
+    encoder.begin_render_pass(&RenderPassDescriptor {
+        color_attachments: &[Some(attachment(&canvas.colours, colours))],
+        depth_stencil_attachment: Some(depths(canvas, depth, stencil, StoreOp::Discard)),
+        ..Default::default()
+    })
+}
+
+/// Hands corners, their order, and what the shaders read to a pass.
+fn set_up(pass: &mut RenderPass<'_>, [corners, order]: [&wgpu::Buffer; 2], bindings: &BindGroup) {
+    pass.set_bind_group(0, bindings, &[]);
+    pass.set_vertex_buffer(0, corners.slice(..));
+    pass.set_index_buffer(order.slice(..), IndexFormat::Uint32);
 }
 
 /// What all pipelines for scenes have in common.
@@ -317,16 +363,14 @@ fn depths(
     canvas: &Canvas,
     depth: LoadOp<f32>,
     stencil: LoadOp<u32>,
+    store: StoreOp,
 ) -> RenderPassDepthStencilAttachment<'_> {
     RenderPassDepthStencilAttachment {
         view: &canvas.depths,
-        depth_ops: Some(Operations {
-            load: depth,
-            store: StoreOp::Store,
-        }),
+        depth_ops: Some(Operations { load: depth, store }),
         stencil_ops: Some(Operations {
             load: stencil,
-            store: StoreOp::Store,
+            store,
         }),
     }
 }
