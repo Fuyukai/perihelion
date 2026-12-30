@@ -1,5 +1,8 @@
 use super::{Glyph, Item, Mark, Portrait};
 
+/// The last character of the font that shows nothing.
+pub(super) const BLANK: u16 = 1;
+
 const NAMELESS_PLATE: u16 = 200;
 const PLATE_FRAME: u16 = 201;
 const EMPTY_PLATE: u16 = 0;
@@ -99,8 +102,6 @@ impl Stage {
 
     /// Shows the characters that the reveal has reached.
     pub(super) fn write(&mut self, items: &[Item]) {
-        const BLANK: u16 = 1;
-
         self.glyphs = items
             .iter()
             .filter(|item| item.delay == 0)

@@ -59,6 +59,20 @@ window starts with `Fast`, and comparisons use `Original`.
 - With `Fast` and `Instant`, A or a touch completes a page that is still appearing. The
   original ignores A until the page is complete.
 
+## Text that does not fit
+
+The original loses text below the third line, see
+[original-bugs.md](original-bugs.md#some-pages-have-more-text-than-the-screen). With "Fix cut-off text"
+(`Input::splits_pages`), `split` in `layout.rs` cuts such a page after its layout. The window starts with it, and
+comparisons do without.
+
+- The first part ends with a `\r` that is not in the script, so it waits for the player like any other page.
+- Codes between the parts, such as a change of speaker, act with the second one. Commands that act during
+  layout still run once, before the first.
+- Both parts count as the same page for the debugger. Pages with choices are not cut.
+- [tools/digest/src/bin/pages.rs](tools/digest/src/bin/pages.rs) plays every segment with and without this. On 2026-12-30, 81 of
+  37,391 pages were cut in two, none lost any text, and the others stayed as they were. Pages after a choice are not reached.
+
 ## Comparison with the original
 
 `perihelion-tool dialogue` replays the input of a trace, and prints the state of

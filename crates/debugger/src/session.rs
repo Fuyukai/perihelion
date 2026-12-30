@@ -148,6 +148,8 @@ pub struct Session {
     pub lights_buttons: bool,
     /// Whether things can be touched wherever they are seen.
     pub widens_touch: bool,
+    /// Whether dialogue that does not fit on the screen goes on after a page break.
+    pub splits_pages: bool,
     /// Whether what has happened is forgotten after a while, for games that nobody looks into.
     pub forgets: bool,
     /// Whether to print what scripts wanted to print for the developers, once it happens.
@@ -185,6 +187,7 @@ impl Session {
             text_speed: TextSpeed::Original,
             lights_buttons: false,
             widens_touch: false,
+            splits_pages: false,
             forgets: false,
             prints_debug: false,
             playback: Playback::Unavailable,
@@ -304,6 +307,7 @@ impl Session {
             text_speed: self.text_speed,
             lights_buttons: self.lights_buttons,
             widens_touch: self.widens_touch,
+            splits_pages: self.splits_pages,
             ..input
         };
         let lower = self.lower;

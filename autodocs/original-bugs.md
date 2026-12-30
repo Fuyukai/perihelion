@@ -620,18 +620,24 @@ tavern now and then avoids all this.
 
 ### Some pages have more text than the screen
 
-**Recorded and read.** The dialogue box shows three lines. 54 pages have four to six, and the rest is
-below the edge of the screen. The text does not scroll, and the next page goes on after the missing part.
+**Recorded and read.** The dialogue box shows three lines, but 81 pages have more, up to six. The rest is below the edge
+of the screen. The text does not scroll, and the next page goes on after the missing part.
 
-Only two of them are in the database: Lennox (segment 10571) and a civilian escort ship (segment 3857). The other 52 are
-in conversations and narration all over the story, in 47 scripts.
-
-Lennox's entry stops at “The director of the Galactic Federation's Federation Security
+Lennox's entry in the database (segment 10571) stops at “The director of the Galactic Federation's Federation Security
 Network (FSN).” The player never sees the rest: “Under orders from the Galactic Federation president, Brad is secretly
 keeping an eye on Yuri.”
 
-We looked at this page and one more (segment 1865) in the original, by starting their segments directly. The others were counted with
-[tools/page_sizes.py](tools/page_sizes.py), which lists them. We did not check which of them a player can reach.
+Only one other page is in the database, about a civilian escort ship (segment 3857). The other 79 are in conversations
+and narration all over the story, in 61 scripts. Some have too many lines. In others a line is too wide and wraps, which
+pushes the last ones out. The meeting with Dietrich Schneizer (segment 675) was written for wider lines, and loses text
+on 11 pages.
+
+We saw this in the original on two pages (segments 10571 and 1865), and read the positions of the characters from its
+memory for one that wraps (segment 675), by starting the segments directly. The others were found by playing every
+segment in the port, whose layout matches the original's. [tools/digest/src/bin/pages.rs](tools/digest/src/bin/pages.rs)
+lists them. We did not check which of them a player can reach.
+
+The port adds a page break after the third line, unless **Fix cut-off text** is turned off.
 
 ### A missing number blocks the rest of a page’s commands
 

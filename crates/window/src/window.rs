@@ -394,6 +394,10 @@ impl Window {
             .on_hover_text("Enables cut animations on certain buttons.");
         ui.checkbox(&mut settings.widens_touch, "Larger touch areas")
             .on_hover_text("Makes some things easier to click, like the crew editor crew slot rows (recommended).");
+        ui.checkbox(&mut settings.splits_pages, "Fix cut-off text")
+            .on_hover_text(
+                "Adds a page break where dialogue would run off the screen (recommended).",
+            );
         ui.checkbox(&mut settings.has_more_slots, "More save slots")
             .on_hover_text("Shows 30+1 save slots instead of 5+1. This never deletes the unshown ones! (recommended)");
         ui.checkbox(&mut settings.skips_logos, "Skip logos")
@@ -503,6 +507,7 @@ fn apply(settings: &Settings, session: &mut Session) {
     session.text_speed = settings.text_speed;
     session.lights_buttons = settings.lights_buttons;
     session.widens_touch = settings.widens_touch;
+    session.splits_pages = settings.splits_pages;
     session.show_more_slots(settings.has_more_slots);
 }
 

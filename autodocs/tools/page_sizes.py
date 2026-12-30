@@ -1,8 +1,7 @@
 """Counts the records that each page of dialogue needs in the original.
 
 Usage: page_sizes.py ROM [COUNT]
-Prints the largest pages, then those with text below the third line, which is
-off the screen. Lines that wrap are not counted. Needs the `unicorn` package.
+Prints the largest pages. Needs the `unicorn` package.
 """
 
 import struct
@@ -15,7 +14,6 @@ PAGE_ENDS = (b"r]", b"z]")
 INSERTIONS = (b"[\\e,9,", b"[\\e,10,", b"[\\e,58,")
 # The buffer for inserted names and numbers has 32 bytes, with a zero at the end.
 INSERTION_LIMIT = 15
-SCREEN_LINES = 3
 
 
 def pages(text):
@@ -33,8 +31,8 @@ def pages(text):
 
 
 def measure(page):
-    """Returns the characters, codes, insertions, and lines with text of a page."""
-    characters, codes, insertions, line, lines, at = 0, 0, 0, 1, 0, 0
+    """Returns the characters, codes, and insertions of a page."""
+    characters, codes, insertions, at = 0, 0, 0, 0
 
     while at < len(page):
         if page[at] in b"\n\r":
@@ -43,7 +41,6 @@ def measure(page):
 
         if page[at : at + 1] != b"[":
             characters += 1
-            lines = line
             at += 2
             continue
 
@@ -51,10 +48,9 @@ def measure(page):
         code = page[at:end]
         codes += 1
         insertions += code.startswith(INSERTIONS)
-        line += code == b"[\\n]"
         at = end
 
-    return characters, codes, insertions, lines
+    return characters, codes, insertions
 
 
 def main():
@@ -70,19 +66,14 @@ def main():
 
         text = bytes(script[offset : script.index(b"\0", offset)])
         for number, page in enumerate(pages(text)):
-            characters, codes, insertions, lines = measure(page)
+            characters, codes, insertions = measure(page)
             records = characters + codes + insertions * INSERTION_LIMIT
-            found.append((records, segment, number, characters, codes, insertions, lines, b"[\\y" in page))
+            found.append((records, segment, number, characters, codes, insertions))
 
     found.sort(reverse=True)
     print(f"{len(found)} pages")
-    for records, segment, number, characters, codes, insertions, *_ in found[:limit]:
+    for records, segment, number, characters, codes, insertions in found[:limit]:
         print(f"{records} records: segment {segment}, page {number}, {characters} characters, {codes} codes, {insertions} insertions")
-
-    tall = sorted((page[1], page[2], page[6]) for page in found if page[6] > SCREEN_LINES and not page[7])
-    print(f"{len(tall)} pages with more than {SCREEN_LINES} lines")
-    for segment, number, lines in tall:
-        print(f"    segment {segment}, page {number}: {lines} lines")
 
 
 main()

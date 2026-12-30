@@ -2,12 +2,14 @@ use std::collections::VecDeque;
 
 use perihelion_script::{Command, Engine, Operand, ScriptFault, ScriptHost, TextPart};
 
-use super::Font;
+use super::{Font, stage::BLANK};
 
 const TEXT_LEFT: i32 = 8;
 const TEXT_TOP: i32 = 140;
 const TEXT_WIDTH: i32 = 240;
 const LINE_HEIGHT: i32 = 16;
+/// Where the first line starts that does not fit on the screen.
+const TEXT_BOTTOM: i32 = TEXT_TOP + 3 * LINE_HEIGHT;
 
 const CHOICE_LEFT: i32 = 32;
 const CHOICE_TOP: i32 = 76;
@@ -281,6 +283,47 @@ impl Cursor {
     }
 }
 
+/// Cuts a page after the last line that fits on the screen, and returns both parts.
+///
+/// The first part then ends as other pages do. The second is empty if the whole page fits, and
+/// can itself be too long.
+pub(super) fn split(mut page: Vec<Item>) -> (Vec<Item>, Vec<Item>) {
+    let is_lost = |item: &Item| matches!(item.mark, Mark::Text(glyph) if glyph.y >= TEXT_BOTTOM && glyph.code > BLANK);
+    let fits = |item: &Item| matches!(item.mark, Mark::Text(glyph) if glyph.y < TEXT_BOTTOM);
+
+    let Some(lost) = page.iter().position(is_lost) else {
+        return (page, Vec::new());
+    };
+    let Some(last) = page[..lost].iter().rposition(fits) else {
+        return (page, Vec::new());
+    };
+
+    // What stands between the parts, such as a change of speaker, belongs to the second.
+    let mut rest = page.split_off(last + 1);
+    let characters = page
+        .iter()
+        .filter(|item| !matches!(item.mark, Mark::Code(_)))
+        .count();
+    let shift = i32::try_from(characters).unwrap_or(i32::MAX);
+    page.push(Item {
+        mark: Mark::Code(Some(TextPart::PageEnd)),
+        delay: shift + 2,
+        fired: false,
+    });
+
+    for item in &mut rest {
+        item.delay -= shift;
+        match &mut item.mark {
+            Mark::Text(glyph) => glyph.y -= TEXT_BOTTOM - TEXT_TOP,
+            // Codes at the start of a page act at once.
+            Mark::Code(_) if item.delay == 2 => item.delay = 0,
+            _ => {}
+        }
+    }
+
+    (page, rest)
+}
+
 /// Converts a character of a name to its number in the font.
 fn font_code(character: u8) -> u16 {
     match character {
@@ -303,4 +346,70 @@ const fn acts_early(command: &Command) -> bool {
             | Command::WriteNative { .. }
             | Command::UpdateUnlocks(_)
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn letter(line: i32, delay: i32) -> Item {
+        let glyph = Glyph {
+            code: 0x17,
+            x: TEXT_LEFT,
+            y: TEXT_TOP + line * LINE_HEIGHT,
+            palette: 1,
+        };
+        Item {
+            mark: Mark::Text(glyph),
+            delay,
+            fired: false,
+        }
+    }
+
+    fn code(part: TextPart, delay: i32) -> Item {
+        Item {
+            mark: Mark::Code(Some(part)),
+            delay,
+            fired: false,
+        }
+    }
+
+    #[test]
+    fn page_with_four_lines_gets_a_break() {
+        let page = vec![
+            letter(0, 2),
+            letter(1, 3),
+            letter(2, 4),
+            code(TextPart::Speaker(5), 5),
+            letter(3, 5),
+            code(TextPart::PageEnd, 6),
+        ];
+
+        let (first, rest) = split(page);
+
+        assert_eq!(
+            first,
+            [
+                letter(0, 2),
+                letter(1, 3),
+                letter(2, 4),
+                code(TextPart::PageEnd, 5),
+            ]
+        );
+        assert_eq!(
+            rest,
+            [
+                code(TextPart::Speaker(5), 0),
+                letter(0, 2),
+                code(TextPart::PageEnd, 3),
+            ]
+        );
+    }
+
+    #[test]
+    fn page_with_three_lines_stays_whole() {
+        let page = vec![letter(0, 2), letter(2, 3), code(TextPart::PageEnd, 4)];
+
+        assert_eq!(split(page.clone()), (page, Vec::new()));
+    }
 }

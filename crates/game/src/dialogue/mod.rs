@@ -12,8 +12,8 @@ use perihelion_script::{
 use serde::{Deserialize, Serialize};
 
 pub use font::Font;
-use layout::Layout;
 pub use layout::{Choices, Glyph, Item, Mark};
+use layout::{Layout, split};
 pub use stage::{Figure, Plate, Stage};
 use stage::{MARK_STEPS, Marks};
 
@@ -149,6 +149,8 @@ impl Shake {
 pub struct Dialogue {
     /// Elements of the current page.
     pub items: Vec<Item>,
+    /// Elements of the current page that did not fit on the screen, and are shown next.
+    rest: Vec<Item>,
     /// Portraits that can appear, by slot.
     pub portraits: [Option<Portrait>; 2],
     /// Number of the current speaker, on the same scale as portraits.
@@ -174,6 +176,8 @@ pub struct Dialogue {
     rate: i32,
     /// How fast this page appears, apart from the rate.
     text_speed: TextSpeed,
+    /// Whether pages that do not fit on the screen are shown in parts.
+    splits_pages: bool,
     /// Whether the player wants the rest of the page at once.
     hurried: bool,
     wait: i32,
@@ -204,6 +208,7 @@ impl Default for Dialogue {
     fn default() -> Self {
         Self {
             items: Vec::new(),
+            rest: Vec::new(),
             portraits: [None; 2],
             speaker: 0,
             layers: [Layer::default(), Layer::default()],
@@ -217,6 +222,7 @@ impl Default for Dialogue {
             page: 0..0,
             rate: NORMAL_RATE,
             text_speed: TextSpeed::Original,
+            splits_pages: false,
             hurried: false,
             wait: 0,
             hold: Hold::None,
@@ -423,6 +429,7 @@ impl Dialogue {
         self.cooldown = (self.cooldown - 1).max(0);
         self.skip = skip;
         self.text_speed = input.text_speed;
+        self.splits_pages = input.splits_pages;
 
         if self.hidden {
             if start {
@@ -551,6 +558,12 @@ impl Dialogue {
             return Ok((false, None));
         }
 
+        if !self.rest.is_empty() {
+            (self.items, self.rest) = split(mem::take(&mut self.rest));
+            self.hurried = false;
+            return Ok((false, None));
+        }
+
         let id = engine.state.segment;
         let segment = engine
             .script
@@ -567,6 +580,9 @@ impl Dialogue {
         let page = &rest[..page_end(rest)];
         self.page = self.page.end..self.page.end + page.len();
         self.items = self.layout.arrange(engine, font, ship_name, page)?;
+        if self.splits_pages && self.layout.choices.count == 0 {
+            (self.items, self.rest) = split(mem::take(&mut self.items));
+        }
         self.jammed = false;
         self.hurried = false;
         if let Some(shown) = self.layout.window.take() {
