@@ -2084,7 +2084,7 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "perihelion"
-version = "0.1.0"
+version = "25.0.0"
 dependencies = [
  "clap",
  "eframe",
@@ -2103,7 +2103,7 @@ dependencies = [
 
 [[package]]
 name = "perihelion-debugger"
-version = "0.1.0"
+version = "25.0.0"
 dependencies = [
  "base64",
  "perihelion-game",
@@ -2116,7 +2116,7 @@ dependencies = [
 
 [[package]]
 name = "perihelion-decomp"
-version = "0.1.0"
+version = "25.0.0"
 dependencies = [
  "encoding_rs",
  "perihelion-script",
@@ -2125,15 +2125,15 @@ dependencies = [
 
 [[package]]
 name = "perihelion-film"
-version = "0.1.0"
+version = "25.0.0"
 
 [[package]]
 name = "perihelion-fixed"
-version = "0.1.0"
+version = "25.0.0"
 
 [[package]]
 name = "perihelion-game"
-version = "0.1.0"
+version = "25.0.0"
 dependencies = [
  "perihelion-film",
  "perihelion-fixed",
@@ -2146,7 +2146,7 @@ dependencies = [
 
 [[package]]
 name = "perihelion-gpu"
-version = "0.1.0"
+version = "25.0.0"
 dependencies = [
  "perihelion-graphics",
  "wgpu",
@@ -2154,28 +2154,28 @@ dependencies = [
 
 [[package]]
 name = "perihelion-graphics"
-version = "0.1.0"
+version = "25.0.0"
 dependencies = [
  "perihelion-fixed",
 ]
 
 [[package]]
 name = "perihelion-rom"
-version = "0.1.0"
+version = "25.0.0"
 dependencies = [
  "thiserror 2.0.23",
 ]
 
 [[package]]
 name = "perihelion-savestate"
-version = "0.1.0"
+version = "25.0.0"
 dependencies = [
  "thiserror 2.0.23",
 ]
 
 [[package]]
 name = "perihelion-script"
-version = "0.1.0"
+version = "25.0.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -2184,7 +2184,7 @@ dependencies = [
 
 [[package]]
 name = "perihelion-sound"
-version = "0.1.0"
+version = "25.0.0"
 dependencies = [
  "perihelion-film",
  "perihelion-rom",
@@ -2194,7 +2194,7 @@ dependencies = [
 
 [[package]]
 name = "perihelion-tool"
-version = "0.1.0"
+version = "25.0.0"
 dependencies = [
  "clap",
  "perihelion-decomp",
@@ -2214,7 +2214,7 @@ dependencies = [
 
 [[package]]
 name = "perihelion-view"
-version = "0.1.0"
+version = "25.0.0"
 dependencies = [
  "perihelion-film",
  "perihelion-fixed",
@@ -2226,7 +2226,7 @@ dependencies = [
 
 [[package]]
 name = "perihelion-web"
-version = "0.1.0"
+version = "25.0.0"
 dependencies = [
  "eframe",
  "egui-wgpu",
@@ -2244,7 +2244,7 @@ dependencies = [
 
 [[package]]
 name = "perihelion-window"
-version = "0.1.0"
+version = "25.0.0"
 dependencies = [
  "cpal",
  "eframe",

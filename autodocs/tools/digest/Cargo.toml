@@ -1,6 +1,6 @@
 [package]
 name = "digest"
-version = "0.1.0"
+version = "25.0.0"
 edition = "2024"
 publish = false
 default-run = "digest"
