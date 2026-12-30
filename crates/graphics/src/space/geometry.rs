@@ -1,12 +1,14 @@
 use super::clip::clip;
 use super::command::{Command, Matrix, MatrixMode, ONE, Primitive};
+use super::shell::Shell;
+use super::sketch::Sketch;
 use super::viewpoint::Viewpoint;
 
 /// The hardware has room for no more polygons and vertices than this.
-const POLYGON_LIMIT: usize = 2048;
-const VERTEX_LIMIT: usize = 6144;
+pub(super) const POLYGON_LIMIT: usize = 2048;
+pub(super) const VERTEX_LIMIT: usize = 6144;
 /// The largest distance that the hardware can tell apart from others.
-const FARTHEST: i32 = 0xff_ffff;
+pub(super) const FARTHEST: i32 = 0xff_ffff;
 
 /// A corner of a polygon.
 #[derive(Debug, Clone, Copy, Default)]
@@ -132,20 +134,19 @@ impl Polygon {
         self.ends.map(|end| self.vertices[end].screen[1])
     }
 
-    /// Returns where the colours of the texture start, counted in colours.
-    pub fn first_colour(&self) -> u32 {
-        let unit = if self.texture >> 26 & 7 == 2 { 4 } else { 8 };
-        u32::from(self.palette) * unit
-    }
-
-    /// Whether each point of the texture has an alpha of its own.
-    pub fn has_varied_alpha(&self) -> bool {
-        matches!(self.texture >> 26 & 7, 1 | 6)
-    }
-
     pub fn is_translucent(&self) -> bool {
-        self.has_varied_alpha() || (1..31).contains(&self.attributes.alpha())
+        is_translucent(self.attributes.0, self.texture)
     }
+}
+
+/// Tells whether each point of a texture has an alpha of its own.
+pub(super) fn has_varied_alpha(texture: u32) -> bool {
+    matches!(texture >> 26 & 7, 1 | 6)
+}
+
+/// Tells whether polygons with some attributes and a texture cover what is behind them in part.
+pub(super) fn is_translucent(attributes: u32, texture: u32) -> bool {
+    has_varied_alpha(texture) || (1..31).contains(&Attributes(attributes).alpha())
 }
 
 /// The part of the screen that the visible space is shown in.
@@ -201,11 +202,11 @@ struct Material {
 #[derive(Debug, Clone)]
 pub struct Geometry {
     mode: MatrixMode,
-    projection: Matrix,
+    pub(super) projection: Matrix,
     saved_projection: Matrix,
     texture_matrix: Matrix,
     saved_texture: Matrix,
-    position: Matrix,
+    pub(super) position: Matrix,
     pub(super) direction: Matrix,
     /// Turns corners into places in the visible space, until one of its parts changes.
     whole: Option<Matrix>,
@@ -219,27 +220,30 @@ pub struct Geometry {
     is_blind: bool,
     lights: [Light; 4],
     material: Material,
-    viewport: Viewport,
+    pub(super) viewport: Viewport,
 
-    corner: [i16; 3],
-    colour: [i32; 3],
+    pub(super) corner: [i16; 3],
+    pub(super) colour: [i32; 3],
     /// The same colour as it is drawn, with four bits after the point.
-    shade: [i32; 3],
-    texture_point: [i32; 2],
+    pub(super) shade: [i32; 3],
+    pub(super) texture_point: [i32; 2],
     next_attributes: Attributes,
-    attributes: Attributes,
-    texture: u32,
-    palette: u16,
+    pub(super) attributes: Attributes,
+    pub(super) texture: u32,
+    pub(super) palette: u16,
 
     primitive: Primitive,
     pending: Vec<Vertex>,
     /// Number of polygons since the group started.
-    group_count: usize,
+    pub(super) group_count: usize,
     /// The last polygon, if the next one of the strip can share its vertices.
-    neighbour: Option<usize>,
+    pub(super) neighbour: Option<usize>,
 
-    vertex_count: usize,
-    building: Vec<Polygon>,
+    pub(super) vertex_count: usize,
+    pub(super) polygon_count: usize,
+    pub(super) building: Vec<Polygon>,
+    /// Takes the polygons if they are for a graphics card.
+    pub(super) sketch: Option<Sketch>,
     pub(super) shown: Vec<Polygon>,
 }
 
@@ -275,7 +279,9 @@ impl Default for Geometry {
             group_count: 0,
             neighbour: None,
             vertex_count: 0,
+            polygon_count: 0,
             building: Vec::new(),
+            sketch: None,
             shown: Vec::new(),
         }
     }
@@ -351,12 +357,35 @@ impl Geometry {
                 self.group_count = 0;
                 self.neighbour = None;
             }
+            Command::Shell(ref shell) => self.run_shell(shell),
             Command::Swap => self.swap(),
             Command::Viewport(viewport) => {
                 self.viewport = Viewport::new(viewport);
                 self.whole = None;
             }
         }
+    }
+
+    fn run_shell(&mut self, shell: &Shell) {
+        if self.is_blind {
+            shell.outcome().iter().for_each(|command| self.run(command));
+            return;
+        }
+
+        // From another viewpoint, too much of a surface can be out of sight.
+        let plan = shell.plan.as_ref().filter(|_| self.viewpoint.is_none());
+        if let Some(plan) = plan
+            && let Some(mut sketch) = self.sketch.take()
+        {
+            self.draw_plan(plan, &mut sketch);
+            self.sketch = Some(sketch);
+            return;
+        }
+
+        shell
+            .commands()
+            .iter()
+            .for_each(|command| self.run(command));
     }
 
     fn change(&mut self, change: impl Fn(&Matrix) -> Matrix) {
@@ -585,6 +614,9 @@ impl Geometry {
         }
 
         self.neighbour = self.add_polygon(corners);
+        if let (Some(sketch), Some(number)) = (&mut self.sketch, self.neighbour) {
+            sketch.add(number, &self.building[number]);
+        }
         self.group_count += 1;
     }
 
@@ -592,24 +624,44 @@ impl Geometry {
     ///
     /// Returns its number if the next polygon of a strip can share its vertices.
     fn add_polygon(&mut self, corners: &mut [Vertex]) -> Option<usize> {
-        let facing = facing(corners);
-        let hidden = (facing < 0 && !self.attributes.shows_front())
-            || (facing > 0 && !self.attributes.shows_back());
-        if hidden {
+        let facing = facing([0, 1, 2].map(|at| &corners[at].place));
+        if self.hides(facing) {
             return None;
         }
 
-        let shared = self.shared_vertices(corners.len());
-        let kept = if shared.is_some() { 2 } else { 0 };
-        if let Some(shared) = shared {
-            for (corner, shared) in corners.iter_mut().zip(shared) {
-                *corner = shared;
-            }
-        }
+        let kept = self.share_vertices(corners);
+        self.keep_polygon(corners, kept, facing)
+    }
 
+    /// Tells whether polygons that face in a direction are left out.
+    pub(super) fn hides(&self, facing: i64) -> bool {
+        (facing < 0 && !self.attributes.shows_front())
+            || (facing > 0 && !self.attributes.shows_back())
+    }
+
+    /// Takes the vertices that a polygon of a strip has in common with the last one from there, and
+    /// returns how many there are.
+    pub(super) fn share_vertices(&self, corners: &mut [Vertex]) -> usize {
+        let Some(shared) = self.shared_vertices(corners.len()) else {
+            return 0;
+        };
+
+        corners[..shared.len()].copy_from_slice(&shared);
+        shared.len()
+    }
+
+    /// Adds a polygon that faces the viewer if any of it is visible, and returns its number.
+    ///
+    /// The first `kept` of its corners come from the last one.
+    pub(super) fn keep_polygon(
+        &mut self,
+        corners: &[Vertex],
+        kept: usize,
+        facing: i64,
+    ) -> Option<usize> {
         let whole = corners.len();
         let mut vertices = clip(corners, kept, self.attributes.crosses_far_end());
-        let is_full = self.building.len() >= POLYGON_LIMIT
+        let is_full = self.polygon_count >= POLYGON_LIMIT
             || self.vertex_count + vertices.len() > VERTEX_LIMIT;
         // Scenes are only sure to fit, and to be near enough, as their own cameras see them.
         let is_lost = match self.viewpoint {
@@ -629,6 +681,7 @@ impl Geometry {
         }
 
         self.vertex_count += vertices.len() - if vertices.len() == whole { kept } else { 0 };
+        self.polygon_count += 1;
         measure_distances(&mut vertices);
         let is_same =
             |(vertex, corner): (&Vertex, &Vertex)| !vertex.clipped && vertex.place == corner.place;
@@ -652,7 +705,7 @@ impl Geometry {
     }
 
     /// Returns the two vertices that a polygon of a strip has in common with the last one.
-    fn shared_vertices(&self, count: usize) -> Option<[Vertex; 2]> {
+    pub(super) fn shared_vertices(&self, count: usize) -> Option<[Vertex; 2]> {
         let shared = match self.primitive {
             Primitive::Triangles | Primitive::Quads => return None,
             Primitive::TriangleStrip if self.group_count % 2 == 1 => [2, 1],
@@ -669,7 +722,7 @@ impl Geometry {
     }
 
     /// Returns the position of a vertex on the screen.
-    fn project(&self, place: [i32; 4]) -> [i32; 2] {
+    pub(super) fn project(&self, place: [i32; 4]) -> [i32; 2] {
         let distance = place[3] as u32;
         if distance == 0 {
             return [0; 2];
@@ -690,7 +743,17 @@ impl Geometry {
 
     /// Sorts the polygons: opaque ones first, and by their last and first line.
     fn swap(&mut self) {
+        self.vertex_count = 0;
+        self.polygon_count = 0;
+        self.neighbour = None;
+
         let polygons = std::mem::take(&mut self.building);
+        if let Some(sketch) = &mut self.sketch {
+            sketch.sort();
+            self.shown = polygons;
+            return;
+        }
+
         let (translucent, mut opaque): (Vec<_>, Vec<_>) =
             polygons.into_iter().partition(Polygon::is_translucent);
         opaque.sort_by_key(|polygon| {
@@ -700,8 +763,6 @@ impl Geometry {
 
         opaque.extend(translucent);
         self.shown = opaque;
-        self.vertex_count = 0;
-        self.neighbour = None;
     }
 }
 
@@ -735,10 +796,9 @@ fn shine(facing: i32, sharpness: i32) -> i32 {
 }
 
 /// Returns a negative number if the front of a polygon is visible, and a positive one for its back.
-fn facing(corners: &[Vertex]) -> i64 {
-    let away = |corner: usize, axis: usize| {
-        i64::from(corners[corner].place[axis].wrapping_sub(corners[1].place[axis]))
-    };
+pub(super) fn facing(places: [&[i32; 4]; 3]) -> i64 {
+    let away =
+        |corner: usize, axis: usize| i64::from(places[corner][axis].wrapping_sub(places[1][axis]));
     let cross = |a: usize, b: usize| away(0, a) * away(2, b) - away(0, b) * away(2, a);
 
     let mut normal = [cross(1, 3), cross(3, 0), cross(0, 1)];
@@ -746,7 +806,7 @@ fn facing(corners: &[Vertex]) -> i64 {
         normal = normal.map(|part| part >> 4);
     }
 
-    let place = corners[1].place;
+    let place = places[1];
     [place[0], place[1], place[3]]
         .into_iter()
         .zip(normal)

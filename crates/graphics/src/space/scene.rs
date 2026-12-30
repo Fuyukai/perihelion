@@ -6,6 +6,7 @@ use super::{
     geometry::{Lighting, Polygon},
     motion::Things,
     raster::draw_polygons,
+    sketch::Sketch,
     viewpoint::view_height,
 };
 use crate::Rows;
@@ -72,35 +73,44 @@ impl SpaceScene {
         share: Share,
         viewpoint: Option<Viewpoint>,
     ) -> SpaceFrame {
-        let polygons = self.moved(motion, share, viewpoint, Lighting::Hardware);
-        draw_polygons(&polygons, &self.textures, &self.backing, Rows::ALL)
+        let engine = self.moved(motion, share, viewpoint, self.start.clone());
+        draw_polygons(&engine.shown, &self.textures, &self.backing, Rows::ALL)
     }
 
     /// Returns the picture as triangles, with everything on its way to the next one.
     ///
     /// It is seen from a viewpoint, or else from its own camera.
     pub fn mesh(&self, motion: &Motion, share: Share, viewpoint: Option<Viewpoint>) -> Mesh {
-        let polygons = self.moved(motion, share, viewpoint, Lighting::Even);
-        Mesh::new(&polygons, &self.textures, &self.backing, self.has_flat_art)
+        let mut engine = self.start.clone();
+        engine.lighting = Lighting::Even;
+        engine.sketch = Some(Sketch::default());
+
+        let engine = self.moved(motion, share, viewpoint, engine);
+        let sketch = engine.sketch.unwrap_or_default();
+        Mesh::new(
+            sketch,
+            &engine.shown,
+            &self.textures,
+            &self.backing,
+            self.has_flat_art,
+        )
     }
 
-    /// Returns the polygons with everything on its way to the next picture.
+    /// Lets an engine draw everything on its way to the next picture.
     fn moved(
         &self,
         motion: &Motion,
         share: Share,
         viewpoint: Option<Viewpoint>,
-        lighting: Lighting,
-    ) -> Vec<Polygon> {
-        let mut engine = self.start.clone();
+        mut engine: Geometry,
+    ) -> Geometry {
         engine.look_from(viewpoint);
-        engine.lighting = lighting;
         engine.direction = motion.direction(share, &engine.direction);
         for command in motion.at(share, &self.commands) {
             engine.run(&command);
         }
 
-        engine.shown
+        engine
     }
 
     fn polygons(&self) -> &[Polygon] {

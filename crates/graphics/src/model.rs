@@ -1,5 +1,7 @@
+use std::sync::Arc;
+
 use crate::{
-    Command, Matrix, MatrixMode, TextureMemory,
+    Command, Matrix, MatrixMode, Shell, TextureMemory,
     bytes::{half, halves, word},
     rig::{Camera, Frame3},
     space::Texels,
@@ -180,7 +182,7 @@ pub struct Model {
     pub rest: Vec<Pose>,
     nodes: Vec<Node>,
     materials: Vec<Material>,
-    lists: Vec<Vec<Command>>,
+    lists: Vec<Arc<Shell>>,
     /// The parts whose matrices are kept in each slot.
     slots: Vec<usize>,
     /// Number of times that the size of the vertices doubles.
@@ -235,7 +237,7 @@ impl Model {
                 let length = word(file, word(file, 0x4c)? + index * 8 + 4)?;
                 let list = file.get(start..start + length)?;
                 start += length;
-                Command::parse_list(list)
+                Some(Arc::new(Shell::new(Command::parse_list(list)?)))
             })
             .collect::<Option<_>>()?;
 
@@ -318,7 +320,7 @@ impl Model {
             Command::Load(Matrix::from_rows(&frame.position).into()),
             Command::Store(index as u8),
         ]);
-        commands.extend_from_slice(list);
+        commands.push(Command::Shell(Arc::clone(list)));
     }
 
     /// Adds the commands that draw the first shape of a model at each position, facing the camera.
@@ -356,7 +358,7 @@ impl Model {
                 Command::Load(Matrix::from_rows(&frame.position).into()),
                 Command::Store(0),
             ]);
-            commands.extend_from_slice(list);
+            commands.push(Command::Shell(Arc::clone(list)));
         }
     }
 
@@ -424,7 +426,7 @@ impl Model {
         for [material, list] in &node.surfaces {
             let surface = self.materials.get(*material).zip(self.lists.get(*list));
             if let Some((material, list)) = surface.filter(|(look, _)| look.is_visible()) {
-                visit(material, list);
+                visit(material, list.commands());
             }
         }
 
@@ -449,7 +451,7 @@ impl Model {
             let material = finish.map_or(*material, |finish| material.finished(finish));
             if material.is_visible() {
                 commands.extend(material.commands(skin));
-                commands.extend_from_slice(list);
+                commands.push(Command::Shell(Arc::clone(list)));
             }
         }
 

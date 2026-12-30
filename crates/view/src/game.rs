@@ -257,14 +257,14 @@ impl GameView {
         })
     }
 
-    /// Returns the geometry commands that draw a layer.
+    /// Returns the geometry commands that draw a layer, as the hardware gets them.
     pub fn commands(
         &mut self,
         data: &GameData,
         game: &Game,
         layer: usize,
     ) -> Result<Vec<Command>, ViewError> {
-        match game.scene_state() {
+        let commands = match game.scene_state() {
             SceneState::Map(map) => self.map.commands(data, game, map, layer),
             SceneState::GateMap(map) => self.gate_map.commands(data, game, map, layer),
             SceneState::Voyage(voyage) => self.voyage.commands(data, game, voyage, layer),
@@ -301,6 +301,8 @@ impl GameView {
                 self.cutscenes.commands(data, &game.world, dialogue, layer)
             }
             SceneState::Logo(_) | SceneState::Movie(_) | SceneState::None => Ok(Vec::new()),
-        }
+        };
+
+        Ok(Command::spread(&commands?))
     }
 }

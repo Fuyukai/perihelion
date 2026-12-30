@@ -1,7 +1,8 @@
 use std::{ops::Range, sync::Arc};
 
-use super::geometry::{Polygon, Vertex};
-use super::surface::triangles;
+use super::geometry::{Attributes, Polygon, Vertex, Viewport, has_varied_alpha, is_translucent};
+use super::sketch::{Form, Sketch};
+use super::surface::{GRID, triangles};
 use super::{Backing, TextureMemory};
 use crate::flat::{HEIGHT, WIDTH};
 
@@ -53,16 +54,18 @@ pub struct Mesh {
 }
 
 impl Mesh {
-    /// Collects polygons. Without flat art, all of them stay between the pixels of the original.
+    /// Collects what was sketched, some of which are polygons. Without flat art, all of it stays
+    /// between the pixels of the original.
     pub(super) fn new(
+        sketch: Sketch,
         polygons: &[Polygon],
         textures: &Arc<TextureMemory>,
         backing: &Backing,
         has_flat_art: bool,
     ) -> Self {
         let mut mesh = Self {
-            corners: Vec::with_capacity(polygons.len() * 4),
-            order: Vec::with_capacity(polygons.len() * 6),
+            corners: sketch.corners,
+            order: Vec::with_capacity(sketch.pieces.len() * 6),
             opaque: 0,
             veils: Vec::new(),
             textures: Arc::clone(textures),
@@ -72,8 +75,18 @@ impl Mesh {
             && polygons
                 .iter()
                 .any(|polygon| Sheet::new(polygon).is_some_and(|sheet| sheet.has_pixels()));
-        for polygon in polygons {
-            mesh.add(polygon, has_pixels);
+        for piece in &sketch.pieces {
+            let start = mesh.order.len() as u32;
+            match piece.form {
+                Form::Triangle(corners) => mesh.order.extend(corners),
+                Form::Quad([a, b, c, d]) => mesh.order.extend([a, b, c, a, c, d]),
+                Form::Grid(first) => {
+                    let numbers = GRID.as_flattened().iter();
+                    mesh.order.extend(numbers.map(|at| first + at));
+                }
+                Form::Polygon(number) => mesh.add(&polygons[number], has_pixels),
+            }
+            mesh.cover(start, piece.attributes, piece.texture);
         }
 
         mesh
@@ -85,7 +98,6 @@ impl Mesh {
             return;
         }
 
-        let start = self.order.len() as u32;
         let first = self.corners.len() as u32;
         if faces_screen(polygon) {
             let corners = corners(polygon, has_pixels);
@@ -93,13 +105,13 @@ impl Mesh {
             self.order.extend(fan.map(|at| first + at));
             self.corners.extend(corners);
         } else {
-            let palette = polygon.first_colour();
+            let palette = first_colour(polygon.texture, polygon.palette);
             triangles(polygon, |points, triangles| {
                 let first = self.corners.len() as u32;
                 let numbers = triangles.as_flattened().iter();
                 self.order.extend(numbers.map(|at| first + at));
                 self.corners.extend(points.iter().map(|point| Corner {
-                    place: whole_screen(polygon, point.place),
+                    place: whole_screen(&polygon.viewport, point.place),
                     shade: point.shade.map(|part| part as f32),
                     texture: point.texture.map(|part| part as f32 / 16.0),
                     attributes: polygon.attributes.0,
@@ -108,18 +120,24 @@ impl Mesh {
                 }));
             });
         }
+    }
 
+    /// Takes in how the triangles from a place in the order on cover what is behind them.
+    fn cover(&mut self, start: u32, attributes: u32, texture: u32) {
         let end = self.order.len() as u32;
-        if !polygon.is_translucent() {
+        if start == end {
+            return;
+        }
+        if !is_translucent(attributes, texture) {
             self.opaque = end;
             return;
         }
 
         let veil = Veil {
             corners: start..end,
-            group: polygon.attributes.group(),
-            sets_depth: polygon.attributes.sets_depth(),
-            has_opaque_points: polygon.has_varied_alpha(),
+            group: Attributes(attributes).group(),
+            sets_depth: Attributes(attributes).sets_depth(),
+            has_opaque_points: has_varied_alpha(texture),
         };
         match self.veils.last_mut() {
             Some(last) if last.continues_with(&veil) => last.corners.end = end,
@@ -147,7 +165,8 @@ fn corners(polygon: &Polygon, has_pixels: bool) -> Vec<Corner> {
         None => {
             let places = polygon.vertices.iter().map(|vertex| vertex.place);
             let places = places.map(|place| place.map(f64::from));
-            places.map(|place| whole_screen(polygon, place)).collect()
+            let viewport = &polygon.viewport;
+            places.map(|place| whole_screen(viewport, place)).collect()
         }
     };
 
@@ -160,7 +179,7 @@ fn corners(polygon: &Polygon, has_pixels: bool) -> Vec<Corner> {
         },
         attributes: polygon.attributes.0,
         picture: polygon.texture,
-        palette: polygon.first_colour(),
+        palette: first_colour(polygon.texture, polygon.palette),
     };
     polygon.vertices.iter().zip(places).map(corner).collect()
 }
@@ -290,7 +309,7 @@ fn line(polygon: &Polygon) -> Option<[[f32; 4]; 4]> {
     let corners: [[i32; 4]; 4] = places.try_into().ok()?;
     let half = [WIDTH, HEIGHT].map(|side| side as f32 / 2.0);
     let corners = corners.map(|place| {
-        let [x, y, _, distance] = whole_screen(polygon, place.map(f64::from));
+        let [x, y, _, distance] = whole_screen(&polygon.viewport, place.map(f64::from));
         [x / distance * half[0], y / distance * half[1]]
     });
     let length = |[x, y]: [f32; 2]| x.hypot(y);
@@ -356,10 +375,16 @@ fn on_pixels(vertex: &Vertex) -> [f32; 4] {
     ]
 }
 
-/// Converts a position in the visible space of a polygon to that of the whole screen.
-fn whole_screen(polygon: &Polygon, [x, y, _, distance]: [f64; 4]) -> [f32; 4] {
-    let [left, top] = polygon.viewport.starts.map(f64::from);
-    let [width, height] = polygon.viewport.extents.map(f64::from);
+/// Returns where the colours of a texture start, counted in colours.
+pub(super) fn first_colour(texture: u32, palette: u16) -> u32 {
+    let unit = if texture >> 26 & 7 == 2 { 4 } else { 8 };
+    u32::from(palette) * unit
+}
+
+/// Converts a position in the visible space of a part of the screen to that of the whole screen.
+pub(super) fn whole_screen(viewport: &Viewport, [x, y, _, distance]: [f64; 4]) -> [f32; 4] {
+    let [left, top] = viewport.starts.map(f64::from);
+    let [width, height] = viewport.extents.map(f64::from);
 
     // Twice the pixels from the left and upper end of the screen, times the distance.
     let across = (x + distance) * width + 2.0 * left * distance;

@@ -73,7 +73,7 @@ type Table<Key, Value> = HashMap<Key, Value, BuildHasherDefault<Look>>;
 
 /// Sums up what a thing looks like. Many of them are compared in every step.
 #[derive(Default)]
-struct Look(u64);
+pub(super) struct Look(u64);
 
 impl Hasher for Look {
     fn write(&mut self, bytes: &[u8]) {
@@ -353,7 +353,7 @@ fn units(commands: &[Command]) -> Vec<Unit> {
         match command {
             Command::Load(_) => is_placed = true,
             // Things that are placed once can have several surfaces.
-            Command::Begin(_) if is_placed => {
+            Command::Begin(_) | Command::Shell(_) if is_placed => {
                 if end > start {
                     units.push(Unit::new(commands, start..end, &camera));
                 }
@@ -361,8 +361,10 @@ fn units(commands: &[Command]) -> Vec<Unit> {
                 camera = last_camera(&commands[end..start]).unwrap_or(camera);
                 is_placed = false;
             }
-            Command::End => end = at + 1,
             _ => {}
+        }
+        if matches!(command, Command::End | Command::Shell(_)) {
+            end = at + 1;
         }
     }
 
@@ -468,7 +470,7 @@ fn place(commands: &[Command], camera: &Matrix) -> Place<PLACE_SIZE> {
 }
 
 /// Adds what a command says about the look of a thing, without the `ignored` attributes.
-fn hash(command: &Command, ignored: u32, look: &mut impl Hasher) {
+pub(super) fn hash(command: &Command, ignored: u32, look: &mut impl Hasher) {
     discriminant(command).hash(look);
     match command {
         Command::Attributes(attributes) => (attributes & !ignored).hash(look),
@@ -478,6 +480,7 @@ fn hash(command: &Command, ignored: u32, look: &mut impl Hasher) {
         Command::Vertex(corner) => corner.hash(look),
         Command::VertexBy(distance) => distance.hash(look),
         Command::TexturePoint(point) => point.hash(look),
+        Command::Shell(shell) => shell.hash(look),
         _ => {}
     }
 }

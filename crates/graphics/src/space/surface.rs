@@ -5,9 +5,9 @@ use super::geometry::{Polygon, Vertex};
 /// Cells on each side of an uneven quadrilateral.
 const CELLS: usize = 4;
 /// Points on each side of it.
-const SIDE: usize = CELLS + 1;
+pub(super) const SIDE: usize = CELLS + 1;
 /// The corners of the triangles in an uneven quadrilateral, as numbers of its points.
-const GRID: [[u32; 3]; CELLS * CELLS * 2] = {
+pub(super) const GRID: [[u32; 3]; CELLS * CELLS * 2] = {
     let mut triangles = [[0; 3]; CELLS * CELLS * 2];
     let mut cell = 0;
     while cell < CELLS * CELLS {
@@ -21,7 +21,7 @@ const GRID: [[u32; 3]; CELLS * CELLS * 2] = {
 };
 
 /// A point of a polygon. Everything in it changes evenly between two of them.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub(super) struct Point {
     /// Position in the visible space, with the distance from the viewer last.
     pub place: [f64; 4],
@@ -85,7 +85,10 @@ pub(super) fn triangles(polygon: &Polygon, mut add: impl FnMut(&[Point], &[[u32;
     match polygon.whole() {
         [a, b, c, d] => {
             let corners = [a, b, c, d].map(Point::new);
-            if is_uneven(&corners) {
+            if is_uneven(
+                corners.map(|corner| corner.place),
+                corners.map(|corner| corner.texture),
+            ) {
                 add(grid(&corners).as_flattened(), &GRID);
             } else {
                 add(&corners, &[[0, 1, 2], [0, 2, 3]]);
@@ -103,8 +106,8 @@ fn is_visible(point: &Point) -> bool {
         .all(|part| part.abs() <= point.place[3])
 }
 
-/// Tells whether opposite sides of a quadrilateral are far from equal.
-fn is_uneven([a, b, c, d]: &[Point; 4]) -> bool {
+/// Tells whether opposite sides of a quadrilateral are far from equal, on the screen or in its texture.
+pub(super) fn is_uneven(places: [[f64; 4]; 4], textures: [[f64; 2]; 4]) -> bool {
     /// The largest difference, compared with the diagonals.
     const LIMIT: f64 = 0.02;
 
@@ -118,17 +121,26 @@ fn is_uneven([a, b, c, d]: &[Point; 4]) -> bool {
         excess > diagonals * limit
     }
 
-    exceeds([a, b, c, d].map(|point| point.place), LIMIT)
-        || exceeds([a, b, c, d].map(|point| point.texture), LIMIT)
+    exceeds(places, LIMIT) || exceeds(textures, LIMIT)
 }
 
 /// Returns points all over a quadrilateral, from which [`GRID`] makes small triangles.
-fn grid([a, b, c, d]: &[Point; 4]) -> [[Point; SIDE]; SIDE] {
-    let share = |step: usize| step as f64 / CELLS as f64;
+fn grid(corners: &[Point; 4]) -> [[Point; SIDE]; SIDE] {
     std::array::from_fn(|row| {
-        let [left, right] = [a.toward(d, share(row)), b.toward(c, share(row))];
-        std::array::from_fn(|column| left.toward(&right, share(column)))
+        let [left, right] = grid_row(corners, row);
+        std::array::from_fn(|column| grid_point(&left, &right, column))
     })
+}
+
+/// Returns the ends of a row of points all over a quadrilateral.
+pub(super) fn grid_row([a, b, c, d]: &[Point; 4], row: usize) -> [Point; 2] {
+    let share = row as f64 / CELLS as f64;
+    [a.toward(d, share), b.toward(c, share)]
+}
+
+/// Returns a point of a row between its ends.
+pub(super) fn grid_point(left: &Point, right: &Point, column: usize) -> Point {
+    left.toward(right, column as f64 / CELLS as f64)
 }
 
 /// Returns the parts of a triangle inside the visible space.

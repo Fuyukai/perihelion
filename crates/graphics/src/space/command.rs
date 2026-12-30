@@ -1,5 +1,7 @@
 use std::sync::Arc;
 
+use super::Shell;
+
 /// A matrix of four rows, where 4096 stands for one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Matrix(pub [[i32; 4]; 4]);
@@ -120,6 +122,8 @@ pub enum Command {
     Begin(Primitive),
     /// Ends a group of polygons.
     End,
+    /// Draws a surface of a model. The hardware gets its commands one by one.
+    Shell(Arc<Shell>),
     /// Hands the polygons to the renderer.
     Swap,
     /// Sets the part of the screen to draw on: left, bottom, right, and top.
@@ -127,6 +131,15 @@ pub enum Command {
 }
 
 impl Command {
+    /// Lists commands as the hardware gets them.
+    pub fn spread(commands: &[Self]) -> Vec<Self> {
+        let parts = commands.iter().flat_map(|command| match command {
+            Self::Shell(shell) => shell.commands(),
+            _ => std::slice::from_ref(command),
+        });
+        parts.cloned().collect()
+    }
+
     /// Returns how many words follow the number of a command, or `None` if it is not known.
     pub fn parameter_count(number: u8) -> Option<usize> {
         Some(match number {

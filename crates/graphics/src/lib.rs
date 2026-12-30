@@ -23,5 +23,5 @@ pub use rig::{Camera, Lens};
 pub use sculpture::{Surface, Tint, Vertex};
 pub use space::{
     Backing, Command, Corner, Fog, Geometry, Matrix, MatrixMode, Mesh, Motion, Primitive, Share,
-    SpaceFrame, SpacePixel, SpaceScene, TextureMemory, Veil, Viewpoint, draw,
+    Shell, SpaceFrame, SpacePixel, SpaceScene, TextureMemory, Veil, Viewpoint, draw,
 };
