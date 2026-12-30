@@ -315,10 +315,10 @@ impl Model {
             Command::Attributes(shape.attributes),
             Command::Mode(MatrixMode::PositionAndDirection),
             Command::Mode(MatrixMode::Position),
-            Command::Load(Matrix::from_rows(&frame.position)),
+            Command::Load(Matrix::from_rows(&frame.position).into()),
             Command::Store(index as u8),
         ]);
-        commands.extend(list);
+        commands.extend_from_slice(list);
     }
 
     /// Adds the commands that draw the first shape of a model at each position, facing the camera.
@@ -353,10 +353,10 @@ impl Model {
             commands.extend([
                 Command::Mode(MatrixMode::PositionAndDirection),
                 Command::Mode(MatrixMode::Position),
-                Command::Load(Matrix::from_rows(&frame.position)),
+                Command::Load(Matrix::from_rows(&frame.position).into()),
                 Command::Store(0),
             ]);
-            commands.extend(list);
+            commands.extend_from_slice(list);
         }
     }
 
@@ -392,7 +392,7 @@ impl Model {
         }
 
         if let Some(slot) = self.slots.iter().position(|node| *node == index) {
-            let slot = Command::Store(slot as u8);
+            let slot = slot as u8;
             let mut position = frame.position;
             for value in position[..3].iter_mut().flatten() {
                 *value <<= self.doublings;
@@ -400,13 +400,13 @@ impl Model {
 
             commands.extend([
                 Command::Mode(MatrixMode::PositionAndDirection),
-                Command::Load(Matrix::from_rows(&frame.direction)),
+                Command::Load(Matrix::from_rows(&frame.direction).into()),
             ]);
-            commands.extend(faces_camera.then_some(slot));
+            commands.extend(faces_camera.then_some(Command::Store(slot)));
             commands.extend([
                 Command::Mode(MatrixMode::Position),
-                Command::Load(Matrix::from_rows(&position)),
-                slot,
+                Command::Load(Matrix::from_rows(&position).into()),
+                Command::Store(slot),
             ]);
         }
 
@@ -449,7 +449,7 @@ impl Model {
             let material = finish.map_or(*material, |finish| material.finished(finish));
             if material.is_visible() {
                 commands.extend(material.commands(skin));
-                commands.extend(list);
+                commands.extend_from_slice(list);
             }
         }
 

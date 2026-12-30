@@ -232,14 +232,14 @@ fn prepare_lines(camera: &Camera, [x, y, z]: [i32; 3]) -> [Command; 11] {
     [
         Command::Mode(MatrixMode::PositionAndDirection),
         Command::Mode(MatrixMode::Position),
-        Command::Load(look),
+        Command::Load(look.into()),
         Command::Store(0),
         Command::Texture(0),
         Command::DiffuseAmbient(0xd294),
         Command::Attributes(0x10_00c0),
         Command::Mode(MatrixMode::PositionAndDirection),
         Command::Mode(MatrixMode::Position),
-        Command::Load(look.then(&shift)),
+        Command::Load(look.then(&shift).into()),
         Command::Store(0),
     ]
 }

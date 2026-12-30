@@ -181,7 +181,7 @@ impl Motion {
             let changed = changed.filter(|(at, (from, to))| from != to && !strays.contains(at));
             motion
                 .changes
-                .extend(changed.map(|(at, (_, to))| (start + at, *to)));
+                .extend(changed.map(|(at, (_, to))| (start + at, to.clone())));
         }
 
         motion.follow_settings(last, (before, old), (now, new));
@@ -260,7 +260,7 @@ impl Motion {
             let usual = last.strides.get(&from).copied().unwrap_or_default();
             self.strides.insert(to, stride);
             if !is_leap(stride, usual) {
-                self.changes.push((from, now[to]));
+                self.changes.push((from, now[to].clone()));
             }
         }
     }
@@ -280,7 +280,7 @@ impl Motion {
 
         before.iter().enumerate().map(move |(at, from)| {
             match changes.next_if(|(changed, _)| *changed == at) {
-                Some((_, to)) => Cow::Owned(between(*from, *to, share)),
+                Some((_, to)) => Cow::Owned(between(from, to, share)),
                 None => Cow::Borrowed(from),
             }
         })
@@ -310,7 +310,7 @@ fn spots(commands: &[Command]) -> Table<usize, Spot> {
     for (at, command) in commands.iter().enumerate() {
         match (command, mode) {
             (Command::Mode(new), _) => mode = Some(*new),
-            (Command::Load(matrix), Some(MatrixMode::Projection)) => lens = *matrix,
+            (Command::Load(matrix), Some(MatrixMode::Projection)) => lens = **matrix,
             (Command::Load(matrix), Some(MatrixMode::Position)) => {
                 spots.extend(Spot::new(&lens, matrix.0[3]).map(|spot| (at, spot)));
             }
@@ -380,7 +380,7 @@ fn last_camera(settings: &[Command]) -> Option<Matrix> {
         [
             Command::Mode(MatrixMode::PositionAndDirection),
             Command::Load(matrix),
-        ] => Some(*matrix),
+        ] => Some(**matrix),
         _ => None,
     })
 }
@@ -512,16 +512,16 @@ fn is_leap(stride: f64, usual: f64) -> bool {
 }
 
 /// Returns a command on the way to another one of the same kind.
-fn between(from: Command, to: Command, share: Share) -> Command {
+fn between(from: &Command, to: &Command, share: Share) -> Command {
     match (from, to) {
-        (Command::Load(from), Command::Load(to)) => Command::Load(turn(&from, &to, share)),
+        (Command::Load(from), Command::Load(to)) => Command::Load(turn(from, to, share).into()),
         (Command::Multiply(from), Command::Multiply(to)) => {
-            Command::Multiply(turn(&from, &to, share))
+            Command::Multiply(turn(from, to, share).into())
         }
         (Command::Scale(from), Command::Scale(to)) => {
             Command::Scale(std::array::from_fn(|at| part(from[at], to[at], share)))
         }
-        _ => from,
+        _ => from.clone(),
     }
 }
 
@@ -579,7 +579,7 @@ mod tests {
             [
                 Command::Name(name),
                 Command::Attributes(group << 24),
-                Command::Load(matrix),
+                Command::Load(matrix.into()),
                 Command::Begin(crate::Primitive::Quads),
                 Command::End,
             ]
@@ -602,7 +602,7 @@ mod tests {
         let at = |x: i32| {
             let mut matrix = Matrix::IDENTITY;
             matrix.0[3][0] = x;
-            Command::Load(matrix)
+            Command::Load(matrix.into())
         };
         let scene = |camera: i32, things: &[i32]| {
             let aim = [

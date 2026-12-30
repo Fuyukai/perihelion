@@ -305,8 +305,8 @@ impl Geometry {
             Command::Pop(count) => self.pop(count),
             Command::Store(slot) => self.store(slot),
             Command::Restore(slot) => self.restore(slot),
-            Command::Load(matrix) => self.change(|_| matrix),
-            Command::Multiply(matrix) => self.change(|old| matrix.then(old)),
+            Command::Load(ref matrix) => self.change(|_| **matrix),
+            Command::Multiply(ref matrix) => self.change(|old| matrix.then(old)),
             Command::Scale(scale) => self.scale(scale),
             Command::Colour(colour) => self.paint(components(colour.into())),
             Command::Normal(normal) => match self.lighting {

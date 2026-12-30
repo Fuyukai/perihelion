@@ -239,7 +239,7 @@ pub fn recorded_library(
 /// Prints the first difference between the commands of a pass.
 pub fn compare(index: usize, original: &[Command], ours: &[Command]) {
     let is_real = |command: &&Command| !matches!(command, Command::Name(_));
-    let ours: Vec<_> = ours.iter().filter(is_real).copied().collect();
+    let ours: Vec<_> = ours.iter().filter(is_real).cloned().collect();
     if original == ours {
         return;
     }

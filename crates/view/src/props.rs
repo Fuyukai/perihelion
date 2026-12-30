@@ -164,23 +164,23 @@ fn near_to(speck: u16, point: i32) -> i32 {
 }
 
 /// Returns the commands that make the geometry engine forget what came before.
-pub const fn reset() -> [Command; 16] {
+pub fn reset() -> [Command; 16] {
     [
         Command::Mode(MatrixMode::Texture),
-        Command::Load(Matrix::IDENTITY),
+        Command::Load(Matrix::IDENTITY.into()),
         Command::Mode(MatrixMode::Projection),
         Command::Mode(MatrixMode::PositionAndDirection),
         Command::Pop(0),
-        Command::Load(Matrix::IDENTITY),
+        Command::Load(Matrix::IDENTITY.into()),
         Command::Attributes(0x1f_0080),
         Command::Texture(0),
         Command::TexturePalette(0),
         Command::Mode(MatrixMode::Texture),
-        Command::Load(Matrix::IDENTITY),
+        Command::Load(Matrix::IDENTITY.into()),
         Command::Mode(MatrixMode::Projection),
         Command::Mode(MatrixMode::PositionAndDirection),
         Command::Pop(0),
-        Command::Load(Matrix::IDENTITY),
+        Command::Load(Matrix::IDENTITY.into()),
         Command::Mode(MatrixMode::PositionAndDirection),
     ]
 }
@@ -196,9 +196,9 @@ pub fn aim(camera: &Camera) -> [Command; 4] {
 
     [
         Command::Mode(MatrixMode::PositionAndDirection),
-        Command::Load(look),
+        Command::Load(look.into()),
         Command::Mode(MatrixMode::PositionAndDirection),
-        Command::Load(look),
+        Command::Load(look.into()),
     ]
 }
 
@@ -206,7 +206,7 @@ pub fn aim(camera: &Camera) -> [Command; 4] {
 pub fn look_through(lens: &Lens) -> [Command; 3] {
     [
         Command::Mode(MatrixMode::Projection),
-        Command::Load(lens.matrix()),
+        Command::Load(lens.matrix().into()),
         Command::Store(0),
     ]
 }

@@ -142,7 +142,7 @@ impl Model {
         let mut last = Matrix::IDENTITY;
         for command in commands {
             match command {
-                Command::Load(matrix) => last = matrix,
+                Command::Load(matrix) => last = *matrix,
                 Command::Store(slot) => {
                     let slot = usize::from(slot);
                     matrices.resize(matrices.len().max(slot + 1), UNIT);

@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 /// A matrix of four rows, where 4096 stands for one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Matrix(pub [[i32; 4]; 4]);
@@ -69,7 +71,7 @@ pub enum Primitive {
 /// A command for the geometry engine.
 ///
 /// The game's models use no others.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
     /// Names what is drawn next, so that it can be found again in the next picture. It is not
     /// for the hardware.
@@ -85,9 +87,9 @@ pub enum Command {
     /// Takes the matrices from a slot.
     Restore(u8),
     /// Replaces the matrix.
-    Load(Matrix),
+    Load(Arc<Matrix>),
     /// Applies a matrix before the current one.
-    Multiply(Matrix),
+    Multiply(Arc<Matrix>),
     /// Scales positions, but not directions.
     Scale([i32; 3]),
     /// Sets the colour of the next vertices.
@@ -161,16 +163,16 @@ impl Command {
             0x12 => Self::Pop(((first << 2) as u8 as i8) >> 2),
             0x13 => Self::Store((first & 31) as u8),
             0x14 => Self::Restore((first & 31) as u8),
-            0x15 => Self::Load(Matrix::IDENTITY),
-            0x16 => Self::Load(square(words)),
-            0x17 => Self::Load(Matrix::from_rows(&triples(words))),
-            0x18 => Self::Multiply(square(words)),
-            0x19 | 0x1a => Self::Multiply(Matrix::from_rows(&triples(words))),
+            0x15 => Self::Load(Matrix::IDENTITY.into()),
+            0x16 => Self::Load(square(words).into()),
+            0x17 => Self::Load(Matrix::from_rows(&triples(words)).into()),
+            0x18 => Self::Multiply(square(words).into()),
+            0x19 | 0x1a => Self::Multiply(Matrix::from_rows(&triples(words)).into()),
             0x1b => Self::Scale(triples(words)[0]),
             0x1c => {
                 let mut matrix = Matrix::IDENTITY;
                 matrix.0[3][..3].copy_from_slice(&triples(words)[0]);
-                Self::Multiply(matrix)
+                Self::Multiply(matrix.into())
             }
             0x20 => Self::Colour(low as u16),
             0x21 => Self::Normal(tens(first)),
