@@ -17,5 +17,6 @@ The program is a single file. It only needs libraries that Windows has. Paths of
 ## How it was checked
 
 Under Wine 11 on 2026-12-30, with Vulkan in software: the opening film, the title menu, clicks, the options, a screenshot, the debugger's
-page, and the message about a missing ROM. There was no sound device. It has not run on Windows itself yet, so Direct3D 12, sound, and
-output to a terminal of Windows are untested.
+page, and the message about a missing ROM. There was no sound device.
+
+The user ran the same program on Windows itself by 2026-12-30, and found no problems.
