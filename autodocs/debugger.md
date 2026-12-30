@@ -236,8 +236,11 @@ hand from a new game, so branches that need a later state were rarely reached.
   - What a scene leaves out stays out, and particles still face the scene's camera. Flat pictures stay where they are.
   - The far end of lenses is ignored, or the other side of the sky would be missing. So the preview in SHIPEDIT shows a room that the
     lens hides. Beyond about 409 units the numbers of the hardware end, and polygons are left out.
-  - Battles see ships from 20 to 40 units away through a lens of about 10 degrees. "Wide lens" gives narrow lenses the angle of
-    the sky. The cockpit is less than a unit across, so it needs a low speed.
+  - Lenses of the scenes look odd from anywhere else. Where both screens share one camera, the lens of the lower one is shifted, and
+    shows what is 44 to 67 degrees below the middle of the view in most menus. What is there is stretched. Battles see ships from
+    20 to 40 units away through about 10 degrees, and the sky through 70. "Natural lens" sees everything through 45 degrees, straight
+    ahead, in the proportions of the viewport. Both screens then look the same way, and no longer fit together.
+  - The cockpit is less than a unit across, so it needs a low speed.
 
 On 2026-12-24, four runs with random input from New Game were compared with the replay
 in the history. Every segment ended in the same way, and no variable differed when a

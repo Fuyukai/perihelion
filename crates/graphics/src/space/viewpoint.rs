@@ -12,11 +12,14 @@ pub struct Viewpoint {
     pub yaw: f64,
     /// How far it is turned up, in radians.
     pub pitch: f64,
-    /// Whether narrow lenses are replaced by one that sees as much as a scene's sky does.
-    pub is_wide: bool,
+    /// Whether everything is seen through one lens that keeps proportions, instead of the scene's own.
+    pub is_natural: bool,
 }
 
 impl Viewpoint {
+    /// How high the view through the natural lens is at a distance of two, for an angle of 45 degrees.
+    pub const NATURAL_HEIGHT: f64 = 0.414;
+
     /// Tells whether it is that of the scene's own camera.
     pub fn is_usual(&self) -> bool {
         *self == Self::default()
@@ -36,16 +39,16 @@ impl Viewpoint {
 
     /// Returns the matrix that places vertices and then applies a lens, as seen from here.
     ///
-    /// Lenses without perspective show panels and signs, which stay where they are.
-    pub(super) fn look(&self, position: &Matrix, lens: &Matrix) -> Matrix {
+    /// `aspect` is the width of the picture for a height of one. Lenses without perspective show panels and signs, which stay where they are.
+    pub(super) fn look(&self, position: &Matrix, lens: &Matrix, aspect: f64) -> Matrix {
         if view_height(lens).is_none() {
             return position.then(lens);
         }
 
         let seen = multiply(&numbers(position), &self.rows());
         let mut lens = numbers(lens);
-        if self.is_wide {
-            widen(&mut lens);
+        if self.is_natural {
+            straighten(&mut lens, aspect);
         }
 
         let shown = multiply(&seen, &lens);
@@ -89,16 +92,16 @@ pub(super) fn view_height(lens: &Matrix) -> Option<f64> {
     (distance != 0.0 && scale != 0.0).then(|| (distance / scale).abs())
 }
 
-/// Lets a narrow lens see as much as that of most skies.
-fn widen(lens: &mut [[f64; 4]; 4]) {
-    const USUAL_HEIGHT: f64 = 0.7;
-
-    let height = (lens[2][3] / lens[1][1]).abs();
-    let share = (height / USUAL_HEIGHT).min(1.0);
-    for row in lens {
-        row[0] *= share;
-        row[1] *= share;
+/// Gives a lens the natural angle, and lets it look straight ahead.
+fn straighten(lens: &mut [[f64; 4]; 4], aspect: f64) {
+    for row in lens.iter_mut() {
+        row[0] = 0.0;
+        row[1] = 0.0;
     }
+
+    let height = Viewpoint::NATURAL_HEIGHT / lens[2][3].abs();
+    lens[0][0] = 1.0 / (height * aspect);
+    lens[1][1] = 1.0 / height;
 }
 
 fn numbers(matrix: &Matrix) -> [[f64; 4]; 4] {
@@ -128,7 +131,7 @@ mod tests {
         let mut position = Matrix::IDENTITY;
         position.0[3][..3].copy_from_slice(&place);
 
-        viewpoint.look(&position, &LENS).0[3]
+        viewpoint.look(&position, &LENS, 1.0).0[3]
     }
 
     #[test]
@@ -152,5 +155,20 @@ mod tests {
         };
 
         assert_eq!(seen(&viewpoint, [0, 8192, 0]), [0, 0, -8192, 8192]);
+    }
+
+    #[test]
+    fn natural_lens_looks_straight_ahead() {
+        let mut lens = LENS;
+        lens.0[2][1] = 9000;
+        let viewpoint = Viewpoint {
+            is_natural: true,
+            ..Viewpoint::default()
+        };
+
+        let mut position = Matrix::IDENTITY;
+        position.0[3][2] = -8192;
+        let [x, y, _, distance] = viewpoint.look(&position, &lens, 1.5).0[3];
+        assert_eq!([x, y, distance], [0, 0, 8192]);
     }
 }

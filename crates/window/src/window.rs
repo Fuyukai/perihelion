@@ -417,8 +417,8 @@ impl Window {
         ui.weak(format!("Hold the right mouse button to fly\nSpeed: {speed:.1} units per second"))
             .on_hover_text("Mouse: turns\nW, A, S, D: fly\nE, Q: up, down\nWheel: changes the speed\nShift: flies faster");
         let lens = ui
-            .checkbox(&mut self.flight.is_wide, "Wide lens")
-            .on_hover_text("Battles see ships from afar through a narrow lens. This makes it easier to fly up to them.");
+            .checkbox(&mut self.flight.is_natural, "Natural lens")
+            .on_hover_text("Keeps models in proportion, by looking at everything through one ordinary lens. The two screens no longer fit together then.");
         if lens.changed() {
             self.is_settled = false;
         }

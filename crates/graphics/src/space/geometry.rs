@@ -149,6 +149,12 @@ pub(super) struct Viewport {
 }
 
 impl Viewport {
+    /// Returns its width for a height of one.
+    fn aspect(&self) -> f64 {
+        let [width, height] = self.extents.map(f64::from);
+        width / height
+    }
+
     /// Creates one from its left, lower, right, and upper end. Lines are counted from below.
     fn new(ends: [u8; 4]) -> Self {
         let [left, bottom, right, top] = ends.map(u32::from);
@@ -325,7 +331,10 @@ impl Geometry {
                 self.neighbour = None;
             }
             Command::Swap => self.swap(),
-            Command::Viewport(viewport) => self.viewport = Viewport::new(viewport),
+            Command::Viewport(viewport) => {
+                self.viewport = Viewport::new(viewport);
+                self.whole = None;
+            }
         }
     }
 
@@ -505,8 +514,9 @@ impl Geometry {
     fn add_vertex(&mut self) {
         let corner = self.corner.map(i64::from);
         let [position, projection] = [&self.position, &self.projection];
+        let aspect = self.viewport.aspect();
         let whole = self.whole.get_or_insert_with(|| match &self.viewpoint {
-            Some(viewpoint) => viewpoint.look(position, projection),
+            Some(viewpoint) => viewpoint.look(position, projection, aspect),
             None => position.then(projection),
         });
 

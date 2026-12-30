@@ -43,6 +43,9 @@ Ghidra cannot see through its jump tables. [tools/fold.py](tools/fold.py) can.
   screen describes the first module of the old list for one more pass.
 - The drawing of a module is one of 55 models: five colours of categories times eleven shapes. The plan has three series
   of them, for loose modules, those in place, and the one that is held.
+- The station of the port turns behind the plan all the time, whose background is dark but not opaque. On the lower screen it changes about 40%
+  of the pixels, by 4 of 63 steps at most. It takes about 640 of the 700 triangles there. The original
+  shows it too: on 2026-12-30 it was seen in melonDS at Hydrus, in brightened screenshots.
 
 ## State
 

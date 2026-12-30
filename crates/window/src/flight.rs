@@ -19,8 +19,8 @@ const FIRST_SPEED: f64 = 8.0;
 pub struct Flight {
     /// Whether scenes are seen from these cameras.
     pub is_on: bool,
-    /// Whether narrow lenses are replaced by a wide one.
-    pub is_wide: bool,
+    /// Whether everything is seen through one lens that keeps proportions.
+    pub is_natural: bool,
     viewpoints: [Viewpoint; 2],
     /// The screen whose camera is being flown.
     held: Option<usize>,
@@ -33,7 +33,7 @@ impl Flight {
     pub fn new() -> Self {
         Self {
             is_on: false,
-            is_wide: false,
+            is_natural: false,
             viewpoints: [Viewpoint::default(); 2],
             held: None,
             speed: FIRST_SPEED,
@@ -64,7 +64,7 @@ impl Flight {
     pub fn viewpoints(&self) -> [Option<Viewpoint>; 2] {
         self.viewpoints.map(|viewpoint| {
             let viewpoint = Viewpoint {
-                is_wide: self.is_wide,
+                is_natural: self.is_natural,
                 ..viewpoint
             };
             (self.is_on && !viewpoint.is_usual()).then_some(viewpoint)
@@ -85,7 +85,6 @@ impl Flight {
     pub fn go_on(&mut self, input: &InputState, view: &GameView) -> bool {
         /// Radians for each point that the pointer moves, for a height of the view of one.
         const TURN: f64 = 0.006;
-        const WIDE: f64 = 0.7;
         const FASTER: f64 = 4.0;
         const UNIT: f64 = 4096.0;
 
@@ -96,8 +95,8 @@ impl Flight {
             return false;
         };
 
-        let height = view.narrowest_view(layer).filter(|_| !self.is_wide);
-        let turn = TURN * height.unwrap_or(WIDE);
+        let height = view.narrowest_view(layer).filter(|_| !self.is_natural);
+        let turn = TURN * height.unwrap_or(Viewpoint::NATURAL_HEIGHT);
         let viewpoint = &mut self.viewpoints[layer];
         let drag = input.pointer.delta();
         viewpoint.yaw += f64::from(drag.x) * turn;
