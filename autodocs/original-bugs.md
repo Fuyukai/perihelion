@@ -449,12 +449,23 @@ upper half of the name does nothing. The touch areas in `ASCR000.hit` appear
 to sit a few pixels too low. The port’s **Large touch areas** option makes
 the whole row respond.
 
-### The melee camera is stuck looking up
+### The melee camera only turns sideways
 
-**Recorded.** Left and Right turn the camera by up to about five degrees
-either way. Up and Down have no effect. The vertical limits are both +1,000
-angle units. A missing minus sign on the lower limit pins the camera to the
-top of its range.
+**Recorded.** Left and Right turn the camera by up to about five degrees either way. Up and Down have no effect. The
+program (`0x020ed180`) still changes the angle for them, by 100 units for each step. But the limits right after that are
+both +1,000, so it always ends up there.
+
+It looks like a forgotten minus sign, since the limits for the sides are −1,000 and +1,000. But it is **probably on
+purpose**. The model of the room ends too early for other angles. We tried it in the port with the minus sign, and
+counted the black rows at the edges of the screen, which has 192:
+
+| Angle | At the top | At the bottom |
+|---:|---:|---:|
+| 1,000, as in the game | 6 | 0 |
+| 0 | 17 | 0 |
+| −1,000 | 29 | 35 |
+
+So the port leaves the camera as it is.
 
 ### The weapons editor leaves a letter behind
 
@@ -606,9 +617,12 @@ one unit in a full turn of 65,536. Backward turns are accurate.
 ### Simultaneous events and missing particles
 
 **Read.** When several cutscene events share a time, only the first fires.
-A separate problem can cut an effect short. Some effects refer to a shape
-that doesn’t exist. The search for a free particle slot fails and the rest
-of the effect disappears with it.
+A separate problem can cut an effect short. If an effect refers to a shape
+that doesn’t exist, the search for a free particle slot fails and the rest
+of the effect disappears with it. Only two effects do that, both in
+`EFF001.xef`, and there is no rest to lose. In effect 103, the bad shape comes
+last, after four good ones. Effect 197 has two bad shapes and nothing else,
+so it never shows anything.
 
 ### A single gate selection can request five sounds
 
