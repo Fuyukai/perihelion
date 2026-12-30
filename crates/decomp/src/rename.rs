@@ -97,19 +97,70 @@ pub fn set_boolean(sources: &mut Sources, name: &str, is_boolean: bool) -> Resul
     Ok(())
 }
 
-/// Writes every script with the names that the variables and the segments have now.
+/// Writes every script with the names that the variables and the segments have now, and computations
+/// that go over several lines as one.
 pub fn tidy(sources: &mut Sources) -> Result<(), DecompError> {
     let definitions = read_variables(sources)?;
     let mut changed = sources.clone();
     respell(&mut changed, &definitions, None)?;
 
+    let notation = Notation::new(&definitions);
     for (path, text) in &mut changed {
         if path.starts_with(SCRIPTS) {
-            *text = with_labels(text);
+            *text = joined(&with_labels(text), &notation);
         }
     }
     *sources = changed;
     Ok(())
+}
+
+/// Joins lines that compute one value step by step.
+///
+/// Lines stay apart if a comment stands between them, or if more than one has a comment.
+fn joined(text: &str, notation: &Notation) -> String {
+    let mut changed: Vec<String> = Vec::new();
+    // The commands of the last line, if another one can join it.
+    let mut open: Vec<Vec<u8>> = Vec::new();
+
+    for line in text.lines() {
+        let content = without_comment(line);
+        let (command, end) = match content.strip_suffix(';') {
+            Some(command) => (command.trim_end(), " ;"),
+            None => (content, ""),
+        };
+        let is_stored = matches!(
+            tokens(command)[..],
+            [_, "=" | "+=" | "-=" | "*=" | "/=" | "%=", ..]
+        );
+        let is_shown = content.starts_with(['>', '*']);
+        let codes = (is_stored && !is_shown).then(|| notation.read_commands(command).ok());
+        let Some(codes) = codes.flatten() else {
+            changed.push(line.to_owned());
+            open.clear();
+            continue;
+        };
+
+        let all = [open.as_slice(), &codes].concat();
+        let last = changed.last().map_or("", String::as_str);
+        let comments = [last, line].map(after_content);
+        let together = (!open.is_empty() && comments.contains(&""))
+            .then(|| notation.joined(&all))
+            .flatten();
+        if let Some(together) = together {
+            let start = &line[..line.len() - line.trim_start().len()];
+            let together = format!("{start}{together}{end}{}", comments.concat());
+            changed.pop();
+            changed.push(together);
+            open = all;
+        } else {
+            changed.push(line.to_owned());
+            open = codes;
+        }
+        if !end.is_empty() {
+            open.clear();
+        }
+    }
+    changed.join("\n") + "\n"
 }
 
 /// Reads all scripts with some names, and writes them with those in the file of the variables.
@@ -220,8 +271,10 @@ impl Speller {
             return Ok(content.to_owned());
         }
 
-        let code = self.old.read_command(command)?;
-        Ok(format!("{}{end}", self.new.command(&code)))
+        let codes = self.old.read_commands(command)?;
+        let command = self.new.commands(&codes);
+        let command = command.ok_or("this computation cannot be written")?;
+        Ok(format!("{command}{end}"))
     }
 
     fn conditions(&self, test: &str) -> Result<String, String> {
@@ -453,6 +506,37 @@ if Quest == Accepted && SF_AB == 1 { // comment
         change_sources(&mut sources, |sources| set_boolean(sources, "SF_A", false)).unwrap();
         assert!(sources[VARIABLES].starts_with("0 number SF_A = 0\n1 constant"));
         assert_eq!(sources["scripts/a.txt"], before["scripts/a.txt"]);
+    }
+
+    #[test]
+    fn computations_are_joined_around_comments() {
+        let mut sources = sources();
+        let script = "script 0 \"a\"
++0:
+SF_A = SF_AB + 1 // One
+SF_A /= 5
+SF_A *= 2 ;
+SF_A += 1
+// Two
+SF_A *= 2 // Three
+SF_A += 1 // Four
+return
+";
+        sources.insert("scripts/a.txt".to_owned(), script.to_owned());
+        change_sources(&mut sources, tidy).unwrap();
+        let expected = "script 0 \"a\"
++0:
+SF_A = ((SF_AB + 1) / 5) * 2 ; // One
+SF_A += 1
+// Two
+SF_A *= 2 // Three
+SF_A += 1 // Four
+return
+";
+        assert_eq!(sources["scripts/a.txt"], expected);
+
+        rename(&mut sources, "SF_AB", "Count").unwrap();
+        assert!(sources["scripts/a.txt"].contains("\nSF_A = ((Count + 1) / 5) * 2 ; // One\n"));
     }
 
     #[test]

@@ -127,7 +127,8 @@ struct Writer<'script> {
 struct Line {
     text: String,
     note: Option<String>,
-    is_command: bool,
+    /// The commands that it stands for, as long as more can follow in the same line.
+    codes: Vec<Vec<u8>>,
 }
 
 /// A part of a segment's text.
@@ -387,19 +388,24 @@ impl<'script> Writer<'script> {
                 continue;
             }
 
+            let last = lines.last_mut().filter(|line| !line.codes.is_empty());
             if code != b"z" {
-                lines.push(self.command(code));
+                let line = self.command(code);
+                match last.and_then(|last| Some((last.joined(&line, self.notation)?, last))) {
+                    Some((joined, last)) => *last = joined,
+                    None => lines.push(line),
+                }
                 continue;
             }
-            match lines.last_mut().filter(|line| line.is_command) {
+            match last {
                 Some(line) => {
                     line.text.push_str(" ;");
-                    line.is_command = false;
+                    line.codes.clear();
                 }
                 None => lines.push(Line {
                     text: ";".to_owned(),
                     note: None,
-                    is_command: false,
+                    codes: Vec::new(),
                 }),
             }
         }
@@ -428,7 +434,7 @@ impl<'script> Writer<'script> {
         Line {
             text: text.unwrap_or_else(|| self.notation.command(code)),
             note,
-            is_command: true,
+            codes: vec![code.to_vec()],
         }
     }
 
@@ -461,8 +467,21 @@ impl Line {
                 _ => format!("{start}{text}{end}"),
             },
             note: None,
-            is_command: false,
+            codes: Vec::new(),
         }
+    }
+
+    /// Puts the next line into this one, if both compute the same value and at most one has a note.
+    fn joined(&self, next: &Self, notation: &Notation) -> Option<Self> {
+        if self.note.is_some() && next.note.is_some() {
+            return None;
+        }
+        let codes = [self.codes.as_slice(), &next.codes].concat();
+        Some(Self {
+            text: notation.joined(&codes)?,
+            note: self.note.clone().or_else(|| next.note.clone()),
+            codes,
+        })
     }
 }
 

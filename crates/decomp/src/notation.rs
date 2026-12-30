@@ -115,7 +115,8 @@ const INLINE: &[(&str, &str)] = &[
     ("e,58,$0", "name of $0"),
 ];
 
-const OPERATORS: [BinaryOp; 6] = [
+/// The operators that commands can have.
+pub const OPERATORS: [BinaryOp; 6] = [
     BinaryOp::Add,
     BinaryOp::Subtract,
     BinaryOp::Multiply,
@@ -308,7 +309,8 @@ impl Notation {
         Some(format!("event {event}: {}", values?.join(", ")))
     }
 
-    fn argument(&self, argument: &str, owner: Option<Operand>) -> Option<String> {
+    /// Writes a variable or a value as it stands in a command.
+    pub fn argument(&self, argument: &str, owner: Option<Operand>) -> Option<String> {
         self.name(Operand::from(plain(argument)?), owner)
     }
 
@@ -377,7 +379,7 @@ impl Notation {
     }
 
     /// Reads a variable or a value, which can have a name if it is one of another variable.
-    fn operand(&self, word: &str, owner: Option<&str>) -> Result<Operand, String> {
+    pub fn operand(&self, word: &str, owner: Option<&str>) -> Result<Operand, String> {
         if let Some(value) = number(word) {
             return Ok(Operand::Literal(value.into()));
         }
@@ -524,7 +526,7 @@ fn is_join(word: &str) -> bool {
 }
 
 /// Reads a number that is written in the shortest way.
-fn plain(text: &str) -> Option<i32> {
+pub fn plain(text: &str) -> Option<i32> {
     let value: i32 = text.parse().ok()?;
     (value.to_string() == text).then_some(value)
 }

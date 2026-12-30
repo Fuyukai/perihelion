@@ -209,7 +209,7 @@ function readScripts() {
       for (const name of new Set(namesIn(content))) byName.get(name)?.uses.push([+id, at + 1]);
       if (isShown(content)) return;
       /* Cells belong to their column: Ship[2][BLUEPRINT] = Owned. In Post[CAPTAIN] = 1, the 1 is nobody's value. */
-      for (const [, column, name, sign, worth] of spelledOut(content).matchAll(/(?:\]\[([A-Z]\w*)\]|(?<![\w[])([A-Z]\w*)) (=|==|!=|<=|>=|<|>) (-?\w+)/g)) {
+      for (const [, column, name, sign, worth] of spelledOut(content).matchAll(/(?:\]\[([A-Z]\w*)\]|(?<![\w[])([A-Z]\w*)) (=|==|!=|<=|>=|<|>) (-?\w+)(?!\w| (?:[-+*\/%]|percent) )/g)) {
         const owner = byName.get(column ?? name);
         if (!owner) continue;
         const number = /^\d+$/.test(worth) ? +worth : [...owner.values].find(([, known]) => known === worth)?.[0];

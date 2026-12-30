@@ -202,6 +202,9 @@ to different places. `HIGHLIGHTING_PLACE` in a page is where it goes.
 | `{colour 2}`, `{A}` | Codes and values inside of text |
 | `;` | The end of a part that the game loads on its own |
 | `event 7: …`, `code "…"` | Commands without a notation of their own. The scripts have no such event, and four such codes: `c,8` twice, which does nothing, and colour 2 twice, with a stray note of the developers behind it |
+| `A = (B + 1) / 5` | Several commands in a row that compute one variable. The variable holds every result on the way, so only one side of an operator can be a computation, and `A` itself can only stand where it is computed first |
+| `A = (B / 10) * 10`, `A = (B - C) + 1` | Every step rounds down, and sums and differences stay between 0 and 32767. Brackets show where that can matter, also where usual rules would not need them |
+| `A = (B) * C` | `A = B` and `A *= C` in the script file. `A = B * C` is one command there, with the same result |
 | `no-op A, B, 0, 0` | Event 37. All three interpreters of the original skip it without reading its values. It looks like a leftover to watch variables. The game can [print them](debugger.md) |
 | `Post[n]` | Who holds a post on the flagship |
 | `OwnShip[n]` | The type of the ship in one of the player's ten places. Writing 0 removes it, and writing a type puts a new one there |
@@ -212,7 +215,9 @@ to different places. `HIGHLIGHTING_PLACE` in a page is where it goes.
 | `…, unused 1`, `…, selector 0` | A value that the original does not read; an unusual way to write the same |
 
 The editor explains commands when the pointer rests on them. `tidy .` replaces earlier spellings, such as `event 37:` and
-`write native`, which are still understood (`EARLIER` in `notation.rs`).
+`write native`, which are still understood (`EARLIER` in `notation.rs`). It also joins computations that go over several lines,
+unless a comment stands between them or more than one has a comment. A plain number at the start keeps its own line.
+`arithmetic.rs` writes and reads them.
 
 A segment goes on at what stands after it, so moving a segment changes where others lead.
 

@@ -364,11 +364,13 @@ impl<'source> Reader<'source> {
         };
 
         if !line.is_empty() {
-            let code = match speaker(line) {
-                Some(code) => code.into_bytes(),
-                None => self.notation.read_command(line)?,
+            let codes = match speaker(line) {
+                Some(code) => vec![code.into_bytes()],
+                None => self.notation.read_commands(line)?,
             };
-            add_code(text, &code);
+            for code in codes {
+                add_code(text, &code);
+            }
         }
         if ends_chunk {
             add_code(text, b"z");

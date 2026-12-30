@@ -4,6 +4,7 @@
 //! script file again.
 
 mod annotate;
+mod arithmetic;
 mod comments;
 mod error;
 mod file;
