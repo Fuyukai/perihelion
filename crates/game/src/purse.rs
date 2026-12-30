@@ -22,7 +22,7 @@ pub(crate) fn left(world: &World, script: &ScriptState) -> i32 {
 }
 
 /// Changes how much money the player has.
-pub fn set_credits(script: &mut ScriptState, credits: i32) {
+pub(crate) fn set_credits(script: &mut ScriptState, credits: i32) {
     script.set(HIGH, credits / UNIT);
     script.set(LOW, credits % UNIT);
 }

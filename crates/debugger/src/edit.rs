@@ -1,6 +1,6 @@
 use std::ops::RangeInclusive;
 
-use perihelion_game::{CREDIT_LIMIT, Game, credits, set_credits};
+use perihelion_game::{CREDIT_LIMIT, Game, credits};
 use perihelion_script::{Table, VariableKind};
 use serde::{Deserialize, Serialize};
 
@@ -94,7 +94,7 @@ impl Target {
                     *holder = value;
                 }
             }
-            Self::Credits => set_credits(&mut game.script, value),
+            Self::Credits => game.set_credits(value),
         }
     }
 }

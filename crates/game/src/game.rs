@@ -22,6 +22,7 @@ use crate::{
     library::{self, LibraryWish},
     map::Parting,
     port::{self, Wish},
+    purse,
     save_screen::SaveWish,
     ship_menu::DockWish,
     sounds::{Reply, recording},
@@ -619,6 +620,18 @@ impl Game {
     pub fn is_typing(&self) -> bool {
         self.ship_menu()
             .is_some_and(|menu| menu.page == DockPage::Naming)
+    }
+
+    /// Changes how much money the player has, also if they are in the middle of buying something.
+    pub fn set_credits(&mut self, credits: i32) {
+        purse::set_credits(&mut self.script, credits);
+
+        match &mut self.state {
+            SceneState::Port(port) => port.credits = credits,
+            SceneState::ShipMenu(menu) => menu.credits = credits,
+            SceneState::Blueprints(shop) => shop.credits = credits,
+            _ => {}
+        }
     }
 
     /// Returns the state of the screen for arranging the fleet, while in it.

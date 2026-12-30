@@ -9,6 +9,7 @@ mod layout;
 mod mixer;
 #[cfg(not(target_family = "wasm"))]
 mod output;
+mod password;
 mod settings;
 mod start;
 mod window;

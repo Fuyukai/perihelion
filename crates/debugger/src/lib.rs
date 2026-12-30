@@ -4,6 +4,7 @@
 //! with a [`view::View`] of the moment being looked at.
 
 mod answer;
+mod cheat;
 mod consequence;
 mod edit;
 mod editor;
@@ -18,6 +19,7 @@ mod tree;
 pub mod view;
 
 pub use answer::{Answer, Outcome};
+pub use cheat::{Cheats, Gift};
 pub use edit::{Edit, Target};
 pub use editor::Editor;
 pub use gallery::{Album, Exhibit, Gallery, Sheet};

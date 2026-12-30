@@ -41,6 +41,7 @@
 | [smoothness.md](smoothness.md) | How pictures are drawn between the steps of the original, at any refresh rate |
 | [scenes.md](scenes.md) | Which scenes run, how they start their scripts, and what is missing |
 | [debugger.md](debugger.md) | How the game is played in the window, how the debugger keeps history, and what it shows of the state and of the models and pictures in the ROM |
+| [cheats.md](cheats.md) | The hidden cheats, what they change, and how they were checked |
 | [browser.md](browser.md) | How the game runs in a browser, next to the debugger |
 | [save-states.md](save-states.md) | Reading melonDS save states as reference data |
 | [memory.md](memory.md) | How the original fills its memory, how much is free in each scene, and what the largest blocks hold |

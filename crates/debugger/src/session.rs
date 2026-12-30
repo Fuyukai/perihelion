@@ -6,12 +6,12 @@ use std::{
 };
 
 use perihelion_game::{Card, Choice, Game, GameData, Input, Pending, PlayTime, TextSpeed};
-use perihelion_script::{Annotations, DebugPrint, Index, Operand, Phrasing, ScriptFault};
+use perihelion_script::{Annotations, DebugPrint, Index, Operand, Phrasing, Scene, ScriptFault};
 use perihelion_sound::Request as SoundRequest;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    History,
+    Cheats, Gift, History,
     edit::{Target, edits},
     gallery::Casts,
     source::Approach,
@@ -152,6 +152,10 @@ pub struct Session {
     pub forgets: bool,
     /// Whether to print what scripts wanted to print for the developers, once it happens.
     pub prints_debug: bool,
+    /// How the player cheats.
+    pub cheats: Cheats,
+    /// What the player gets as soon as the game goes on.
+    gifts: Vec<Gift>,
     pub(crate) playback: Playback,
     pub(crate) revision: u64,
     pub(crate) shown: Game,
@@ -187,6 +191,8 @@ impl Session {
             widens_touch: false,
             forgets: false,
             prints_debug: false,
+            cheats: Cheats::default(),
+            gifts: Vec::new(),
             playback: Playback::Unavailable,
             revision: 0,
             shown,
@@ -254,6 +260,25 @@ impl Session {
         self.history.show_more_slots(has_more_slots);
     }
 
+    /// Tells whether there is a player who can get something.
+    pub fn takes_gifts(&self) -> bool {
+        !matches!(
+            self.shown.scene(),
+            Scene::Logo
+                | Scene::Logo2
+                | Scene::Movie
+                | Scene::Title
+                | Scene::TitleMenu
+                | Scene::Save
+                | Scene::Library
+        )
+    }
+
+    /// Gives the player something, as soon as the game goes on.
+    pub fn give(&mut self, gift: Gift) {
+        self.gifts.push(gift);
+    }
+
     /// Returns whether the game goes on by itself.
     pub const fn playback(&self) -> Playback {
         self.playback
@@ -296,6 +321,7 @@ impl Session {
             return &[];
         }
 
+        self.cheat();
         let page = self
             .shown
             .dialogue()
@@ -354,6 +380,25 @@ impl Session {
         }
 
         self.shown.drawn(lower)
+    }
+
+    /// Changes the game as the player cheats. It goes on where it is.
+    fn cheat(&mut self) {
+        let mut edits = self.cheats.changes(&self.data, &self.shown);
+        for gift in mem::take(&mut self.gifts) {
+            edits.extend(gift.changes(&self.data, &self.shown));
+        }
+        if edits.is_empty() {
+            return;
+        }
+
+        for edit in &edits {
+            edit.apply(&mut self.shown);
+        }
+        let played = self.played();
+        self.history
+            .change(&self.data, self.position, edits, played);
+        self.revision += 1;
     }
 
     /// Lets the music fit the game that is shown from now on.

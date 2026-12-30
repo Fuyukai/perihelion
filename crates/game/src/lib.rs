@@ -108,7 +108,7 @@ pub use module_editor::{
 pub use movie::{Movie, Reel};
 pub use naming::{Cursor, Naming};
 pub use port::{Entry, Header, Mode, Motion, Offer, Outlook, Panel, Port, Site, Vista};
-pub use purse::{CREDIT_LIMIT, credits, set_credits};
+pub use purse::{CREDIT_LIMIT, credits};
 pub use ranking::{RankedFleet, Ranking, RankingButtons};
 pub use results::{Headline, Promotion, Results, Tally};
 pub use save_screen::{Errand, Message, Notice, Phase, SaveScreen, file_number};

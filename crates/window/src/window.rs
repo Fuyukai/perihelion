@@ -14,10 +14,11 @@ use eframe::{
         containers::menu::{MenuButton, MenuConfig},
     },
 };
-use perihelion_debugger::{Playback, Request, Session, view::Options};
+use perihelion_debugger::{Cheats, Gift, Playback, Request, Session, view::Options};
 use perihelion_game::{Buttons, GameData, Input, TextSpeed, Typed};
 use perihelion_graphics::Share;
 use perihelion_script::Scene;
+use perihelion_sound::Request as SoundRequest;
 use perihelion_view::GameView;
 
 use crate::{
@@ -26,6 +27,7 @@ use crate::{
     display::Display,
     flight::Flight,
     layout::{SCREEN, arrange, fit_window},
+    password::Password,
 };
 
 /// Frames that the DS shows in a second.
@@ -81,6 +83,9 @@ pub struct Window {
     display: Display,
     camera: Camera,
     flight: Flight,
+    password: Password,
+    /// Whether the player has found the cheats.
+    has_cheats: bool,
     /// The scene that the flown cameras are in.
     scene: Scene,
     /// Times at which the last steps of the screens were due.
@@ -129,6 +134,7 @@ impl eframe::App for Window {
             self.typed.clear();
         }
 
+        let mut has_password = false;
         let (now, is_touching) = context.input(|input| {
             self.input.held = Buttons::default();
             if self.flight.go_on(input, &self.view) {
@@ -137,6 +143,8 @@ impl eframe::App for Window {
             }
             if is_typing {
                 self.typed.extend(typed(input));
+            } else {
+                has_password = self.password.go_on(input);
             }
             // The letters of a name are not buttons.
             for (key, button) in KEYS.into_iter().filter(|_| !is_typing) {
@@ -149,6 +157,10 @@ impl eframe::App for Window {
             }
             (input.time, input.pointer.primary_down())
         });
+
+        if has_password {
+            self.toggle_cheats();
+        }
 
         for _ in 0..MOST_FRAMES {
             if self.due > now {
@@ -265,6 +277,8 @@ impl Window {
             display,
             camera: Camera::new(),
             flight: Flight::new(),
+            password: Password::default(),
+            has_cheats: false,
             scene,
             stepped: [0.0; 2],
             is_settled: true,
@@ -365,9 +379,14 @@ impl Window {
 
             let config = MenuConfig::new().close_behavior(PopupCloseBehavior::CloseOnClickOutside);
             MenuButton::new("Options")
-                .config(config)
+                .config(config.clone())
                 .ui(ui, |ui| self.settings_menu(ui));
             apply(&self.settings, &mut lock(&self.session));
+            if self.has_cheats {
+                MenuButton::new("Cheats")
+                    .config(config)
+                    .ui(ui, |ui| self.cheats_menu(ui));
+            }
 
             let photo = ui.add_enabled(draws, Button::new("Screenshot"));
             if photo
@@ -399,6 +418,92 @@ impl Window {
                 ui.colored_label(Color32::RED, problem);
             }
         });
+    }
+
+    /// Shows the cheats, or hides them and ends those that are on.
+    fn toggle_cheats(&mut self) {
+        /// A loud confirmation.
+        const ANSWER: SoundRequest = SoundRequest::Effect {
+            number: 18,
+            volume: 127,
+        };
+
+        self.has_cheats = !self.has_cheats;
+        let mut session = lock(&self.session);
+        if !self.has_cheats {
+            session.cheats = Cheats::default();
+        }
+        if let Ok(audio) = &mut self.audio {
+            audio.follow(vec![ANSWER], session.playback() == Playback::Running);
+        }
+    }
+
+    /// Lets the player cheat.
+    fn cheats_menu(&self, ui: &mut Ui) {
+        const GIFTS: [(Gift, &str, &str); 4] = [
+            (Gift::Credits, "Most money", "Gives you 99,999,999 G."),
+            (Gift::Fame, "Most fame", "Gives you 32,767 fame."),
+            (
+                Gift::DesignPoints,
+                "Design points",
+                "Gives you 30,000 points, for improving your flagship at the next space port.",
+            ),
+            (
+                Gift::Blueprints,
+                "All blueprints",
+                "Gives you every ship, module, weapon, and fighter that has a price.",
+            ),
+        ];
+
+        let mut session = lock(&self.session);
+        let cheats = &mut session.cheats;
+        for (is_on, name, about) in [
+            (
+                &mut cheats.spares_fleet,
+                "Invincible fleet",
+                "Keeps your ships and crews unharmed. Battles that the story wants you to lose may not end.",
+            ),
+            (
+                &mut cheats.sinks_targets,
+                "One hit sinks",
+                "Every shot of your ships that hits its target destroys it.",
+            ),
+            (
+                &mut cheats.fills_gauge,
+                "Full command gauge",
+                "Keeps your command gauge full in battle.",
+            ),
+            (
+                &mut cheats.rests_crew,
+                "No fatigue",
+                "Your crews never get tired.",
+            ),
+            (
+                &mut cheats.trains_crew,
+                "Fast training",
+                "Everybody with a post gains many levels in every battle.",
+            ),
+            (
+                &mut cheats.avoids_enemies,
+                "No random battles",
+                "Only the story leads to battles on a voyage.",
+            ),
+        ] {
+            ui.checkbox(is_on, name).on_hover_text(about);
+        }
+
+        ui.separator();
+        let takes_gifts = session.takes_gifts();
+        for (gift, name, about) in GIFTS {
+            let button = ui.add_enabled(takes_gifts, Button::new(name));
+            if button
+                .on_hover_text(about)
+                .on_disabled_hover_text("Only works in the middle of a game.")
+                .clicked()
+            {
+                session.give(gift);
+            }
+        }
     }
 
     /// Lets the player see scenes from anywhere.
