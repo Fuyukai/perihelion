@@ -89,11 +89,17 @@ fn beside(path: &Path, ending: &str) -> PathBuf {
 
 /// Returns where saves go unless the player says otherwise.
 pub fn default_path() -> Option<PathBuf> {
+    const USUAL: &str = if cfg!(target_os = "macos") {
+        "Library/Application Support"
+    } else {
+        ".local/share"
+    };
+
     let data = env::var_os("XDG_DATA_HOME")
         .or_else(|| env::var_os("LOCALAPPDATA"))
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
-        .or_else(|| Some(env::home_dir()?.join(".local/share")))?;
+        .or_else(|| Some(env::home_dir()?.join(USUAL)))?;
 
     Some(data.join("perihelion").join("perihelion.sav"))
 }

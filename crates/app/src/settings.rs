@@ -65,11 +65,17 @@ fn read(path: &Path) -> io::Result<Settings> {
 
 /// Returns where the settings of the current user are.
 fn default_path() -> Option<PathBuf> {
+    const USUAL: &str = if cfg!(target_os = "macos") {
+        "Library/Application Support"
+    } else {
+        ".config"
+    };
+
     let configuration = env::var_os("XDG_CONFIG_HOME")
         .or_else(|| env::var_os("APPDATA"))
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
-        .or_else(|| Some(env::home_dir()?.join(".config")))?;
+        .or_else(|| Some(env::home_dir()?.join(USUAL)))?;
 
     Some(configuration.join("perihelion").join("settings.json"))
 }

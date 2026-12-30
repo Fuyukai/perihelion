@@ -57,7 +57,8 @@ and 13 of `MS_DISP_PARAM` are not 0 at the place.
 ## Our file
 
 `--save FILE` or `PERIHELION_SAVE` names it. Otherwise it is `perihelion/perihelion.sav` in
-`$XDG_DATA_HOME`, or in `~/.local/share`. The window writes it whenever the card changes, to a
+`$XDG_DATA_HOME`, or in `~/.local/share` (`%LOCALAPPDATA%` on Windows, `~/Library/Application Support` on macOS,
+where the options are too; `cargo check --target aarch64-apple-darwin` passes, but nobody has run it there). The window writes it whenever the card changes, to a
 new file that then replaces the old one. With `--headless` nothing is written.
 
 Each moment in the debugger's history has the card as it was then. The file has the latest
