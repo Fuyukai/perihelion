@@ -40,6 +40,12 @@ impl<'memory> Texture<'memory> {
         })
     }
 
+    /// Tells whether no point of it lets anything through.
+    pub const fn is_solid(&self) -> bool {
+        let is_clear = self.word >> 29 & 1 != 0;
+        !is_clear && matches!(self.word >> 26 & 7, 2..=4)
+    }
+
     /// Returns the colour and the alpha at a point, given in sixteenths.
     pub fn texel(&self, point: [i32; 2]) -> (u16, u8) {
         let [x, y] = [0, 1].map(|axis| self.wrap(axis, point[axis] >> 4));

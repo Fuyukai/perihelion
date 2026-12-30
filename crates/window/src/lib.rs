@@ -6,6 +6,7 @@ mod display;
 mod flight;
 mod keeper;
 mod layout;
+mod meter;
 mod mixer;
 mod notice;
 #[cfg(not(target_family = "wasm"))]

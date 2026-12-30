@@ -1,4 +1,5 @@
 use std::{
+    borrow::Cow,
     collections::HashMap,
     hash::{BuildHasherDefault, Hash, Hasher},
     mem::discriminant,
@@ -270,13 +271,17 @@ impl Motion {
     }
 
     /// Returns the earlier list with everything on its way to the later one.
-    pub(super) fn at(&self, share: Share, before: &[Command]) -> impl Iterator<Item = Command> {
+    pub(super) fn at<'scene>(
+        &'scene self,
+        share: Share,
+        before: &'scene [Command],
+    ) -> impl Iterator<Item = Cow<'scene, Command>> {
         let mut changes = self.changes.iter().peekable();
 
         before.iter().enumerate().map(move |(at, from)| {
             match changes.next_if(|(changed, _)| *changed == at) {
-                Some((_, to)) => between(*from, *to, share),
-                None => *from,
+                Some((_, to)) => Cow::Owned(between(*from, *to, share)),
+                None => Cow::Borrowed(from),
             }
         })
     }
@@ -585,7 +590,11 @@ mod tests {
         let [old, new] = [&before, &now].map(|commands| Things::new(commands));
         let motion = Motion::new(&Motion::default(), (&before, &old), (&now, &new));
         assert!(!motion.is_cut);
-        assert!(motion.at(2048, &before).eq(before.iter().copied()));
+        assert!(
+            motion
+                .at(2048, &before)
+                .eq(before.iter().map(Cow::Borrowed))
+        );
     }
 
     #[test]

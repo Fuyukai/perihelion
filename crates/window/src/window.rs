@@ -27,6 +27,7 @@ use crate::{
     display::Display,
     flight::Flight,
     layout::{SCREEN, arrange, fit_window},
+    meter::Meter,
     notice::Notice,
     password::Password,
     shelf::{QUICK, Shelf, Wish},
@@ -94,6 +95,7 @@ pub struct Window {
     view: Box<GameView>,
     display: Display,
     camera: Camera,
+    meter: Meter,
     shelf: Shelf,
     /// What the player wants to do with a save state, before the next frame.
     wish: Option<Wish>,
@@ -139,7 +141,10 @@ pub struct Window {
 }
 
 impl eframe::App for Window {
-    fn logic(&mut self, context: &egui::Context, _: &mut eframe::Frame) {
+    fn logic(&mut self, context: &egui::Context, frame: &mut eframe::Frame) {
+        let work = frame.info().cpu_usage.unwrap_or_default();
+        self.meter.count(context.input(|input| input.time), work);
+
         let (is_typing, scene) = {
             let session = lock(&self.session);
             (session.shown().is_typing(), session.shown().scene())
@@ -313,6 +318,7 @@ impl Window {
             view,
             display,
             camera: Camera::new(),
+            meter: Meter::default(),
             shelf: Shelf::new(states),
             wish: None,
             notice: Notice::default(),
@@ -480,6 +486,9 @@ impl Window {
             MenuButton::new("Keys")
                 .config(config)
                 .ui(ui, |ui| ui.label(KEY_HELP));
+            if self.settings.shows_rate {
+                ui.label(self.meter.text());
+            }
             for problem in [&self.card_problem, &self.settings_problem]
                 .into_iter()
                 .flatten()
@@ -617,6 +626,10 @@ impl Window {
             .on_hover_text("Makes some things easier to click, like the crew editor crew slot rows (recommended).");
         ui.checkbox(&mut settings.has_more_slots, "More save slots")
             .on_hover_text("Shows 30+1 save slots instead of 5+1. This never deletes the unshown ones! (recommended)");
+        ui.checkbox(&mut settings.shows_rate, "Frame rate")
+            .on_hover_text(
+                "Shows the frames per second, and how long the processor takes for each.",
+            );
         ui.checkbox(&mut settings.skips_logos, "Skip logos")
             .on_hover_text("Skips past the opening logos and film. Needs a reload to take effect.");
 

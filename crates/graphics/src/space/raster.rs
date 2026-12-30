@@ -265,6 +265,21 @@ impl Brush<'_> {
         pixel
     }
 
+    /// Returns how opaque the pixel for a point of the texture is.
+    fn alpha(&self, point: impl FnOnce() -> [i32; 2]) -> u8 {
+        let own_alpha = self.polygon.attributes.alpha();
+        if own_alpha == 0 {
+            return OPAQUE;
+        }
+
+        match &self.texture {
+            Some(texture) if !self.polygon.attributes.is_decal() && !texture.is_solid() => {
+                multiply(texture.texel(point()).1, own_alpha, 5)
+            }
+            _ => own_alpha,
+        }
+    }
+
     /// Tells whether a pixel of the polygon is visible in front of another.
     fn is_visible(&self, cell: &Cell, depth: i32) -> bool {
         if self.polygon.attributes.is_overlay() {
@@ -494,15 +509,13 @@ impl Band<'_> {
         let mut right_cover = Slope::new(right_cover, true);
 
         let row_start = (row - self.first) * WIDTH;
-        // How much of a pixel is covered depends on the ones before it, but only matters if drawn.
-        let step = if self.field.is_drawn(row) {
-            1
-        } else {
-            self.field.rows.columns as i32
-        };
+        let is_drawn = self.field.is_drawn(row);
+        let columns = self.field.rows.columns as i32;
 
         for x in start.place..limit {
-            if x % step != 0 {
+            // How much of a pixel is covered depends on the ones before it, but only if it is drawn.
+            let is_needed = x % columns == 0;
+            if !is_needed && !is_drawn {
                 continue;
             }
 
@@ -521,11 +534,21 @@ impl Band<'_> {
             let depth = blend.depth(start.depth, end.depth);
             let at = row_start + x as usize;
             self.put(brush, at, depth, cover, || {
+                let point = || {
+                    std::array::from_fn(|at| {
+                        i32::from(blend.value(start.texture[at], end.texture[at]) as i16)
+                    })
+                };
+                // The lines around polygons only depend on where the pixels next to them are.
+                if !(is_needed && is_drawn) {
+                    return SpacePixel {
+                        alpha: brush.alpha(point),
+                        ..SpacePixel::default()
+                    };
+                }
+
                 let shade = std::array::from_fn(|at| blend.value(start.shade[at], end.shade[at]));
-                let point = std::array::from_fn(|at| {
-                    i32::from(blend.value(start.texture[at], end.texture[at]) as i16)
-                });
-                brush.pixel(shade, point)
+                brush.pixel(shade, point())
             });
         }
     }

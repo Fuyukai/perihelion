@@ -34,6 +34,8 @@ pub struct Settings {
     pub has_more_slots: bool,
     /// Whether the program starts at the title screen.
     pub skips_logos: bool,
+    /// Whether the window tells how many pictures it shows in a second.
+    pub shows_rate: bool,
     /// How loud the sound is, where one is as loud as the original.
     pub volume: f32,
 }
@@ -50,6 +52,7 @@ impl Default for Settings {
             widens_touch: true,
             has_more_slots: true,
             skips_logos: false,
+            shows_rate: false,
             volume: 1.0,
         }
     }
