@@ -1,9 +1,12 @@
 use super::clip::clip;
 use super::command::{Command, Matrix, MatrixMode, ONE, Primitive};
+use super::viewpoint::Viewpoint;
 
 /// The hardware has room for no more polygons and vertices than this.
 const POLYGON_LIMIT: usize = 2048;
 const VERTEX_LIMIT: usize = 6144;
+/// The largest distance that the hardware can tell apart from others.
+const FARTHEST: i32 = 0xff_ffff;
 
 /// A corner of a polygon.
 #[derive(Debug, Clone, Default)]
@@ -191,6 +194,8 @@ pub struct Geometry {
     pub(super) direction: Matrix,
     /// Turns corners into places in the visible space, until one of its parts changes.
     whole: Option<Matrix>,
+    /// Where the scene is seen from, if not from its own camera.
+    viewpoint: Option<Viewpoint>,
     slots: [[Matrix; 2]; 32],
     slot: u8,
 
@@ -232,6 +237,7 @@ impl Default for Geometry {
             position: Matrix::IDENTITY,
             direction: Matrix::IDENTITY,
             whole: None,
+            viewpoint: None,
             slots: [[Matrix::IDENTITY; 2]; 32],
             slot: 0,
             lighting: Lighting::default(),
@@ -258,6 +264,12 @@ impl Default for Geometry {
 }
 
 impl Geometry {
+    /// Chooses where the scene is seen from, if not from its own camera.
+    pub(super) fn look_from(&mut self, viewpoint: Option<Viewpoint>) {
+        self.viewpoint = viewpoint;
+        self.whole = None;
+    }
+
     /// Carries out a command.
     pub fn run(&mut self, command: &Command) {
         match *command {
@@ -493,10 +505,19 @@ impl Geometry {
     fn add_vertex(&mut self) {
         let corner = self.corner.map(i64::from);
         let [position, projection] = [&self.position, &self.projection];
-        let whole = self.whole.get_or_insert_with(|| position.then(projection));
+        let whole = self.whole.get_or_insert_with(|| match &self.viewpoint {
+            Some(viewpoint) => viewpoint.look(position, projection),
+            None => position.then(projection),
+        });
+
+        let mut place = whole.apply([corner[0], corner[1], corner[2], ONE.into()]);
+        if self.viewpoint.is_some() {
+            // Skies end right before the far end, and would lose their other side.
+            place[2] = place[2].min(place[3]);
+        }
 
         self.pending.push(Vertex {
-            place: whole.apply([corner[0], corner[1], corner[2], ONE.into()]),
+            place,
             colour: self.colour.map(|part| (part << 12) + 0xfff),
             shade: self.shade,
             texture: self.texture_point,
@@ -551,15 +572,19 @@ impl Geometry {
 
         let whole = corners.len();
         let mut vertices = clip(corners.clone(), kept, self.attributes.crosses_far_end());
-        if vertices.is_empty()
-            || self.building.len() >= POLYGON_LIMIT
-            || self.vertex_count + vertices.len() > VERTEX_LIMIT
-        {
+        let is_full = self.building.len() >= POLYGON_LIMIT
+            || self.vertex_count + vertices.len() > VERTEX_LIMIT;
+        // Scenes are only sure to fit, and to be near enough, as their own cameras see them.
+        let is_lost = match self.viewpoint {
+            Some(_) => vertices.iter().any(|vertex| vertex.place[3] > FARTHEST),
+            None => is_full,
+        };
+        if vertices.is_empty() || is_lost {
             return None;
         }
 
         for vertex in &mut vertices[kept..] {
-            vertex.place[3] &= 0xff_ffff;
+            vertex.place[3] &= FARTHEST;
             vertex.screen = self.project(vertex.place);
             if vertex.clipped {
                 vertex.shade = vertex.drawn_colour();

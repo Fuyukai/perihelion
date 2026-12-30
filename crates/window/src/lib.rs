@@ -3,6 +3,7 @@
 mod audio;
 mod camera;
 mod display;
+mod flight;
 mod keeper;
 mod layout;
 mod mixer;

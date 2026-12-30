@@ -17,12 +17,14 @@ use eframe::{
 use perihelion_debugger::{Playback, Request, Session, view::Options};
 use perihelion_game::{Buttons, GameData, Input, TextSpeed, Typed};
 use perihelion_graphics::Share;
+use perihelion_script::Scene;
 use perihelion_view::GameView;
 
 use crate::{
     Audio, Keeper, Layout, Settings,
     camera::Camera,
     display::Display,
+    flight::Flight,
     layout::{SCREEN, arrange, fit_window},
 };
 
@@ -78,6 +80,9 @@ pub struct Window {
     view: Box<GameView>,
     display: Display,
     camera: Camera,
+    flight: Flight,
+    /// The scene that the flown cameras are in.
+    scene: Scene,
     /// Times at which the last steps of the screens were due.
     stepped: [f64; 2],
     /// Whether the screens already show the end of their last steps.
@@ -112,13 +117,24 @@ pub struct Window {
 
 impl eframe::App for Window {
     fn logic(&mut self, context: &egui::Context, _: &mut eframe::Frame) {
-        let is_typing = lock(&self.session).shown().is_typing();
+        let (is_typing, scene) = {
+            let session = lock(&self.session);
+            (session.shown().is_typing(), session.shown().scene())
+        };
+        if self.scene != scene {
+            self.scene = scene;
+            self.flight.reset();
+        }
         if !is_typing {
             self.typed.clear();
         }
 
         let (now, is_touching) = context.input(|input| {
             self.input.held = Buttons::default();
+            if self.flight.go_on(input, &self.view) {
+                self.is_settled = false;
+                return (input.time, input.pointer.primary_down());
+            }
             if is_typing {
                 self.typed.extend(typed(input));
             }
@@ -148,7 +164,7 @@ impl eframe::App for Window {
         if self.due <= now {
             self.due = now;
         }
-        let moves = self.show_moment(now);
+        let moves = self.show_moment(now) || self.flight.is_held();
 
         if context.input(|input| goes_down(input, PHOTO_KEY)) {
             self.take_photo();
@@ -232,11 +248,11 @@ impl Window {
         let view = Box::new(GameView::new(&data)?);
         let display = Display::new(creation, settings.is_sharp)?;
         let fitted = (settings.layout, settings.has_gap);
-        let options = {
+        let (options, scene) = {
             let mut session = lock(&session);
             apply(&settings, &mut session);
             session.handle(Request::Play);
-            session.options()
+            (session.options(), session.shown().scene())
         };
         if let Ok(audio) = &audio {
             audio.set_volume(settings.volume);
@@ -248,6 +264,8 @@ impl Window {
             view,
             display,
             camera: Camera::new(),
+            flight: Flight::new(),
+            scene,
             stepped: [0.0; 2],
             is_settled: true,
             options,
@@ -315,7 +333,9 @@ impl Window {
                 WHOLE
             }
         });
-        let moves = self.display.draw(&self.view, shares);
+        let moves = self
+            .display
+            .draw(&self.view, shares, self.flight.viewpoints());
         self.is_settled = shares == [WHOLE; 2];
 
         moves
@@ -381,6 +401,33 @@ impl Window {
         });
     }
 
+    /// Lets the player see scenes from anywhere.
+    fn flight_controls(&mut self, ui: &mut Ui) {
+        let flight = ui
+            .checkbox(&mut self.flight.is_on, "Free camera")
+            .on_hover_text("Lets you fly through 3D scenes while you hold the right mouse button over a screen. Works while paused, too.");
+        if flight.changed() {
+            self.is_settled = false;
+        }
+        if !self.flight.is_on {
+            return;
+        }
+
+        let speed = self.flight.speed();
+        ui.weak(format!("Hold the right mouse button to fly\nSpeed: {speed:.1} units per second"))
+            .on_hover_text("Mouse: turns\nW, A, S, D: fly\nE, Q: up, down\nWheel: changes the speed\nShift: flies faster");
+        let lens = ui
+            .checkbox(&mut self.flight.is_wide, "Wide lens")
+            .on_hover_text("Battles see ships from afar through a narrow lens. This makes it easier to fly up to them.");
+        if lens.changed() {
+            self.is_settled = false;
+        }
+        if ui.button("Reset camera").clicked() {
+            self.flight.reset();
+            self.is_settled = false;
+        }
+    }
+
     /// Lets the player change what is not part of the game.
     fn settings_menu(&mut self, ui: &mut Ui) {
         let settings = &mut self.settings;
@@ -411,6 +458,10 @@ impl Window {
             .on_hover_text("Shows roughly the same screen gap as the original console");
 
         ui.separator();
+        self.flight_controls(ui);
+
+        ui.separator();
+        let settings = &mut self.settings;
         ui.horizontal(|ui| {
             let speed = &mut settings.text_speed;
             ui.label("Text");
@@ -457,8 +508,26 @@ impl Window {
         };
         let area = ui.max_rect();
         let pointer = ui.input(|input| input.pointer.latest_pos());
+        let turned = ui.input(|input| turned_rows(input, lower.height() / SCREEN.y));
+        if self.flight.is_held() {
+            self.flight.speed_up(turned);
+            return;
+        }
+
+        let grabs = self.flight.is_on && ui.input(|input| input.pointer.secondary_pressed());
+        let screens = [(LOWER, lower), (UPPER, upper)];
+        let grabbed = pointer.filter(|_| grabs).and_then(|pointer| {
+            screens
+                .into_iter()
+                .find(|(_, place)| place.contains(pointer))
+        });
+        if let Some((layer, _)) = grabbed {
+            self.flight.hold(layer);
+            ui.ctx().request_repaint();
+        }
+
         if let Some(pointer) = pointer.filter(|pointer| area.contains(*pointer)) {
-            self.turned += ui.input(|input| turned_rows(input, lower.height() / SCREEN.y));
+            self.turned += turned;
             self.input.wheel.rows += self.turned.trunc() as i32;
             self.input.wheel.at = on_screen(pointer);
             self.turned = self.turned.fract();

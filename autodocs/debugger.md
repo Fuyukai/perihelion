@@ -227,6 +227,17 @@ hand from a new game, so branches that need a later state were rarely reached.
   copies the sharp pictures back from the graphics card, which takes a frame or more, so `Exposure::develop` is asked in every frame.
   The `Keeper` puts the file in its place (`Album` in `crates/app`). On 2026-12-26 a picture taken while the game was paused was the
   same as the window, pixel by pixel. Scenes that are not drawn have no pictures.
+- "Free camera" in the options lets the player fly through every 3D scene, also while paused (`Flight` in `crates/window`).
+  While the right mouse button is held over a screen, the mouse turns that screen's camera, W, A, S, and D fly, E and Q go up
+  and down, the wheel changes the speed, and Shift is faster. The game gets no keys then. A new scene puts both cameras back.
+  - `Viewpoint` in `crates/graphics` puts one more matrix between the camera and the lens when a picture is drawn. The game,
+    the sounds, and copies of the other screen do not know about it.
+  - It is relative to the scene's own camera, and moves along with it. Pause to stand still.
+  - What a scene leaves out stays out, and particles still face the scene's camera. Flat pictures stay where they are.
+  - The far end of lenses is ignored, or the other side of the sky would be missing. So the preview in SHIPEDIT shows a room that the
+    lens hides. Beyond about 409 units the numbers of the hardware end, and polygons are left out.
+  - Battles see ships from 20 to 40 units away through a lens of about 10 degrees. "Wide lens" gives narrow lenses the angle of
+    the sky. The cockpit is less than a unit across, so it needs a low speed.
 
 On 2026-12-24, four runs with random input from New Game were compared with the replay
 in the history. Every segment ended in the same way, and no variable differed when a

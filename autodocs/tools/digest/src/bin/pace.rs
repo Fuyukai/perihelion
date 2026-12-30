@@ -40,7 +40,7 @@ fn play(data: &GameData, mut game: Game) -> Result<(), Box<dyn Error>> {
         times[0].push(start.elapsed().as_secs_f64() * 1000.0);
 
         let start = Instant::now();
-        view.between([HALF; 2]);
+        view.between([HALF; 2], [None; 2]);
         times[1].push(start.elapsed().as_secs_f64() * 1000.0);
     }
 

@@ -7,7 +7,7 @@ use eframe::{
     wgpu::FilterMode,
 };
 use perihelion_gpu::{Painter, Screen};
-use perihelion_graphics::{Frame, HEIGHT, Share, WIDTH};
+use perihelion_graphics::{Frame, HEIGHT, Share, Viewpoint, WIDTH};
 use perihelion_view::GameView;
 
 use crate::camera::Shot;
@@ -80,14 +80,19 @@ impl Display {
         true
     }
 
-    /// Draws both screens at a moment between their last two steps, and tells whether anything on
-    /// them moves.
-    pub fn draw(&mut self, view: &GameView, shares: [Share; 2]) -> bool {
+    /// Draws both screens at a moment between their last two steps, seen from viewpoints if there are
+    /// any, and tells whether anything on them moves.
+    pub fn draw(
+        &mut self,
+        view: &GameView,
+        shares: [Share; 2],
+        viewpoints: [Option<Viewpoint>; 2],
+    ) -> bool {
         if self.is_sharp {
-            return self.draw_sharp(view, shares);
+            return self.draw_sharp(view, shares, viewpoints);
         }
 
-        let frames = view.between(shares);
+        let frames = view.between(shares, viewpoints);
         let mut moves = false;
         for ((texture, shown), frame) in self.plain.iter_mut().zip(frames) {
             let Some(frame) = frame else {
@@ -102,9 +107,15 @@ impl Display {
         moves
     }
 
-    fn draw_sharp(&mut self, view: &GameView, shares: [Share; 2]) -> bool {
+    fn draw_sharp(
+        &mut self,
+        view: &GameView,
+        shares: [Share; 2],
+        viewpoints: [Option<Viewpoint>; 2],
+    ) -> bool {
         let mut moves = false;
-        for ((screen, _), moment) in self.sharp.iter_mut().zip(view.moments(shares)) {
+        let moments = view.moments(shares, viewpoints);
+        for ((screen, _), moment) in self.sharp.iter_mut().zip(moments) {
             let Some(moment) = moment else {
                 continue;
             };

@@ -51,7 +51,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 continue;
             }
 
-            let [lower, upper] = view.moments([WHOLE; 2]);
+            let [lower, upper] = view.moments([WHOLE; 2], [None; 2]);
             let Some(moment) = [lower, upper].into_iter().nth(layer).flatten() else {
                 continue;
             };

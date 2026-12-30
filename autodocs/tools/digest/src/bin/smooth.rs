@@ -75,7 +75,7 @@ fn play(data: &GameData, mut game: Game, directory: Option<PathBuf>) -> String {
             continue;
         }
 
-        let middle = &view.between([HALF; 2])[layer];
+        let middle = &view.between([HALF; 2], [None; 2])[layer];
         let middle = middle.as_deref().map(colours).unwrap_or_default();
         let parts = [distance(&before, &middle), distance(&middle, &now)];
         let kind = match parts {

@@ -158,6 +158,20 @@ What shows, all confirmed:
 - The lower screen keeps the cockpit behind the buttons, with the light of an alarm. Its lamps stand still. Dust and effects are left out.
 - Labels only change while the crews fight, so they stand still during the fades.
 
+## The unused free camera
+
+The original has code to fly the camera of a battle, which nothing switches on. This was only read in the disassembly, not run.
+
+- The mode is at `0x020f5d80 + 0x84`, and `0x020f1820` looks at it. The only write that was found sets it to 0 when the scene starts
+  (`0x020f5054`).
+- Mode 1 flies the camera of the melee (`0x020d60dc`), and mode 2 that of the cockpit (`0x020d6424`), both with `0x0202a4a0`. The main
+  camera (`0x020d6034`) has no mode.
+- Up and Down fly forward and back, and Left and Right sideways. With R, Up and Down raise and lower the camera. With L, the direction keys
+  turn it, by up to 16,000 up or down. In mode 1, touches at the edges of the screen count too.
+- It flies 30 in each pass, while the camera of the melee is 67,500 away.
+
+The port has [a free camera of its own](debugger.md#playing) for all scenes instead.
+
 ## How ours was checked
 
 Each recording starts just before the scene, and is played by touch. In each pass, the comparison covers every

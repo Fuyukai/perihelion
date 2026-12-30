@@ -10,6 +10,7 @@ mod raster;
 mod scene;
 mod surface;
 mod texture;
+mod viewpoint;
 
 pub use command::{Command, Matrix, MatrixMode, Primitive};
 pub use geometry::Geometry;
@@ -20,3 +21,4 @@ pub use raster::{Backing, Fog, SpaceFrame, SpacePixel, draw};
 pub use scene::SpaceScene;
 pub(crate) use texture::Texture as Texels;
 pub use texture::TextureMemory;
+pub use viewpoint::Viewpoint;

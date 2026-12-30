@@ -3,7 +3,7 @@ use std::{
     sync::{Arc, OnceLock},
 };
 
-use perihelion_graphics::{Frame, Mesh, Motion, Picture, Rows, Share, SpaceScene};
+use perihelion_graphics::{Frame, Mesh, Motion, Picture, Rows, Share, SpaceScene, Viewpoint};
 
 /// What a screen shows at a moment, ready to be drawn at any size.
 #[derive(Debug)]
@@ -92,34 +92,45 @@ impl Reel {
         self.now.as_deref().map(Shot::frame)
     }
 
-    /// Draws a moment between the last two steps.
-    pub fn between(&self, share: Share) -> Option<Cow<'_, Frame>> {
-        let (shot, next) = self.at(share)?;
-        let Some(next) = next else {
-            return Some(Cow::Borrowed(shot.frame()));
-        };
+    /// Returns the tangent of half the angle that the narrowest lens of the last step sees.
+    pub fn narrowest_view(&self) -> Option<f64> {
+        self.now.as_deref()?.scene.as_ref()?.narrowest_view()
+    }
 
+    /// Draws a moment between the last two steps, seen from a viewpoint if there is one.
+    pub fn between(&self, share: Share, viewpoint: Option<Viewpoint>) -> Option<Cow<'_, Frame>> {
+        let (shot, next) = self.at(share)?;
+        if next.is_none() && viewpoint.is_none() {
+            return Some(Cow::Borrowed(shot.frame()));
+        }
+
+        let still = Motion::default();
+        let motion = if next.is_some() { &self.motion } else { &still };
         let scene = shot.scene.as_ref();
-        let scene = scene.map(|scene| scene.draw_moved(&self.motion, share));
-        let picture = shot.picture.between(&next.picture, share);
+        let scene = scene.map(|scene| scene.draw_moved(motion, share, viewpoint));
+        let picture = match next {
+            Some(next) => Cow::Owned(shot.picture.between(&next.picture, share)),
+            None => Cow::Borrowed(&shot.picture),
+        };
         Some(Cow::Owned(
             picture.draw(&scene.unwrap_or_default(), Rows::ALL),
         ))
     }
 
-    /// Returns what there is to draw at a moment between the last two steps.
-    pub fn moment(&self, share: Share) -> Option<Moment<'_>> {
+    /// Returns what there is to draw at a moment between the last two steps, seen from a viewpoint if
+    /// there is one.
+    pub fn moment(&self, share: Share, viewpoint: Option<Viewpoint>) -> Option<Moment<'_>> {
         let (shot, next) = self.at(share)?;
         let scene = shot.scene.as_ref();
 
         Some(match next {
             None => Moment {
-                mesh: scene.map(SpaceScene::mesh),
+                mesh: scene.map(|scene| scene.mesh(&Motion::default(), share, viewpoint)),
                 picture: Cow::Borrowed(&shot.picture),
                 moves: false,
             },
             Some(next) => Moment {
-                mesh: scene.map(|scene| scene.moved_mesh(&self.motion, share)),
+                mesh: scene.map(|scene| scene.mesh(&self.motion, share, viewpoint)),
                 picture: Cow::Owned(shot.picture.between(&next.picture, share)),
                 moves: true,
             },

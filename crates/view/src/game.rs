@@ -1,7 +1,7 @@
 use std::{borrow::Cow, sync::Arc};
 
 use perihelion_game::{Dialogue, Game, GameData, SceneState};
-use perihelion_graphics::{Command, Fade, Frame, Picture, Share, both};
+use perihelion_graphics::{Command, Fade, Frame, Picture, Share, Viewpoint, both};
 
 use crate::{
     Shot, ViewError,
@@ -136,16 +136,35 @@ impl GameView {
         self.reels.iter_mut().for_each(Reel::cut);
     }
 
-    /// Draws both screens at a moment between their last two steps.
-    pub fn between(&self, shares: [Share; 2]) -> [Option<Cow<'_, Frame>>; 2] {
-        let [lower, upper] = &self.reels;
-
-        both(|| lower.between(shares[0]), || upper.between(shares[1])).into()
+    /// Returns the tangent of half the angle that the narrowest lens on a screen sees, if there is one.
+    pub fn narrowest_view(&self, layer: usize) -> Option<f64> {
+        self.reels[layer].narrowest_view()
     }
 
-    /// Returns what there is to draw on both screens at a moment between their last two steps.
-    pub fn moments(&self, shares: [Share; 2]) -> [Option<Moment<'_>>; 2] {
-        std::array::from_fn(|layer| self.reels[layer].moment(shares[layer]))
+    /// Draws both screens at a moment between their last two steps, seen from viewpoints if there are
+    /// any.
+    pub fn between(
+        &self,
+        shares: [Share; 2],
+        viewpoints: [Option<Viewpoint>; 2],
+    ) -> [Option<Cow<'_, Frame>>; 2] {
+        let [lower, upper] = &self.reels;
+
+        both(
+            || lower.between(shares[0], viewpoints[0]),
+            || upper.between(shares[1], viewpoints[1]),
+        )
+        .into()
+    }
+
+    /// Returns what there is to draw on both screens at a moment between their last two steps, seen
+    /// from viewpoints if there are any.
+    pub fn moments(
+        &self,
+        shares: [Share; 2],
+        viewpoints: [Option<Viewpoint>; 2],
+    ) -> [Option<Moment<'_>>; 2] {
+        std::array::from_fn(|layer| self.reels[layer].moment(shares[layer], viewpoints[layer]))
     }
 
     /// Keeps pictures that later ones depend on.

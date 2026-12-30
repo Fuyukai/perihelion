@@ -1,10 +1,12 @@
 use std::sync::{Arc, OnceLock};
 
 use super::{
-    Backing, Command, Geometry, Mesh, Motion, Share, SpaceFrame, TextureMemory,
+    Backing, Command, Geometry, MatrixMode, Mesh, Motion, Share, SpaceFrame, TextureMemory,
+    Viewpoint,
     geometry::{Lighting, Polygon},
     motion::Things,
     raster::draw_polygons,
+    viewpoint::view_height,
 };
 use crate::Rows;
 
@@ -36,20 +38,28 @@ impl SpaceScene {
         self.backing.outlines.is_some()
     }
 
+    /// Returns the tangent of half the angle that its narrowest lens sees, from top to bottom.
+    pub fn narrowest_view(&self) -> Option<f64> {
+        let mut mode = None;
+        let mut narrowest: Option<f64> = None;
+
+        for command in &self.commands {
+            match command {
+                Command::Mode(new) => mode = Some(*new),
+                Command::Load(lens) if mode == Some(MatrixMode::Projection) => {
+                    let height = view_height(lens);
+                    narrowest = narrowest.into_iter().chain(height).reduce(f64::min);
+                }
+                _ => {}
+            }
+        }
+
+        narrowest
+    }
+
     /// Draws some rows of the picture.
     pub fn draw(&self, rows: Rows) -> SpaceFrame {
         draw_polygons(&self.polygons, &self.textures, &self.backing, rows)
-    }
-
-    /// Returns the picture as triangles.
-    pub fn mesh(&self) -> Mesh {
-        let mut engine = self.start.clone();
-        engine.lighting = Lighting::Even;
-        for command in &self.commands {
-            engine.run(command);
-        }
-
-        self.build_mesh(&engine.shown)
     }
 
     /// Compares it with the next picture. `last` is what led to this one.
@@ -59,23 +69,36 @@ impl SpaceScene {
     }
 
     /// Draws the picture with everything on its way to the next one.
-    pub fn draw_moved(&self, motion: &Motion, share: Share) -> SpaceFrame {
-        let polygons = self.moved(motion, share, Lighting::Hardware);
+    ///
+    /// It is seen from a viewpoint, or else from its own camera.
+    pub fn draw_moved(
+        &self,
+        motion: &Motion,
+        share: Share,
+        viewpoint: Option<Viewpoint>,
+    ) -> SpaceFrame {
+        let polygons = self.moved(motion, share, viewpoint, Lighting::Hardware);
         draw_polygons(&polygons, &self.textures, &self.backing, Rows::ALL)
     }
 
     /// Returns the picture as triangles, with everything on its way to the next one.
-    pub fn moved_mesh(&self, motion: &Motion, share: Share) -> Mesh {
-        self.build_mesh(&self.moved(motion, share, Lighting::Even))
-    }
-
-    fn build_mesh(&self, polygons: &[Polygon]) -> Mesh {
-        Mesh::new(polygons, &self.textures, &self.backing, self.has_flat_art)
+    ///
+    /// It is seen from a viewpoint, or else from its own camera.
+    pub fn mesh(&self, motion: &Motion, share: Share, viewpoint: Option<Viewpoint>) -> Mesh {
+        let polygons = self.moved(motion, share, viewpoint, Lighting::Even);
+        Mesh::new(&polygons, &self.textures, &self.backing, self.has_flat_art)
     }
 
     /// Returns the polygons with everything on its way to the next picture.
-    fn moved(&self, motion: &Motion, share: Share, lighting: Lighting) -> Vec<Polygon> {
+    fn moved(
+        &self,
+        motion: &Motion,
+        share: Share,
+        viewpoint: Option<Viewpoint>,
+        lighting: Lighting,
+    ) -> Vec<Polygon> {
         let mut engine = self.start.clone();
+        engine.look_from(viewpoint);
         engine.lighting = lighting;
         engine.direction = motion.direction(share, &engine.direction);
         for command in motion.at(share, &self.commands) {
