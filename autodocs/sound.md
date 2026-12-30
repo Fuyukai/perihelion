@@ -54,7 +54,8 @@ recording in its place, which no other music or recording interrupts.
 | `\e,61` | Play a recording in place of music, or end it, in dialogue only |
 
 An effect from a place has volume 127 less the distance from the camera, in units of 4,096, but at least 5. The
-distance is rounded. Only battles use this.
+distance is rounded. Only battles use this. The original does not turn an enemy's shots, grazing hits, and thrusters around
+with the ship, and ours [does](original-bugs.md#enemy-ships-sound-as-if-they-faced-the-other-way).
 
 Scenes answer the player with effect `0x13` (chosen), `0x14` (done), `0x15` (taken back),
 or `0x16` (pressed). LIBRARY has music 14, and TITLE music 15, or recording 119 once

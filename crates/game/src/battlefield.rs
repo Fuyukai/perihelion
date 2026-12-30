@@ -496,7 +496,7 @@ impl Battlefield {
                 self.burst(data, world, row, effect, point);
                 if grazes {
                     let sound = world.cell(data, Table::ModelWeapon, first, GRAZE_SOUND);
-                    self.play(world, sound, sum(self.root(row), point));
+                    self.play(world, sound, self.spot(row, point));
                 }
             }
             DAMAGE => self.damage(data, world, row, first, second),
@@ -581,9 +581,8 @@ impl Battlefield {
         let effect = world.cell(data, Table::ModelWeapon, weapon, SHOT_EFFECT);
         self.burst(data, world, row, effect, mirrored);
 
-        // The original does not turn the point around for the sound of an enemy.
         let sound = world.cell(data, Table::ModelWeapon, weapon, SHOT_SOUND);
-        self.play(world, sound, sum(self.root(row), point));
+        self.play(world, sound, self.spot(row, mirrored));
     }
 
     /// Shows how much damage a weapon has done.
@@ -790,7 +789,7 @@ impl Battlefield {
             let has_sounded = &mut has_sounded[usize::from(thrust > 0)];
             if thrust.abs() == 1 && !*has_sounded && self.hush == 0 {
                 *has_sounded = true;
-                self.play(world, sound, sum(self.root(row), point));
+                self.play(world, sound, self.spot(row, point));
             }
         }
     }
@@ -1083,6 +1082,13 @@ impl Battlefield {
         self.hulls[row].map_or([0; 3], |hull| hull.position)
     }
 
+    /// Returns where a point on a ship is.
+    ///
+    /// The original forgets to turn it around for the sounds of an enemy, but not for the effects.
+    fn spot(&self, row: usize, point: [i32; 3]) -> [i32; 3] {
+        sum(self.root(row), facing(row, point))
+    }
+
     /// Starts an effect at a point on a ship, facing the other side.
     fn burst(
         &mut self,
@@ -1093,7 +1099,7 @@ impl Battlefield {
         point: [i32; 3],
     ) {
         let angle = if row < FLEET_SIZE { 0 } else { BACK };
-        let position = sum(self.root(row), facing(row, point));
+        let position = self.spot(row, point);
         let effect = usize::try_from(effect).unwrap_or_default();
         self.start(data, world, Some(row), effect, position, angle, None);
     }

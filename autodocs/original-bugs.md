@@ -42,6 +42,7 @@ Always:
 - [The command gauge](#the-command-gauge-has-a-hole-at-one-level) has no hole.
 - [Fighters without a blueprint](#finish-can-remove-fighters-you-already-own) show up in the hangar, and Finish keeps them.
 - [The fighter shop](#the-fighter-shop-sells-more-fighters-than-fit) only sells fighters that the ship has room for.
+- [Sounds of enemy ships](#enemy-ships-sound-as-if-they-faced-the-other-way) come from where their effects are.
 - In the weapon and fighter editors, the old model no longer
   [wears the texture of the next one](#parts-of-the-picture-arrive-late).
 
@@ -569,6 +570,15 @@ target in one corner. While that view is active, the game leaves the target
 at the position used to stage the close-up. Its effects originate there too.
 Since sound volume depends on distance from the camera, the move can change
 how loud the ship sounds.
+
+### Enemy ships sound as if they faced the other way
+
+**Read.** A shot, a grazing hit, and a thruster each start an effect at a point on the ship, and a sound at the same
+point. Enemy ships face the player, so the game turns the point around for the effect. It forgets to do so for the
+sound. The thrusters of an enemy are heard at its bow, and its guns on the wrong side.
+
+The volume depends on the distance, so only that is wrong. In a battle that we played in the port with and without the
+mistake, the thrusters of enemies were up to 13 steps of 127 too loud. The port plays the sounds where the effects are.
 
 ### The upper screen can make a model below move twice as fast
 
