@@ -1,12 +1,28 @@
-//! Prepares the game for browsers, if the program is to have it.
+//! Gives the program its icon on Windows, and prepares the game for browsers if the program is to have it.
 
 fn main() {
     println!("cargo::rerun-if-changed=build.rs");
+
+    println!("cargo::rerun-if-changed=icon/icon.ico");
+    if std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|system| system == "windows")
+        && let Err(problem) = describe_program()
+    {
+        println!("cargo::error=The program cannot get its icon: {problem}");
+    }
 
     #[cfg(feature = "browser")]
     if let Err(problem) = browser::build() {
         println!("cargo::error=The game for browsers cannot be built: {problem}");
     }
+}
+
+/// Puts the icon into the program, and the name that Windows shows for it.
+fn describe_program() -> std::io::Result<()> {
+    winresource::WindowsResource::new()
+        .set_icon("icon/icon.ico")
+        .set("ProductName", "Perihelion")
+        .set("FileDescription", "Perihelion")
+        .compile()
 }
 
 #[cfg(feature = "browser")]

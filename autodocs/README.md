@@ -43,6 +43,7 @@
 | [debugger.md](debugger.md) | How the game is played in the window, how the debugger keeps history, and what it shows of the state and of the models and pictures in the ROM |
 | [cheats.md](cheats.md) | The hidden cheats, what they change, and how they were checked |
 | [browser.md](browser.md) | How the game runs in a browser, next to the debugger |
+| [windows.md](windows.md) | How the game is built for Windows, its icon, and what was checked |
 | [save-states.md](save-states.md) | Reading melonDS save states as reference data |
 | [memory.md](memory.md) | How the original fills its memory, how much is free in each scene, and what the largest blocks hold |
 | [tools/digest](tools/digest/compare.sh) | Tells whether a change alters any scene, by comparing with an earlier commit. Also measures smoothness and speed |
@@ -59,6 +60,7 @@
 | [tools/index_check.py](tools/index_check.py) | Compares the index of the scripts with a text search of their listings |
 | [tools/source_check.py](tools/source_check.py) | Compares the scripts in the form of programs with their listings |
 | [tools/source_variants.py](tools/source_variants.py) | Checks that scripts with random branches survive being decompiled and compiled |
+| [tools/windows.sh](tools/windows.sh) | Builds the game for 64-bit Windows |
 | [tools/quest_check.py](tools/quest_check.py) | Checks the list of quests against the scripts, and finds blueprints and crew that it leaves out |
 | [tools/outlook_check.py](tools/outlook_check.py) | Compares what options are said to change with what then runs |
 | [tools/script_oracle.py](tools/script_oracle.py) | Runs the original interpreter for comparison |

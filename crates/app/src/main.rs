@@ -1,5 +1,8 @@
 //! Runs the game in a window, with its debugger on a local web page, or all of it in the page.
 
+// Windows would open a terminal next to the game otherwise.
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
 mod album;
 mod annotations;
 #[cfg(feature = "browser")]
@@ -10,18 +13,20 @@ mod settings;
 #[cfg(feature = "browser")]
 mod site;
 mod storage;
+mod terminal;
 
 use std::{
     error::Error,
     net::SocketAddr,
     path::{Path, PathBuf},
+    process::ExitCode,
     sync::{Arc, Mutex},
     thread,
     time::{SystemTime, UNIX_EPOCH},
 };
 
 use clap::{Parser, builder::FalseyValueParser};
-use eframe::egui::ViewportBuilder;
+use eframe::{egui::ViewportBuilder, icon_data::from_png_bytes};
 use perihelion_game::{Dice, GameData};
 use perihelion_rom::{Rom, find_rom};
 use perihelion_window::{Audio, Setup, Start, Window, first_size};
@@ -66,8 +71,30 @@ struct Arguments {
     export: Option<PathBuf>,
 }
 
-fn main() -> Result<(), Box<dyn Error>> {
-    let arguments = Arguments::parse();
+/// The picture of the program, which its window has as well.
+const ICON: &[u8] = include_bytes!("../icon/icon.png");
+
+fn main() -> ExitCode {
+    terminal::open();
+    let arguments = match Arguments::try_parse() {
+        Ok(arguments) => arguments,
+        Err(answer) => {
+            terminal::answer(&answer);
+            answer.exit();
+        }
+    };
+
+    match run(arguments) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(problem) => {
+            terminal::report(&problem.to_string());
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Runs the game as the arguments say, until it is closed.
+fn run(arguments: Arguments) -> Result<(), Box<dyn Error>> {
     #[cfg(feature = "browser")]
     if let Some(directory) = arguments.export {
         site::write(&directory)?;
@@ -148,7 +175,9 @@ fn main() -> Result<(), Box<dyn Error>> {
 /// Opens the window, and waits until it is closed.
 fn open(setup: Setup) -> Result<(), Box<dyn Error>> {
     let native = eframe::NativeOptions {
-        viewport: ViewportBuilder::default().with_inner_size(first_size(&setup.settings)),
+        viewport: ViewportBuilder::default()
+            .with_inner_size(first_size(&setup.settings))
+            .with_icon(from_png_bytes(ICON)?),
         ..Default::default()
     };
 
