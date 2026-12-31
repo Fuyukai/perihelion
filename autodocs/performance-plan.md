@@ -63,7 +63,15 @@ The phone (Galaxy A54 5G, Firefox) shows 100 to 120 pictures a second in cutscen
 
    In a battle, both had to go to gain this, since they shared the geometry. The rest of TITLE's step is something else, and was not looked at.
    The owner's second recording was made before this, from a new game to a spaceport. A step took 3.0 to 3.5 ms there in battles and 2.8 on
-   NAVI, so a new one would show the gain at the clock of that PC.
+   NAVI, and a third one after it. Medians there, for each picture:
+
+   | GAME | Work | Step | Slowest half second, work | Lowest rate |
+   |---|---|---|---|---|
+   | First recording | 6.3 | 2.9 | 13.8 | 37 |
+   | Second | 6.4 | 3.2 | 10.0 | 48 |
+   | Third | 4.5 | 1.0 | 5.3 | 60 |
+
+   The mesh is now the largest part of a battle's picture, with 2.1 ms.
 4. Try to skip whole models that are out of view, before their points are worked out. First measure how many there are.
 
 ## Decided
