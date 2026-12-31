@@ -48,9 +48,35 @@ const FIXES: &[(&str, &str)] = &[
     ("yellow-hints", include_str!("../fixes/yellow-hints.txt")),
 ];
 
-/// Reads all fixes.
+/// Fixes that make the game harder or easier, by the names of their files.
+const BALANCE_FIXES: &[(&str, &str)] = &[
+    (
+        "carrier-launch",
+        include_str!("../fixes/balance/carrier-launch.txt"),
+    ),
+    ("dogfight", include_str!("../fixes/balance/dogfight.txt")),
+    (
+        "fleeing-fleets",
+        include_str!("../fixes/balance/fleeing-fleets.txt"),
+    ),
+    (
+        "voyage-crew",
+        include_str!("../fixes/balance/voyage-crew.txt"),
+    ),
+];
+
+/// Reads the fixes that leave the balance of the game alone.
 pub fn fixes() -> Result<Vec<Fix>, Mistake> {
-    FIXES
+    read(FIXES)
+}
+
+/// Reads the fixes for battles and voyages that change how hard the game is.
+pub fn balance_fixes() -> Result<Vec<Fix>, Mistake> {
+    read(BALANCE_FIXES)
+}
+
+fn read(files: &[(&str, &str)]) -> Result<Vec<Fix>, Mistake> {
+    files
         .iter()
         .map(|(name, text)| Fix::read(name, text))
         .collect()
@@ -61,5 +87,6 @@ mod tests {
     #[test]
     fn all_fixes_can_be_read() {
         super::fixes().unwrap();
+        super::balance_fixes().unwrap();
     }
 }

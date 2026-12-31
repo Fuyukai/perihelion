@@ -2,7 +2,7 @@ use std::{error::Error, sync::Arc};
 
 use perihelion_debugger::Session;
 use perihelion_game::{Card, Dice, Game, GameData};
-use perihelion_patches::{Patcher, fixes};
+use perihelion_patches::{Patcher, balance_fixes, fixes};
 use perihelion_rom::Rom;
 use perihelion_script::{Annotations, Phrasing};
 use serde::{Deserialize, Serialize};
@@ -26,12 +26,19 @@ pub struct Start {
 impl Start {
     /// Loads the game's data, with the fixes for its scripts if the player wants them.
     pub fn data(&self, rom: Arc<Rom>) -> Result<GameData, Box<dyn Error>> {
-        if !self.settings.fixes_scripts {
+        let mut wanted = Vec::new();
+        if self.settings.fixes_scripts {
+            wanted.extend(fixes()?);
+        }
+        if self.settings.fixes_balance {
+            wanted.extend(balance_fixes()?);
+        }
+        if wanted.is_empty() {
             return Ok(GameData::load(rom)?);
         }
 
         let mut patcher = Patcher::new(rom.file(GameData::SCRIPT)?);
-        for fix in fixes()? {
+        for fix in wanted {
             // The game can be played without it, such as with a ROM that has been changed already.
             if let Err(problem) = patcher.add(&fix) {
                 eprintln!("Without the fix “{}”: {problem}", fix.title);

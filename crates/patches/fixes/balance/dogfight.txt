@@ -1,0 +1,15 @@
+Share the damage of a dogfight between all fighters
+
+Each ship's share depends on the number of all fighters of the player. The script overwrites that number while it goes
+through the first ship, so the others are hardly hurt. Another variable for the durability leaves the number alone, as
+in the enemy's half.
+
+0x2ea +20 is d492ecf2
+- code "e,27,715,705,1031"
++ code "e,27,718,705,1031"
+- code "w,715,=,715,-,713"
++ code "w,718,=,718,-,713"
+- code "w,385,=,715,/,714"
++ code "w,385,=,718,/,714"
+- code "e,28,715,705,1031"
++ code "e,28,718,705,1031"

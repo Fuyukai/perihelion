@@ -49,6 +49,8 @@ pub struct Settings {
     pub has_more_slots: bool,
     /// Whether bugs in the game's scripts are fixed.
     pub fixes_scripts: bool,
+    /// Whether bugs that make the game harder or easier are fixed, too.
+    pub fixes_balance: bool,
     /// Whether the program starts at the title screen.
     pub skips_logos: bool,
     /// Whether the window tells how many pictures it shows in a second.
@@ -71,6 +73,7 @@ impl Default for Settings {
             widens_touch: true,
             has_more_slots: true,
             fixes_scripts: true,
+            fixes_balance: false,
             skips_logos: false,
             shows_rate: false,
             volume: 1.0,

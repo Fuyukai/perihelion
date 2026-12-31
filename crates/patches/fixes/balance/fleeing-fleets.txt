@@ -1,0 +1,8 @@
+Let fleeing fleets shoot while fighters are out
+
+Three fleets that only try to get away order anti-air fire if it is not on yet. They look at the movement for that, and
+not at the command, so they order it forever and never fire their guns.
+
+0x05b +1 is 75201805
+- if 382 == -2 && 780 != 751
++ if 382 == -2 && 781 != 751

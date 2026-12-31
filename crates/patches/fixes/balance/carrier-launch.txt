@@ -1,0 +1,8 @@
+Let every carrier take its time to launch
+
+After the flagship, the launch of the player's fighters asks whether it has reached the fifth ship, and stops if not. So
+only the flagship takes time to launch and land. The enemy's script goes on up to the fifth ship.
+
+0x2ee +3 is 3b1cb0de
+- if 705 == 156
++ if 705 <= 156

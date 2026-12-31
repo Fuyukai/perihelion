@@ -43,7 +43,7 @@ use std::{
 use clap::{Args, Parser, Subcommand};
 use perihelion_film::Film;
 use perihelion_game::GameData;
-use perihelion_patches::{Patcher, fixes};
+use perihelion_patches::{Patcher, balance_fixes, fixes};
 use perihelion_rom::Rom;
 use perihelion_savestate::Memory;
 use perihelion_script::{
@@ -138,6 +138,9 @@ enum Action {
     Patch {
         /// File that receives the ROM.
         output: PathBuf,
+        /// Also fixes bugs that make the game harder or easier.
+        #[arg(long)]
+        balance: bool,
     },
     /// Prints a readable listing of script groups.
     Show {
@@ -301,8 +304,8 @@ fn run() -> Result<(), Box<dyn Error>> {
     }
 
     let rom = Rom::open(&arguments.rom)?;
-    if let Action::Patch { output } = arguments.action {
-        return patch(&rom, &output);
+    if let Action::Patch { output, balance } = arguments.action {
+        return patch(&rom, &output, balance);
     }
     let script = Script::parse(rom.file(GameData::SCRIPT)?.to_vec())?;
     let names = VariableNames::parse(rom.file("/data/Event/SpaceShip.h")?);
@@ -389,10 +392,15 @@ fn run() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-/// Writes a ROM with all fixes for the scripts, or fails if one does not fit.
-fn patch(rom: &Rom, output: &Path) -> Result<(), Box<dyn Error>> {
+/// Writes a ROM with the fixes for the scripts, or fails if one does not fit.
+fn patch(rom: &Rom, output: &Path, balance: bool) -> Result<(), Box<dyn Error>> {
+    let mut wanted = fixes()?;
+    if balance {
+        wanted.extend(balance_fixes()?);
+    }
+
     let mut patcher = Patcher::new(rom.file(GameData::SCRIPT)?);
-    for fix in fixes()? {
+    for fix in wanted {
         let added = patcher.add(&fix);
         added.map_err(|problem| format!("{}: {problem}", fix.name))?;
         println!("{}", fix.title);

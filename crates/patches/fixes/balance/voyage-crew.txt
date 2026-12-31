@@ -1,0 +1,9 @@
+Let crews recover on a voyage as far as there is room
+
+A few people come back to each ship on the way, but the script compares the crew with the room on an earlier ship, or
+with none for the flagship. So the flagship is filled up at once, and other ships can get too many.
+
+0x082 +4 is 3af6d8d8
+- code "e,28,716,705,15"
++ code "e,28,716,705,15"
++ code "e,27,714,705,21"

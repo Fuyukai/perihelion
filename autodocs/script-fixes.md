@@ -24,6 +24,17 @@ emulator or a real DS.
 | [Leaving without a talk in the prison](original-bugs.md#leave-doesnt-always-leave) | Done, `prison-leave.txt` |
 | [The Fame on the status screen](original-bugs.md#the-status-screen-shows-old-fame) | Done, `fame-display.txt`, and `fame.txt` for three places that it changes anyway |
 
+These change how hard the game is, so they have an option of their own, which is off by default:
+
+| Fix | State |
+|---|---|
+| [Launching from every carrier](original-bugs.md#only-the-flagship-takes-time-to-launch-fighters) | Done, `balance/carrier-launch.txt` |
+| [Damage in a dogfight](original-bugs.md#most-of-your-fighters-barely-get-hurt-in-a-dogfight) | Done, `balance/dogfight.txt` |
+| [Fleeing enemies that stop shooting](original-bugs.md#a-fleeing-enemy-stops-shooting-while-your-fighters-are-out) | Done, `balance/fleeing-fleets.txt` |
+| [Crews on a voyage](original-bugs.md#on-a-voyage-the-flagships-crew-comes-back-at-once) | Done, `balance/voyage-crew.txt` |
+| [The enemy fighters' way home](original-bugs.md#enemy-fighters-use-an-old-speed-on-the-way-home) | Open. It has to call another group, which the format cannot say yet |
+| [The bonus of a new flagship](original-bugs.md#a-new-flagship-leaves-port-with-the-old-ones-bonus) | Open. The steps come in the wrong order |
+
 Where the text and the effect differ, the text counts. The owner decided this on 2026-12-31.
 
 ## How fixes work
@@ -61,10 +72,10 @@ Japanese letters would make the game for browsers larger. Both give the same byt
 
 **In the port**, `Start::data` applies them while loading, on the desktop and in browsers. The option "Fix script bugs"
 (`Settings::fixes_scripts`) is on by default, and counts from the next start. If a fix does not fit, the terminal says so and the
-game goes on without it. This also happens with a ROM that is patched already. Save states work with and without fixes, as
+game goes on without it. "Fix balance bugs" (`Settings::fixes_balance`) does the same for the files in `fixes/balance/`, on its own. This also happens with a ROM that is patched already. Save states work with and without fixes, as
 `GameData::fingerprint` goes by the ROM. `GameData::load` has no fixes, so all comparisons with the original go without them.
 
-**In a ROM**: `perihelion-tool --rom ROM patch OUTPUT` fails if any fix does not fit. The script file has 135 bytes of room before the next
+**In a ROM**: `perihelion-tool --rom ROM patch OUTPUT` fails if any fix does not fit. `--balance` adds the fixes for balance. The script file has 135 bytes of room before the next
 file, so `Rom::with_file` moves it behind all others, where the chip has 24 MB left. The table of files, the used size, and the checksum in the
 header follow.
 
@@ -126,6 +137,23 @@ On 2026-12-31, for leaving in the prison and the Fame on the status screen:
   are the bartender on Arenberg, who changed neither, and a visit to the elders whose loss was zero in the test.
 - In the listing of all scripts, only the lines meant to change differ. `run-all` and `tools/script_oracle.py` agree on all 945 groups.
 - Not tried: the status screen itself after one of these scenes.
+
+On 2026-12-31, for the balance, with [tools/balance_check.py](tools/balance_check.py), which runs whole groups in the original interpreter:
+
+| | Unchanged ROM | Patched ROM |
+|---|---|---|
+| Five carriers after one update of a launch | 16 fighters from the first ship, none counted for the others | 16 from each, as for the enemy |
+| Durability lost by five ships in 40 rounds of a dogfight | 1,205, and 400 for each other ship | 1,292 each, as for the enemy |
+| Orders of a fleeing fleet, with fighters out and anti-air fire on | Anti-air fire again | Normal fire |
+| Full crews after a run on a voyage | Up to 7 more than there is room for | Unchanged |
+| 100 people on each ship, after ten runs | 1,000 on the flagship | 110 on each ship |
+
+- In melonDS, a late save met the carrier group of [battle.md](battle.md). Its only carrier is the third ship. With the patched ROM, the fighters
+  leave in steps, fight, come back, land, and can leave again, three times in a row. With the original ROM the launch takes no time, and
+  the ship never counts as launched. For flights that end well, the fighters were made stronger in memory.
+- The port with the patched ROM follows a recording of that battle in all 2,628 steps, except for four orders that the test itself wrote.
+- `run-all` and `tools/script_oracle.py` agree on all 945 groups. In the listing, only the lines meant to change differ.
+- Not tried: a battle with a fleeing fleet, and a voyage with a damaged crew.
 
 ## Scripts that call each other in circles
 

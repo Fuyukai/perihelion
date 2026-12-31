@@ -65,6 +65,13 @@ With an option, on by default:
   [the current Fame](#the-status-screen-shows-old-fame): [the list](script-fixes.md).
 - **Hardware rendering:** [patches of a planet](#patches-of-a-planet-flicker) fade in instead of flickering.
 
+With an option, off by default, since it changes how hard the game is:
+
+- **Fix balance bugs:** [every carrier](#only-the-flagship-takes-time-to-launch-fighters) takes its time to launch,
+  [a dogfight](#most-of-your-fighters-barely-get-hurt-in-a-dogfight) hurts all your fighters,
+  [fleeing enemies](#a-fleeing-enemy-stops-shooting-while-your-fighters-are-out) keep shooting, and
+  [crews](#on-a-voyage-the-flagships-crew-comes-back-at-once) recover bit by bit on a voyage.
+
 ## Fighters and carriers
 
 ### Only the flagship takes time to launch fighters

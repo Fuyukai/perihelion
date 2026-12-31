@@ -56,6 +56,7 @@
 | [tools/sharp](tools/sharp/src/main.rs) | Draws every scene with both renderers, and compares the pictures |
 | [tools/circles.py](tools/circles.py) | Goes round in scripts that call each other, in the original, and counts the entries on the stack of callers |
 | [tools/fix_check.py](tools/fix_check.py) | Runs the segments that the script fixes change in the original interpreter, and prints what they do |
+| [tools/balance_check.py](tools/balance_check.py) | Runs the rules that the balance fixes change in the original interpreter, for both sides of a battle and for a voyage |
 | [tools/disassemble.py](tools/disassemble.py) | Disassembles functions from the memory of a save state |
 | [tools/heap.py](tools/heap.py) | Shows how full the original's heap is in save states |
 | [tools/page_sizes.py](tools/page_sizes.py) | Counts how much buffer each page of dialogue needs |
