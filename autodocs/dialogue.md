@@ -35,6 +35,8 @@ pass, or 10 while the player skips. A code acts when its delay is below 3.
   (`0x02033d58`) then plays effect `0x16`, unless L or R is held. On 2026-12-31, taps every 13 to 27 frames made the same sounds
   on the same passes in ours, in segments 18, 29, 815, 1254, 1934, 2080, 2678, 4471, 5166, 5821, 6131, 7994, and 9226. With `Fast`, pages
   come sooner, so there are more sounds in the same time, but never more than one for a tap.
+  Since then, ours only plays it if the page waited for the player. **A comparison with the original therefore lacks some of these
+  effects**, and has no others.
 - Start hides the dialogue once the page is complete, 10 passes after the last
   advance at the earliest. The text still moves on the pass that hides it, and
   does not on the pass that shows it again. Nothing moves in between.

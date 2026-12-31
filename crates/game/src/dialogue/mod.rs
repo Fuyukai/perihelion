@@ -623,7 +623,8 @@ impl Dialogue {
             return Ok(false);
         }
 
-        if self.advance && !self.skip {
+        // The original also answers a player who continues what goes on by itself.
+        if self.needs_player && self.advance && !self.skip {
             engine.perform(Effect::PlaySoundEffect(Reply::Press as i32));
         }
 

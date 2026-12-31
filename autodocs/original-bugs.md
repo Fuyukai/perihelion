@@ -46,6 +46,7 @@ Always:
 - [Long talks with bartenders](#too-many-talks-with-a-bartender-lock-up-the-game) no longer lock up the game, nor does the
   prison on Lari go back in the story.
 - [The cockpit display](#a-fifth-ship-switches-off-a-cockpit-display) stays on with five ships.
+- [Taps in dialogue](#dialogue-clicks-when-there-is-nothing-to-continue) are silent when there is nothing to continue.
 - In the weapon and fighter editors, the old model no longer
   [wears the texture of the next one](#parts-of-the-picture-arrive-late).
 
@@ -445,7 +446,8 @@ in the port.
 
 **Recorded.** A tap or A counts whenever the text on a page is complete, even if the page turns by itself or shows nothing, as at the
 start of many cutscenes. The next page then starts with the sound of a pressed button. In segment 1254, 59 of 60 taps
-made that sound. While text appears or a cutscene holds it up, taps are silent. The port does the same.
+made that sound. While text appears or a cutscene holds it up, taps are silent. The port only makes the sound if the page
+waited for the player.
 
 ### Aim low when assigning crew
 
