@@ -23,6 +23,7 @@ emulator or a real DS.
 | [The crew speaks while the fleet dodges](original-bugs.md#nobody-speaks-while-the-fleet-dodges-and-the-engineer-never-does) | Done, `dodge-scenes.txt` |
 | [Leaving without a talk in the prison](original-bugs.md#leave-doesnt-always-leave) | Done, `prison-leave.txt` |
 | [The Fame on the status screen](original-bugs.md#the-status-screen-shows-old-fame) | Done, `fame-display.txt`, and `fame.txt` for three places that it changes anyway |
+| [Fleeing enemies that stop shooting](original-bugs.md#a-fleeing-enemy-stops-shooting-while-your-fighters-are-out) | Done, `fleeing-fleets.txt` |
 
 These change how hard the game is, so they have an option of their own, which is off by default:
 
@@ -30,7 +31,6 @@ These change how hard the game is, so they have an option of their own, which is
 |---|---|
 | [Launching from every carrier](original-bugs.md#only-the-flagship-takes-time-to-launch-fighters) | Done, `balance/carrier-launch.txt` |
 | [Damage in a dogfight](original-bugs.md#most-of-your-fighters-barely-get-hurt-in-a-dogfight) | Done, `balance/dogfight.txt` |
-| [Fleeing enemies that stop shooting](original-bugs.md#a-fleeing-enemy-stops-shooting-while-your-fighters-are-out) | Done, `balance/fleeing-fleets.txt` |
 | [Crews on a voyage](original-bugs.md#on-a-voyage-the-flagships-crew-comes-back-at-once) | Done, `balance/voyage-crew.txt` |
 | [The enemy fighters' way home](original-bugs.md#enemy-fighters-use-an-old-speed-on-the-way-home) | Done, `balance/enemy-return.txt` |
 | [The bonus of a new flagship](original-bugs.md#a-new-flagship-leaves-port-with-the-old-ones-bonus) | Done, `balance/flagship-bonus.txt` |

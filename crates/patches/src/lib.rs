@@ -19,6 +19,10 @@ const FIXES: &[(&str, &str)] = &[
     ("fame", include_str!("../fixes/fame.txt")),
     ("fame-display", include_str!("../fixes/fame-display.txt")),
     ("first-place", include_str!("../fixes/first-place.txt")),
+    (
+        "fleeing-fleets",
+        include_str!("../fixes/fleeing-fleets.txt"),
+    ),
     ("fourth-pilot", include_str!("../fixes/fourth-pilot.txt")),
     ("guild-franny", include_str!("../fixes/guild-franny.txt")),
     ("lari-prison", include_str!("../fixes/lari-prison.txt")),
@@ -62,10 +66,6 @@ const BALANCE_FIXES: &[(&str, &str)] = &[
     (
         "flagship-bonus",
         include_str!("../fixes/balance/flagship-bonus.txt"),
-    ),
-    (
-        "fleeing-fleets",
-        include_str!("../fixes/balance/fleeing-fleets.txt"),
     ),
     (
         "voyage-crew",

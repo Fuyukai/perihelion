@@ -62,14 +62,14 @@ With an option, on by default:
   [three sets of scripts](#too-many-talks-with-a-bartender-lock-up-the-game) no longer fill the stack of callers. Thirteen more
   bugs in rewards, payments, and lessons are fixed, and [the crew speaks](#nobody-speaks-while-the-fleet-dodges-and-the-engineer-never-does)
   while the fleet dodges. [Leave](#leave-doesnt-always-leave) leaves, and the status screen shows
-  [the current Fame](#the-status-screen-shows-old-fame): [the list](script-fixes.md).
+  [the current Fame](#the-status-screen-shows-old-fame). [Fleeing enemies](#a-fleeing-enemy-stops-shooting-while-your-fighters-are-out)
+  keep shooting: [the list](script-fixes.md).
 - **Hardware rendering:** [patches of a planet](#patches-of-a-planet-flicker) fade in instead of flickering.
 
 With an option, off by default, since it changes how hard the game is:
 
 - **Fix balance bugs:** [every carrier](#only-the-flagship-takes-time-to-launch-fighters) takes its time to launch,
-  [a dogfight](#most-of-your-fighters-barely-get-hurt-in-a-dogfight) hurts all your fighters,
-  [fleeing enemies](#a-fleeing-enemy-stops-shooting-while-your-fighters-are-out) keep shooting, and
+  [a dogfight](#most-of-your-fighters-barely-get-hurt-in-a-dogfight) hurts all your fighters, and
   [crews](#on-a-voyage-the-flagships-crew-comes-back-at-once) recover bit by bit on a voyage. The enemy's fighters
   [fly home](#enemy-fighters-use-an-old-speed-on-the-way-home) at their own speed, and the flagship always has
   [its own bonus](#a-new-flagship-leaves-port-with-the-old-ones-bonus).
