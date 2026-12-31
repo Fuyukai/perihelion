@@ -1,8 +1,9 @@
 # Debugger
 
-`perihelion [--rom ROM] [--address HOST:PORT] [--save FILE] [--screenshots DIR] [--title] [--debug-print] [--headless | --browser]`
-opens the window, and serves one page. `--scripts DIR` names the source of the scripts, for the owner's names (see [The names](#the-names)). With `--headless` there is only the page, and nothing plays or is saved.
-With `--browser` the game is on the page too. See [browser.md](browser.md).
+`perihelion [--rom ROM] [--debugger] [--address HOST:PORT] [--save FILE] [--screenshots DIR] [--title] [--debug-print] [--headless | --browser]`
+opens the window. With `--debugger` it also serves the debugger, which is one page. Without it, nothing is served, and the game does not
+remember what happened (`Start::is_alone`). `--scripts DIR` names the source of the scripts, for the owner's names (see [The names](#the-names)). With `--headless` there is only the page, and nothing plays or is saved.
+With `--browser` the game is on a page, next to the debugger if there is one. See [browser.md](browser.md).
 Without `--rom`, the first `.nds` file in the current directory is used whose header has the title `INFIN. SPACE` and
 whose region is not Japan (`find_rom`). Only the USA version has been tried.
 With `--title`, or the option "Skip logos", the game starts at TITLE and not with the logos, as it also does

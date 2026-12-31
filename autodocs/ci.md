@@ -37,6 +37,7 @@ something fails while uploading, the draft is deleted, and the job can run again
 - `crates.txt`: every crate in the programs or in the game for browsers, with the licence files that it comes with. Crates that only
   help to build are left out. Some, such as egui's, have no such file. They are listed under the Apache License, and packing fails if such
   a crate does not allow that.
+- `fzstd.txt`: that of the script which unpacks the game in browsers, from the start of `fzstd.js`.
 - `rust-library.html`: the notices of Rust's standard library, from the toolchain.
 - `mingw-w64.txt`: those of MinGW's runtime, from Debian's package. Only in the archive for Windows.
 

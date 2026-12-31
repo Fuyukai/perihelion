@@ -15,6 +15,10 @@ use crate::{
 
 /// What the debugger's page needs to show the game beside it.
 const PLAYER: &str = include_str!("browser.html");
+/// The page with nothing but the game.
+const ALONE: &str = include_str!("alone.html");
+/// What gives the game its files from this server, on both pages.
+const HOST: &str = include_str!("host.js");
 /// What starts the game on a page.
 pub const PLAY: &str = include_str!("play.js");
 /// The game, as `build.rs` prepared it.
@@ -37,11 +41,16 @@ const STATES: &str = "/state/";
 
 /// Serves the page with the game, and keeps what it sends back, until the process ends.
 pub fn serve(address: SocketAddr, rom: &Rom, mut files: Files, mut start: Start) -> io::Result<()> {
-    let page = page().replacen("<!-- player -->", PLAYER, 1);
+    let page = if start.is_alone {
+        ALONE.to_owned()
+    } else {
+        page().replacen("<!-- player -->", PLAYER, 1)
+    };
 
     listen(address, move |request| {
         match (request.method(), request.url()) {
             (Method::Get, "/") => reply(HTML, page.as_str()),
+            (Method::Get, "/host.js") => reply(JAVASCRIPT, HOST),
             (Method::Get, "/play.js") => reply(JAVASCRIPT, PLAY),
             (Method::Get, "/player.js") => reply(JAVASCRIPT, SCRIPT),
             (Method::Get, "/mixer.js") => reply(JAVASCRIPT, MIXER),

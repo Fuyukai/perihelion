@@ -3,7 +3,7 @@
 Usage: drive_page.py ADDRESS CHROMIUM OUTPUT.png KEY...
 If the game is on the page as well (`--browser`), it is started first.
 Each KEY is a Playwright key name, such as ArrowRight, d, or Shift+S. The program
-must be running at ADDRESS. The keys act on the game that is open there, which may be
+must be running at ADDRESS with `--debugger`. The keys act on the game that is open there, which may be
 the owner's, so check first and use another `--address` for tests.
 Needs the `playwright` package.
 """

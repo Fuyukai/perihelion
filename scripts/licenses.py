@@ -18,6 +18,9 @@ BUILDS = (
 NOTICE = re.compile(r"licen[sc]e|copying|copyright|notice|^(ofl|ufl)\b", re.IGNORECASE)
 CODE = {".rs", ".toml", ".html"}
 
+# Unpacks the game in browsers. Its licence is the comment at its start.
+UNPACKER = ROOT / "crates/app/src/fzstd.js"
+
 # Debian's compiler for Windows comes with this.
 MINGW = Path("/usr/share/doc/mingw-w64-common/copyright")
 
@@ -102,7 +105,9 @@ def crate_licenses() -> str:
 
 def license_files(for_windows: bool) -> list[tuple[str, bytes]]:
     """The names and contents of the files for an archive."""
+    unpacker = UNPACKER.read_text().removeprefix("/*!").partition("*/")[0].strip() + "\n"
     files = [
+        ("licenses/fzstd.txt", unpacker.encode()),
         ("licenses/crates.txt", crate_licenses().encode()),
         ("licenses/rust-library.html", (rust_documents() / "COPYRIGHT-library.html").read_bytes()),
     ]

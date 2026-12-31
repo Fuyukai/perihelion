@@ -107,9 +107,7 @@
 
 <script>
     {
-        const cover = document.querySelector('#cover'), start = cover.querySelector('button');
-        const canvas = document.querySelector('#player canvas'), divider = document.querySelector('#divider');
-        const say = text => { cover.firstChild.textContent = text; cover.hidden = false; start.hidden = true };
+        const divider = document.querySelector('#divider');
 
         /* The original's screens are 256 by 384 pixels together, and have a bar of 36 below them. */
         const fitting = () => {
@@ -156,58 +154,6 @@
             divider.blur();
         };
 
-        const get = async path => {
-            const reply = await fetch(path);
-            if (!reply.ok) throw new Error(await reply.text());
-            return reply;
-        };
-        const keep = async (path, body) => {
-            const kind = typeof body === 'string' ? 'application/json' : 'application/octet-stream';
-            const reply = await fetch(path, { method: 'PUT', headers: { 'Content-Type': kind }, body }).catch(() => null);
-            if (!reply) throw new Error('server died...?');
-            const answer = await reply.text();
-            if (!reply.ok) throw new Error(answer);
-            return answer;
-        };
-        const bytes = async path => new Uint8Array(await (await get(path)).arrayBuffer());
-
-        /* Each state comes after its length. */
-        const split = contents => {
-            const view = new DataView(contents.buffer), states = [];
-            for (let at = 0; at < contents.length;) {
-                const start = at + 4;
-                at = start + view.getUint32(at, true);
-                states.push(contents.slice(start, at));
-            }
-            return states;
-        };
-
-        let open;
-        window.game = (async () => {
-            const { isOnly, prepare } = await import('/play.js');
-            if (!await isOnly()) throw new Error('The game is already open in another tab');
-            const [rom, card, more, settings] = await Promise.all([
-                bytes('/rom'), bytes('/save'), bytes('/save/more'), get('/start').then(reply => reply.text()),
-            ]);
-            const states = split(await bytes('/states'));
-            const prepared = await prepare({ rom, card, more, states, settings, keep });
-            open = prepared.open;
-            return prepared.player;
-        })();
-
-        window.game.then(game => {
-            say('');
-            start.hidden = false;
-            start.onclick = async () => {
-                say('');
-                cover.hidden = true;
-                canvas.focus();
-                try { await open(canvas) } catch (problem) { say('The game cannot be shown: ' + (problem.message ?? problem)) }
-            };
-            setInterval(() => {
-                const failure = game.failure();
-                if (failure) say('The game has failed: ' + failure);
-            }, 1000);
-        }, problem => say(problem.message));
+        window.game = import('/host.js').then(({ host }) => host(document.querySelector('#player canvas'), document.querySelector('#cover')));
     }
 </script>

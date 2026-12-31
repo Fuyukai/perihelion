@@ -1,14 +1,16 @@
 # The game in a browser
 
-The game runs in the window, or on the debugger's page in a browser. Both are the same program with the same
+The game runs in the window, or on a page in a browser, with or without the debugger. Both are the same program with the same
 options and the same save file, and only one of them runs at a time:
 
 ```text
-cargo run --release -p perihelion    the window, with the debugger's page beside it
-cargo browser                        one page with both
+cargo run --release -p perihelion                  the window
+cargo run --release -p perihelion -- --debugger    the window, and the debugger on a page
+cargo browser                                      one page with both
 ```
 
-`cargo browser` is an alias in `.cargo/config.toml`, for the feature `browser` and the option `--browser`.
+`cargo browser` is an alias in `.cargo/config.toml`, for the feature `browser` and the options `--browser --debugger`. Without
+`--debugger`, the page (`alone.html`) has nothing but the game.
 Arguments go after it, such as `cargo browser --save FILE`.
 
 ## How it works
@@ -22,8 +24,9 @@ Arguments go after it, such as `cargo browser --save FILE`.
 
 | Request | Purpose |
 |---|---|
-| `GET /` | The page, with `browser.html` in place of `<!-- player -->` |
-| `GET /play.js` | Starts the game and its sound. The page without a debugger uses it too |
+| `GET /` | The debugger's page, with `browser.html` in place of `<!-- player -->`, or `alone.html` |
+| `GET /host.js` | Gives the game its files from this server, and sends back what is to be kept, on both pages |
+| `GET /play.js` | Starts the game and its sound. The page for any server uses it too |
 | `GET /player.js`, `GET /player.wasm.zst` | The game. `play.js` unpacks it |
 | `GET /fzstd.js` | What unpacks it |
 | `GET /mixer.js`, `GET /speaker.js` | The two threads for its sound |
@@ -51,7 +54,7 @@ Arguments go after it, such as `cargo browser --save FILE`.
 - A second tab refuses to start, since two games would replace each other's saves.
 - Keys belong to the game while it has the focus, and to the debugger otherwise. A click gives the focus.
 
-## The page without a debugger
+## The page for any server
 
 ```text
 cargo export target/site    writes the page to a directory

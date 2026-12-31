@@ -1,4 +1,4 @@
-//! Runs the game in a window, with its debugger on a local web page, or all of it in the page.
+//! Runs the game in a window or on a local web page, which can also have its debugger.
 
 // Windows would open a terminal next to the game otherwise.
 #![cfg_attr(windows, windows_subsystem = "windows")]
@@ -27,7 +27,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use clap::{Parser, builder::FalseyValueParser};
+use clap::{ArgGroup, Parser, builder::FalseyValueParser};
 use eframe::{egui::ViewportBuilder, icon_data::from_png_bytes};
 use perihelion_game::{Dice, GameData};
 use perihelion_rom::{Rom, find_rom};
@@ -36,13 +36,16 @@ use perihelion_window::{Audio, Setup, Start, Window, first_size};
 use crate::{album::Album, files::Files, settings::SettingsFile, storage::Storage};
 
 #[derive(Debug, Parser)]
-#[command(about)]
+#[command(about, group = ArgGroup::new("page").multiple(true))]
 struct Arguments {
     /// Path to the ROM image. Without it, the first one of the game in the current directory is used.
     #[arg(long, env = "PERIHELION_ROM")]
     rom: Option<PathBuf>,
-    /// Address at which the debugger can be opened.
-    #[arg(long, default_value = "127.0.0.1:7270")]
+    /// Serve the debugger, a web page that shows what the game is doing.
+    #[arg(long, group = "page")]
+    debugger: bool,
+    /// Address of the web page, with the debugger or the game.
+    #[arg(long, default_value = "127.0.0.1:7270", requires = "page")]
     address: SocketAddr,
     /// File with the saves, as emulators keep it. There is one for the current user by default.
     #[arg(long, env = "PERIHELION_SAVE")]
@@ -64,11 +67,11 @@ struct Arguments {
     #[arg(long, value_name = "FILE")]
     times: Option<PathBuf>,
     /// Serve the debugger only, without a window to play in. Nothing is saved to the file.
-    #[arg(long)]
+    #[arg(long, group = "page")]
     headless: bool,
-    /// Play in a web browser, on the debugger's page, instead of in a window.
+    /// Play in a web browser instead of in a window. With --debugger, both are on one page.
     #[cfg(feature = "browser")]
-    #[arg(long, conflicts_with = "headless")]
+    #[arg(long, group = "page", conflicts_with = "headless")]
     browser: bool,
     /// Write the game without its debugger to a directory, as a web page for any server, and do nothing else.
     #[cfg(feature = "browser")]
@@ -139,7 +142,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn Error>> {
         settings: files.settings.settings().clone(),
         at_title: arguments.title,
         annotations: annotations::read(arguments.scripts, &data)?,
-        is_alone: false,
+        is_alone: !arguments.debugger && !arguments.headless,
     };
 
     #[cfg(feature = "browser")]
@@ -154,18 +157,21 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn Error>> {
     session.prints_debug = arguments.debug_print;
     let session = Arc::new(Mutex::new(session));
 
-    println!("The debugger is at http://{}/", arguments.address);
+    if !start.is_alone {
+        println!("The debugger is at http://{}/", arguments.address);
+    }
     if arguments.headless {
         server::serve(&session, arguments.address)?;
         return Ok(());
     }
-
-    let served = Arc::clone(&session);
-    thread::spawn(move || {
-        if let Err(problem) = server::serve(&served, arguments.address) {
-            eprintln!("The debugger cannot be served: {problem}");
-        }
-    });
+    if arguments.debugger {
+        let served = Arc::clone(&session);
+        thread::spawn(move || {
+            if let Err(problem) = server::serve(&served, arguments.address) {
+                eprintln!("The debugger cannot be served: {problem}");
+            }
+        });
+    }
 
     let times = arguments.times.map(File::create).transpose();
     let times = times.map_err(|problem| format!("The times cannot be written: {problem}"))?;
