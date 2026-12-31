@@ -72,9 +72,18 @@ pub struct GameData {
 }
 
 impl GameData {
+    /// Where the script file is in the ROM.
+    pub const SCRIPT: &str = "/data/Event/SpaceShip.scx";
+
     /// Loads the game's data from a ROM.
     pub fn load(rom: Arc<Rom>) -> Result<Self, LoadError> {
-        let script = Script::parse(rom.file("/data/Event/SpaceShip.scx")?.to_vec())?;
+        let script = rom.file(Self::SCRIPT)?.to_vec();
+        Self::with_script(rom, script)
+    }
+
+    /// Loads the game's data from a ROM, with another script file.
+    pub fn with_script(rom: Arc<Rom>, script: Vec<u8>) -> Result<Self, LoadError> {
+        let script = Script::parse(script)?;
         let variables = VariableNames::parse(rom.file("/data/Event/SpaceShip.h")?);
         let speakers =
             SpeakerNames::read(|address| rom.program(address)).ok_or(LoadError::Speakers)?;
@@ -105,14 +114,15 @@ impl GameData {
     }
 
     /// Returns a number that differs between ROMs whose scripts or tables do.
+    ///
+    /// Fixes in the scripts do not count, since they keep the numbers of the segments.
     pub fn fingerprint(&self) -> u64 {
-        const SCRIPT: &str = "/data/Event/SpaceShip.scx";
         /// The constants of the hash function FNV-1a.
         const START: u64 = 0xcbf2_9ce4_8422_2325;
         const FACTOR: u64 = 0x100_0000_01b3;
 
         let tables = TABLE_FILES.iter().map(|name| table_path(name));
-        std::iter::once(SCRIPT.to_owned())
+        std::iter::once(Self::SCRIPT.to_owned())
             .chain(tables)
             .filter_map(|path| self.rom.file(&path).ok())
             .flatten()

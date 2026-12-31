@@ -47,6 +47,8 @@ pub struct Settings {
     pub widens_touch: bool,
     /// Whether the list of saves has more slots than fit on the card.
     pub has_more_slots: bool,
+    /// Whether bugs in the game's scripts are fixed.
+    pub fixes_scripts: bool,
     /// Whether the program starts at the title screen.
     pub skips_logos: bool,
     /// Whether the window tells how many pictures it shows in a second.
@@ -68,6 +70,7 @@ impl Default for Settings {
             lights_buttons: true,
             widens_touch: true,
             has_more_slots: true,
+            fixes_scripts: true,
             skips_logos: false,
             shows_rate: false,
             volume: 1.0,

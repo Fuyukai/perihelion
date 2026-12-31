@@ -53,7 +53,8 @@ impl Player {
 
         let start: Start = serde_json::from_str(start)?;
         let rom = Arc::new(Rom::from_image(rom)?);
-        let data = Arc::new(GameData::load(rom)?);
+        let data = start.data(rom);
+        let data = Arc::new(data.map_err(|problem| JsError::new(&problem.to_string()))?);
         let card = Arc::new(Card::from_bytes(card).with_more(more));
         let dice = Dice {
             state: Math::random().to_bits(),

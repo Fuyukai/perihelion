@@ -1,19 +1,57 @@
-# Planned fixes in the scripts
+# Fixes in the scripts
 
 Bugs that have to be fixed in the scripts themselves, so that the fix works in the port, and in a patched ROM on an
-emulator or a real DS. Nothing here is done. It waits for the system for patching scripts. See
-[script-source.md](script-source.md) for how scripts are compiled.
+emulator or a real DS.
 
-## Two hints that should be yellow
-
-[The bug](original-bugs.md#two-hints-are-not-highlighted): the colour is the word `”黄”` instead of a number. In the source of
-the scripts, this is `code "f,00000,2,\x81h\x89\xa9\x81h"`, and has to become `{colour 2}` in the text after it. Both places
-already end with `{colour 0}`.
-
-| Script | Text |
+| Fix | State |
 |---|---|
-| Tavern on Driutesk, `0x237` +15 | "Now remember, these pirates usually show up …" |
-| Tutorial, `0x1f5` | "Now, let's practice using the Forward command …" |
+| [Two hints that should be yellow](original-bugs.md#two-hints-are-not-highlighted) | Done, `yellow-hints.txt` |
+| [Scripts that call each other in circles](#scripts-that-call-each-other-in-circles) | Planned. Needs edits for calls and jumps |
+
+## How fixes work
+
+`crates/patches` has one text file for each bug in `fixes/`, and a list of them in `lib.rs`:
+
+```
+Title, as the tool and messages show it
+
+Why it is a bug.
+
+0x237 +15 is f2ce47dd
+- code "f,00000,2,\x81h\x89\xa9\x81h"
++ code "f,00000,2,2"
+```
+
+- The first line of a change names the segment, and its checksum in the original. Several versions of the game can follow each other:
+  `is f2ce47dd or 0123abcd`. With a wrong one, `perihelion-tool patch` prints the right one.
+- `-` is a code that the segment has exactly once, and the `+` lines after it take its place. They are written like `code "…"` in the
+  [source of the scripts](script-source.md#notation), but without names of variables, which are private.
+- Fixes contain no text of the game, so they can be published.
+- All changes refer to the original, so several fixes can change the same segment. Only the same code cannot be changed twice.
+- Segments are never added, removed, or moved, since saves, save states, and notes go by their numbers.
+- A fix that does not fit is left out as a whole.
+
+`Patcher` changes the bytes of the script file, and corrects the places of all that comes after. It does not use the compiler, whose tables of
+Japanese letters would make the game for browsers larger. Both give the same bytes, see below.
+
+**In the port**, `Start::data` applies them while loading, on the desktop and in browsers. The option "Fix script bugs"
+(`Settings::fixes_scripts`) is on by default, and counts from the next start. If a fix does not fit, the terminal says so and the
+game goes on without it. This also happens with a ROM that is patched already. Save states work with and without fixes, as
+`GameData::fingerprint` goes by the ROM. `GameData::load` has no fixes, so all comparisons with the original go without them.
+
+**In a ROM**: `perihelion-tool --rom ROM patch OUTPUT` fails if any fix does not fit. The file stays at its place in the ROM. It could grow
+until the next file starts, and `Rom::with_file` fails beyond that.
+
+Not known: whether the European version has the same scripts. Only the USA version has been tried.
+
+## How they were checked
+
+On 2026-12-31, for the hints:
+
+- The script file in the patched ROM is, byte for byte, what `compile` makes from a copy of the source with the same changes.
+- The patched ROM starts in melonDS. Both hints are yellow, all other text and its colours are as before, and the scripts go on.
+  A save state from the original ROM may still have parts of the old script in memory, so start the patched one from the beginning.
+- `perihelion-tool --rom PATCHED dialogue` matched that recording of the tutorial (segment 7998) on all 3,282 passes. With the original ROM, 228 differ.
 
 ## Scripts that call each other in circles
 

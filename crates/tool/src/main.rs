@@ -43,6 +43,7 @@ use std::{
 use clap::{Args, Parser, Subcommand};
 use perihelion_film::Film;
 use perihelion_game::GameData;
+use perihelion_patches::{Patcher, fixes};
 use perihelion_rom::Rom;
 use perihelion_savestate::Memory;
 use perihelion_script::{
@@ -52,7 +53,6 @@ use perihelion_script::{
 use crate::emulated::EmulatedHost;
 
 /// The file with the scripts.
-const SCRIPT: &str = "/data/Event/SpaceShip.scx";
 
 #[derive(Debug, Parser)]
 #[command(about)]
@@ -134,6 +134,11 @@ impl Travel {
 
 #[derive(Debug, Subcommand)]
 enum Action {
+    /// Writes a ROM with the fixes for the game's scripts, which works in emulators and on a DS.
+    Patch {
+        /// File that receives the ROM.
+        output: PathBuf,
+    },
     /// Prints a readable listing of script groups.
     Show {
         /// Group numbers, in decimal or prefixed hexadecimal.
@@ -296,7 +301,10 @@ fn run() -> Result<(), Box<dyn Error>> {
     }
 
     let rom = Rom::open(&arguments.rom)?;
-    let script = Script::parse(rom.file(SCRIPT)?.to_vec())?;
+    if let Action::Patch { output } = arguments.action {
+        return patch(&rom, &output);
+    }
+    let script = Script::parse(rom.file(GameData::SCRIPT)?.to_vec())?;
     let names = VariableNames::parse(rom.file("/data/Event/SpaceShip.h")?);
 
     match arguments.action {
@@ -317,7 +325,7 @@ fn run() -> Result<(), Box<dyn Error>> {
             let phrasing = phrasing(&rom, &script, names)?;
             action.run(&script, &phrasing)?;
         }
-        Action::Edit(_) => {}
+        Action::Edit(_) | Action::Patch { .. } => {}
         Action::Uses { names: wanted } => print_uses(&script, &names, &wanted),
         Action::Dialogue {
             trace,
@@ -378,6 +386,20 @@ fn run() -> Result<(), Box<dyn Error>> {
         Action::RunAll { state, limit } => run_all(&script, &Memory::open(&state)?, limit),
     }
 
+    Ok(())
+}
+
+/// Writes a ROM with all fixes for the scripts, or fails if one does not fit.
+fn patch(rom: &Rom, output: &Path) -> Result<(), Box<dyn Error>> {
+    let mut patcher = Patcher::new(rom.file(GameData::SCRIPT)?);
+    for fix in fixes()? {
+        let added = patcher.add(&fix);
+        added.map_err(|problem| format!("{}: {problem}", fix.name))?;
+        println!("{}", fix.title);
+    }
+
+    fs::write(output, rom.with_file(GameData::SCRIPT, &patcher.finish())?)?;
+    println!("The ROM is {}", output.display());
     Ok(())
 }
 

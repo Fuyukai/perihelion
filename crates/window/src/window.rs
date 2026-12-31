@@ -753,6 +753,8 @@ impl Window {
             .on_hover_text("Makes some things easier to click, like the crew editor crew slot rows (recommended).");
         ui.checkbox(&mut settings.has_more_slots, "More save slots")
             .on_hover_text("Shows 30+1 save slots instead of 5+1. This never deletes the unshown ones! (recommended)");
+        ui.checkbox(&mut settings.fixes_scripts, "Fix script bugs")
+            .on_hover_text("Fixes mistakes in the original's event scripts (recommended). Needs a reload to take effect.");
         ui.checkbox(&mut settings.shows_rate, "Frame rate")
             .on_hover_text(
                 "Shows the frames per second, and how long the processor takes for each.",

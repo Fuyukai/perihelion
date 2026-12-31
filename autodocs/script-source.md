@@ -242,4 +242,4 @@ The number at 0x28 of the header is always written as 0x7e, as its purpose is un
 - With a comment above each of the 177,764 lines, the debugger showed all of them. Those above text stood above the
   same text or its speaker, except for 2 beside a line that a script leaves open.
 
-Changed scripts have not been run in the original yet.
+Changed scripts run in the original as well: see [script-fixes.md](script-fixes.md#how-they-were-checked).

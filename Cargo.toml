@@ -16,6 +16,7 @@ perihelion-fixed = { path = "crates/fixed" }
 perihelion-game = { path = "crates/game" }
 perihelion-gpu = { path = "crates/gpu" }
 perihelion-graphics = { path = "crates/graphics" }
+perihelion-patches = { path = "crates/patches" }
 perihelion-rom = { path = "crates/rom" }
 perihelion-savestate = { path = "crates/savestate" }
 perihelion-sound = { path = "crates/sound" }

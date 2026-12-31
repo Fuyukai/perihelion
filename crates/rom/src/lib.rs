@@ -1,4 +1,4 @@
-//! Read-only access to the files stored in a Nintendo DS ROM image.
+//! Access to the files stored in a Nintendo DS ROM image.
 
 use std::{
     collections::BTreeMap,
@@ -32,6 +32,9 @@ pub enum RomError {
     /// The image contains no file with the requested path.
     #[error("the ROM contains no file named {0}")]
     MissingFile(String),
+    /// Another file starts before the new contents of a file would end.
+    #[error("there is no room in the ROM for a larger {0}")]
+    NoRoom(String),
 }
 
 /// Finds the first ROM image of the game in a directory, by file name.
@@ -63,7 +66,15 @@ fn is_playable(header: &[u8; REGION + 1]) -> bool {
 #[derive(Debug, Clone)]
 pub struct Rom {
     image: Vec<u8>,
-    files: BTreeMap<String, Range<usize>>,
+    files: BTreeMap<String, Entry>,
+}
+
+/// A file in the image.
+#[derive(Debug, Clone)]
+struct Entry {
+    /// Its number in the table of files.
+    id: usize,
+    range: Range<usize>,
 }
 
 impl Rom {
@@ -94,8 +105,29 @@ impl Rom {
     pub fn file(&self, path: &str) -> Result<&[u8], RomError> {
         self.files
             .get(&path.to_ascii_lowercase())
-            .map(|range| &self.image[range.clone()])
+            .map(|entry| &self.image[entry.range.clone()])
             .ok_or_else(|| RomError::MissingFile(path.to_owned()))
+    }
+
+    /// Returns the image with other contents for a file, which stays where it is.
+    pub fn with_file(&self, path: &str, contents: &[u8]) -> Result<Vec<u8>, RomError> {
+        let entry = self.files.get(&path.to_ascii_lowercase());
+        let Entry { id, range } = entry.ok_or_else(|| RomError::MissingFile(path.to_owned()))?;
+
+        let end = range.start + contents.len();
+        let others = self.files.values().map(|entry| entry.range.start);
+        let next = others.filter(|start| *start > range.start).min();
+        if end > next.unwrap_or(range.end) {
+            return Err(RomError::NoRoom(path.to_owned()));
+        }
+
+        let mut image = self.image.clone();
+        image[range.start..end].copy_from_slice(contents);
+        // The space between files looks like this, too.
+        image[end..range.end.max(end)].fill(0xff);
+        let field = self.u32(FAT_OFFSET)? + id * 8 + 4;
+        image[field..field + 4].copy_from_slice(&(end as u32).to_le_bytes());
+        Ok(image)
     }
 
     /// Returns the main program's bytes, from a memory address to its end.
@@ -138,7 +170,7 @@ impl Rom {
             }
 
             let range = self.file_range(file_id)?;
-            self.files.insert(path, range);
+            self.files.insert(path, Entry { id: file_id, range });
             file_id += 1;
         }
     }

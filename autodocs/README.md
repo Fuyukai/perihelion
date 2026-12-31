@@ -8,7 +8,7 @@
 | [story-debugger.md](story-debugger.md) | The debugger that explains choices and side content: the plan, what is known, and what could come later |
 | [script-engine.md](script-engine.md) | How scripts work, and how our interpreter was checked |
 | [script-source.md](script-source.md) | The scripts as files that can be annotated, changed, and compiled: the notation, and how it was checked |
-| [script-fixes.md](script-fixes.md) | Bugs to fix in the scripts themselves, once scripts can be patched, and how |
+| [script-fixes.md](script-fixes.md) | Fixes for bugs in the scripts themselves, for the port and for a patched ROM: how they work, and what is planned |
 | [entry-points.md](entry-points.md) | Which scripts the program itself starts, from where, and when |
 | [dialogue.md](dialogue.md) | How the dialogue scene works, and how ours was checked |
 | [star-map.md](star-map.md) | How the star map works, and how ours was checked |
@@ -106,7 +106,8 @@
 | `game` | Tables, ships, scenes, and the shared router |
 | `gpu` | Draws scenes with the graphics card, at any size |
 | `graphics` | Tiles, sprites, and geometry as the DS draws them |
-| `rom` | Finds files in the ROM |
+| `patches` | Fixes for bugs in the scripts |
+| `rom` | Finds files in the ROM, and replaces them |
 | `script` | Script file, commands, interpreter, and listings |
 | `sound` | Plays music, effects, and recordings as the DS does |
 | `savestate` | Emulated memory from melonDS save states |

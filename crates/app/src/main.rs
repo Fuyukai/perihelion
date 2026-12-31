@@ -29,7 +29,7 @@ use std::{
 
 use clap::{ArgGroup, Parser, builder::FalseyValueParser};
 use eframe::{egui::ViewportBuilder, icon_data::from_png_bytes};
-use perihelion_game::{Dice, GameData};
+use perihelion_game::Dice;
 use perihelion_rom::{Rom, find_rom};
 use perihelion_window::{Audio, Setup, Start, Window, first_size};
 
@@ -137,13 +137,14 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn Error>> {
         settings: SettingsFile::open(),
         album: Album { directory },
     };
-    let data = Arc::new(GameData::load(Arc::clone(&rom))?);
-    let start = Start {
+    let mut start = Start {
         settings: files.settings.settings().clone(),
         at_title: arguments.title,
-        annotations: annotations::read(arguments.scripts, &data)?,
         is_alone: !arguments.debugger && !arguments.headless,
+        ..Start::default()
     };
+    let data = Arc::new(start.data(Arc::clone(&rom))?);
+    start.annotations = annotations::read(arguments.scripts, &data)?;
 
     #[cfg(feature = "browser")]
     if arguments.browser {

@@ -10,6 +10,7 @@ perihelion-decomp.workspace = true
 perihelion-film.workspace = true
 perihelion-game.workspace = true
 perihelion-graphics.workspace = true
+perihelion-patches.workspace = true
 perihelion-rom.workspace = true
 perihelion-savestate.workspace = true
 perihelion-script.workspace = true

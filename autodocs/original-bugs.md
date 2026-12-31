@@ -58,6 +58,7 @@ With an option, on by default:
 - **Button animations:** [space port buttons](#spaceport-buttons-light-up-on-alternate-passes) always light up, and so do
   [the choices in dialogue](#dialogue-choices-have-a-flash-that-never-plays).
 - **Larger touch areas:** the whole row of [a post in Edit Crew](#aim-low-when-assigning-crew) responds.
+- **Fix script bugs:** [two hints](#two-hints-are-not-highlighted) are highlighted.
 - **Hardware rendering:** [patches of a planet](#patches-of-a-planet-flicker) fade in instead of flickering.
 
 ## Fighters and carriers
@@ -748,7 +749,7 @@ page have no effect.
 colour. In two of 1,022 places, it is the word `”黄”` ("yellow") instead: where the bartender on Driutesk says where
 the pirates are (segment 9044), and where the tutorial asks for the Forward command (group `0x1f5`). The game reads
 the word as 0, the normal colour. In a recording of segment 9044, the hint had the same palette as the text around it, while
-a correct one in segment 8310 had another. The port behaves the same.
+a correct one in segment 8310 had another. The port [fixes the script](script-fixes.md).
 
 ### The letter “i” can hide a command
 

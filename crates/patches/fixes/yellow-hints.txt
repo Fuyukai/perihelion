@@ -1,0 +1,13 @@
+Highlight two hints
+
+Dialogue shows important text in yellow. In these two places, the code for that has the word for yellow
+where the number of the colour belongs, so the text looks like any other: where the pirates around Driutesk
+are, and what to do next in the tutorial about battles.
+
+0x237 +15 is f2ce47dd
+- code "f,00000,2,\x81h\x89\xa9\x81h"
++ code "f,00000,2,2"
+
+0x1f5 +10 is 2309ff1d
+- code "f,00000,2,\x81h\x89\xa9\x81h"
++ code "f,00000,2,2"

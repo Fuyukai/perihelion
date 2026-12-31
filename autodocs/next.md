@@ -11,6 +11,8 @@ A debugger that explains the story: what choices change, and how to get side con
 
 After that came speed, and a turbo mode. Both are done: [performance-plan.md](performance-plan.md).
 
+Now come fixes for the scripts: [script-fixes.md](script-fixes.md). The first is done, and the scripts that call each other in circles are next.
+
 ## TEXT scene
 
 - Layout, timed reveal, and choices run, and match the original on every pass that
