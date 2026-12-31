@@ -144,7 +144,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn Error>> {
         ..Start::default()
     };
     let data = Arc::new(start.data(Arc::clone(&rom))?);
-    start.annotations = annotations::read(arguments.scripts, &data)?;
+    start.annotations = annotations::read(arguments.scripts, &rom)?;
 
     #[cfg(feature = "browser")]
     if arguments.browser {
