@@ -128,6 +128,8 @@ pub struct Window {
     stepped: [f64; 2],
     /// Seconds between the last two steps of a screen that were shown.
     step: f64,
+    /// Whether there were others between them, which were not shown.
+    skips_steps: bool,
     /// Whether the game stays fast, and whether it is only while a key is held.
     is_turbo: bool,
     holds_turbo: bool,
@@ -379,6 +381,7 @@ impl Window {
             scene,
             stepped: [0.0; 2],
             step: f64::from(SCREENS) / FRAME_RATE,
+            skips_steps: false,
             is_turbo: false,
             holds_turbo: false,
             is_settled: true,
@@ -416,6 +419,13 @@ impl Window {
         };
         let shown = speed.min(SCREENS);
         self.step = f64::from(SCREENS / shown) / FRAME_RATE;
+
+        // How far things went over several steps says nothing about a single one.
+        let skips_steps = speed > shown;
+        if self.skips_steps && !skips_steps {
+            self.view.cut();
+        }
+        self.skips_steps = skips_steps;
 
         for _ in shown..speed {
             if start.elapsed() > TURBO_BUDGET {
@@ -476,7 +486,8 @@ impl Window {
             return false;
         }
 
-        let is_smooth = self.settings.is_smooth;
+        // Things can leap in steps that were not shown, so there is no way between those that were.
+        let is_smooth = self.settings.is_smooth && !self.skips_steps;
         let shares = self.stepped.map(|stepped| {
             let share = ((now - stepped) / self.step).clamp(0.0, 1.0);
             if is_smooth {

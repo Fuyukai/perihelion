@@ -110,6 +110,9 @@ an upper limit: once the work for a picture has taken 8 ms (`TURBO_BUDGET`), onl
   - The monitor shows a newer picture, and glints are where white spots were a few steps earlier. Neither lasts after turbo.
   - Shades in the port differ slightly, as the light at the start of a picture depends on the end of the one before.
   - When a scene ends, a screen can show a slightly older picture for one frame.
+- With 4 and 8 times the speed, steps are shown as they are, without "Smooth". Motion compares two steps next to each other, and cannot tell a leap from
+  a movement when several lie between them. Cutscene 64 jumps between drawings that lie side by side, and slid from one to the next. With twice the speed, no
+  step is left out.
 - Music plays at its usual speed. Effects start as the game asks for them, so there are more at once. The sound of a film ends early, along with its pictures.
 - `strain.rs` rests meanwhile, since a busy processor says nothing about the graphics card.
 
