@@ -58,12 +58,31 @@ pub enum Edit {
         /// The condition that replaces it.
         new: Condition,
     },
+    /// The only branch of the segment, which has no condition.
+    Branch {
+        /// Position of the segment where the original goes on.
+        old: u8,
+        /// The branches that replace it.
+        new: Choice,
+    },
+}
+
+/// Two ways to go on after a segment, by their positions in the script.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Choice {
+    /// Decides which way to take.
+    pub condition: Condition,
+    /// Where to go on if the condition holds.
+    pub then: u8,
+    /// Where to go on otherwise.
+    pub otherwise: u8,
 }
 
 /// The first line of an edit whose second line has to follow.
 enum Half {
     Call(u16),
     Condition(Condition),
+    Branch(u8),
 }
 
 /// What a segment can do in place of a call.
@@ -103,8 +122,7 @@ impl Fix {
             // These edits have exactly two lines, so the first one waits for the second.
             if let Some(half) = half.take() {
                 let edit = line.strip_prefix("+ ").and_then(|new| complete(half, new));
-                let edit =
-                    edit.ok_or_else(|| mistake("expected + jump 0xGROUP, + return, or + if ..."))?;
+                let edit = edit.ok_or_else(|| mistake("this cannot replace the line before it"))?;
                 change.edits.push(edit);
                 continue;
             }
@@ -119,6 +137,13 @@ impl Fix {
                 let condition = read_condition(condition);
                 half = Some(Half::Condition(
                     condition.ok_or_else(|| mistake("expected - if NUMBER == NUMBER"))?,
+                ));
+                continue;
+            }
+            if let Some(position) = line.strip_prefix("- go ") {
+                let position = read_position(position);
+                half = Some(Half::Branch(
+                    position.ok_or_else(|| mistake("expected - go +SEGMENT"))?,
                 ));
                 continue;
             }
@@ -189,7 +214,28 @@ fn complete(half: Half, new: &str) -> Option<Edit> {
             old,
             new: read_condition(new.strip_prefix("if ")?)?,
         },
+        Half::Branch(old) => Edit::Branch {
+            old,
+            new: read_choice(new)?,
+        },
     })
+}
+
+/// Reads `go +11 if 713 == -1 else +12`.
+fn read_choice(text: &str) -> Option<Choice> {
+    let (then, rest) = text.strip_prefix("go ")?.split_once(" if ")?;
+    let (condition, otherwise) = rest.split_once(" else ")?;
+
+    Some(Choice {
+        condition: read_condition(condition)?,
+        then: read_position(then)?,
+        otherwise: read_position(otherwise)?,
+    })
+}
+
+/// Reads the position of a segment in its script, such as `+11`.
+fn read_position(text: &str) -> Option<u8> {
+    text.strip_prefix('+')?.parse().ok()
 }
 
 /// Reads `824 == -1 && 825 < -501`, with up to three comparisons. The numbers are those of the script file, so
@@ -260,7 +306,7 @@ fn read_code(text: &str) -> Option<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Edit, Exit, Fix};
+    use super::{Choice, Edit, Exit, Fix};
 
     #[test]
     fn codes_replace_the_one_before_them() {
@@ -317,6 +363,27 @@ mod tests {
         for wrong in ["7 = 8", "7 == 8 &&", "7 == 8 9 == 10", ""] {
             assert!(super::read_condition(wrong).is_none(), "{wrong}");
         }
+    }
+
+    #[test]
+    fn branches_get_a_condition() {
+        let text = "Title
+0x1f +2 is 1a
+- go +11
++ go +11 if 7 == -1 else +12
+";
+        let fix = Fix::read("test", text).unwrap();
+
+        let choice = Choice {
+            condition: super::read_condition("7 == -1").unwrap(),
+            then: 11,
+            otherwise: 12,
+        };
+        let edit = Edit::Branch {
+            old: 11,
+            new: choice,
+        };
+        assert_eq!(fix.changes[0].edits, [edit]);
     }
 
     #[test]

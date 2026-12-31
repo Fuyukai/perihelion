@@ -2,10 +2,12 @@ use std::ops::Range;
 
 use thiserror::Error;
 
-use crate::fix::{Change, Edit, Exit, Fix};
+use crate::fix::{Change, Choice, Edit, Exit, Fix};
 
 /// Where the header has the number of segments.
 const SEGMENT_COUNT: usize = 0x08;
+/// Where the header has the number of conditions.
+const CONDITION_COUNT: usize = 0x0c;
 /// Where the header says where things after the texts are. Unused ones are zero.
 const PLACES: Range<usize> = 0x34..0x58;
 /// Where the places of the texts are, one for each segment. Zero stands for an empty text.
@@ -22,6 +24,10 @@ const FLAG_JUMP: u8 = 0x04;
 /// In a record, the numbers of the conditions, which start at one. Zero stands for none.
 const CONDITIONS: Range<usize> = 8..16;
 const CONDITION_SIZE: usize = 0x10;
+/// In a record, the positions of the segments that follow, one for each condition.
+const TARGETS: Range<usize> = 0x14..0x18;
+/// Stands for no segment.
+const NO_TARGET: u8 = 0xff;
 /// Stands for no script.
 const NO_GROUP: u16 = 0xffff;
 
@@ -50,6 +56,12 @@ pub enum Problem {
     /// The segment has no branch with the condition to replace, or several.
     #[error("{0:#05x} +{1} has {2} conditions like the one to replace")]
     UnclearCondition(u16, usize, usize),
+    /// The segment does not always go on where the fix says.
+    #[error("{0:#05x} +{1} does not always go on at +{2}")]
+    NoBranch(u16, usize, u8),
+    /// No segment has the condition that a branch needs.
+    #[error("no segment has the condition for {0:#05x} +{1}")]
+    NoCondition(u16, usize),
     /// An earlier fix has changed the same code, call, or condition.
     #[error("another fix changes the same thing in {0:#05x} +{1}")]
     Taken(u16, usize),
@@ -62,6 +74,8 @@ pub enum Problem {
 pub struct Patcher<'script> {
     original: &'script [u8],
     splices: Vec<Splice>,
+    /// Where the conditions are that new branches share with other segments.
+    shared: Vec<Range<usize>>,
 }
 
 /// Bytes of the original, and what takes their place.
@@ -77,17 +91,20 @@ impl<'script> Patcher<'script> {
         Self {
             original,
             splices: Vec::new(),
+            shared: Vec::new(),
         }
     }
 
     /// Adds a fix, or nothing of it if a part does not fit.
     pub fn add(&mut self, fix: &Fix) -> Result<(), Problem> {
         let mut splices = Vec::new();
+        let mut shared = Vec::new();
         for change in &fix.changes {
-            splices.extend(self.splices(change)?);
+            splices.extend(self.splices(change, &mut shared)?);
         }
 
         self.splices.extend(splices);
+        self.shared.extend(shared);
         Ok(())
     }
 
@@ -105,7 +122,12 @@ impl<'script> Patcher<'script> {
         data
     }
 
-    fn splices(&self, change: &Change) -> Result<Vec<Splice>, Problem> {
+    /// Returns what a change replaces, and adds the conditions that it shares.
+    fn splices(
+        &self,
+        change: &Change,
+        shared: &mut Vec<Range<usize>>,
+    ) -> Result<Vec<Splice>, Problem> {
         let Change {
             group, position, ..
         } = *change;
@@ -114,6 +136,7 @@ impl<'script> Patcher<'script> {
             .ok_or(Problem::Missing(group, position))?;
 
         let source = &self.original[text.clone()];
+        let branches = record.start + CONDITIONS.start..record.start + TARGETS.end;
         let exit = record.start + EXIT.start..record.start + EXIT.end;
         let conditions = self.conditions(&self.original[record.clone()]);
         let found = checksum([source, &self.original[record]]);
@@ -125,7 +148,7 @@ impl<'script> Patcher<'script> {
             });
         }
 
-        let splice = |edit: &Edit| {
+        let mut splice = |edit: &Edit| {
             let splice = match edit {
                 Edit::Code { old, new } => {
                     let places: Vec<_> = source
@@ -157,10 +180,25 @@ impl<'script> Patcher<'script> {
                     let [place] = places[..] else {
                         return Err(Problem::UnclearCondition(group, position, places.len()));
                     };
+                    if self.shared.contains(place) {
+                        return Err(Problem::Taken(group, position));
+                    }
 
                     Splice {
                         range: place.clone(),
                         new: new.encode().to_vec(),
+                    }
+                }
+                Edit::Branch { old, new } => {
+                    let (id, place) = self
+                        .find_condition(&new.condition.encode())
+                        .ok_or(Problem::NoCondition(group, position))?;
+                    shared.push(place);
+
+                    Splice {
+                        range: branches.clone(),
+                        new: replace_branch(&self.original[branches.clone()], *old, new, id)
+                            .ok_or(Problem::NoBranch(group, position, *old))?,
                     }
                 }
             };
@@ -173,20 +211,36 @@ impl<'script> Patcher<'script> {
             }
             Ok(splice)
         };
-        change.edits.iter().map(splice).collect()
+        change.edits.iter().map(&mut splice).collect()
     }
 
     /// Returns where the conditions of a segment are, from its record.
     fn conditions(&self, record: &[u8]) -> Vec<Range<usize>> {
-        let count = number(self.original, SEGMENT_COUNT).unwrap_or_default();
-        let first = TEXT_PLACES + count * (4 + RECORD_SIZE);
         record[CONDITIONS]
             .as_chunks()
             .0
             .iter()
             .filter_map(|id| usize::from(u16::from_le_bytes(*id)).checked_sub(1))
-            .map(|id| first + id * CONDITION_SIZE..first + (id + 1) * CONDITION_SIZE)
+            .map(|index| self.condition(index))
             .collect()
+    }
+
+    /// Returns where a condition is.
+    fn condition(&self, index: usize) -> Range<usize> {
+        let count = number(self.original, SEGMENT_COUNT).unwrap_or_default();
+        let first = TEXT_PLACES + count * (4 + RECORD_SIZE);
+        first + index * CONDITION_SIZE..first + (index + 1) * CONDITION_SIZE
+    }
+
+    /// Finds a condition that no fix changes, with its number and place. The original's table has no room for more.
+    fn find_condition(&self, wanted: &[u8]) -> Option<(u16, Range<usize>)> {
+        let count = number(self.original, CONDITION_COUNT)?;
+        let index = (0..count).find(|index| {
+            let place = self.condition(*index);
+            self.original.get(place.clone()) == Some(wanted)
+                && self.splices.iter().all(|splice| splice.range != place)
+        })?;
+        Some((u16::try_from(index + 1).ok()?, self.condition(index)))
     }
 
     /// Finds the text and the record of a segment.
@@ -233,6 +287,25 @@ fn replace_call(exit: &[u8], old: u16, new: Exit) -> Option<Vec<u8>> {
         Exit::Return => exit[FLAGS] = FLAG_RETURN,
     }
     Some(exit)
+}
+
+/// Returns the conditions and targets of a segment with two branches in place of its only one.
+fn replace_branch(branches: &[u8], old: u8, new: &Choice, condition: u16) -> Option<Vec<u8>> {
+    let targets = TARGETS.start - CONDITIONS.start;
+    let conditions = CONDITIONS.len();
+    let mut only = [NO_TARGET; TARGETS.end - TARGETS.start];
+    // The places of the only branch and of two that follow each other in the original.
+    let [first, second] = [1, 2];
+    only[first] = old;
+    if branches[..conditions].iter().any(|byte| *byte != 0) || branches[targets..] != only {
+        return None;
+    }
+
+    let mut branches = branches.to_vec();
+    branches[targets + first] = new.otherwise;
+    branches[targets + second] = new.then;
+    branches[second * 2..second * 2 + 2].copy_from_slice(&condition.to_le_bytes());
+    Some(branches)
 }
 
 /// Corrects the places of what comes after bytes that have another size now.
@@ -372,6 +445,55 @@ mod tests {
         assert_eq!(
             Patcher::new(&original).add(&other),
             Err(Problem::UnclearCondition(0, 0, 0))
+        );
+    }
+
+    #[test]
+    fn branches_share_a_condition() {
+        // The second segment uses the only condition, and the first one always goes on at +5.
+        let mut original = script([b"a", b"b"]);
+        let record = TEXT_PLACES + 3 * 4;
+        let conditions = record + 3 * 0x1c;
+        original[0x0c] = 1;
+        original[record + 0x14..record + 0x18].copy_from_slice(&[0xff, 5, 0xff, 0xff]);
+        original[record + 0x1c + 8] = 1;
+        let condition = [7, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        original.splice(conditions..conditions, condition);
+        for at in [0x34, TEXT_PLACES, TEXT_PLACES + 4] {
+            original[at] += 0x10;
+        }
+
+        let sum = checksum([b"a", &original[record..record + 0x1c]]);
+        let text = format!(
+            "Title
+0x000 +0 is {sum:08x}
+- go +5
++ go +5 if 7 == 8 else +6
+"
+        );
+        let mut patcher = Patcher::new(&original);
+        patcher.add(&Fix::read("test", &text).unwrap()).unwrap();
+
+        let sum = checksum([b"b", &original[record + 0x1c..record + 0x38]]);
+        let other = format!(
+            "Title
+0x000 +1 is {sum:08x}
+- if 7 == 8
++ if 7 != 8
+"
+        );
+        let other = Fix::read("test", &other).unwrap();
+        assert_eq!(patcher.add(&other), Err(Problem::Taken(0, 1)));
+
+        let mut expected = original.clone();
+        expected[record + 12] = 1;
+        expected[record + 0x14..record + 0x18].copy_from_slice(&[0xff, 6, 5, 0xff]);
+        assert_eq!(patcher.finish(), expected);
+
+        let wrong = Fix::read("test", &text.replace("- go +5", "- go +4")).unwrap();
+        assert_eq!(
+            Patcher::new(&original).add(&wrong),
+            Err(Problem::NoBranch(0, 0, 4))
         );
     }
 

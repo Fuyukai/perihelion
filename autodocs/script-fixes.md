@@ -21,6 +21,8 @@ emulator or a real DS.
 | [Franny and the Acerenza guild](original-bugs.md#the-acerenza-guild-can-change-franny-porolos-crew-status) | Done, `guild-franny.txt` |
 | [Phyllis French after more than seven lessons](original-bugs.md#one-extra-lesson-can-cost-you-phyllis-french) | Done, `phyllis.txt` |
 | [The crew speaks while the fleet dodges](original-bugs.md#nobody-speaks-while-the-fleet-dodges-and-the-engineer-never-does) | Done, `dodge-scenes.txt` |
+| [Leaving without a talk in the prison](original-bugs.md#leave-doesnt-always-leave) | Done, `prison-leave.txt` |
+| [The Fame on the status screen](original-bugs.md#the-status-screen-shows-old-fame) | Done, `fame-display.txt`, and `fame.txt` for three places that it changes anyway |
 
 Where the text and the effect differ, the text counts. The owner decided this on 2026-12-31.
 
@@ -46,6 +48,9 @@ Why it is a bug.
   goes back to the caller. The branches of the segment stay as they are.
 - `- if 824 == -1 && 825 <= -501` is a condition of the segment, and one `+ if …` line follows it, with up to three comparisons. The numbers are
   those of the script file, as in codes: 824 is a variable, and `-501` stands for 500. In the USA version, no two segments share a condition.
+- `- go +11` is the only way on from a segment, without a condition, and a line like `+ go +11 if 713 == -1 else +12` follows it. Another
+  segment must have the same condition, since both then use one entry of the table: in the memory of the original, the variables begin
+  right after it. No other fix can change that condition.
 - Fixes contain no text of the game, so they can be published.
 - All changes refer to the original, so several fixes can change the same segment. Only the same code, call, or condition cannot be changed twice.
 - Segments are never added, removed, or moved, since saves, save states, and notes go by their numbers.
@@ -59,8 +64,9 @@ Japanese letters would make the game for browsers larger. Both give the same byt
 game goes on without it. This also happens with a ROM that is patched already. Save states work with and without fixes, as
 `GameData::fingerprint` goes by the ROM. `GameData::load` has no fixes, so all comparisons with the original go without them.
 
-**In a ROM**: `perihelion-tool --rom ROM patch OUTPUT` fails if any fix does not fit. The file stays at its place in the ROM. It could grow
-until the next file starts, and `Rom::with_file` fails beyond that.
+**In a ROM**: `perihelion-tool --rom ROM patch OUTPUT` fails if any fix does not fit. The script file has 135 bytes of room before the next
+file, so `Rom::with_file` moves it behind all others, where the chip has 24 MB left. The table of files, the used size, and the checksum in the
+header follow.
 
 Not known: whether the European version has the same scripts. Only the USA version has been tried.
 
@@ -110,6 +116,16 @@ a shield of 10, and `VB_VT_FG` at 0, so that a barrage could sink the flagship:
 - `tools/fix_check.py` shows the short scenes with Launch Scenes off, for attacks that are too weak, and with `VB_VT_FG` at 1.
 - Voices `BX`, `CA`, `CY`, `GX`, `LX`, `MX`, and `TY` have a clip of the engineer for each of the ten scenes.
 - Only one of the ten scenes was played.
+
+On 2026-12-31, for leaving in the prison and the Fame on the status screen:
+
+- In melonDS, from a fresh boot with the patched ROM, each of the five menus goes back to the corridor after Leave, appears again on
+  the next visit, and starts the talk after the first option. With the original ROM, Leave starts the talk. The tool sets the chapter and the
+  progress in memory.
+- In the original interpreter, all 35 segments leave `PC_FAP_DISP` equal to `PC_FAP`. With the original ROM, 33 of them do not. The other two
+  are the bartender on Arenberg, who changed neither, and a visit to the elders whose loss was zero in the test.
+- In the listing of all scripts, only the lines meant to change differ. `run-all` and `tools/script_oracle.py` agree on all 945 groups.
+- Not tried: the status screen itself after one of these scenes.
 
 ## Scripts that call each other in circles
 

@@ -64,6 +64,13 @@ CASES = [
     ("Player dodges, launch scenes off", 1963, {593: 0, 1680: 0, 1722: 0}),
     ("Player dodges, too weak to sink", 1963, {593: 0, 1680: 1, 1722: 0}),
     ("Player dodges, character 45 as captain", 1963, {593: 1, 1680: 1, 1722: 1}),
+    ("Semias, talk", 4741, {713: 0}),
+    ("Semias, leave", 4741, {713: 1}),
+    ("Semias alone, leave", 4746, {713: 1}),
+    ("Franny in the block, leave", 11183, {713: 1}),
+    ("Franny, leave", 13072, {713: 1}),
+    ("Gen, leave", 13215, {713: 1}),
+    ("Fame for the embassy", 695, {823: 500, 1772: 500}),
     ("Sparring", 4738, {}),
     ("Sparring at the limit", 4738, {}, {(1, COMBAT): 99}),
 ]

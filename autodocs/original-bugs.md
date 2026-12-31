@@ -61,7 +61,8 @@ With an option, on by default:
 - **Fix script bugs:** [two hints](#two-hints-are-not-highlighted) are highlighted, and
   [three sets of scripts](#too-many-talks-with-a-bartender-lock-up-the-game) no longer fill the stack of callers. Thirteen more
   bugs in rewards, payments, and lessons are fixed, and [the crew speaks](#nobody-speaks-while-the-fleet-dodges-and-the-engineer-never-does)
-  while the fleet dodges: [the list](script-fixes.md).
+  while the fleet dodges. [Leave](#leave-doesnt-always-leave) leaves, and the status screen shows
+  [the current Fame](#the-status-screen-shows-old-fame): [the list](script-fixes.md).
 - **Hardware rendering:** [patches of a planet](#patches-of-a-planet-flicker) fade in instead of flickering.
 
 ## Fighters and carriers
@@ -332,9 +333,16 @@ the change to the value the game uses for Fame checks.
   announces the Fame loss but never deducts it. Roughing him up really does cost
   50 Fame. Both answers open the smugglers’ hideout on Wahlstatt.
 
-Soneto and the bartender leave the display copy (`PC_FAP_DISP`) alone. The status
-screen can lag behind the actual value (`PC_FAP`) until an update such as battle
-results at segment 4053. Delis changes both values immediately.
+Soneto and the bartender also leave the [display copy](#the-status-screen-shows-old-fame) alone. Delis changes both
+values immediately.
+
+The port [fixes the script](script-fixes.md).
+
+### The status screen shows old Fame
+
+**Interpreter.** The game keeps a copy of the Fame (`PC_FAP`) for the status screen, in `PC_FAP_DISP`. Of the 81 segments
+that change the Fame, 34 leave the copy alone. The screen then shows the old value until an update, such as the results of a
+battle at segment 4053. Checks for Fame use the right one.
 
 The port [fixes the script](script-fixes.md).
 
@@ -521,7 +529,9 @@ at your answer.
 
 We chose Leave at segment 4741, with Semias, and got the conversation anyway.
 The same pattern appears at segment 4746 (Semias), 11183 and 13072 (Franny
-Porolo) and 13215 (Gen Nadiy). We found those four by reading the scripts.
+Porolo) and 13215 (Gen Nadiy). In melonDS, all five do this.
+
+The port [fixes the script](script-fixes.md). Whoever leaves can come back for the talk.
 
 ## Ships, maps and animation
 

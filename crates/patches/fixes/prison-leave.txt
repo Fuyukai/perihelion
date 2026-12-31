@@ -1,0 +1,24 @@
+Let Yuri leave without a talk in the prison
+
+Five menus offer a talk or to leave, but go on to the talk without a look at the answer. The same menus in other
+segments of these scripts check it.
+
+0x126 +8 is 8e9f7c53
+- go +11
++ go +11 if 713 == -1 else +12
+
+0x126 +13 is af9ee802
+- go +14
++ go +14 if 713 == -1 else +12
+
+0x2bb +24 is 9d825a7b
+- go +1
++ go +1 if 713 == -1 else +13
+
+0x338 +26 is c9504b09
+- go +9
++ go +9 if 713 == -1 else +10
+
+0x343 +15 is bff32d39
+- go +18
++ go +18 if 713 == -1 else +20
