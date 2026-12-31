@@ -65,6 +65,13 @@ pub enum Edit {
         /// The branches that replace it.
         new: Choice,
     },
+    /// Where one of the branches leads, whatever its condition.
+    Target {
+        /// Position of the segment where the original goes on.
+        old: u8,
+        /// Position of the segment that replaces it.
+        new: u8,
+    },
 }
 
 /// Two ways to go on after a segment, by their positions in the script.
@@ -88,6 +95,8 @@ enum Half {
 /// What a segment can do in place of a call.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Exit {
+    /// Calls another script instead, and goes on as before.
+    Call(u16),
     /// Carries on with another script, which does not come back.
     Jump(u16),
     /// Goes back to the script that called this one.
@@ -214,9 +223,12 @@ fn complete(half: Half, new: &str) -> Option<Edit> {
             old,
             new: read_condition(new.strip_prefix("if ")?)?,
         },
-        Half::Branch(old) => Edit::Branch {
-            old,
-            new: read_choice(new)?,
+        Half::Branch(old) => match read_choice(new) {
+            Some(new) => Edit::Branch { old, new },
+            None => Edit::Target {
+                old,
+                new: read_position(new.strip_prefix("go ")?)?,
+            },
         },
     })
 }
@@ -278,14 +290,18 @@ fn read_operand(text: &str) -> Option<Operand> {
     Some(Operand::from(i32::from(number)))
 }
 
-/// Reads `jump 0x237` or `return`.
+/// Reads `call 0x237`, `jump 0x237`, or `return`.
 fn read_exit(text: &str) -> Option<Exit> {
     if text == "return" {
         return Some(Exit::Return);
     }
-    text.strip_prefix("jump ")
-        .and_then(read_group)
-        .map(Exit::Jump)
+    let (kind, group) = text.split_once(' ')?;
+    let group = read_group(group)?;
+    match kind {
+        "call" => Some(Exit::Call(group)),
+        "jump" => Some(Exit::Jump(group)),
+        _ => None,
+    }
 }
 
 /// Reads `code "..."`, as the source of the scripts has it. Bytes that are no letters are written as `\x81`.
@@ -384,6 +400,19 @@ mod tests {
             new: choice,
         };
         assert_eq!(fix.changes[0].edits, [edit]);
+    }
+
+    #[test]
+    fn calls_and_branches_get_another_target() {
+        let text = "Title\n0x1f +2 is 1a\n- call 0x20\n+ call 0x21\n- go +11\n+ go +12\n";
+        let fix = Fix::read("test", text).unwrap();
+
+        let call = Edit::Call {
+            old: 0x20,
+            new: Exit::Call(0x21),
+        };
+        let target = Edit::Target { old: 11, new: 12 };
+        assert_eq!(fix.changes[0].edits, [call, target]);
     }
 
     #[test]

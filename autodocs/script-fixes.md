@@ -32,8 +32,8 @@ These change how hard the game is, so they have an option of their own, which is
 | [Damage in a dogfight](original-bugs.md#most-of-your-fighters-barely-get-hurt-in-a-dogfight) | Done, `balance/dogfight.txt` |
 | [Fleeing enemies that stop shooting](original-bugs.md#a-fleeing-enemy-stops-shooting-while-your-fighters-are-out) | Done, `balance/fleeing-fleets.txt` |
 | [Crews on a voyage](original-bugs.md#on-a-voyage-the-flagships-crew-comes-back-at-once) | Done, `balance/voyage-crew.txt` |
-| [The enemy fighters' way home](original-bugs.md#enemy-fighters-use-an-old-speed-on-the-way-home) | Open. It has to call another group, which the format cannot say yet |
-| [The bonus of a new flagship](original-bugs.md#a-new-flagship-leaves-port-with-the-old-ones-bonus) | Open. The steps come in the wrong order |
+| [The enemy fighters' way home](original-bugs.md#enemy-fighters-use-an-old-speed-on-the-way-home) | Done, `balance/enemy-return.txt` |
+| [The bonus of a new flagship](original-bugs.md#a-new-flagship-leaves-port-with-the-old-ones-bonus) | Done, `balance/flagship-bonus.txt` |
 
 Where the text and the effect differ, the text counts. The owner decided this on 2026-12-31.
 
@@ -55,13 +55,15 @@ Why it is a bug.
   `is f2ce47dd or 0123abcd`. With a wrong one, `perihelion-tool patch` prints the right one.
 - `-` is a code that the segment has exactly once, and the `+` lines after it take its place. They are written like `code "…"` in the
   [source of the scripts](script-source.md#notation), but without names of variables, which are private.
-- `- call 0x2fd` is the call at the end of a segment. One line follows it: `+ jump 0x03c` carries on there without coming back, and `+ return`
-  goes back to the caller. The branches of the segment stay as they are.
+- `- call 0x2fd` is the call at the end of a segment. One line follows it: `+ call 0x22f` calls another script instead, `+ jump 0x03c` carries on
+  there without coming back, and `+ return` goes back to the caller. The branches of the segment stay as they are.
 - `- if 824 == -1 && 825 <= -501` is a condition of the segment, and one `+ if …` line follows it, with up to three comparisons. The numbers are
   those of the script file, as in codes: 824 is a variable, and `-501` stands for 500. In the USA version, no two segments share a condition.
 - `- go +11` is the only way on from a segment, without a condition, and a line like `+ go +11 if 713 == -1 else +12` follows it. Another
   segment must have the same condition, since both then use one entry of the table: in the memory of the original, the variables begin
   right after it. No other fix can change that condition.
+- `- go +7` and then `+ go +11` lets a branch lead elsewhere, and keeps its condition if it has one. The segment must have exactly one
+  branch to the first place.
 - Fixes contain no text of the game, so they can be published.
 - All changes refer to the original, so several fixes can change the same segment. Only the same code, call, or condition cannot be changed twice.
 - Segments are never added, removed, or moved, since saves, save states, and notes go by their numbers.
@@ -154,6 +156,19 @@ On 2026-12-31, for the balance, with [tools/balance_check.py](tools/balance_chec
 - The port with the patched ROM follows a recording of that battle in all 2,628 steps, except for four orders that the test itself wrote.
 - `run-all` and `tools/script_oracle.py` agree on all 945 groups. In the listing, only the lines meant to change differ.
 - Not tried: a battle with a fleeing fleet, and a voyage with a damaged crew.
+
+On 2026-12-31, for the enemy's way home and the flagship, with the same tool:
+
+- With the slowest enemy carrier gone, fighters at 1,000 with a speed of 40 come to 960. With the unchanged ROM it was 988, by the old speed of 12.
+- After a change of flagship, the bonus is right at the first departure (64), and not only after another visit (24, then 64).
+- With the four ships of a late save, each in turn as flagship: one departure with the patched ROM leaves the whole table of ships
+  exactly as two departures do with the original ROM. More departures change nothing.
+- In melonDS, loading that save and departing gives the flagship 153 with the patched ROM, and 141 with the original.
+- The end of the count left `VT_CAL_PT_NO_1` behind the last ship at first, which only `run-all` showed. Now the fix sets it back.
+- `run-all` and `tools/script_oracle.py` agree on all 945 groups, from the title menu and from the star map.
+- The port with the patched ROM follows another recording of the battle against the carrier group in all 3,593 steps, except for one
+  order that the test itself wrote. That was before the last change of the bonus.
+- Not tried: a battle in which the slowest enemy carrier sinks before its fighters return.
 
 ## Scripts that call each other in circles
 

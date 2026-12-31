@@ -1,0 +1,29 @@
+Give a new flagship its own bonus
+
+When the fleet leaves the space port, the flagship gets a bonus for the ships that it leads. The script works it out
+before it copies the ships to their places, so it looks at the flagship of the last time. Now it copies them first, and
+then counts the ships in the list that they are copied from. At the end it goes back to the flagship, since the count
+ends behind the last ship.
+
+0x16a +0 is 55898ec4
+- go +11
++ go +4
+
+0x16a +6 is d03bc4ec
+- go +7
++ go +11
+
+0x16a +7 is d9822ffc
+- code "e,28,713,152,425"
++ code "e,28,713,152,425"
++ code "w,705,=,152"
+
+0x16a +11 is 692a10a4
+- code "w,705,=,152"
++ code "w,705,=,162"
+- code "w,719,=,-1"
++ code "w,719,=,162"
+
+0x16a +12 is ba32a592
+- go +10
++ go +7

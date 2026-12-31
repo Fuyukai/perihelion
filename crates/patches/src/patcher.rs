@@ -59,6 +59,9 @@ pub enum Problem {
     /// The segment does not always go on where the fix says.
     #[error("{0:#05x} +{1} does not always go on at +{2}")]
     NoBranch(u16, usize, u8),
+    /// The segment has no branch to the place that the fix says, or several.
+    #[error("{0:#05x} +{1} has {3} branches to +{2}")]
+    UnclearBranch(u16, usize, u8, usize),
     /// No segment has the condition that a branch needs.
     #[error("no segment has the condition for {0:#05x} +{1}")]
     NoCondition(u16, usize),
@@ -137,6 +140,7 @@ impl<'script> Patcher<'script> {
 
         let source = &self.original[text.clone()];
         let branches = record.start + CONDITIONS.start..record.start + TARGETS.end;
+        let targets = record.start + TARGETS.start..record.start + TARGETS.end;
         let exit = record.start + EXIT.start..record.start + EXIT.end;
         let conditions = self.conditions(&self.original[record.clone()]);
         let found = checksum([source, &self.original[record]]);
@@ -199,6 +203,21 @@ impl<'script> Patcher<'script> {
                         range: branches.clone(),
                         new: replace_branch(&self.original[branches.clone()], *old, new, id)
                             .ok_or(Problem::NoBranch(group, position, *old))?,
+                    }
+                }
+                Edit::Target { old, new } => {
+                    let places: Vec<_> = targets
+                        .clone()
+                        .filter(|place| self.original[*place] == *old)
+                        .collect();
+                    let [place] = places[..] else {
+                        let count = places.len();
+                        return Err(Problem::UnclearBranch(group, position, *old, count));
+                    };
+
+                    Splice {
+                        range: place..place + 1,
+                        new: vec![*new],
                     }
                 }
             };
@@ -280,6 +299,7 @@ fn replace_call(exit: &[u8], old: u16, new: Exit) -> Option<Vec<u8>> {
     let mut exit = exit.to_vec();
     exit[CALL_GROUP].copy_from_slice(&NO_GROUP.to_le_bytes());
     match new {
+        Exit::Call(group) => exit[CALL_GROUP].copy_from_slice(&group.to_le_bytes()),
         Exit::Jump(group) => {
             exit[JUMP_GROUP].copy_from_slice(&group.to_le_bytes());
             exit[FLAGS] = FLAG_JUMP;
@@ -494,6 +514,37 @@ mod tests {
         assert_eq!(
             Patcher::new(&original).add(&wrong),
             Err(Problem::NoBranch(0, 0, 4))
+        );
+    }
+
+    #[test]
+    fn calls_and_branches_lead_elsewhere() {
+        // The segment calls script 0, and then goes on at +5 or +6.
+        let mut original = script([b"a", b"b"]);
+        let record = TEXT_PLACES + 3 * 4;
+        original[record + 0x14..record + 0x18].copy_from_slice(&[0xff, 5, 6, 0xff]);
+
+        let sum = checksum([b"a", &original[record..record + 0x1c]]);
+        let text = format!("Title\n0x000 +0 is {sum:08x}\n- go +6\n+ go +7\n");
+        let mut patcher = Patcher::new(&original);
+        patcher.add(&Fix::read("test", &text).unwrap()).unwrap();
+
+        let mut expected = original.clone();
+        expected[record + 0x16] = 7;
+        assert_eq!(patcher.finish(), expected);
+
+        let text = format!("Title\n0x000 +0 is {sum:08x}\n- call 0x000\n+ call 0x102\n");
+        let mut patcher = Patcher::new(&original);
+        patcher.add(&Fix::read("test", &text).unwrap()).unwrap();
+
+        let mut expected = original.clone();
+        expected[record + 0x12..record + 0x14].copy_from_slice(&[2, 1]);
+        assert_eq!(patcher.finish(), expected);
+
+        let text = format!("Title\n0x000 +0 is {sum:08x}\n- go +8\n+ go +7\n");
+        assert_eq!(
+            Patcher::new(&original).add(&Fix::read("test", &text).unwrap()),
+            Err(Problem::UnclearBranch(0, 0, 8, 0))
         );
     }
 

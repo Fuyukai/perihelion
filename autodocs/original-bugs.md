@@ -70,7 +70,9 @@ With an option, off by default, since it changes how hard the game is:
 - **Fix balance bugs:** [every carrier](#only-the-flagship-takes-time-to-launch-fighters) takes its time to launch,
   [a dogfight](#most-of-your-fighters-barely-get-hurt-in-a-dogfight) hurts all your fighters,
   [fleeing enemies](#a-fleeing-enemy-stops-shooting-while-your-fighters-are-out) keep shooting, and
-  [crews](#on-a-voyage-the-flagships-crew-comes-back-at-once) recover bit by bit on a voyage.
+  [crews](#on-a-voyage-the-flagships-crew-comes-back-at-once) recover bit by bit on a voyage. The enemy's fighters
+  [fly home](#enemy-fighters-use-an-old-speed-on-the-way-home) at their own speed, and the flagship always has
+  [its own bonus](#a-new-flagship-leaves-port-with-the-old-ones-bonus).
 
 ## Fighters and carriers
 
@@ -185,6 +187,10 @@ The recovery during a battle, `0x1b8`, uses each ship's own limit, so it also re
 and two of its modules (`IPT_MSET_OPE` and `IPT_MSET_BRIEF`). Group `0x16a` works it out whenever you leave the
 space port screen. But it reads the flagship from row 0 of the party table, and only afterwards copies the current
 flagship there. So the bonus belongs to the flagship **as it was when you last left the screen**.
+`IPT_CT_A` is the ship's part in how fast the command gauge fills in battle (`VB_CT_P` is the average of the fleet).
+
+After loading a save, row 0 is still empty. So the first departure gives only the smallest bonus: 3 instead of 15 with
+the four ships of a late save, and 141 instead of 153 for the flagship.
 
 We loaded a save with five ships and made another ship the flagship in Edit Fleet. The old flagship has neither
 module, and the new one has module 140.

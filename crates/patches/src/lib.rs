@@ -56,6 +56,14 @@ const BALANCE_FIXES: &[(&str, &str)] = &[
     ),
     ("dogfight", include_str!("../fixes/balance/dogfight.txt")),
     (
+        "enemy-return",
+        include_str!("../fixes/balance/enemy-return.txt"),
+    ),
+    (
+        "flagship-bonus",
+        include_str!("../fixes/balance/flagship-bonus.txt"),
+    ),
+    (
         "fleeing-fleets",
         include_str!("../fixes/balance/fleeing-fleets.txt"),
     ),

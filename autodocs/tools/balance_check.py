@@ -14,12 +14,15 @@ from script_oracle import GAME_STATE, LOAD_TEXT, MAIN, STUBS, TABLES, TERMINATE,
 
 PARTY, SHIPS = 0, 1
 LAUNCH, ENEMY_LAUNCH, DOGFIGHT, FLEE, CREW = 0x2EE, 0x243, 0x2EA, 0x5B, 0x82
-ENEMY = 5
+RETURN_HOME, DEPARTURE = 0xEE, 0x16A
+# The first row of the enemy, and the first of the player's ships in the space port.
+ENEMY, OWNED = 5, 10
 
 # Variables with the numbers of columns, in the party table and in that of the types of ships.
 PRESENT, FIGHTERS, STATE, LAUNCHED, SHIP = 12, 33, 31, 29, 733
 DURABILITY, TOTAL, STRENGTH = 28, 1031, 32
 CREW_NOW, ROOM = 15, 21
+SPEED, PLACE_IN_FLEET, BONUS = 30, 734, 1070
 SQUAD, CATAPULTS = 249, 250
 # Variables with fixed values.
 IS_PRESENT, STOWED = 447, 846
@@ -31,6 +34,8 @@ WEAPONS, REACHES = 440, 834
 ORDER, STANCE, GAUGE, PLAYER_GAUGE, HAS_ANTI_AIR = 767, 781, 1035, 1036, 831
 HOLDS_ANTI_AIR = 382
 PLAYER_SQUADRON, ENEMY_SQUADRON = 862, 863
+ENEMY_FIGHTERS_AT, ENEMY_AT, ENEMY_SPEED = 861, 832, 389
+FLAGSHIP_BONUS = 1785
 
 NAMES = {1: "barrage", 2: "fire", 3: "dodge", 4: "melee", 5: "fighters", 6: "anti-air"}
 
@@ -86,10 +91,10 @@ class Fleet(Runner):
         """Writes a cell."""
         self.put(self.cell(table, row, name), value)
 
-    def play(self, group: int) -> None:
+    def play(self, group: int, end: str = "returned") -> None:
         """Runs a script to its end."""
         outcome = self.run(self.starts[group], 2000).split()[0]
-        if outcome != "returned":
+        if outcome != end:
             raise SystemExit(f"{group:#x} ended with {outcome}")
         self.main = bytes(self.uc.mem_read(MAIN, len(self.main)))
 
@@ -160,6 +165,35 @@ def main() -> None:
         fleet.play(FLEE)
         order = fleet.get_variable(ORDER)
         print(f"Fleeing, {title}: {NAMES.get(order, order)}")
+
+    # The slowest carrier has sunk, and the enemy still has its speed.
+    carriers(fleet, 2, 10, 120, 30)
+    for row, speed in [(0, 20), (1, 20), (ENEMY, 40), (ENEMY + 1, 12)]:
+        fleet.set(PARTY, row, SPEED, speed)
+    fleet.set(PARTY, ENEMY + 1, PRESENT, 0)
+    fleet.set_variable(ENEMY_SPEED, 12)
+    fleet.set_variable(ENEMY_FIGHTERS_AT, 1000)
+    fleet.set_variable(ENEMY_AT, 0)
+    fleet.play(RETURN_HOME)
+    print(f"Way home, from 1000 at a speed of 40: {fleet.get_variable(ENEMY_FIGHTERS_AT)}")
+
+    # Two types of ships lead a fleet of five in turn, and the second one has the larger bonus.
+    fleet.begin()
+    fleet.set(SHIPS, 1, BONUS, 10)
+    fleet.set(SHIPS, 2, BONUS, 30)
+    for place in range(5):
+        fleet.set(PARTY, OWNED + place, PRESENT, fleet.get_variable(IS_PRESENT))
+        fleet.set(PARTY, OWNED + place, SHIP, 2 if place == 1 else 1)
+        fleet.set(PARTY, OWNED + place, PLACE_IN_FLEET, place + 1)
+    fleet.play(DEPARTURE, "scene:0")
+    fleet.play(DEPARTURE, "scene:0")
+    bonuses = [fleet.get_variable(FLAGSHIP_BONUS)]
+    fleet.set(PARTY, OWNED, PLACE_IN_FLEET, 2)
+    fleet.set(PARTY, OWNED + 1, PLACE_IN_FLEET, 1)
+    for _ in range(2):
+        fleet.play(DEPARTURE, "scene:0")
+        bonuses.append(fleet.get_variable(FLAGSHIP_BONUS))
+    print(f"Flagship's bonus: {bonuses[0]}, after a change {bonuses[1]}, and after another visit {bonuses[2]}")
 
     fleet.begin()
     room = [1000, 200, 1000, 500, 300]

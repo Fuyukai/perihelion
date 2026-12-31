@@ -1,0 +1,8 @@
+Let the enemy's fighters fly home at their own speed
+
+On the way back, the enemy's script works out the speed of the player's fighters instead of the enemy's. So the enemy
+keeps the speed from before, even if its slowest fighters are gone.
+
+0x0ee +8 is 6bea8686
+- call 0x1c0
++ call 0x22f
