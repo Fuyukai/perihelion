@@ -18,6 +18,14 @@ const JAPAN: u8 = b'J';
 const PROGRAM_HEADER: usize = 0x20;
 const FNT_OFFSET: usize = 0x40;
 const FAT_OFFSET: usize = 0x48;
+/// The capacity of the chip: how often to double the smallest one.
+const CHIP_SIZE: usize = 0x14;
+const SMALLEST_CHIP: usize = 0x20000;
+/// Where everything in the image ends.
+const USED_SIZE: usize = 0x80;
+/// The checksum of what comes before it.
+const HEADER_CHECKSUM: usize = 0x15e;
+const FILE_ALIGNMENT: usize = 0x200;
 const ROOT_DIRECTORY: u16 = 0xf000;
 
 /// An error raised while opening a ROM or looking up one of its files.
@@ -32,7 +40,7 @@ pub enum RomError {
     /// The image contains no file with the requested path.
     #[error("the ROM contains no file named {0}")]
     MissingFile(String),
-    /// Another file starts before the new contents of a file would end.
+    /// The new contents of a file do not fit on the chip.
     #[error("there is no room in the ROM for a larger {0}")]
     NoRoom(String),
 }
@@ -109,24 +117,42 @@ impl Rom {
             .ok_or_else(|| RomError::MissingFile(path.to_owned()))
     }
 
-    /// Returns the image with other contents for a file, which stays where it is.
+    /// Returns the image with other contents for a file.
+    ///
+    /// The file stays where it is if there is room, and otherwise moves behind all others.
     pub fn with_file(&self, path: &str, contents: &[u8]) -> Result<Vec<u8>, RomError> {
         let entry = self.files.get(&path.to_ascii_lowercase());
         let Entry { id, range } = entry.ok_or_else(|| RomError::MissingFile(path.to_owned()))?;
 
-        let end = range.start + contents.len();
         let others = self.files.values().map(|entry| entry.range.start);
         let next = others.filter(|start| *start > range.start).min();
-        if end > next.unwrap_or(range.end) {
+        let has_room = range.start + contents.len() <= next.unwrap_or(range.end);
+
+        let used = self.u32(USED_SIZE)?;
+        let start = if has_room {
+            range.start
+        } else {
+            used.next_multiple_of(FILE_ALIGNMENT)
+        };
+        let end = start + contents.len();
+        let capacity = SMALLEST_CHIP << self.bytes(CHIP_SIZE, 1)?[0];
+        if end > capacity {
             return Err(RomError::NoRoom(path.to_owned()));
         }
 
         let mut image = self.image.clone();
-        image[range.start..end].copy_from_slice(contents);
-        // The space between files looks like this, too.
-        image[end..range.end.max(end)].fill(0xff);
-        let field = self.u32(FAT_OFFSET)? + id * 8 + 4;
-        image[field..field + 4].copy_from_slice(&(end as u32).to_le_bytes());
+        // The space between files looks like this, too. An image can lack the space at its end.
+        image[range.clone()].fill(0xff);
+        image.resize(image.len().max(end), 0xff);
+        image[start..end].copy_from_slice(contents);
+
+        let field = self.u32(FAT_OFFSET)? + id * 8;
+        image[field..field + 4].copy_from_slice(&(start as u32).to_le_bytes());
+        image[field + 4..field + 8].copy_from_slice(&(end as u32).to_le_bytes());
+
+        image[USED_SIZE..USED_SIZE + 4].copy_from_slice(&(used.max(end) as u32).to_le_bytes());
+        let sum = header_checksum(&image[..HEADER_CHECKSUM]);
+        image[HEADER_CHECKSUM..HEADER_CHECKSUM + 2].copy_from_slice(&sum.to_le_bytes());
         Ok(image)
     }
 
@@ -202,9 +228,52 @@ impl Rom {
     }
 }
 
+/// Returns the CRC-16 that the console compares with the one in the header.
+fn header_checksum(header: &[u8]) -> u16 {
+    header.iter().fold(0xffff, |sum, byte| {
+        (0..8).fold(sum ^ u16::from(*byte), |sum, _| {
+            (sum >> 1) ^ if sum & 1 == 1 { 0xa001 } else { 0 }
+        })
+    })
+}
+
 #[cfg(test)]
 mod tests {
-    use super::is_playable;
+    use super::{Rom, header_checksum, is_playable};
+
+    /// An image with the files `a` and `b`, of 0x200 bytes each, and nothing after them.
+    fn image() -> Vec<u8> {
+        let mut image = vec![0; 0x800];
+        image[0x40] = 0x00;
+        image[0x41] = 0x02;
+        image[0x48] = 0x20;
+        image[0x49] = 0x02;
+        image[0x81] = 0x08;
+        // The root directory, whose names follow at 8, with the number of its first file.
+        image[0x200..0x20d].copy_from_slice(b"\x08\0\0\0\0\0\x01\0\x01a\x01b\0");
+        for (id, start) in [0x400_u32, 0x600].into_iter().enumerate() {
+            let field = 0x220 + id * 8;
+            image[field..field + 4].copy_from_slice(&start.to_le_bytes());
+            image[field + 4..field + 8].copy_from_slice(&(start + 0x200).to_le_bytes());
+        }
+        image
+    }
+
+    #[test]
+    fn a_file_moves_to_the_end_only_if_it_has_to() {
+        let rom = Rom::from_image(image()).unwrap();
+        for (size, start) in [(0x100, 0x400), (0x201, 0x800)] {
+            let changed = rom.with_file("/a", &vec![7; size]).unwrap();
+            assert_eq!(changed[start..start + size], vec![7; size]);
+            let sum = u16::from_le_bytes([changed[0x15e], changed[0x15f]]);
+            assert_eq!(sum, header_checksum(&changed[..0x15e]));
+
+            let changed = Rom::from_image(changed).unwrap();
+            assert_eq!(changed.file("/a").unwrap(), vec![7; size]);
+            assert_eq!(changed.file("/b").unwrap(), rom.file("/b").unwrap());
+        }
+        assert!(rom.with_file("/a", &vec![7; 0x20000]).is_err());
+    }
 
     #[test]
     fn versions_are_told_apart_by_their_header() {
