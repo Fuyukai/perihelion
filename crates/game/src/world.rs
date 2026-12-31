@@ -109,8 +109,6 @@ pub struct World {
     pub(crate) ships: Arc<[[u8; SHIP_SIZE]; SHIP_COUNT]>,
     /// The region of space in which the game takes place.
     pub area: Area,
-    /// Colours of highlights that the title screen takes over from the scene before it.
-    pub highlights: [u16; 32],
     /// The source of random numbers.
     pub dice: Dice,
     /// Where specks of dust are, within a cube that repeats.
@@ -191,7 +189,6 @@ impl World {
             dock: Dock::new(Arc::clone(&ships)),
             ships,
             area: Area::default(),
-            highlights: [0; 32],
             dice,
             dust: Vec::new(),
             gaze: FIRST_GAZE,

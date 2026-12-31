@@ -2133,12 +2133,6 @@ impl Game {
         if let SceneState::Battle(battle) = &self.state {
             battle.quieten(&mut self.world, &mut self.script);
         }
-        if !matches!(
-            self.scene,
-            Scene::Logo | Scene::Logo2 | Scene::Title | Scene::Movie
-        ) {
-            self.world.highlights = self.world.area.highlights;
-        }
 
         self.scene = scene;
         self.leaving = None;

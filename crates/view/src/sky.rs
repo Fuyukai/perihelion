@@ -43,8 +43,6 @@ pub struct Sky {
     pub area: Area,
     /// The models in it.
     pub props: Vec<Prop>,
-    /// Colours of highlights, which are those of the region at first.
-    pub highlights: [u16; 32],
     /// The textures of everything.
     pub memory: Arc<TextureMemory>,
     /// The memory that they leave free.
@@ -102,7 +100,6 @@ impl Sky {
         Ok(Self {
             area,
             props,
-            highlights: area.highlights,
             memory: Arc::new(memory),
             shelf,
             shifts: [LENS.shift + LOWER_SHIFT, LENS.shift],
@@ -162,7 +159,7 @@ impl Sky {
         let backing = Backing {
             colour: BLACK,
             alpha: 31,
-            highlights: self.highlights,
+            highlights: self.area.highlights,
             outlines: None,
             fog: None,
         };

@@ -23,8 +23,6 @@ pub struct Title {
     pub last_view: Option<Viewpoint>,
     /// Glints on what is bright.
     pub glints: Glints,
-    /// Colours of highlights. They are still those of the scene before.
-    pub highlights: [u16; 32],
     /// Passes since the screen could be seen.
     pub idle: u32,
     /// Passes so far.
@@ -42,7 +40,6 @@ impl Title {
             flight: Flight::start(data, world, ship),
             last_view: None,
             glints: Glints::default(),
-            highlights: world.highlights,
             idle: 0,
             passes: 0,
         }

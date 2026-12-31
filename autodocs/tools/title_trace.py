@@ -1,10 +1,10 @@
 """Condenses a trace of the original's title screen for comparison.
 
-Usage: title_trace.py TRACE [finished] [again] > OUTPUT
+Usage: title_trace.py TRACE [finished] > OUTPUT
 TRACE comes from tools/melon, with the probe that autodocs/title.md gives.
-`finished` says that the game was finished, and `again` that this is not the first scene.
-Output matches `perihelion-tool title`: the clock, the random numbers, and whether there was a scene
-before when the scene starts, and then the input and the resulting state of each pass of its main loop.
+`finished` says that the game was finished.
+Output matches `perihelion-tool title`: the clock and the random numbers when the scene starts, and
+then the input and the resulting state of each pass of its main loop.
 """
 
 import re
@@ -67,7 +67,7 @@ def main():
     # Once the game was finished, the region of space is random too.
     thrown = THROWN + ("finished" in sys.argv)
     seed = signed(rewind(lines[start]["dice"], thrown))
-    print("start", lines[start]["clock"], seed, int("again" in sys.argv))
+    print("start", lines[start]["clock"], seed)
     for at in range(start, len(lines) - 1):
         if not lines[at + 1]["is_loop"]:
             break

@@ -82,7 +82,6 @@ impl TitleView {
     ) -> Result<Shot, ViewError> {
         let commands = self.commands(data, game, title, layer)?;
         let scene = self.cast.as_mut().map(|cast| {
-            cast.flyby.sky.highlights = title.highlights;
             cast.flyby
                 .record(commands, title.passes, game.world.clock, layer)
         });

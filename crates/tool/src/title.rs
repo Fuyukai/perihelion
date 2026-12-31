@@ -19,14 +19,11 @@ pub fn run(replay: &Replay, data: &GameData) -> Result<(), Box<dyn Error>> {
     let trace = fs::read_to_string(replay.trace)?;
     let mut lines = trace.lines();
     let start = lines.next().ok_or("the trace is empty")?;
-    let [clock, dice, again] = numbers(start)?[..] else {
+    let [clock, dice] = numbers(start)?[..] else {
         return Err("the first line of the trace is not complete".into());
     };
     game.world.clock = u32::try_from(clock)?;
     game.world.dice.state = dice.cast_unsigned();
-    if again != 0 {
-        game.world.highlights = game.world.area.highlights;
-    }
     game.enter(data, Scene::Title);
     println!("{start}");
 

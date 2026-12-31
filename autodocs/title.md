@@ -62,6 +62,8 @@ commands and the pictures, except for
 
 - the commands of the first pass, which use the camera of the scene before. The curtain is closed then.
 - the last copy before the scene changes, as in all scenes.
+- the highlights of the first, which are black in the original. Ours are always those of the region. See
+  [original-bugs.md](original-bugs.md#the-title-ship-only-shines-after-a-trip-to-the-menu).
 
 What is to be heard was compared in the last one. Ours also asks for silence at the start there,
 because the tool enters the title twice.
