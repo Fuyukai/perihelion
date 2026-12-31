@@ -200,3 +200,21 @@ These bugs of the scripts in [original-bugs.md](original-bugs.md) have no fix, s
 - [Two fleets](original-bugs.md#two-fleets-have-a-retreat-scene-that-cannot-work) have a scene for a retreat that is forbidden. The owner sees it as cut content.
 - [A missing number](original-bugs.md#a-missing-number-blocks-the-rest-of-a-pages-commands) in segments 53 and 54 has no effect that a player could notice.
 - The harmless circles above.
+
+## Found, not fixed yet
+
+A search on 2026-12-31 found these. [tools/bug_check.py](tools/bug_check.py) shows them in the original interpreter. The owner has not decided yet.
+
+| Bug | Possible fix | Kind |
+|---|---|---|
+| [Commands lost after a withdrawal](original-bugs.md#a-failed-withdrawal-can-take-away-your-opponents-commands) | Start a withdrawal only if no event runs | Default |
+| [Nadja's lab](original-bugs.md#nadja-never-asks-you-to-stop-by-her-lab) | Ask for 8 | Default |
+| [Torlo on Subpremi](original-bugs.md#paying-with-your-last-hundred-hides-torlo) | Look whether he is aboard after the payment | Default |
+| [The gunners' skill](original-bugs.md#your-artillery-officers-dont-help-you-hit) | Add the three calls | Balance |
+| [Maintenance staff](original-bugs.md#maintenance-staff-count-twice) | Add it once | Balance |
+| [The enemy's crew](original-bugs.md#the-enemys-crew-adds-up-from-battle-to-battle) | Set the sum to 0 before each battle | Balance |
+| [The enemy's distance](original-bugs.md#the-enemy-keeps-a-distance-that-has-nothing-to-do-with-its-weapons) | Read the range of the enemy's weapons | Balance |
+| [The enemy's melee](original-bugs.md#the-enemy-asks-whether-you-may-start-a-melee) | Ask for its own permission | Balance |
+| [The enemy's special command](original-bugs.md#the-enemy-forgets-its-special-command) | Set it to 0 only after the order | Balance |
+| [Relaunching](original-bugs.md#a-squadron-that-was-wiped-out-relaunches-at-once) | Set the state back at each launch | Balance |
+| [Leaders hurt by their own attack](original-bugs.md#a-special-attack-against-leader-hurts-your-own-leaders) | Unclear | |

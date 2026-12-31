@@ -64,6 +64,11 @@
 | [tools/upgrade_state.py](tools/upgrade_state.py) | Converts old save states for melonDS 1.1 |
 | [tools/drive_page.py](tools/drive_page.py) | Tries the debugger page in a browser |
 | [tools/melon](tools/melon/README.md) | Runs the original in melonDS from a script: screenshots, memory, traces |
+| [tools/bug_check.py](tools/bug_check.py) | Shows bugs of the battle and of two talks in the original interpreter |
+| [tools/script_reach.py](tools/script_reach.py) | Finds parts of the scripts that nothing in the story leads to, and places where a script may stop without a way on |
+| [tools/script_sides.py](tools/script_sides.py) | Compares the scripts of a battle that exist for the player and for the enemy |
+| [tools/script_reuse.py](tools/script_reuse.py) | Finds variables that a called script overwrites while its caller still needs them, and sums that nothing sets back |
+| [tools/script_model.py](tools/script_model.py) | Reads all scripts for the three searches above |
 | [tools/index_check.py](tools/index_check.py) | Compares the index of the scripts with a text search of their listings |
 | [tools/source_check.py](tools/source_check.py) | Compares the scripts in the form of programs with their listings |
 | [tools/source_variants.py](tools/source_variants.py) | Checks that scripts with random branches survive being decompiled and compiled |

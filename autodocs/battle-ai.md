@@ -72,7 +72,13 @@ The other routines in the category Melee, such as Simple idiot and Great pirate,
 
 - **Flight** (`0x05b`). A fleet that flees does not notice that its anti-air fire is on already, and so does not use its guns while the
   player's fighters are out. See [the list of bugs](original-bugs.md#a-fleeing-enemy-stops-shooting-while-your-fighters-are-out).
-- **Distance** (`0x265`). The routine should pick the range of one of its weapons as the distance to keep. It looks at the player's
-  ships instead, and does not multiply the number of the weapon by the size of its record. So it reads columns 7 to 11, such as shield
-  and durability.
-- **Special commands that run out of patience** (`0x04f`). The number of the command is set to 0 before it is given, so nothing happens.
+- **Distance** (`0x265`). The routine should pick the range of one of its weapons as the distance to keep, but
+  [reads other values of the player's ships](original-bugs.md#the-enemy-keeps-a-distance-that-has-nothing-to-do-with-its-weapons).
+- **Special commands that run out of patience** (`0x04f`) are [never given](original-bugs.md#the-enemy-forgets-its-special-command).
+- **The routine for a melee** (`0x18f`) is soon always the one for less than a third of the crew, since
+  [the crew at the start adds up](original-bugs.md#the-enemys-crew-adds-up-from-battle-to-battle) over all battles.
+- **The order for a melee** (`0x2dc`) [asks for the player's permission](original-bugs.md#the-enemy-asks-whether-you-may-start-a-melee).
+- **Orders after a withdrawal** (`0x0bb`). If the player withdraws in the step in which the enemy fires, and fails, the enemy
+  [gives no more orders](original-bugs.md#a-failed-withdrawal-can-take-away-your-opponents-commands).
+
+[tools/bug_check.py](tools/bug_check.py) shows these in the original interpreter, except for the first.

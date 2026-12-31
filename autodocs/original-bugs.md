@@ -9,6 +9,7 @@ These findings come from rebuilding the US version of the game. **Story spoilers
 
 - [Fixed in the port](#fixed-in-the-port)
 - [Fighters and carriers](#fighters-and-carriers)
+- [Battles and crews](#battles-and-crews)
 - [Training and recruitment](#training-and-recruitment)
 - [Story, Fame and rewards](#story-fame-and-rewards)
 - [Controls and menus](#controls-and-menus)
@@ -145,6 +146,14 @@ and never reaches the part that fires its guns.
 With a full gauge, weapons in range, and anti-air fire already on, it ordered normal fire while your fighters were on
 board, and anti-air fire once they were out. Without an anti-air weapon, it fired in both cases.
 
+### A squadron that was wiped out relaunches at once
+
+**Interpreter.** Fighters take off a few at a time. With 20 fighters and 2 catapults, that is 10 updates. When fighters land,
+`IPT_SITU_STA_CV` of their ship goes back to “stowed”. When all of them are shot down, it stays at “launched”. If the ship gets
+new fighters in the same battle, the next launch takes them for launched already, and **all are out after one update**.
+
+This happens on both sides. Group `0xf1`, which starts a launch, resets the counter of fighters but not this state.
+
 ### The fighter shop sells more fighters than fit
 
 **Recorded.** When a ship runs out of room, the plus button looks disabled but still
@@ -205,7 +214,98 @@ The same happens when only the modules change: with module 142 written into the 
 4 on departure, and was 24 after a detour through the shipyard. After changing the flagship or these modules, open any
 other screen and come back before you depart.
 
+## Battles and crews
+
+### A failed withdrawal can take away your opponent's commands
+
+**Interpreter.** One side fires, and in the same step of the battle the other side starts to withdraw. If the withdrawal then
+fails, the side that fired **gets no more commands for the rest of the battle**. It works both ways: you can lose your
+commands, and so can the enemy.
+
+Firing sets the stance (`PB_PCMD_ST` or `PB_ECMD_ST`) to 2, takes 3,000 from the gauge, and starts an event, the attack. The end of
+the attack sets the stance back. But segments 3136 and 3137 of group `0xbb` start the withdrawal without a look at whether an event
+has just begun, and put their own in its place. The shot is lost, nobody sets the stance back, and with a stance of 2 every order
+is refused.
+
+| | Withdrawals that failed | Obeyed an order afterwards |
+|---|---:|---:|
+| You fire, the enemy withdraws | 11 | 0 |
+| The enemy fires, you withdraw | 7 | 0 |
+
+We gave each side 40 more orders to dodge. Without a withdrawal, the same orders worked.
+
+### Your Artillery officers don't help you hit
+
+**Interpreter.** A gunner's Artillery skill should raise `IPT_CRE_GUN`, which goes into the chance to hit. For the other posts,
+group `0xfb` adds the skill to such a sum. Segments 2502, 2504, and 2505 of group `0x93` load the skill of the three gunners
+and set everything up, but never call it. With a skill of 10 or of 90, the result is 0. A navigator gets 6 and 46.
+
+Only the captain's Artillery skill counts, since it is added separately. The gunners' special skills work, because those parts of
+the same script do have the call.
+
+### Maintenance staff count twice
+
+**Interpreter.** Segment 10729 adds up a ship's maintenance, and adds the value of the staff (`IPT_CRE_MAI`) twice. For a ship with
+30 of its own, staff worth 10 gave 50, and staff worth 40 gave 110. The result goes into repairs on a voyage and into how
+fast fighters recover.
+
+### The enemy's crew adds up from battle to battle
+
+**Interpreter.** The [enemy's plan for a melee](battle-ai.md#melee) depends on how much of its crew is left: more than two thirds,
+something in between, or less than a third. The crew at the start is in `VB_HB_STAT_CREW`. Group `0x42` adds the crews of the
+enemy's ships to it before each battle, but no script ever sets it back to 0, and it is part of the save.
+
+So the enemy believes it has lost most of its people as soon as you have a few battles behind you. From the third battle against 300
+people, a full crew of 300 used the plan for the last third. In saves of real games, the sum was 2,225 in Chapter 1
+and at its limit of 32,767 later. Of 374 fleets, 208 have a last plan that differs from the first. For 183 of them, it is the one that
+orders a retreat in 5 of 11 cases.
+
+### The enemy asks whether you may start a melee
+
+**Interpreter.** An enemy that wants a melee waits until its gauge is at 6,000 and a melee is possible. Segment 11652 reads
+`PB_PCMD_HB` for that, your permission, instead of `PB_ECMD_HB`, its own. So it holds back if your own gauge is too low, and
+gives an order that is refused if only you could start one. Only 13 fleets ever want a melee.
+
+### The enemy keeps a distance that has nothing to do with its weapons
+
+**Interpreter.** Group `0x265` should pick one of the enemy's weapons and return its range, as the distance to keep. It looks
+at your ships instead of the enemy's, and it reads the range from columns 7 to 11, which hold other values such as shield and
+durability. We gave you weapons that reach 800, and put 1,111 into those columns: the result was 1,091, after the 20 that the
+script takes off. With weapons on the enemy's ships only, it was 0.
+
+For six fleets against a late save, the distances went from 0 to 14,980, with weapons that reach 400 to 2,300. So some enemies
+charge at you, and others stay out of their own range.
+
+### The enemy forgets its special command
+
+**Interpreter.** An enemy that has waited too long for the right moment does what it planned at once, in 7 of 10 cases. For a
+special command, the number of the command is in `VB_STEP_COM`. Group `0x4f` sets that to 0 in its first segment, and takes the
+order from it later, in segment 1499. In 20 of 20 tries no order came out.
+
+### A special attack against Leader hurts your own leaders
+
+**Interpreter.** In a melee, order a special attack while the enemy has Leader. Your own captain or security chief is hurt in more than half
+of the rounds, **even if your attack wins**. Against the other two orders, your leaders were never hurt. The same goes for the enemy.
+
+| Special attack | Winner against Leader | Your leaders hurt | Theirs hurt |
+|---|---|---:|---:|
+| 5 | nobody | 33 of 60 | 3 of 60 |
+| 6 | the enemy | 41 of 60 | 0 of 60 |
+| 7 | you | 39 of 60 | 0 of 60 |
+
+Group `0x2dd` sets the chance to 50, in `VT_GP_3` for you and `VT_GP_4` for the enemy. It may be that the two are swapped, and that
+the target should be hurt. But the same values are set for an attack that loses, where a risk of your own would make sense.
+
 ## Training and recruitment
+
+### Paying with your last hundred hides Torlo
+
+**Interpreter.** Two instructors in the guild on Subpremi train you for 100 G. If Torlo is aboard, he is one of the three people to choose
+from. But he is **missing if the last four digits of your money are below 100** and you have at least 10,000 G, such as with 10,099 G.
+The money is kept in two parts, and the payment has to break a ten-thousand.
+
+Segments 10205 and 10232 put whether Torlo is aboard into `VT_GP_2`, and then call group `0x1e4` to take the money. That
+uses the same variable to break the ten-thousand. With 5,000 G and with 10,100 G the list has all three people.
 
 ### Noldau will train you for your last few credits
 
@@ -478,6 +578,15 @@ need several voyages without either to lose anything. We supplied the balances
 and haven’t tried to build them up in play.
 
 The port [fixes the script](script-fixes.md).
+
+### Nadja never asks you to stop by her lab
+
+**Interpreter.** When Nadja Musin joins you in the tavern on Ostrog, she should ask you to make time for her lab on the way,
+since she wants to bring some of her equipment. The visit is worth it: **it gives you a blueprint**, Analysis Room 1. But the
+line never appears, so nothing tells you to go.
+
+Segment 8595 shows it if `SF_C_NAAJA` is 7. The segments before it have just set that to 8, or to 6 if you declined. In
+the rest of the game, 7 means something else, and only the lab sets it. The lab itself asks for 8, and works.
 
 ## Controls and menus
 
@@ -835,6 +944,11 @@ off before saving the game and the changes are gone. This may be deliberate.
 
 - The cartridge includes the names of all 2,096 script variables in
   `SpaceShip.h`. Those names helped us interpret the scripts.
+- Some scenes can't be reached, whatever you do. Tatiana reminds Yuri of Cadmus in event 104, but the test for it is in the
+  departure check for Chapter 6 and later, and asks for Chapter 5. Another reminder, event 243, does its job. Events 61 and 99 are never
+  asked for. The Black Bazaar has an answer for an earlier visit than it allows, and a fight with fleet 119 on the fifth
+  floor of Faz Mati has no way in. The scene for an enemy who fails to withdraw is cut as well.
+  [A search through all scripts](tools/script_reach.py) found these. **Read.**
 - After the last string in the script file come the Japanese names of all
   945 groups and labels for cutscenes, characters, sound effects and music.
 - Cutscene event 3 can start music. No cutscene uses it. The script engine
