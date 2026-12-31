@@ -24,7 +24,7 @@ SKILLS, SHIP_STATS, START_LAUNCH, LAUNCH = 0x06F, 0x2A2, 0x0F1, 0x2EE
 PAYMENT_CHECK, NADJA_JOINS = 10206, 8595
 
 FIRE, DODGE, MELEE, BACK = 2, 3, 4, 3
-IN_EVENT = 2
+IN_EVENT, WITHDRAWAL = 2, 4
 SPECIAL = 6
 
 
@@ -124,14 +124,15 @@ def show_range(battle: Battle) -> None:
     kind = battle.names["IWB_TYPE_A"]
     weapon = next(number for number in range(1, 60) if battle.get(WEAPONS, number, kind) == 1)
     before = battle.main
-    first, each, reach = (battle.value(name) for name in ("IB_PT_WEP_START", "IB_PT_WSFT", "IB_PT_WSFT_RGIN"))
+    first, each = battle.value("IB_PT_WEP_START"), battle.value("IB_PT_WSFT")
+    reach, is_near = battle.value("IB_PT_WSFT_RG"), battle.value("IB_PT_WSFT_RGIN")
     for title, owner in [("player", 0), ("enemy", ENEMY)]:
         battle.main = before
         for row in range(owner, owner + 5):
             for place in range(5):
                 battle.put(battle.start_of(row) + (first + each * place) * 2, weapon)
                 battle.put(battle.start_of(row) + (first + each * place + reach) * 2, 800)
-                battle.put(battle.start_of(row) + (reach + place) * 2, 1111)
+                battle.put(battle.start_of(row) + (is_near + place) * 2, 1111)
         battle.prepare(VT_CN_PT_NO_1=ENEMY)
         battle.play(AI_RANGE)
         found = battle.value("VT_CAL_RANGE")
@@ -157,7 +158,7 @@ def show_race(battle: Battle) -> None:
     battle.begin()
     before = battle.main
     for shooter, runner in (("P", "E"), ("E", "P")):
-        obeyed, ignored, left = 0, 0, 0
+        obeyed, ignored, left, started, again = 0, 0, 0, 0, 0
         for _ in range(12):
             battle.main = before
             battle.shuffle()
@@ -169,8 +170,10 @@ def show_race(battle: Battle) -> None:
             battle.prepare(**{f"PB_{runner}CMD_MOV": BACK, f"PB_{runner}CMD_LEAVE": 1})
             battle.prepare(**{f"VB_SPEED_{shooter}": 200, f"VB_SPEED_{runner}": 0})
             battle.play(COMMANDS)
-            if battle.value(f"PB_{shooter}CMD_ST") != FIRE or battle.value("VB_BT_EV_FG") != 4:
-                raise SystemExit("The shot and the withdrawal did not start together")
+            if battle.value(f"PB_{shooter}CMD_ST") != FIRE:
+                raise SystemExit("The shot did not start")
+            withdraws = battle.value("VB_BT_EV_FG") == WITHDRAWAL
+            started += withdraws
 
             while battle.value("VB_MODE_BT") == IN_EVENT:
                 battle.shuffle()
@@ -180,7 +183,16 @@ def show_race(battle: Battle) -> None:
             else:
                 works = battle.obeys(shooter)
                 obeyed, ignored = obeyed + works, ignored + (not works)
-        print(f"{shooter} fires as {runner} withdraws: failed {obeyed + ignored}, {shooter} obeys after {obeyed}")
+                if withdraws:
+                    continue
+
+                # The attack came first, so the withdrawal needs another order.
+                battle.prepare(**{"VB_MODE_BT": 0, f"PB_{runner}CMD_MOV": BACK, f"PB_{runner}CMD_LEAVE": 1})
+                battle.prepare(**{f"PB_{shooter}CMD": 0, f"PB_{shooter}CMD_MOV": 0})
+                battle.play(COMMANDS)
+                again += battle.value("VB_BT_EV_FG") == WITHDRAWAL
+        print(f"{shooter} fires as {runner} withdraws: {started} of 12 withdrawals start at once, {again} with a second order")
+        print(f"    {left} fleets got away, and {shooter} obeys after {obeyed} of the {obeyed + ignored} other events")
 
     battle.main = before
     battle.prepare(PB_VS=0, VB_MODE_BT=0, PB_PCMD_ST=0, PB_ECMD_ST=0)

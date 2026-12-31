@@ -81,4 +81,20 @@ The other routines in the category Melee, such as Simple idiot and Great pirate,
 - **Orders after a withdrawal** (`0x0bb`). If the player withdraws in the step in which the enemy fires, and fails, the enemy
   [gives no more orders](original-bugs.md#a-failed-withdrawal-can-take-away-your-opponents-commands).
 
-[tools/bug_check.py](tools/bug_check.py) shows these in the original interpreter, except for the first.
+[tools/bug_check.py](tools/bug_check.py) shows these in the original interpreter, except for the first. All of them have a [fix](script-fixes.md).
+
+## Movement
+
+Group `0x26b` moves the fleet towards a wanted distance, `VB_DISTA_COM`. It gives a new order every 3 to 22 decisions, and backs away from anything beyond 3,500.
+
+| Situation | Wanted distance |
+|---|---|
+| Waiting for the gauge | `VB_PLEN_CN_COM`, 50, and a tenth of what the gauge is short of |
+| The gauge is ready | The range of one of its weapons, at random, less 20 |
+| Dodge, fighters, anti-air | 6,000, as far as possible |
+| Melee | 0 |
+
+`VB_PLEN_CN_COM` starts as the range of one of its weapons, less 20, and grows if a shot comes from farther away.
+
+This is with the fixes. Without them, the ranges are wrong, so the movement has no pattern. A fleet that wants a melee starts from its range,
+and mostly loses patience on the way, unless the player comes closer.

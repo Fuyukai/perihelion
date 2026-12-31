@@ -24,6 +24,9 @@ emulator or a real DS.
 | [Leaving without a talk in the prison](original-bugs.md#leave-doesnt-always-leave) | Done, `prison-leave.txt` |
 | [The Fame on the status screen](original-bugs.md#the-status-screen-shows-old-fame) | Done, `fame-display.txt`, and `fame.txt` for three places that it changes anyway |
 | [Fleeing enemies that stop shooting](original-bugs.md#a-fleeing-enemy-stops-shooting-while-your-fighters-are-out) | Done, `fleeing-fleets.txt` |
+| [Commands lost after a withdrawal](original-bugs.md#a-failed-withdrawal-can-take-away-your-opponents-commands) | Done, `withdrawal.txt` |
+| [Nadja's lab](original-bugs.md#nadja-never-asks-you-to-stop-by-her-lab) | Done, `nadja-lab.txt` |
+| [Torlo on Subpremi](original-bugs.md#paying-with-your-last-hundred-hides-torlo) | Done, `subpremi-training.txt` |
 
 These change how hard the game is, so they have an option of their own, which is off by default:
 
@@ -34,6 +37,13 @@ These change how hard the game is, so they have an option of their own, which is
 | [Crews on a voyage](original-bugs.md#on-a-voyage-the-flagships-crew-comes-back-at-once) | Done, `balance/voyage-crew.txt` |
 | [The enemy fighters' way home](original-bugs.md#enemy-fighters-use-an-old-speed-on-the-way-home) | Done, `balance/enemy-return.txt` |
 | [The bonus of a new flagship](original-bugs.md#a-new-flagship-leaves-port-with-the-old-ones-bonus) | Done, `balance/flagship-bonus.txt` |
+| [The gunners' skill](original-bugs.md#your-artillery-officers-dont-help-you-hit) | Done, `balance/artillery.txt` |
+| [Maintenance staff](original-bugs.md#maintenance-staff-count-twice) | Done, `balance/maintenance.txt` |
+| [The enemy's crew](original-bugs.md#the-enemys-crew-adds-up-from-battle-to-battle) | Done, `balance/enemy-crew.txt` |
+| [The enemy's distance](original-bugs.md#the-enemy-keeps-a-distance-that-has-nothing-to-do-with-its-weapons) | Done, `balance/enemy-distance.txt` |
+| [The enemy's melee](original-bugs.md#the-enemy-asks-whether-you-may-start-a-melee) | Done, `balance/enemy-melee.txt` |
+| [The enemy's special command](original-bugs.md#the-enemy-forgets-its-special-command) | Done, `balance/enemy-special.txt` |
+| [Relaunching](original-bugs.md#a-squadron-that-was-wiped-out-relaunches-at-once) | Done, `balance/relaunch.txt` |
 
 Where the text and the effect differ, the text counts. The owner decided this on 2026-12-31.
 
@@ -170,6 +180,33 @@ On 2026-12-31, for the enemy's way home and the flagship, with the same tool:
   order that the test itself wrote. That was before the last change of the bonus.
 - Not tried: a battle in which the slowest enemy carrier sinks before its fighters return.
 
+On 2026-12-31, for the ten bugs of [tools/bug_check.py](tools/bug_check.py), with that tool:
+
+| | Unchanged ROM | Patched ROM |
+|---|---|---|
+| One side fires as the other withdraws, 12 times each way | The withdrawal replaces the shot. After those that fail, no order is obeyed | The shot ends, all orders are obeyed, and a second order to withdraw works |
+| Nadja joins | No line about the lab | The line appears |
+| Training on Subpremi with 10,099 or 10,000 G, Torlo aboard | Two people to choose from | Three |
+| `IPT_CRE_GUN` with a gunner's skill of 10 and 90 | 0 and 0 | 5 and 45 |
+| Maintenance with staff worth 0, 10, and 40 | 30, 50, 110 | 30, 40, 70 |
+| The enemy's crew at the start of the sixth battle, 300 people | 1,800, and the last plan | 300, and an earlier plan |
+| The enemy's distance, with weapons that reach 800 | 0, or 1,091 from your ships | 780 |
+| The enemy wants a melee | If you may | If it may |
+| Special command 7 after a timeout | Never given | Given in some of 20 tries, as for other plans |
+| 20 new fighters, after a squadron was wiped out | Out after 1 update | After 10 |
+
+- `run-all` and `tools/script_oracle.py` agree on all 945 groups, for both patched ROMs. Only the segments of the fixes differ in `export`.
+- The gunner's script sets everything up for the script `0x0fb`, but calling that would count special skills twice. `0x08f` already adds them, by type
+  of weapon. So the fix only adds the share of the skill.
+- In melonDS, a late save met fleets 73, 114, 171, and 240, with a patched ROM from a fresh boot and with the original. The player only waited. With the original, the
+  distance that the enemy wants is near 0 at the start and jumps, up to 29,980. With the patched ROM, fleet 114 wanted 1,780, 1,680, or 1,280 once its gauge was
+  ready, and its weapons reach 1,800, 1,700, 1,300, and less. While it charges, it stays some hundreds farther away.
+- A ship can shorten or lengthen the range of a weapon, so compare with the party table in memory, and not with the weapon.
+- Fleets that want a melee do **not** come more often with all fixes. Against fleet 73, over 11,000 pictures and with four sets of random numbers, the original started
+  one in 1 of 4 battles while the player waited, and the patched ROM in none. When the player kept moving forward, it was 4 of 4 with both. The old distances of 0 brought
+  the enemy close by accident. From its own range, the way is mostly too long for its patience.
+- Not tried: the talks on Subpremi and Ostrog, and the effects of gunners, maintenance, and withdrawals in a whole battle.
+
 ## Scripts that call each other in circles
 
 [The bug](original-bugs.md#too-many-talks-with-a-bartender-lock-up-the-game): each round leaves entries on the stack of
@@ -200,21 +237,4 @@ These bugs of the scripts in [original-bugs.md](original-bugs.md) have no fix, s
 - [Two fleets](original-bugs.md#two-fleets-have-a-retreat-scene-that-cannot-work) have a scene for a retreat that is forbidden. The owner sees it as cut content.
 - [A missing number](original-bugs.md#a-missing-number-blocks-the-rest-of-a-pages-commands) in segments 53 and 54 has no effect that a player could notice.
 - The harmless circles above.
-
-## Found, not fixed yet
-
-A search on 2026-12-31 found these. [tools/bug_check.py](tools/bug_check.py) shows them in the original interpreter. The owner has not decided yet.
-
-| Bug | Possible fix | Kind |
-|---|---|---|
-| [Commands lost after a withdrawal](original-bugs.md#a-failed-withdrawal-can-take-away-your-opponents-commands) | Start a withdrawal only if no event runs | Default |
-| [Nadja's lab](original-bugs.md#nadja-never-asks-you-to-stop-by-her-lab) | Ask for 8 | Default |
-| [Torlo on Subpremi](original-bugs.md#paying-with-your-last-hundred-hides-torlo) | Look whether he is aboard after the payment | Default |
-| [The gunners' skill](original-bugs.md#your-artillery-officers-dont-help-you-hit) | Add the three calls | Balance |
-| [Maintenance staff](original-bugs.md#maintenance-staff-count-twice) | Add it once | Balance |
-| [The enemy's crew](original-bugs.md#the-enemys-crew-adds-up-from-battle-to-battle) | Set the sum to 0 before each battle | Balance |
-| [The enemy's distance](original-bugs.md#the-enemy-keeps-a-distance-that-has-nothing-to-do-with-its-weapons) | Read the range of the enemy's weapons | Balance |
-| [The enemy's melee](original-bugs.md#the-enemy-asks-whether-you-may-start-a-melee) | Ask for its own permission | Balance |
-| [The enemy's special command](original-bugs.md#the-enemy-forgets-its-special-command) | Set it to 0 only after the order | Balance |
-| [Relaunching](original-bugs.md#a-squadron-that-was-wiped-out-relaunches-at-once) | Set the state back at each launch | Balance |
-| [Leaders hurt by their own attack](original-bugs.md#a-special-attack-against-leader-hurts-your-own-leaders) | Unclear | |
+- [Leaders hurt by their own special attack](original-bugs.md#a-special-attack-against-leader-hurts-your-own-leaders). The two sides may be swapped, but it may also be a risk that is meant.

@@ -64,7 +64,7 @@ With an option, on by default:
   bugs in rewards, payments, and lessons are fixed, and [the crew speaks](#nobody-speaks-while-the-fleet-dodges-and-the-engineer-never-does)
   while the fleet dodges. [Leave](#leave-doesnt-always-leave) leaves, and the status screen shows
   [the current Fame](#the-status-screen-shows-old-fame). [Fleeing enemies](#a-fleeing-enemy-stops-shooting-while-your-fighters-are-out)
-  keep shooting: [the list](script-fixes.md).
+  keep shooting, and [a failed withdrawal](#a-failed-withdrawal-can-take-away-your-opponents-commands) takes no commands away: [the list](script-fixes.md).
 - **Hardware rendering:** [patches of a planet](#patches-of-a-planet-flicker) fade in instead of flickering.
 
 With an option, off by default, since it changes how hard the game is:
@@ -73,7 +73,10 @@ With an option, off by default, since it changes how hard the game is:
   [a dogfight](#most-of-your-fighters-barely-get-hurt-in-a-dogfight) hurts all your fighters, and
   [crews](#on-a-voyage-the-flagships-crew-comes-back-at-once) recover bit by bit on a voyage. The enemy's fighters
   [fly home](#enemy-fighters-use-an-old-speed-on-the-way-home) at their own speed, and the flagship always has
-  [its own bonus](#a-new-flagship-leaves-port-with-the-old-ones-bonus).
+  [its own bonus](#a-new-flagship-leaves-port-with-the-old-ones-bonus). [Gunners](#your-artillery-officers-dont-help-you-hit) help you hit, and
+  [maintenance staff](#maintenance-staff-count-twice) count once. The enemy [keeps the range of its weapons](#the-enemy-keeps-a-distance-that-has-nothing-to-do-with-its-weapons),
+  and no longer mixes up its [crew](#the-enemys-crew-adds-up-from-battle-to-battle), its [melees](#the-enemy-asks-whether-you-may-start-a-melee), and its
+  [special commands](#the-enemy-forgets-its-special-command). [New fighters](#a-squadron-that-was-wiped-out-relaunches-at-once) take their time to launch.
 
 ## Fighters and carriers
 
@@ -153,6 +156,8 @@ board, and anti-air fire once they were out. Without an anti-air weapon, it fire
 new fighters in the same battle, the next launch takes them for launched already, and **all are out after one update**.
 
 This happens on both sides. Group `0xf1`, which starts a launch, resets the counter of fighters but not this state.
+
+The port [fixes the script](script-fixes.md), with the option for balance.
 
 ### The fighter shop sells more fighters than fit
 
@@ -234,6 +239,8 @@ is refused.
 
 We gave each side 40 more orders to dodge. Without a withdrawal, the same orders worked.
 
+The port [fixes the script](script-fixes.md). The withdrawal has to wait for the attack, and be ordered again.
+
 ### Your Artillery officers don't help you hit
 
 **Interpreter.** A gunner's Artillery skill should raise `IPT_CRE_GUN`, which goes into the chance to hit. For the other posts,
@@ -243,11 +250,15 @@ and set everything up, but never call it. With a skill of 10 or of 90, the resul
 Only the captain's Artillery skill counts, since it is added separately. The gunners' special skills work, because those parts of
 the same script do have the call.
 
+The port [fixes the script](script-fixes.md), with the option for balance.
+
 ### Maintenance staff count twice
 
 **Interpreter.** Segment 10729 adds up a ship's maintenance, and adds the value of the staff (`IPT_CRE_MAI`) twice. For a ship with
 30 of its own, staff worth 10 gave 50, and staff worth 40 gave 110. The result goes into repairs on a voyage and into how
 fast fighters recover.
+
+The port [fixes the script](script-fixes.md), with the option for balance.
 
 ### The enemy's crew adds up from battle to battle
 
@@ -260,27 +271,42 @@ people, a full crew of 300 used the plan for the last third. In saves of real ga
 and at its limit of 32,767 later. Of 374 fleets, 208 have a last plan that differs from the first. For 183 of them, it is the one that
 orders a retreat in 5 of 11 cases.
 
+The port [fixes the script](script-fixes.md), with the option for balance.
+
 ### The enemy asks whether you may start a melee
 
 **Interpreter.** An enemy that wants a melee waits until its gauge is at 6,000 and a melee is possible. Segment 11652 reads
 `PB_PCMD_HB` for that, your permission, instead of `PB_ECMD_HB`, its own. So it holds back if your own gauge is too low, and
-gives an order that is refused if only you could start one. Only 13 fleets ever want a melee.
+gives an order that is refused if only you could start one.
+
+This is not why you hardly ever meet an enemy that boards. Only 13 of 374 fleets ever want a melee, and for two of these it is forbidden. Even they
+need to come close first.
+
+The port [fixes the script](script-fixes.md), with the option for balance.
 
 ### The enemy keeps a distance that has nothing to do with its weapons
 
 **Interpreter.** Group `0x265` should pick one of the enemy's weapons and return its range, as the distance to keep. It looks
 at your ships instead of the enemy's, and it reads the range from columns 7 to 11, which hold other values such as shield and
-durability. We gave you weapons that reach 800, and put 1,111 into those columns: the result was 1,091, after the 20 that the
+durability. It also only accepts weapons whose traits are exactly 1, and 298 of 374 fleets have none. We gave you weapons that reach 800, and put 1,111 into those columns: the result was 1,091, after the 20 that the
 script takes off. With weapons on the enemy's ships only, it was 0.
 
 For six fleets against a late save, the distances went from 0 to 14,980, with weapons that reach 400 to 2,300. So some enemies
 charge at you, and others stay out of their own range.
+
+While it waits for its gauge, an enemy that plans a barrage stays farther away by a tenth of what is missing. For normal fire, segments 11396 and 11397
+leave out the division by 10, so it is up to 6,000.
+
+With the option for balance, the port [fixes the script](script-fixes.md). The enemy then stays just outside its range while it
+charges, comes closer to fire, and backs away to dodge.
 
 ### The enemy forgets its special command
 
 **Interpreter.** An enemy that has waited too long for the right moment does what it planned at once, in 7 of 10 cases. For a
 special command, the number of the command is in `VB_STEP_COM`. Group `0x4f` sets that to 0 in its first segment, and takes the
 order from it later, in segment 1499. In 20 of 20 tries no order came out.
+
+The port [fixes the script](script-fixes.md), with the option for balance.
 
 ### A special attack against Leader hurts your own leaders
 
@@ -306,6 +332,8 @@ The money is kept in two parts, and the payment has to break a ten-thousand.
 
 Segments 10205 and 10232 put whether Torlo is aboard into `VT_GP_2`, and then call group `0x1e4` to take the money. That
 uses the same variable to break the ten-thousand. With 5,000 G and with 10,100 G the list has all three people.
+
+The port [fixes the script](script-fixes.md).
 
 ### Noldau will train you for your last few credits
 
@@ -587,6 +615,8 @@ line never appears, so nothing tells you to go.
 
 Segment 8595 shows it if `SF_C_NAAJA` is 7. The segments before it have just set that to 8, or to 6 if you declined. In
 the rest of the game, 7 means something else, and only the lab sets it. The lab itself asks for 8, and works.
+
+The port [fixes the script](script-fixes.md).
 
 ## Controls and menus
 

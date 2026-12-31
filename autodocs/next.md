@@ -12,7 +12,7 @@ A debugger that explains the story: what choices change, and how to get side con
 After that came speed, and a turbo mode. Both are done: [performance-plan.md](performance-plan.md).
 
 Now come fixes for the scripts: [script-fixes.md](script-fixes.md). The unclear bugs are [left as they are](script-fixes.md#left-as-they-are). A later search found
-[eleven more](script-fixes.md#found-not-fixed-yet), which wait for a decision.
+eleven more, of which ten are fixed too.
 
 ## TEXT scene
 
