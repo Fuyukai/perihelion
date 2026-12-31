@@ -9,6 +9,7 @@ mod dialogue;
 mod edit;
 mod emulated;
 mod encounter;
+mod export;
 mod fight;
 mod fighters;
 mod formation;
@@ -160,6 +161,8 @@ enum Action {
     Source(source::Action),
     /// Serves a page to read the source of the scripts, and to name and comment things in it.
     Edit(edit::Edit),
+    /// Prints all scripts as JSON, for programs that search them.
+    Export,
     /// Prints where scripts set, test, and read variables, with one place on each line.
     Uses {
         /// Names of the variables, or none for all of them.
@@ -329,6 +332,7 @@ fn run() -> Result<(), Box<dyn Error>> {
             action.run(&script, &phrasing)?;
         }
         Action::Edit(_) | Action::Patch { .. } => {}
+        Action::Export => println!("{}", export::export(&script, &names)),
         Action::Uses { names: wanted } => print_uses(&script, &names, &wanted),
         Action::Dialogue {
             trace,
