@@ -1,6 +1,6 @@
-use super::clip::clip;
+use super::clip::{clip, is_outside};
 use super::command::{Command, Matrix, MatrixMode, ONE, Primitive};
-use super::shell::Shell;
+use super::shell::{Plan, Shell};
 use super::sketch::Sketch;
 use super::viewpoint::Viewpoint;
 use crate::flat::{HEIGHT, WIDTH};
@@ -382,6 +382,12 @@ impl Geometry {
         if let Some(plan) = plan
             && let Some(mut sketch) = self.sketch.take()
         {
+            if self.misses(plan) {
+                self.skim(shell.outcome());
+                self.sketch = Some(sketch);
+                return;
+            }
+
             self.draw_plan(plan, &mut sketch);
             self.sketch = Some(sketch);
             return;
@@ -391,6 +397,18 @@ impl Geometry {
             .commands()
             .iter()
             .for_each(|command| self.run(command));
+    }
+
+    /// Tells whether a surface is out of view as a whole.
+    fn misses(&mut self, plan: &Plan) -> bool {
+        self.run(&Command::Restore(plan.slot));
+        let whole = self.position.then(&self.projection);
+        let places = plan.hull().map(|corner| {
+            let [x, y, z] = corner.map(i64::from);
+            whole.apply([x, y, z, ONE.into()])
+        });
+
+        is_outside(places.into_iter())
     }
 
     fn change(&mut self, change: impl Fn(&Matrix) -> Matrix) {

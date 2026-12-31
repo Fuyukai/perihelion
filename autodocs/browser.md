@@ -165,6 +165,7 @@ What keeps the time down:
 - A surface of a model is a single command (`Shell`), which knows its polygons (`Plan`). A picture has a few hundred commands and
   not 18,000, and only works out where the points are, and the light on those that can be seen (`sketch.rs`). Polygons that need more,
   such as flat art and those that cross the near end, still take the way of the software renderer.
+- Surfaces that are out of view as a whole are skipped. A box around each one tells.
 - The graphics card cuts off what lies beside the screen. This changes a few pixels at its edge, by rounding.
 - Scenes without outlines are drawn in one pass, and depths are never kept after the last one. Graphics chips of phones have to
   write everything to memory between two passes. Both screens are handed over together.

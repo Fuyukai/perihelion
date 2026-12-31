@@ -24,6 +24,8 @@ pub(super) struct Plan {
     pub strips: Vec<Strip>,
     /// The commands that set colours.
     pub paints: Vec<Command>,
+    /// The lowest and the highest coordinates of its points.
+    ends: [[i16; 3]; 2],
 }
 
 /// Points that form polygons together.
@@ -90,6 +92,7 @@ impl Plan {
             slot: *slot,
             strips: vec![Strip::new(*first)],
             paints: Vec::new(),
+            ends: [[i16::MAX; 3], [i16::MIN; 3]],
         };
         let mut corner: Option<[i16; 3]> = None;
         let mut texture = None;
@@ -131,8 +134,14 @@ impl Plan {
             if !is_open {
                 return None;
             }
+            let corner = corner?;
+            let [lowest, highest] = plan.ends;
+            plan.ends = [
+                std::array::from_fn(|axis| lowest[axis].min(corner[axis])),
+                std::array::from_fn(|axis| highest[axis].max(corner[axis])),
+            ];
             plan.strips.last_mut()?.points.push(ShellPoint {
-                corner: corner?,
+                corner,
                 texture,
                 paint,
             });
@@ -141,6 +150,13 @@ impl Plan {
         // What is set last has to belong to the last point.
         let last = plan.strips.last()?.points.last()?;
         (!is_open && last.texture == texture).then_some(plan)
+    }
+
+    /// Returns the corners of a box around all of its points.
+    pub fn hull(&self) -> [[i16; 3]; 8] {
+        std::array::from_fn(|corner| {
+            std::array::from_fn(|axis| self.ends[corner >> axis & 1][axis])
+        })
     }
 
     pub fn last_point(&self) -> Option<&ShellPoint> {

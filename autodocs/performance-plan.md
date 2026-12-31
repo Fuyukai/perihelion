@@ -1,6 +1,6 @@
 # Plan: less time for each picture
 
-Agreed on 2026-12-30, after `a31500d`. Steps 1 to 3 are done, and step 4 is next. What was done before is under
+Agreed on 2026-12-30, after `a31500d`. All four steps are done, and turbo is next. What was done before is under
 "Speed" in `browser.md`.
 
 ## Where it stands
@@ -72,7 +72,21 @@ The phone (Galaxy A54 5G, Firefox) shows 100 to 120 pictures a second in cutscen
    | Third | 4.5 | 1.0 | 5.3 | 60 |
 
    The mesh is now the largest part of a battle's picture, with 2.1 ms.
-4. Try to skip whole models that are out of view, before their points are worked out. First measure how many there are.
+4. Done on 2026-12-31. A surface of a model is skipped if a box around it is out of view (`Geometry::misses`). The number of surfaces is per pair of
+   screens, and times are means at full clock in milliseconds. "Share" is how much of the time for surfaces went to those out of view.
+
+   | Scene | Surfaces | Out of view | Share | Mesh before | After |
+   |---|---|---|---|---|---|
+   | ENCOUNTER | 28 | 17 | 55% | 1.13 | 0.55 |
+   | RESULT | 204 to 210 | all | 100% | 0.15 to 0.28 | 0.07 |
+   | HELPG | 60 | 28 | 30% | 0.97 | 0.75 |
+   | MAP4 | 96 | 48 | 27% | 1.06 | 0.87 |
+   | SPACEPORT | 18 | 4 | 14% | 1.03 | 0.87 |
+   | GAME, six battles | 224 to 231 | 190 to 196 | 10 to 17% | 0.83 to 1.03 | 0.82 to 0.92 |
+   | NAVI | 19 | 0 | 3% | no difference beyond the noise | |
+
+   Most of what is out of view in a battle is dust, with a few points each. The meshes of all scenes and battles stayed the same, bit by bit, over up
+   to 600 passes. What is left is the work for surfaces in view, about 0.7 ms in a battle.
 
 ## Decided
 

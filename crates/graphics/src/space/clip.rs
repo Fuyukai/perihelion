@@ -5,7 +5,7 @@ use super::geometry::Vertex;
 /// The first `kept` vertices come from the last polygon of a strip, and stay as they are.
 /// If `far` is not set, polygons that reach behind the far end disappear as a whole.
 pub(super) fn clip(corners: &[Vertex], kept: usize, far: bool) -> Vec<Vertex> {
-    if kept == 0 && is_outside(corners) {
+    if kept == 0 && is_outside(corners.iter().map(|corner| corner.place)) {
         return Vec::new();
     }
 
@@ -36,25 +36,20 @@ pub(super) fn clip(corners: &[Vertex], kept: usize, far: bool) -> Vec<Vertex> {
     vertices
 }
 
-/// Tells whether all vertices are so far behind the same plane that nothing can be visible.
-fn is_outside(vertices: &[Vertex]) -> bool {
+/// Tells whether all places are so far behind the same plane that nothing between them can be visible.
+pub(super) fn is_outside(places: impl Iterator<Item = [i32; 4]> + Clone) -> bool {
     /// More than what the points at which lines cross planes can be off.
     const MARGIN: i32 = 16;
     /// Farther away, the numbers of the hardware do not suffice.
     const LIMIT: i32 = 1 << 28;
 
-    let is_exact = |vertex: &Vertex| {
-        vertex
-            .place
-            .iter()
-            .all(|part| (-LIMIT..LIMIT).contains(part))
-    };
+    let is_exact = |place: [i32; 4]| place.iter().all(|part| (-LIMIT..LIMIT).contains(part));
     let is_behind = |axis: usize, side: i32| {
-        let mut vertices = vertices.iter();
-        vertices.all(|vertex| side * vertex.place[axis] > vertex.place[3] + MARGIN)
+        let mut places = places.clone();
+        places.all(|place| side * place[axis] > place[3] + MARGIN)
     };
 
-    vertices.iter().all(is_exact)
+    places.clone().all(is_exact)
         && (0..3).any(|axis| [1, -1].into_iter().any(|side| is_behind(axis, side)))
 }
 
