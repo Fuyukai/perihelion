@@ -24,6 +24,8 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
+from licenses import license_files
+
 ROOT = Path(__file__).resolve().parent.parent
 DIST = ROOT / "dist"
 LINUX = ROOT / "target/x86_64-unknown-linux-gnu/release/perihelion"
@@ -113,7 +115,8 @@ def test_windows() -> None:
 def contents(program: Path) -> list[tuple[str, bytes, int]]:
     """The names, data, and permissions of the files in an archive."""
     documents = [(name, (ROOT / name).read_bytes(), 0o644) for name in DOCUMENTS]
-    return [(program.name, program.read_bytes(), 0o755), *documents]
+    licenses = [(name, data, 0o644) for name, data in license_files(for_windows=program == WINDOWS)]
+    return [(program.name, program.read_bytes(), 0o755), *documents, *licenses]
 
 
 def package() -> None:

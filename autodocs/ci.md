@@ -9,7 +9,7 @@ Markdown files at the top do not start it.
 | `programs` | After `checks`, and not for pull requests: builds, tests, and packs the programs for Linux and Windows |
 
 The archives are kept for 14 days as the artifact `perihelion` of the run. They contain the program with the game for browsers in it
-(`--browser`), the README, and the licence.
+(`--browser`), the README, our licence (GPL), and the licences of what is linked into the programs, in `licenses/`.
 
 ## Making a release
 
@@ -29,6 +29,16 @@ something fails while uploading, the draft is deleted, and the job can run again
   `release.py` checks which libraries and which glibc the program needs, and that `--help` works.
 - **Windows**: Debian's MinGW with `win32` threads. `release.py` checks that no library of the compiler is needed.
   [windows.md](windows.md) has more, and a way to build with Nix.
+
+## Licences of others
+
+`scripts/licenses.py` collects them while packing, so a new dependency needs nothing by hand.
+
+- `crates.txt`: every crate in the programs or in the game for browsers, with the licence files that it comes with. Crates that only
+  help to build are left out. Some, such as egui's, have no such file. They are listed under the Apache License, and packing fails if such
+  a crate does not allow that.
+- `rust-library.html`: the notices of Rust's standard library, from the toolchain.
+- `mingw-w64.txt`: those of MinGW's runtime, from Debian's package. Only in the archive for Windows.
 
 ## The runner
 
