@@ -2,7 +2,7 @@ use std::ops::Range;
 
 use thiserror::Error;
 
-use crate::fix::{Change, Fix};
+use crate::fix::{Change, Edit, Exit, Fix};
 
 /// Where the header has the number of segments.
 const SEGMENT_COUNT: usize = 0x08;
@@ -11,6 +11,16 @@ const PLACES: Range<usize> = 0x34..0x58;
 /// Where the places of the texts are, one for each segment. Zero stands for an empty text.
 const TEXT_PLACES: usize = 0x58;
 const RECORD_SIZE: usize = 0x1c;
+/// The part of a record that says where the segment leads.
+const EXIT: Range<usize> = 0x10..0x1a;
+/// In that part, the script to jump to, the one to call, and what to do.
+const JUMP_GROUP: Range<usize> = 0..2;
+const CALL_GROUP: Range<usize> = 2..4;
+const FLAGS: usize = 9;
+const FLAG_RETURN: u8 = 0x02;
+const FLAG_JUMP: u8 = 0x04;
+/// Stands for no script.
+const NO_GROUP: u16 = 0xffff;
 
 /// Why a fix cannot be applied.
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -31,8 +41,11 @@ pub enum Problem {
     /// The code to replace is not there, or it is unclear which one is meant.
     #[error("{0:#05x} +{1} has {2} codes like the one to replace")]
     Unclear(u16, usize, usize),
-    /// An earlier fix has changed the same code.
-    #[error("another fix changes the same code in {0:#05x} +{1}")]
+    /// The segment does not call the script that the fix says.
+    #[error("{0:#05x} +{1} does not call {2:#05x}")]
+    NoCall(u16, usize, u16),
+    /// An earlier fix has changed the same code or call.
+    #[error("another fix changes the same thing in {0:#05x} +{1}")]
     Taken(u16, usize),
 }
 
@@ -95,7 +108,8 @@ impl<'script> Patcher<'script> {
             .ok_or(Problem::Missing(group, position))?;
 
         let source = &self.original[text.clone()];
-        let found = checksum([source, record]);
+        let exit = record.start + EXIT.start..record.start + EXIT.end;
+        let found = checksum([source, &self.original[record]]);
         if !change.checksums.contains(&found) {
             return Err(Problem::Different {
                 group,
@@ -104,40 +118,51 @@ impl<'script> Patcher<'script> {
             });
         }
 
-        let splice = |edit: &crate::fix::Edit| {
-            let size = edit.old.len();
-            let places: Vec<_> = source
-                .windows(size)
-                .enumerate()
-                .filter(|(_, code)| *code == edit.old)
-                .map(|(place, _)| text.start + place)
-                .collect();
-            let [place] = places[..] else {
-                return Err(Problem::Unclear(group, position, places.len()));
+        let splice = |edit: &Edit| {
+            let splice = match edit {
+                Edit::Code { old, new } => {
+                    let places: Vec<_> = source
+                        .windows(old.len())
+                        .enumerate()
+                        .filter(|(_, code)| code == old)
+                        .map(|(place, _)| text.start + place)
+                        .collect();
+                    let [place] = places[..] else {
+                        return Err(Problem::Unclear(group, position, places.len()));
+                    };
+
+                    Splice {
+                        range: place..place + old.len(),
+                        new: new.clone(),
+                    }
+                }
+                Edit::Call { old, new } => Splice {
+                    range: exit.clone(),
+                    new: replace_call(&self.original[exit.clone()], *old, *new)
+                        .ok_or(Problem::NoCall(group, position, *old))?,
+                },
             };
 
-            let range = place..place + size;
+            let range = &splice.range;
             let overlaps =
                 |other: &Splice| other.range.start < range.end && range.start < other.range.end;
             if self.splices.iter().any(overlaps) {
                 return Err(Problem::Taken(group, position));
             }
-            Ok(Splice {
-                range,
-                new: edit.new.clone(),
-            })
+            Ok(splice)
         };
         change.edits.iter().map(splice).collect()
     }
 
     /// Finds the text and the record of a segment.
-    fn segment(&self, group: u16, position: usize) -> Option<(Range<usize>, &'script [u8])> {
+    fn segment(&self, group: u16, position: usize) -> Option<(Range<usize>, Range<usize>)> {
         let count = number(self.original, SEGMENT_COUNT)?;
-        let records = self.original.get(TEXT_PLACES + count * 4..)?;
+        let first = TEXT_PLACES + count * 4;
+        let records = self.original.get(first..)?;
         let records = records.get(..count * RECORD_SIZE)?;
 
         // The last segment only marks the end.
-        let (id, record) = records
+        let (id, _) = records
             .as_chunks::<RECORD_SIZE>()
             .0
             .iter()
@@ -145,6 +170,7 @@ impl<'script> Patcher<'script> {
             .take(count.checked_sub(1)?)
             .filter(|(_, record)| record.starts_with(&group.to_le_bytes()))
             .nth(position)?;
+        let record = first + id * RECORD_SIZE..first + (id + 1) * RECORD_SIZE;
 
         let start = number(self.original, TEXT_PLACES + id * 4)?;
         if start == 0 {
@@ -154,6 +180,24 @@ impl<'script> Patcher<'script> {
         let size = text.iter().position(|byte| *byte == 0)?;
         Some((start..start + size, record))
     }
+}
+
+/// Returns the exit of a segment with something else in place of its call.
+fn replace_call(exit: &[u8], old: u16, new: Exit) -> Option<Vec<u8>> {
+    if exit[FLAGS] != 0 || exit[CALL_GROUP] != old.to_le_bytes() {
+        return None;
+    }
+
+    let mut exit = exit.to_vec();
+    exit[CALL_GROUP].copy_from_slice(&NO_GROUP.to_le_bytes());
+    match new {
+        Exit::Jump(group) => {
+            exit[JUMP_GROUP].copy_from_slice(&group.to_le_bytes());
+            exit[FLAGS] = FLAG_JUMP;
+        }
+        Exit::Return => exit[FLAGS] = FLAG_RETURN,
+    }
+    Some(exit)
 }
 
 /// Corrects the places of what comes after bytes that have another size now.
@@ -234,6 +278,35 @@ mod tests {
         assert_eq!(fixed, script([b"a[\\x]c[\\long]", b"e"]));
         let end = number(&fixed, 0x34).unwrap();
         assert_eq!(&fixed[end..], b"end");
+    }
+
+    #[test]
+    fn calls_become_jumps_or_returns() {
+        // Both segments of this script call script 0, and their branches start at 0x14.
+        let mut original = script([b"a", b"b"]);
+        for id in 0..2 {
+            let record = TEXT_PLACES + 3 * 4 + id * 0x1c;
+            original[record + 0x14] = 7;
+        }
+
+        let mut patcher = Patcher::new(&original);
+        let mut record = [0; 0x1c];
+        record[0x14] = 7;
+        for (position, text, exit) in [(0, b"a", "jump 0x102"), (1, b"b", "return")] {
+            let sum = checksum([text, &record]);
+            let text = format!("Title\n0x000 +{position} is {sum:08x}\n- call 0x000\n+ {exit}\n");
+            let fix = Fix::read("test", &text).unwrap();
+            patcher.add(&fix).unwrap();
+            assert_eq!(patcher.add(&fix), Err(Problem::Taken(0, position)));
+        }
+
+        let fixed = patcher.finish();
+        let exits = [0, 1].map(|id| {
+            let record = TEXT_PLACES + 3 * 4 + id * 0x1c;
+            fixed[record + 0x10..record + 0x1a].to_vec()
+        });
+        assert_eq!(exits[0], [2, 1, 0xff, 0xff, 7, 0, 0, 0, 0, 4]);
+        assert_eq!(exits[1], [0, 0, 0xff, 0xff, 7, 0, 0, 0, 0, 2]);
     }
 
     #[test]

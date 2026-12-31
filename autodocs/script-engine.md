@@ -15,7 +15,7 @@ scene runs it again.
 - In the original, the stack holds 127 callers. A call with a full stack still happens, but its caller is not noted, so a
   later return goes to an older one. Ours has no limit. Leaving a scene empties the stack. Seven sets of scripts call each other in circles and can fill
   it, see [original-bugs.md](original-bugs.md#too-many-talks-with-a-bartender-lock-up-the-game).
-- No segment uses the jump to a group, but the interpreter supports it. It leaves the stack alone, so it can replace a
+- No segment of the original uses the jump to a group, but the interpreter supports it, and [our fixes](script-fixes.md) use it. It leaves the stack alone, so it can replace a
   call that has no branches after it, or whose target never returns.
 - Returning does not run the caller's commands again, only its branches.
 - Negative operands are literals: `-(n + 1)`.

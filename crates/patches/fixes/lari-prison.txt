@@ -1,0 +1,10 @@
+No step back in the story at the prison on Lari
+
+On the last evening before the escape, each return to Yuri's cell from the corridor makes the script of the
+cell call itself, and leaves an entry on a stack, which holds 127. Once it is full, the way to the east
+cell block after the escape talk leads back to before that talk. From this corridor, the script never comes
+back from the cell, so it jumps there instead.
+
+0x338 +12 is 54117ab0
+- call 0x338
++ jump 0x338

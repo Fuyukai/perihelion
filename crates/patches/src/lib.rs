@@ -10,7 +10,15 @@ pub use fix::{Fix, Mistake};
 pub use patcher::{Patcher, Problem};
 
 /// All fixes, by the names of their files.
-const FIXES: &[(&str, &str)] = &[("yellow-hints", include_str!("../fixes/yellow-hints.txt"))];
+const FIXES: &[(&str, &str)] = &[
+    (
+        "enr-headquarters",
+        include_str!("../fixes/enr-headquarters.txt"),
+    ),
+    ("lari-prison", include_str!("../fixes/lari-prison.txt")),
+    ("taverns", include_str!("../fixes/taverns.txt")),
+    ("yellow-hints", include_str!("../fixes/yellow-hints.txt")),
+];
 
 /// Reads all fixes.
 pub fn fixes() -> Result<Vec<Fix>, Mistake> {

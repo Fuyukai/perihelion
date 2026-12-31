@@ -58,7 +58,8 @@ With an option, on by default:
 - **Button animations:** [space port buttons](#spaceport-buttons-light-up-on-alternate-passes) always light up, and so do
   [the choices in dialogue](#dialogue-choices-have-a-flash-that-never-plays).
 - **Larger touch areas:** the whole row of [a post in Edit Crew](#aim-low-when-assigning-crew) responds.
-- **Fix script bugs:** [two hints](#two-hints-are-not-highlighted) are highlighted.
+- **Fix script bugs:** [two hints](#two-hints-are-not-highlighted) are highlighted, and
+  [three sets of scripts](#too-many-talks-with-a-bartender-lock-up-the-game) no longer fill the stack of callers.
 - **Hardware rendering:** [patches of a planet](#patches-of-a-planet-flicker) fade in instead of flickering.
 
 ## Fighters and carriers
@@ -707,7 +708,8 @@ didn't try Leo on Chios and Volos, whose talk returns like Rhea's. Leaving a sce
 tavern now and then avoids all this.
 
 In the port, the stack has no limit. After 60 talks on Chios it held 241 entries, and the talk with friends led back to
-the menu. The scripts themselves are unchanged, so the original program needs [other scripts](script-fixes.md) for this.
+the menu. [Fixes in the scripts](script-fixes.md#scripts-that-call-each-other-in-circles) keep the
+stack from filling up there, also in the original program.
 
 ### Some pages have more text than the screen
 

@@ -1,0 +1,30 @@
+No lockup at the ENR headquarters
+
+In Adult Chapter 6, each trip to the second or third floor makes two scripts call each other, and neither
+returns. Each call leaves an entry on a stack, which holds 127. Once it is full, the shop on the first floor
+returns to the wrong place, and the game stops responding. None of these calls expects its script to come
+back, so they jump there instead.
+
+0x02a +8 is 59aa2a4b
+- call 0x397
++ jump 0x397
+
+0x02a +12 is 6785bf8a
+- call 0x128
++ jump 0x128
+
+0x128 +6 is b3de0d79
+- call 0x02a
++ jump 0x02a
+
+0x128 +27 is 52a03430
+- call 0x39a
++ jump 0x39a
+
+0x397 +8 is 94dd66a6
+- call 0x02a
++ jump 0x02a
+
+0x39a +8 is 28109f23
+- call 0x02a
++ jump 0x02a

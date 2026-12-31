@@ -1,0 +1,24 @@
+No lockup in the taverns on Chios and Volos
+
+After a talk, the bartenders of these two taverns do not go back to the menu that led to them, but start the tavern
+again. Each talk leaves four entries on a stack, which holds 127. Once it is full, a talk with friends
+returns to the wrong place, and the game stops responding. Now they return, like the other bartenders. They no
+longer say that the tavern starts for the second time either, or the next visit would skip its beginning.
+
+0x2f7 +8 is 48f96952
+- call 0x03c
++ jump 0x03c
+
+0x2f7 +15 is 04af7e28
+- call 0x38c
++ jump 0x38c
+
+0x03c +6 is 8f833e5b
+- code "w,1951,=,-2"
+- call 0x2fd
++ return
+
+0x38c +6 is 9d6a56b9
+- code "w,1951,=,-2"
+- call 0x301
++ return

@@ -8,7 +8,7 @@
 | [story-debugger.md](story-debugger.md) | The debugger that explains choices and side content: the plan, what is known, and what could come later |
 | [script-engine.md](script-engine.md) | How scripts work, and how our interpreter was checked |
 | [script-source.md](script-source.md) | The scripts as files that can be annotated, changed, and compiled: the notation, and how it was checked |
-| [script-fixes.md](script-fixes.md) | Fixes for bugs in the scripts themselves, for the port and for a patched ROM: how they work, and what is planned |
+| [script-fixes.md](script-fixes.md) | Fixes for bugs in the scripts themselves, for the port and for a patched ROM: how they work, and how they were checked |
 | [entry-points.md](entry-points.md) | Which scripts the program itself starts, from where, and when |
 | [dialogue.md](dialogue.md) | How the dialogue scene works, and how ours was checked |
 | [star-map.md](star-map.md) | How the star map works, and how ours was checked |
@@ -54,6 +54,7 @@
 | [tools/digest/wasm.sh](tools/digest/wasm.sh) | Tells whether the game behaves the same in WebAssembly |
 | [tools/digest/src/bin/states.rs](tools/digest/src/bin/states.rs) | Checks that the game goes on from a save state as if nothing had happened |
 | [tools/sharp](tools/sharp/src/main.rs) | Draws every scene with both renderers, and compares the pictures |
+| [tools/circles.py](tools/circles.py) | Goes round in scripts that call each other, in the original, and counts the entries on the stack of callers |
 | [tools/disassemble.py](tools/disassemble.py) | Disassembles functions from the memory of a save state |
 | [tools/heap.py](tools/heap.py) | Shows how full the original's heap is in save states |
 | [tools/page_sizes.py](tools/page_sizes.py) | Counts how much buffer each page of dialogue needs |

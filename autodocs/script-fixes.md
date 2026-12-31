@@ -6,7 +6,7 @@ emulator or a real DS.
 | Fix | State |
 |---|---|
 | [Two hints that should be yellow](original-bugs.md#two-hints-are-not-highlighted) | Done, `yellow-hints.txt` |
-| [Scripts that call each other in circles](#scripts-that-call-each-other-in-circles) | Planned. Needs edits for calls and jumps |
+| [Scripts that call each other in circles](#scripts-that-call-each-other-in-circles) | Done, `enr-headquarters.txt`, `taverns.txt`, and `lari-prison.txt` |
 
 ## How fixes work
 
@@ -26,8 +26,10 @@ Why it is a bug.
   `is f2ce47dd or 0123abcd`. With a wrong one, `perihelion-tool patch` prints the right one.
 - `-` is a code that the segment has exactly once, and the `+` lines after it take its place. They are written like `code "…"` in the
   [source of the scripts](script-source.md#notation), but without names of variables, which are private.
+- `- call 0x2fd` is the call at the end of a segment. One line follows it: `+ jump 0x03c` carries on there without coming back, and `+ return`
+  goes back to the caller. The branches of the segment stay as they are.
 - Fixes contain no text of the game, so they can be published.
-- All changes refer to the original, so several fixes can change the same segment. Only the same code cannot be changed twice.
+- All changes refer to the original, so several fixes can change the same segment. Only the same code or call cannot be changed twice.
 - Segments are never added, removed, or moved, since saves, save states, and notes go by their numbers.
 - A fix that does not fit is left out as a whole.
 
@@ -53,48 +55,57 @@ On 2026-12-31, for the hints:
   A save state from the original ROM may still have parts of the old script in memory, so start the patched one from the beginning.
 - `perihelion-tool --rom PATCHED dialogue` matched that recording of the tutorial (segment 7998) on all 3,282 passes. With the original ROM, 228 differ.
 
+On 2026-12-31, for the circles, with [tools/circles.py](tools/circles.py), which plays the original program in melonDS:
+
+| Rounds, then | Unchanged ROM | Patched ROM |
+|---|---|---|
+| 66 trips to the second or third floor of the ENR headquarters, the shop | Stuck, 127 entries | The shop opens, 0 entries |
+| 33 talks with the bartender on Chios, friends or Rhea | Stuck, 127 entries | The menu responds, 5 entries at most |
+| 33 talks with the bartender on Volos, friends | Stuck, 127 entries | The menu responds, 5 entries at most |
+| 130 returns to Yuri's cell, the talk before the escape, the east cell block | Back before the talk | The story stays where it is, 2 entries at most |
+
+- The menus after the first three rounds look the same with both ROMs, pixel for pixel. For the headquarters, that is the second floor.
+- `perihelion-tool choices` prints the same consequences for all choices of the game with both ROMs.
+- A recording of ten trips between the floors, with the patched ROM and from segment 799, matches the port on all 5,634 passes.
+- Not tried: the way through the story to these places. The tool sets the chapter, the place, and the progress in memory.
+
 ## Scripts that call each other in circles
 
 [The bug](original-bugs.md#too-many-talks-with-a-bartender-lock-up-the-game): each round leaves entries on the stack of
-callers, which holds 127. The port has no such limit, so this only matters for a patched ROM. The owner's plan of 2026-12-28 is to use the jump to a group, which replaces the current
-script instead of adding an entry. No segment of the original uses it, but its interpreter supports it.
+callers, which holds 127. The port has no such limit, so this mostly matters for a patched ROM.
 
-How it works, read at `0x01ff8910` and not yet tried with a changed script: bit `0x04` of the byte at `0x19` of a
-segment's record asks for a jump, and the group is the signed 16-bit number at `0x10`. For a call, the group is at
-`0x12`.
+The fixes use the jump to a group, which replaces the current script instead of adding an entry. No segment of the original uses
+it, but its interpreter supports it (`0x01ff8910`): bit `0x04` of the byte at `0x19` of a segment's record asks for a jump, and the
+group is the signed 16-bit number at `0x10`. For a call, the group is at `0x12`. Bit `0x02` asks for a return.
 
-A jump can replace a call that has no branches after it, or whose target never returns. In this table, `+6` is the
-segment within the group.
+A jump can replace a call that has no branches after it, or whose target never returns.
 
-| Circle | What to change |
+| Circle | Fix |
 |---|---|
-| ENR headquarters | `0x02a` +8 and +12, `0x128` +6 and +27, `0x397` +8, `0x39a` +8: none has branches, so all can jump. This ends the lockup at the shop |
-| Taverns on Chios and Volos | See below |
-| Prison on Lari | `0x338` +12, which calls `0x338` itself, adds the entries. It has a branch after it, so first check that the inner one never has to return there |
-| Tavern on Dodecanese | `0x2f8` +2, +8, +10, and +12 have no branches, and `0x2f8` never returns, so the calls to it can jump too. Harmless today |
-| Asking about Ian and Minas | All six calls have no branches. Harmless today |
-| East wing, and Faz Mati | Nothing needed |
+| ENR headquarters | `enr-headquarters.txt`. None of the six calls has branches, so all jump |
+| Taverns on Chios and Volos | `taverns.txt`. The bartenders return to the menu instead of starting the tavern again. Only `0x2f7` calls them, and it has nothing to do after them, so it jumps. They no longer set `SF_SAKABAMODORI`, which only the tavern clears: the next visit would skip its beginning |
+| Prison on Lari | `lari-prison.txt`. The call in `0x338` +12 comes from a menu that only appears once `PS_CN_EV_STEP` is 3 or more. From then on `0x338` never returns, so the branch after the call has no use |
+| Tavern on Dodecanese, and asking about Ian and Minas | None, as a full stack does nothing there. `0x2f8` +2, +8, +10, and +12, and all six calls about Ian and Minas could jump |
+| East wing, and Faz Mati | None needed |
 
-### Chios and Volos
+From reading: a save state of the port from the middle of a talk with one of the two bartenders, made without the fixes, would get stuck at the
+end of the talk with them: its stack leads back to `0x2f7`, which no longer has a call. Saves of the game itself are not affected.
 
-Jumps alone don't empty the stack there. `0x340` has to call `0x2f7`, since the bartenders of other places return, so
-each talk would still leave one entry instead of four. From reading, that no longer locks up, because the entry leads
-back to the menu.
+## Candidates
 
-A cleaner way, not tried either:
+Other bugs of the scripts in [original-bugs.md](original-bugs.md), none of them fixed. The owner decides which to change.
 
-1. `0x2f7` +8 and +15 jump to the bartenders, `0x03c` and `0x38c`.
-2. `0x03c` +6 and `0x38c` +6 return, instead of calling the tavern again. That leads back to the menu in `0x340`.
-3. The same two segments no longer set `BARTENDER_RETURN`. Only the tavern clears it, so the next visit would
-   otherwise skip its beginning.
+| Bug | What a fix needs |
+|---|---|
+| [The fourth pilot](original-bugs.md#selecting-the-fourth-pilot-trains-the-third) trains the third | Other codes |
+| [First place](original-bugs.md#first-place-marks-the-top-90-prize-as-collected) marks another prize | Another code |
+| [Thomas's plans](original-bugs.md#thomas-finds-one-ships-plans-and-the-database-learns-about-two-others) register the wrong ships | Other codes |
+| [Noldau](original-bugs.md#noldau-will-train-you-for-your-last-few-credits) compares the money with the number of lessons | Another condition |
+| [Marjeno's relief fund](original-bugs.md#marjenos-relief-fund-checks-your-mileage-instead-of-your-wallet) looks at the distance | Another condition |
+| [The Medic Organization](original-bugs.md#the-medic-organization-turns-down-exactly-500-g) refuses exactly 500 G | Another condition |
+| [Voyage earnings](original-bugs.md#voyage-earnings-never-carry-into-the-ten-thousands) never carry | Another condition, or another order of the codes |
+| [Linus's second scene](original-bugs.md#linus-has-a-homecoming-scene-you-can-never-see) is never chosen | Another order of the branches |
+| [Pirates of Chapter 2](original-bugs.md#chapter-2-pirates-can-count-as-chapter-7-transports) count in Chapter 7 | A code that clears the count, or another condition |
+| [Fame](original-bugs.md#three-conversations-misreport-fame), and [Semias's lesson](original-bugs.md#sparring-with-semias-teaches-you-nothing) | A decision: the text and the effect differ, and either could be meant |
 
-### How to check a fix
-
-Run the original in [tools/melon](tools/melon/README.md) with the patched ROM, and watch the number of entries at
-`0x020ddea0`. The entries follow it, as segments of four bytes each. The next segment is the half word at `0x027e028e`.
-Choices only react to touches, and only once the menu is complete.
-
-- Chios, place 30: 31 talks with the bartender, then the friends. Again with Rhea. Volos is place 28.
-- ENR headquarters: 63 trips to the second floor, then the first floor, with `LENNOX_GIFT` set.
-- Prison: 130 returns to Yuri's cell, the talk that starts the escape, then the east cell block.
-- After each, the number of entries should not have grown with the rounds.
+Edits of conditions do not exist yet. Records name conditions by number, so check first whether other segments share the one to change.

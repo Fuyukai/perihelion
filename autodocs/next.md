@@ -11,7 +11,7 @@ A debugger that explains the story: what choices change, and how to get side con
 
 After that came speed, and a turbo mode. Both are done: [performance-plan.md](performance-plan.md).
 
-Now come fixes for the scripts: [script-fixes.md](script-fixes.md). The first is done, and the scripts that call each other in circles are next.
+Now come fixes for the scripts: [script-fixes.md](script-fixes.md). Two hints and the scripts that call each other in circles are done. [More candidates](script-fixes.md#candidates) wait for the owner to choose.
 
 ## TEXT scene
 
@@ -166,7 +166,7 @@ game's text stays as it is, apart from typos. Agreed on 2026-12-26, in this orde
    shows them all. Drafts of names for 362 variables and 623 values are on the branch `draft-names` of the files'
    repository, for the owner to confirm. `perihelion-tool edit` is a page for all of this.
 3. **Changes.** Not soon: the owner wants to understand every script first. Then, run changed scripts in our engine and in the original. New segments come last, as saves
-   and the program might refer to segments by number. The fixes that wait for this are in [script-fixes.md](script-fixes.md).
+   and the program might refer to segments by number. Fixes for bugs came earlier, and go another way: [script-fixes.md](script-fixes.md).
 
 ## The larger goal
 
