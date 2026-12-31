@@ -16,6 +16,7 @@ mod settings;
 mod shelf;
 mod start;
 mod strain;
+mod times;
 mod window;
 
 pub use audio::{Audio, Order};

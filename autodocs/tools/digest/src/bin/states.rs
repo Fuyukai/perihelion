@@ -1,15 +1,18 @@
 //! Writes save states in every scene and in battles, goes on from them, and compares the game with one that was
 //! never interrupted.
 
+#[path = "../battles.rs"]
+mod battles;
 #[path = "../starts.rs"]
 mod starts;
 
 use std::{error::Error, sync::Arc};
 
 use perihelion_debugger::{Request, Session};
-use perihelion_game::{Choice, Dice, Game, GameData, Input, Pending};
-use perihelion_script::{Phrasing, Scene};
+use perihelion_game::{Dice, Game, GameData, Input, Pending};
+use perihelion_script::Phrasing;
 
+use battles::{battles, fight};
 use starts::{input, load, starts};
 
 /// Frames after which states are written.
@@ -18,11 +21,6 @@ const MOMENTS: [usize; 8] = [0, 1, 7, 40, 133, 300, 601, 1100];
 const LENGTH: usize = 1500;
 /// Frames between two comparisons, after the first few.
 const INTERVAL: usize = 50;
-
-/// Script variable: the enemy that the next battle is against.
-const ENEMY: usize = 1174;
-/// Enemies of the first battles of the story.
-const ENEMIES: [i16; 6] = [3, 9, 13, 14, 15, 17];
 
 type Play = fn(usize) -> Input;
 
@@ -92,54 +90,4 @@ fn session(data: &Arc<GameData>, game: Game) -> Result<Session, Box<dyn Error>> 
     let mut session = Session::new(Arc::clone(data), phrasing, game);
     session.handle(Request::Play);
     Ok(session)
-}
-
-/// Returns the game at the start of battles.
-fn battles(data: &GameData, mut game: Game) -> Vec<Game> {
-    const NO_TUTORIAL: i16 = 1;
-
-    game.enter(data, Scene::TitleMenu);
-    game.advance(data, Some(Choice::NewGame));
-    while game.scene() != Scene::Encounter {
-        let choice = match game.pending(data) {
-            Pending::Choice(choices) => {
-                let reply = Choice::Reply(NO_TUTORIAL);
-                Some(if choices.contains(&reply) {
-                    reply
-                } else {
-                    choices[0]
-                })
-            }
-            _ => None,
-        };
-        game.advance(data, choice);
-    }
-
-    let battle = |enemy| {
-        let mut game = game.clone();
-        game.script.variables[ENEMY].value = enemy;
-        game.enter(data, Scene::Encounter);
-        while game.pending(data) == Pending::Nothing {
-            game.advance(data, None);
-        }
-        game.advance(data, Some(Choice::Battle));
-        game
-    };
-    ENEMIES.into_iter().map(battle).collect()
-}
-
-/// Returns the input for a frame of a battle, which gives one order after another.
-fn fight(frame: usize) -> Input {
-    /// Where the buttons are: normal fire, forward, barrage, and two more.
-    const BUTTONS: [[i32; 2]; 5] = [[58, 86], [250, 102], [66, 62], [90, 110], [178, 110]];
-    const WAIT: usize = 20;
-    const HOLD: usize = 3;
-
-    let button = BUTTONS[frame / WAIT % BUTTONS.len()];
-    let since = frame % WAIT;
-    Input {
-        touch: (since < HOLD).then_some(button),
-        tap: (since == 0).then_some(button),
-        ..Input::default()
-    }
 }

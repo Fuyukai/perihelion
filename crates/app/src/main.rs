@@ -17,6 +17,8 @@ mod terminal;
 
 use std::{
     error::Error,
+    fs::File,
+    io::Write,
     net::SocketAddr,
     path::{Path, PathBuf},
     process::ExitCode,
@@ -58,6 +60,9 @@ struct Arguments {
     /// Prints what scripts wanted to print for the developers, which the original skips.
     #[arg(long, env = "PERIHELION_DEBUG_PRINT", value_parser = FalseyValueParser::new())]
     debug_print: bool,
+    /// File to write how long each part of the work for a picture takes to, as a table with commas.
+    #[arg(long, value_name = "FILE")]
+    times: Option<PathBuf>,
     /// Serve the debugger only, without a window to play in. Nothing is saved to the file.
     #[arg(long)]
     headless: bool,
@@ -162,6 +167,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn Error>> {
         }
     });
 
+    let times = arguments.times.map(File::create).transpose();
+    let times = times.map_err(|problem| format!("The times cannot be written: {problem}"))?;
     let setup = Setup {
         session,
         data,
@@ -172,6 +179,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn Error>> {
             .map_err(|problem| format!("The save states cannot be read: {problem}"))?,
         keeper: Box::new(files),
         audio: Audio::open(rom).map_err(|problem| format!("There is no sound: {problem}")),
+        times: times.map(|file| Box::new(file) as Box<dyn Write>),
     };
     open(setup)
 }

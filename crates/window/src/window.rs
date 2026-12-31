@@ -1,6 +1,7 @@
 use std::{
     collections::VecDeque,
     error::Error,
+    io::Write,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::Duration,
 };
@@ -20,6 +21,7 @@ use perihelion_graphics::Share;
 use perihelion_script::Scene;
 use perihelion_sound::Request as SoundRequest;
 use perihelion_view::GameView;
+use web_time::Instant;
 
 use crate::{
     Antialiasing, Audio, Keeper, Layout, Settings,
@@ -32,6 +34,7 @@ use crate::{
     password::Password,
     shelf::{QUICK, Shelf, Wish},
     strain::Strain,
+    times::{Part, Times},
 };
 
 /// Frames that the DS shows in a second.
@@ -87,6 +90,8 @@ pub struct Setup {
     pub keeper: Box<dyn Keeper>,
     /// The sound output, or why there is none.
     pub audio: Result<Audio, String>,
+    /// Where to write how long the work for each picture takes, if anywhere.
+    pub times: Option<Box<dyn Write>>,
 }
 
 /// The window in which the game is played.
@@ -98,6 +103,7 @@ pub struct Window {
     camera: Camera,
     meter: Meter,
     strain: Strain,
+    times: Times,
     shelf: Shelf,
     /// What the player wants to do with a save state, before the next frame.
     wish: Option<Wish>,
@@ -153,6 +159,7 @@ impl eframe::App for Window {
             let session = lock(&self.session);
             (session.shown().is_typing(), session.shown().scene())
         };
+        self.times.finish(time, work, scene);
         if self.scene != scene {
             self.scene = scene;
             self.flight.reset();
@@ -198,6 +205,7 @@ impl eframe::App for Window {
             self.fulfil(wish, now);
         }
 
+        let start = Instant::now();
         for _ in 0..MOST_FRAMES {
             if self.due > now {
                 break;
@@ -208,6 +216,7 @@ impl eframe::App for Window {
             self.go_on();
             self.due += 1.0 / FRAME_RATE;
         }
+        self.times.add(Part::Step, start.elapsed());
 
         if self.due <= now {
             self.due = now;
@@ -255,6 +264,7 @@ impl eframe::App for Window {
     }
 
     fn ui(&mut self, ui: &mut Ui, _: &mut eframe::Frame) {
+        let start = Instant::now();
         let (playback, draws) = {
             let session = lock(&self.session);
             if self.revision != Some(session.revision()) {
@@ -298,6 +308,7 @@ impl eframe::App for Window {
             self.notice
                 .show(ui.ctx(), ui.max_rect().center_top(), ui.max_rect().width());
         });
+        self.times.add(Part::Controls, start.elapsed());
     }
 }
 
@@ -311,6 +322,7 @@ impl Window {
             states,
             keeper,
             audio,
+            times,
         } = setup;
 
         creation.egui_ctx.set_fonts(fonts());
@@ -335,6 +347,7 @@ impl Window {
             camera: Camera::new(),
             meter: Meter::default(),
             strain: Strain::default(),
+            times: times.map(Times::new).unwrap_or_default(),
             shelf: Shelf::new(states),
             wish: None,
             notice: Notice::default(),
@@ -410,9 +423,12 @@ impl Window {
                 WHOLE
             }
         });
-        let moves = self
-            .display
-            .draw(&self.view, shares, self.flight.viewpoints());
+        let moves = self.display.draw(
+            &self.view,
+            shares,
+            self.flight.viewpoints(),
+            &mut self.times,
+        );
         self.is_settled = shares == [WHOLE; 2];
 
         moves

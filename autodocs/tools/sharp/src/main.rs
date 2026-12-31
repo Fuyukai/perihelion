@@ -56,7 +56,9 @@ fn main() -> Result<(), Box<dyn Error>> {
                 continue;
             };
             let start = Instant::now();
-            painter.draw([(&mut screen, moment.mesh.as_ref(), &*moment.picture)]);
+            let commands =
+                painter.prepare([(&mut screen, moment.mesh.as_ref(), &*moment.picture)]);
+            painter.submit(commands);
             let pixels = read(&device, &queue, &screen)?;
             time += start.elapsed().as_secs_f64() * 1000.0;
             count += 1;

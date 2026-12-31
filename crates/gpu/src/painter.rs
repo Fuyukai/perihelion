@@ -1,8 +1,8 @@
 use perihelion_graphics::{Mesh, Picture, WIDTH};
 use wgpu::{
     BindGroupEntry, BindGroupLayout, BindGroupLayoutEntry, BindingResource, BindingType,
-    BufferBindingType, CommandEncoderDescriptor, Device, PipelineLayout, PipelineLayoutDescriptor,
-    Queue, ShaderStages, TextureSampleType, TextureViewDimension,
+    BufferBindingType, CommandBuffer, CommandEncoderDescriptor, Device, PipelineLayout,
+    PipelineLayoutDescriptor, Queue, ShaderStages, TextureSampleType, TextureViewDimension,
 };
 
 use crate::{Screen, compose::Composer, screen::MOST_POINTS, space::SpacePainter};
@@ -31,11 +31,11 @@ impl Painter {
         self.device.limits().max_texture_dimension_2d / (WIDTH as u32 * MOST_POINTS)
     }
 
-    /// Draws pictures on screens, each over a scene in three dimensions if there is one.
-    pub fn draw<'part>(
+    /// Prepares to draw pictures on screens, each over a scene in three dimensions if there is one.
+    pub fn prepare<'part>(
         &self,
         parts: impl IntoIterator<Item = (&'part mut Screen, Option<&'part Mesh>, &'part Picture)>,
-    ) {
+    ) -> CommandBuffer {
         let mut encoder = self
             .device
             .create_command_encoder(&CommandEncoderDescriptor::default());
@@ -43,7 +43,12 @@ impl Painter {
             screen.load(self, mesh, picture);
             screen.draw(self, &mut encoder, mesh);
         }
-        self.queue.submit([encoder.finish()]);
+        encoder.finish()
+    }
+
+    /// Draws what was prepared.
+    pub fn submit(&self, commands: CommandBuffer) {
+        self.queue.submit([commands]);
     }
 }
 

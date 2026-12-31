@@ -9,8 +9,12 @@ use eframe::{
 use perihelion_gpu::{Painter, Screen};
 use perihelion_graphics::{Frame, HEIGHT, Share, Viewpoint, WIDTH};
 use perihelion_view::GameView;
+use web_time::Instant;
 
-use crate::camera::Shot;
+use crate::{
+    camera::Shot,
+    times::{Part, Times},
+};
 
 /// The pictures of the lower and the upper screen.
 pub struct Display {
@@ -89,9 +93,10 @@ impl Display {
         view: &GameView,
         shares: [Share; 2],
         viewpoints: [Option<Viewpoint>; 2],
+        times: &mut Times,
     ) -> bool {
         if self.is_sharp {
-            return self.draw_sharp(view, shares, viewpoints);
+            return self.draw_sharp(view, shares, viewpoints, times);
         }
 
         let frames = view.between(shares, viewpoints);
@@ -114,14 +119,25 @@ impl Display {
         view: &GameView,
         shares: [Share; 2],
         viewpoints: [Option<Viewpoint>; 2],
+        times: &mut Times,
     ) -> bool {
+        let start = Instant::now();
         let moments = view.moments(shares, viewpoints);
+        times.add(Part::Mesh, start.elapsed());
+
+        let start = Instant::now();
         let screens = self.sharp.iter_mut().zip(&moments);
-        self.painter
-            .draw(screens.filter_map(|((screen, _), moment)| {
+        let commands = self
+            .painter
+            .prepare(screens.filter_map(|((screen, _), moment)| {
                 let moment = moment.as_ref()?;
                 Some((screen, moment.mesh.as_ref(), &*moment.picture))
             }));
+        times.add(Part::Upload, start.elapsed());
+
+        let start = Instant::now();
+        self.painter.submit(commands);
+        times.add(Part::Submit, start.elapsed());
 
         moments.iter().flatten().any(|moment| moment.moves)
     }

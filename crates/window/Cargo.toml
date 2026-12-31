@@ -18,6 +18,7 @@ eframe.workspace = true
 epaint_default_fonts.workspace = true
 png.workspace = true
 serde.workspace = true
+web-time.workspace = true
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 cpal.workspace = true

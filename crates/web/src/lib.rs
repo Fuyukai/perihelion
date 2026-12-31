@@ -88,6 +88,7 @@ impl Player {
             states: self.states.clone(),
             keeper: Box::new(self.keeper.clone()),
             audio,
+            times: None,
         };
 
         let mut graphics = WgpuSetupCreateNew::without_display_handle();
