@@ -1,0 +1,14 @@
+Let new fighters take their time to launch
+
+If all fighters of a ship were shot down, the ship still counts as launched. New ones are all out after one update then.
+Now each launch begins with all of them on board, for both sides.
+
+0x0f1 +6 is 47997424
+- code "e,28,-1,705,29"
++ code "e,28,-1,705,29"
++ code "e,28,846,705,31"
+
+0x067 +6 is e6fd7d32
+- code "e,28,-1,705,29"
++ code "e,28,-1,705,29"
++ code "e,28,846,705,31"

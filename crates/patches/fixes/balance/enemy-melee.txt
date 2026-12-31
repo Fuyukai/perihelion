@@ -1,0 +1,8 @@
+Let the enemy start a melee when it may
+
+An enemy that wants a melee asks whether the player may start one. So it waits for the player's gauge, and gives orders that
+are refused if its own gauge is too low. Now it asks for its own permission.
+
+0x2dc +1 is e435e415
+- if 1035 >= -6001 && 1212 == -2
++ if 1035 >= -6001 && 1042 == -2

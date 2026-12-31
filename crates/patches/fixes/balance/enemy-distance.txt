@@ -1,0 +1,45 @@
+Let the enemy keep the range of its weapons
+
+To choose a distance, the enemy should take the range of one of its normal weapons. The script looks at the player's ships
+instead, reads the range from a wrong column, and only accepts weapons with a trait that most fleets do not have. Now it
+goes through the enemy's ships, reads the right column, and leaves out anti-air weapons and those of special attacks.
+
+While it waits for the gauge, the enemy stays farther away, by a tenth of what the gauge is short of a barrage. For normal fire
+it was all of that, up to 6,000, and is now a tenth too.
+
+0x265 +0 is d3a9697e
+- code "w,705,=,386,%,-6"
++ code "w,705,=,386,%,-6"
++ code "w,705,=,705,+,157"
+
+0x265 +1 is 360da7f4
+- code "e,27,739,701,12"
++ code "e,27,739,705,12"
+
+0x265 +2 is b467ccd1
+- code "w,701,=,701,+,-2"
++ code "w,705,=,705,+,-2"
+
+0x265 +5 is 981e3643
+- code "w,708,=,707,+,834"
++ code "w,708,=,708,+,450"
+- if 711 == -2 && 712 != -1
++ if 711 != -17 && 711 < -65 && 712 != -1
+
+0x265 +9 is 7324774a
+- if 705 >= -6
++ if 705 > 161
+
+0x265 +10 is 33b4d114
+- code "w,705,=,-1"
++ code "w,705,=,157"
+
+0x2c9 +6 is c0224905
+- code "w,713,=,-3001,-,1035"
++ code "w,713,=,-3001,-,1035"
++ code "w,713,=,713,/,-11"
+
+0x2c9 +7 is 7b04fbed
+- code "w,713,=,-6001,-,1035"
++ code "w,713,=,-6001,-,1035"
++ code "w,713,=,713,/,-11"

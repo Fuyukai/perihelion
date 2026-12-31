@@ -1,0 +1,9 @@
+Count the enemy's crew anew for each battle
+
+The enemy's plan for a melee depends on how much of its crew is left. The crew at the start is added to a sum that
+nothing ever clears, so after a few battles, every enemy believes that it has lost most of its people.
+
+0x042 +0 is 982341c4
+- code "w,1783,=,-1"
++ code "w,1783,=,-1"
++ code "w,1758,=,-1"

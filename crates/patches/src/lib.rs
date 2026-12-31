@@ -34,10 +34,15 @@ const FIXES: &[(&str, &str)] = &[
         "medic-donation",
         include_str!("../fixes/medic-donation.txt"),
     ),
+    ("nadja-lab", include_str!("../fixes/nadja-lab.txt")),
     ("phyllis", include_str!("../fixes/phyllis.txt")),
     ("prison-leave", include_str!("../fixes/prison-leave.txt")),
     ("relief-fund", include_str!("../fixes/relief-fund.txt")),
     ("sparring", include_str!("../fixes/sparring.txt")),
+    (
+        "subpremi-training",
+        include_str!("../fixes/subpremi-training.txt"),
+    ),
     ("taverns", include_str!("../fixes/taverns.txt")),
     ("training-fee", include_str!("../fixes/training-fee.txt")),
     (
@@ -49,24 +54,47 @@ const FIXES: &[(&str, &str)] = &[
         "voyage-earnings",
         include_str!("../fixes/voyage-earnings.txt"),
     ),
+    ("withdrawal", include_str!("../fixes/withdrawal.txt")),
     ("yellow-hints", include_str!("../fixes/yellow-hints.txt")),
 ];
 
 /// Fixes that make the game harder or easier, by the names of their files.
 const BALANCE_FIXES: &[(&str, &str)] = &[
+    ("artillery", include_str!("../fixes/balance/artillery.txt")),
     (
         "carrier-launch",
         include_str!("../fixes/balance/carrier-launch.txt"),
     ),
     ("dogfight", include_str!("../fixes/balance/dogfight.txt")),
     (
+        "enemy-crew",
+        include_str!("../fixes/balance/enemy-crew.txt"),
+    ),
+    (
+        "enemy-distance",
+        include_str!("../fixes/balance/enemy-distance.txt"),
+    ),
+    (
+        "enemy-melee",
+        include_str!("../fixes/balance/enemy-melee.txt"),
+    ),
+    (
         "enemy-return",
         include_str!("../fixes/balance/enemy-return.txt"),
+    ),
+    (
+        "enemy-special",
+        include_str!("../fixes/balance/enemy-special.txt"),
     ),
     (
         "flagship-bonus",
         include_str!("../fixes/balance/flagship-bonus.txt"),
     ),
+    (
+        "maintenance",
+        include_str!("../fixes/balance/maintenance.txt"),
+    ),
+    ("relaunch", include_str!("../fixes/balance/relaunch.txt")),
     (
         "voyage-crew",
         include_str!("../fixes/balance/voyage-crew.txt"),

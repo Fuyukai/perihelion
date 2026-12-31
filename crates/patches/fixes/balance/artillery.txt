@@ -1,0 +1,23 @@
+Let the skill of gunners count
+
+The script loads the Artillery skill of each gunner and the share of it that counts, half for the first and a quarter for the
+others, and then does nothing with them. Now it adds that share to the chance to hit. The other posts call a script for this,
+which would also add special skills. Those of gunners are added elsewhere already, by type of weapon.
+
+0x093 +2 is b5aca41a
+- code "w,918,=,-5"
++ code "w,918,=,-5"
++ code "w,714,=,714,/,918"
++ code "w,713,=,713,+,714"
+
+0x093 +4 is e2a99872
+- code "w,918,=,-3"
++ code "w,918,=,-3"
++ code "w,714,=,714,/,918"
++ code "w,713,=,713,+,714"
+
+0x093 +5 is df0fcf24
+- code "w,918,=,-5"
++ code "w,918,=,-5"
++ code "w,714,=,714,/,918"
++ code "w,713,=,713,+,714"

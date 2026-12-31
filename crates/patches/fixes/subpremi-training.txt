@@ -1,0 +1,20 @@
+Show Torlo among the trainees on Subpremi
+
+Whether he is aboard is kept in a variable that the payment uses too, if it breaks a ten-thousand. Then he is missing from the
+choices. Another variable, which the payment leaves alone, keeps it now.
+
+0x281 +11 is a55feef1
+- code "e,19,715,-14,307"
++ code "e,19,716,-14,307"
+
+0x281 +12 is ae775f83
+- if 715 != -2
++ if 716 != -2
+
+0x282 +10 is 92bae1fa
+- code "e,19,715,-14,307"
++ code "e,19,716,-14,307"
+
+0x282 +11 is a4bb9818
+- if 715 != -2
++ if 716 != -2

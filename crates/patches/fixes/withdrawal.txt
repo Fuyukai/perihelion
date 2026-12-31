@@ -1,0 +1,13 @@
+Start a withdrawal only while nothing else happens
+
+If one side fires, and the other starts to withdraw in the same step, the withdrawal takes the place of the attack. The
+attack never ends then, and if the withdrawal fails, the side that fired gets no more commands. Now a withdrawal
+has to wait until no event is under way, and can be ordered again after the attack.
+
+0x0bb +23 is b280bf8d
+- if 1361 == -2 && 780 == 822
++ if 1361 == -2 && 780 == 822 && 741 != 744
+
+0x0bb +24 is afdf645f
+- if 1360 == -2 && 611 == 822
++ if 1360 == -2 && 611 == 822 && 741 != 744

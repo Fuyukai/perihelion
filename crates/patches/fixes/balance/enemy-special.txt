@@ -1,0 +1,12 @@
+Let the enemy use a special command that had to wait
+
+An enemy that has waited too long does what it planned at once. For a special command, the script clears the number of the
+command before it gives the order, so nothing happens. Now it clears it at the end.
+
+0x04f +0 is 3396e265
+- code "w,561,=,-1"
+
+0x04f +12 is cecb04b2
+- code "w,1542,=,-1"
++ code "w,1542,=,-1"
++ code "w,561,=,-1"

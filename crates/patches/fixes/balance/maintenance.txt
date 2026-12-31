@@ -1,0 +1,9 @@
+Count maintenance staff once
+
+The script adds the staff to a ship's maintenance twice, with the same code. Now their number is set to 0 after the
+first time, so that the second one adds nothing.
+
+0x2a2 +6 is 69073c09
+- code "e,27,396,705,146"
++ code "w,714,=,-1"
++ code "e,27,396,705,146"

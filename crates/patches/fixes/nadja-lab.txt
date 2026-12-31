@@ -1,0 +1,7 @@
+Let Nadja ask for a visit to her lab
+
+She does so if her mission is at 7, which only a visit to the lab sets. When she joins, it is at 8.
+
+0x219 +9 is 2d5c3d2e
+- if 1605 == -8
++ if 1605 == -9
