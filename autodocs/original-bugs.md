@@ -801,7 +801,11 @@ own recordings. The port fixes this: anyone over 18 has an adult voice. See
 **Recorded.** Ten scenes for a barrage that the fleet dodges have lines for the operator, the captain, and the
 engineer. They need Launch Scenes to be off, and an attack that qualifies for a long scene. But with
 Launch Scenes off, no attack qualifies. No other scene has lines for the engineer, so none of those recordings play.
-The enemy has a long scene for dodging too, without lines. The port [fixes the script](script-fixes.md).
+The enemy has a long scene for dodging too, without lines.
+
+With Launch Scenes on, the barrage before it already has a long scene, so the condition may be there on purpose: otherwise,
+two long scenes would play in a row. The port [fixes the script](script-fixes.md#the-long-scene-of-dodging) so that the barrage
+is short if the long scene of dodging follows.
 
 ### The target’s sound follows its close-up
 

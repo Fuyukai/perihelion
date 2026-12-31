@@ -127,18 +127,22 @@ On 2026-12-31, for the others, with [tools/fix_check.py](tools/fix_check.py), wh
 - The transport mission is over when four are destroyed *and* `SF_W_SYUUGEKI` is 4, which the first transport sets. This also helps saves
   that already have a wrong count. The other fixes do not repair old saves: a prize or a ship that was marked wrongly stays so.
 
-On 2026-12-31, for the scenes of dodging, with the first battle of the game in melonDS. The two conditions were changed in memory, as
-`dodge-scenes.txt` does. The battle began with characters 1, 3, 2, and 5 as captain, operator, engineer, and gunner, a durability of 2,500,
-a shield of 10, and `VB_VT_FG` at 0, so that a barrage could sink the flagship:
+On 2026-12-31, for [the long scene of dodging](#the-long-scene-of-dodging), in melonDS with a late save, a patched ROM from a fresh boot, and
+fleet 171. The flagship had a durability of 2,500, Launch Scenes was on, and the enemy chose its attacks by itself:
 
-- A touch on Dodge, and then a barrage that the enemy chose by itself, lead to the long scene. It asks for `TYP136`, `YYC137`, and `CYE138`,
-  takes 1,075 frames instead of 136, and the battle goes on. Without the fix there is the short scene and no line.
-- The port with a patched ROM matches that recording on all 5,443 passes, in variables, tables, and random numbers, and asks for the
-  same recordings in the same passes. With the original ROM it differs from the beginning of the dodge.
-- The long scene of an enemy that dodges plays too, when both orders are set in memory. It has no lines, and takes as long as the short one.
-- `tools/fix_check.py` shows the short scenes with Launch Scenes off, for attacks that are too weak, and with `VB_VT_FG` at 1.
-- Voices `BX`, `CA`, `CY`, `GX`, `LX`, `MX`, and `TY` have a clip of the engineer for each of the ten scenes.
-- Only one of the ten scenes was played.
+| | Barrage | Dodge | Both |
+|---|---|---|---|
+| Unchanged ROM | Long, 1,586 passes | Short, 2,078 | 61 seconds |
+| Both conditions for Launch Scenes turned around | Long, 1,586 | Long, 2,938 | 75 seconds |
+| `dodge-scenes.txt` | Short, 1,006 | Long, 2,938 | 66 seconds |
+
+- Most of the time of a dodge goes by until the last shot has missed. In the first battle of the game, the long scene took 1,075 frames instead of 136.
+- Without a dodge, a strong barrage and strong normal fire still have their long scenes, and weak attacks their short ones.
+- The port with the patched ROM matches both recordings, with and without a dodge, on all 6,246 and 6,988 passes: the camera, variables, tables, and random numbers.
+- `tools/fix_check.py` shows the same choices, and the long barrage and the short dodge with `VB_VT_FG` at 1. After a special attack, the dodge stays short.
+- `run-all` and `tools/script_oracle.py` agree on all 945 groups.
+- Before the barrage was made short, the long scene asked for the lines `TYP136`, `YYC137`, and `CYE138` in the first battle, with characters 1, 3, 2, and 5. Voices `BX`, `CA`, `CY`, `GX`, `LX`, `MX`, and
+  `TY` have a clip of the engineer for each of the ten scenes.
 
 On 2026-12-31, for leaving in the prison and the Fame on the status screen:
 
@@ -228,6 +232,18 @@ A jump can replace a call that has no branches after it, or whose target never r
 
 From reading: a save state of the port from the middle of a talk with one of the two bartenders, made without the fixes, would get stuck at the
 end of the talk with them: its stack leads back to `0x2f7`, which no longer has a call. Saves of the game itself are not affected.
+
+## The long scene of dodging
+
+[The bug](original-bugs.md#nobody-speaks-while-the-fleet-dodges-and-the-engineer-never-does). Every barrage has two scenes: the attack (group `0x059`), and
+what it does (group `0x073`). `VB_GN_FG_CAN == 1` makes the first one long. If only the condition of the second one is corrected, both are long. So
+`0x059` +14 takes the short barrage if the player dodges, and leaves a 2 in `VB_BT_EV_L_OR_S`. `0x073` +19 plays the long dodge if it finds that. All of `0x073`
+sets the variable to 0 or 1 again, and nothing else reads it.
+
+An enemy that dodges keeps its short scene, as its long one has no lines and is no longer. The player's long barrage has lines, and stays.
+
+The camera of the long scene (file 7800 and the number of the ship) looks at the ship from three places, one for each speaker. Then it moves down and
+away for 570 steps, 19 seconds, while each shot shows "Miss". That is in the file, and the original moves the same way. The short scene (file 8100) is only this last part.
 
 ## Left as they are
 

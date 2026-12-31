@@ -1,13 +1,29 @@
-Show the crew while a fleet dodges
+Show the crew while the fleet dodges
 
-If a dodged barrage could have sunk its target, a longer scene is meant to show the maneuver, with the operator,
-the captain, and the engineer. The script plays it only with Launch Scenes off, but without Launch Scenes it never
-gets that far. It is the only scene in which the engineer speaks.
+If a barrage could sink the player's ship, but the fleet dodges, a longer scene is meant to show it, with the operator, the
+captain, and the engineer. The script plays it only with Launch Scenes off, but without Launch Scenes it never gets that far.
+It is the only scene in which the engineer speaks.
 
-0x073 +10 is dc4eb940
-- if 593 == -2 && 1680 == -1 && 1722 == -1
-+ if 593 == -2 && 1680 == -2 && 1722 == -1
+The enemy's barrage has a long scene in the same case, so both would play in a row. Now the barrage has its short scene if the
+long one for dodging follows. The first change works that out, and leaves a 2 in a variable that nothing else reads. The
+second one looks for it. With character 45 as captain, who has no lines for dodging, all stays as it was, and also when the
+enemy dodges. Numbers in scripts are never below 0, so each difference is the sum of both directions.
+
+0x059 +14 is 347af91d
+- code "w,714,=,157,+,1218"
++ code "w,714,=,157,+,1218"
++ code "w,716,=,782,-,-4"
++ code "w,717,=,-4,-,782"
++ code "w,716,=,716,+,717"
++ code "w,717,=,895,-,-2"
++ code "w,716,=,716,+,717"
++ code "w,717,=,-2,-,895"
++ code "w,716,=,716,+,717"
++ code "w,716,=,716,+,1722"
++ code "w,1657,=,716,+,-3"
+- if 593 == -2 && 1229 == -1
++ if 593 == -2 && 1229 == -1 && 1657 != -3
 
 0x073 +19 is 2db725c5
 - if 593 == -2 && 1680 == -1 && 1722 == -1
-+ if 593 == -2 && 1680 == -2 && 1722 == -1
++ if 593 == -2 && 1229 == -1 && 1657 == -3
