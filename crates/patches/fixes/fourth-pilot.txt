@@ -1,0 +1,10 @@
+Train the fourth pilot, not the third
+
+In the Training Room of Kallas & Company on Hydrus, a lesson for the fourth pilot names the right person, but
+raises the skill of the third.
+
+0x1b7 +19 is 099af306
+- code "e,19,717,715,306"
++ code "e,19,717,716,306"
+- code "e,20,717,715,306"
++ code "e,20,717,716,306"

@@ -2171,6 +2171,7 @@ dependencies = [
 name = "perihelion-patches"
 version = "25.1.0"
 dependencies = [
+ "perihelion-script",
  "thiserror 2.0.23",
 ]
 

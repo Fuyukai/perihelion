@@ -1,0 +1,9 @@
+Register the Tsahih in the database
+
+With the plans of the Tsahih, ship 74, the database learns about ships 41 and 92. These are the numbers of
+the two characters that the script registers just before.
+
+0x02b +10 is b76336ba
+- code "e,18,-3,-42,585"
++ code "e,18,-3,-75,585"
+- code "e,18,-3,-93,585"

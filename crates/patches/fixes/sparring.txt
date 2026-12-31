@@ -1,0 +1,13 @@
+Learn from sparring with Semias
+
+The text says that Yuri's Combat skill increased by 1, but nothing changes it. These are the codes that
+other scripts use for that, with 99 as the limit.
+
+0x126 +5 is 5a466ccc
+- code "s,0,76"
++ code "e,19,713,-2,313"
++ code "w,713,=,713,+,-2"
++ code "w,916,=,713,-,-100"
++ code "w,713,=,713,-,916"
++ code "e,20,713,-2,313"
++ code "s,0,76"

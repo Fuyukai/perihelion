@@ -1,0 +1,23 @@
+Change Fame by as much as the text says
+
+In three conversations, the text and the change differ. Soneto's two answers give 5 and cost 10, letting
+Delis go on costs 20, and paying the bartender on Arenberg costs 50.
+
+0x299 +21 is 8500b2a6
+- code "w,823,=,823,+,-21"
++ code "w,823,=,823,+,-6"
+
+0x299 +22 is 147d9536
+- code "w,823,=,823,-,-51"
++ code "w,823,=,823,-,-11"
+
+0x119 +7 is 53c03c70
+- code "w,823,=,823,-,-51"
++ code "w,823,=,823,-,-21"
+- code "w,1772,=,1772,-,-51"
++ code "w,1772,=,1772,-,-21"
+
+0x2d5 +12 is 84f61d7f
+- code "e,41,-75,-317,1160"
++ code "w,823,=,823,-,-51"
++ code "e,41,-75,-317,1160"

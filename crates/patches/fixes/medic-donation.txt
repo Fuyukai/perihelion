@@ -1,0 +1,7 @@
+Accept a donation of all 500 G
+
+The Medic Organization turns down 500 G from someone who has exactly 500 G.
+
+0x230 +9 is e5b85f46
+- if 824 == -1 && 825 <= -501
++ if 824 == -1 && 825 < -501

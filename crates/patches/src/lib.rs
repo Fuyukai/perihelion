@@ -15,8 +15,31 @@ const FIXES: &[(&str, &str)] = &[
         "enr-headquarters",
         include_str!("../fixes/enr-headquarters.txt"),
     ),
+    ("fame", include_str!("../fixes/fame.txt")),
+    ("first-place", include_str!("../fixes/first-place.txt")),
+    ("fourth-pilot", include_str!("../fixes/fourth-pilot.txt")),
     ("lari-prison", include_str!("../fixes/lari-prison.txt")),
+    (
+        "linus-homecoming",
+        include_str!("../fixes/linus-homecoming.txt"),
+    ),
+    (
+        "medic-donation",
+        include_str!("../fixes/medic-donation.txt"),
+    ),
+    ("relief-fund", include_str!("../fixes/relief-fund.txt")),
+    ("sparring", include_str!("../fixes/sparring.txt")),
     ("taverns", include_str!("../fixes/taverns.txt")),
+    ("training-fee", include_str!("../fixes/training-fee.txt")),
+    (
+        "transport-mission",
+        include_str!("../fixes/transport-mission.txt"),
+    ),
+    ("tsahih-plans", include_str!("../fixes/tsahih-plans.txt")),
+    (
+        "voyage-earnings",
+        include_str!("../fixes/voyage-earnings.txt"),
+    ),
     ("yellow-hints", include_str!("../fixes/yellow-hints.txt")),
 ];
 

@@ -1,0 +1,8 @@
+Check the money for Marjeno's relief supplies
+
+One of the two offers to give 1,000 G compares the distance travelled, and not the money. The other
+one does it right.
+
+0x297 +24 is 6d99aaf8
+- if 1275 == -1 && 1281 < -1001
++ if 824 == -1 && 825 < -1001

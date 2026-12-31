@@ -1,0 +1,9 @@
+Count only transports for the mission of Nova Nacio
+
+Chapter 2 counts pirates in the same variable, and never clears it. With four of them, the mission to
+destroy transports in Chapter 7 is over after any battle, even if nobody has accepted it. Now it also has to
+be under way.
+
+0x0d6 +1 is acba66ac
+- if 1401 == -5
++ if 1401 == -5 && 276 == -5

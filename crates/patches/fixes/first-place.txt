@@ -1,0 +1,7 @@
+Mark the prize for first place as collected
+
+The script marks the prize for the top 90 instead, so the one for first place stays open.
+
+0x031 +19 is 8ee7e7d1
+- code "w,2011,=,-3"
++ code "w,2020,=,-3"

@@ -1,0 +1,8 @@
+Show both versions of the homecoming of Linus
+
+There is a version of this scene for Chapter 3, and one for all others. The first of the two conditions
+does not ask for the chapter, so the second never counts.
+
+0x38d +11 is 3aaa0dcc
+- if 713 == -2 && 2001 == -1
++ if 713 == -2 && 2001 == -1 && 1243 == -4

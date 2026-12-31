@@ -19,6 +19,9 @@ const CALL_GROUP: Range<usize> = 2..4;
 const FLAGS: usize = 9;
 const FLAG_RETURN: u8 = 0x02;
 const FLAG_JUMP: u8 = 0x04;
+/// In a record, the numbers of the conditions, which start at one. Zero stands for none.
+const CONDITIONS: Range<usize> = 8..16;
+const CONDITION_SIZE: usize = 0x10;
 /// Stands for no script.
 const NO_GROUP: u16 = 0xffff;
 
@@ -44,7 +47,10 @@ pub enum Problem {
     /// The segment does not call the script that the fix says.
     #[error("{0:#05x} +{1} does not call {2:#05x}")]
     NoCall(u16, usize, u16),
-    /// An earlier fix has changed the same code or call.
+    /// The segment has no branch with the condition to replace, or several.
+    #[error("{0:#05x} +{1} has {2} conditions like the one to replace")]
+    UnclearCondition(u16, usize, usize),
+    /// An earlier fix has changed the same code, call, or condition.
     #[error("another fix changes the same thing in {0:#05x} +{1}")]
     Taken(u16, usize),
 }
@@ -109,6 +115,7 @@ impl<'script> Patcher<'script> {
 
         let source = &self.original[text.clone()];
         let exit = record.start + EXIT.start..record.start + EXIT.end;
+        let conditions = self.conditions(&self.original[record.clone()]);
         let found = checksum([source, &self.original[record]]);
         if !change.checksums.contains(&found) {
             return Err(Problem::Different {
@@ -141,6 +148,21 @@ impl<'script> Patcher<'script> {
                     new: replace_call(&self.original[exit.clone()], *old, *new)
                         .ok_or(Problem::NoCall(group, position, *old))?,
                 },
+                Edit::Condition { old, new } => {
+                    let old = old.encode();
+                    let places = conditions
+                        .iter()
+                        .filter(|place| self.original.get((*place).clone()) == Some(&old));
+                    let places: Vec<_> = places.collect();
+                    let [place] = places[..] else {
+                        return Err(Problem::UnclearCondition(group, position, places.len()));
+                    };
+
+                    Splice {
+                        range: place.clone(),
+                        new: new.encode().to_vec(),
+                    }
+                }
             };
 
             let range = &splice.range;
@@ -152,6 +174,19 @@ impl<'script> Patcher<'script> {
             Ok(splice)
         };
         change.edits.iter().map(splice).collect()
+    }
+
+    /// Returns where the conditions of a segment are, from its record.
+    fn conditions(&self, record: &[u8]) -> Vec<Range<usize>> {
+        let count = number(self.original, SEGMENT_COUNT).unwrap_or_default();
+        let first = TEXT_PLACES + count * (4 + RECORD_SIZE);
+        record[CONDITIONS]
+            .as_chunks()
+            .0
+            .iter()
+            .filter_map(|id| usize::from(u16::from_le_bytes(*id)).checked_sub(1))
+            .map(|id| first + id * CONDITION_SIZE..first + (id + 1) * CONDITION_SIZE)
+            .collect()
     }
 
     /// Finds the text and the record of a segment.
@@ -307,6 +342,37 @@ mod tests {
         });
         assert_eq!(exits[0], [2, 1, 0xff, 0xff, 7, 0, 0, 0, 0, 4]);
         assert_eq!(exits[1], [0, 0, 0xff, 0xff, 7, 0, 0, 0, 0, 2]);
+    }
+
+    #[test]
+    fn conditions_are_replaced_where_they_are() {
+        // The first segment uses the second of two equal conditions, which come after the records.
+        let mut original = script([b"a", b"b"]);
+        let record = TEXT_PLACES + 3 * 4;
+        let conditions = record + 3 * 0x1c;
+        original[record + 8] = 2;
+        let condition = [7, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0];
+        original.splice(conditions..conditions, [condition, condition].concat());
+        for at in [0x34, TEXT_PLACES, TEXT_PLACES + 4] {
+            original[at] += 0x20;
+        }
+
+        let sum = checksum([b"a", &original[record..record + 0x1c]]);
+        let text = format!("Title\n0x000 +0 is {sum:08x}\n- if 7 <= 8\n+ if 7 < 8\n");
+        let fix = Fix::read("test", &text).unwrap();
+        let mut patcher = Patcher::new(&original);
+        patcher.add(&fix).unwrap();
+        assert_eq!(patcher.add(&fix), Err(Problem::Taken(0, 0)));
+
+        let mut expected = original.clone();
+        expected[conditions + 0x10 + 12] = 5;
+        assert_eq!(patcher.finish(), expected);
+
+        let other = Fix::read("test", &text.replace("7 <= 8", "7 >= 8")).unwrap();
+        assert_eq!(
+            Patcher::new(&original).add(&other),
+            Err(Problem::UnclearCondition(0, 0, 0))
+        );
     }
 
     #[test]

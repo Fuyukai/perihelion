@@ -7,6 +7,19 @@ emulator or a real DS.
 |---|---|
 | [Two hints that should be yellow](original-bugs.md#two-hints-are-not-highlighted) | Done, `yellow-hints.txt` |
 | [Scripts that call each other in circles](#scripts-that-call-each-other-in-circles) | Done, `enr-headquarters.txt`, `taverns.txt`, and `lari-prison.txt` |
+| [The fourth pilot trains](original-bugs.md#selecting-the-fourth-pilot-trains-the-third) | Done, `fourth-pilot.txt` |
+| [The fee for training on Noldau](original-bugs.md#noldau-will-train-you-for-your-last-few-credits) | Done, `training-fee.txt` |
+| [The money for Marjeno's relief fund](original-bugs.md#marjenos-relief-fund-checks-your-mileage-instead-of-your-wallet) | Done, `relief-fund.txt` |
+| [A donation of exactly 500 G](original-bugs.md#the-medic-organization-turns-down-exactly-500-g) | Done, `medic-donation.txt` |
+| [The carry of voyage earnings](original-bugs.md#voyage-earnings-never-carry-into-the-ten-thousands) | Done, `voyage-earnings.txt` |
+| [The prize for first place](original-bugs.md#first-place-marks-the-top-90-prize-as-collected) | Done, `first-place.txt` |
+| [The Tsahih in the database](original-bugs.md#thomas-finds-one-ships-plans-and-the-database-learns-about-two-others) | Done, `tsahih-plans.txt` |
+| [Linus's second scene](original-bugs.md#linus-has-a-homecoming-scene-you-can-never-see) | Done, `linus-homecoming.txt` |
+| [Pirates that count as transports](original-bugs.md#chapter-2-pirates-can-count-as-chapter-7-transports) | Done, `transport-mission.txt` |
+| [Fame as the text says](original-bugs.md#three-conversations-misreport-fame) | Done, `fame.txt` |
+| [Semias's lesson](original-bugs.md#sparring-with-semias-teaches-you-nothing) | Done, `sparring.txt` |
+
+Where the text and the effect differ, the text counts. The owner decided this on 2026-12-31.
 
 ## How fixes work
 
@@ -28,8 +41,10 @@ Why it is a bug.
   [source of the scripts](script-source.md#notation), but without names of variables, which are private.
 - `- call 0x2fd` is the call at the end of a segment. One line follows it: `+ jump 0x03c` carries on there without coming back, and `+ return`
   goes back to the caller. The branches of the segment stay as they are.
+- `- if 824 == -1 && 825 <= -501` is a condition of the segment, and one `+ if …` line follows it, with up to three comparisons. The numbers are
+  those of the script file, as in codes: 824 is a variable, and `-501` stands for 500. In the USA version, no two segments share a condition.
 - Fixes contain no text of the game, so they can be published.
-- All changes refer to the original, so several fixes can change the same segment. Only the same code or call cannot be changed twice.
+- All changes refer to the original, so several fixes can change the same segment. Only the same code, call, or condition cannot be changed twice.
 - Segments are never added, removed, or moved, since saves, save states, and notes go by their numbers.
 - A fix that does not fit is left out as a whole.
 
@@ -69,6 +84,17 @@ On 2026-12-31, for the circles, with [tools/circles.py](tools/circles.py), which
 - A recording of ten trips between the floors, with the patched ROM and from segment 799, matches the port on all 5,634 passes.
 - Not tried: the way through the story to these places. The tool sets the chapter, the place, and the progress in memory.
 
+On 2026-12-31, for the other eleven, with [tools/fix_check.py](tools/fix_check.py), which runs single segments in the original interpreter:
+
+- Each changed segment does what the fix says, from values on both sides of the limit where there is one. Nothing else in the variables and
+  tables differs from the original ROM. The unchanged ROM shows each bug.
+- In the listing of all scripts, only the lines meant to change differ.
+- `run-all` and `tools/script_oracle.py` agree on all 945 groups with the patched ROM, from its title menu, within the limits that
+  [script-engine.md](script-engine.md#comparison-with-the-original) names.
+- Not tried: playing these scenes.
+- The transport mission is over when four are destroyed *and* `SF_W_SYUUGEKI` is 4, which the first transport sets. This also helps saves
+  that already have a wrong count. The other fixes do not repair old saves: a prize or a ship that was marked wrongly stays so.
+
 ## Scripts that call each other in circles
 
 [The bug](original-bugs.md#too-many-talks-with-a-bartender-lock-up-the-game): each round leaves entries on the stack of
@@ -91,21 +117,13 @@ A jump can replace a call that has no branches after it, or whose target never r
 From reading: a save state of the port from the middle of a talk with one of the two bartenders, made without the fixes, would get stuck at the
 end of the talk with them: its stack leads back to `0x2f7`, which no longer has a call. Saves of the game itself are not affected.
 
-## Candidates
+## Left as they are
 
-Other bugs of the scripts in [original-bugs.md](original-bugs.md), none of them fixed. The owner decides which to change.
+These bugs of the scripts in [original-bugs.md](original-bugs.md) have no fix, since it is unclear what was meant, or they do no harm:
 
-| Bug | What a fix needs |
-|---|---|
-| [The fourth pilot](original-bugs.md#selecting-the-fourth-pilot-trains-the-third) trains the third | Other codes |
-| [First place](original-bugs.md#first-place-marks-the-top-90-prize-as-collected) marks another prize | Another code |
-| [Thomas's plans](original-bugs.md#thomas-finds-one-ships-plans-and-the-database-learns-about-two-others) register the wrong ships | Other codes |
-| [Noldau](original-bugs.md#noldau-will-train-you-for-your-last-few-credits) compares the money with the number of lessons | Another condition |
-| [Marjeno's relief fund](original-bugs.md#marjenos-relief-fund-checks-your-mileage-instead-of-your-wallet) looks at the distance | Another condition |
-| [The Medic Organization](original-bugs.md#the-medic-organization-turns-down-exactly-500-g) refuses exactly 500 G | Another condition |
-| [Voyage earnings](original-bugs.md#voyage-earnings-never-carry-into-the-ten-thousands) never carry | Another condition, or another order of the codes |
-| [Linus's second scene](original-bugs.md#linus-has-a-homecoming-scene-you-can-never-see) is never chosen | Another order of the branches |
-| [Pirates of Chapter 2](original-bugs.md#chapter-2-pirates-can-count-as-chapter-7-transports) count in Chapter 7 | A code that clears the count, or another condition |
-| [Fame](original-bugs.md#three-conversations-misreport-fame), and [Semias's lesson](original-bugs.md#sparring-with-semias-teaches-you-nothing) | A decision: the text and the effect differ, and either could be meant |
-
-Edits of conditions do not exist yet. Records name conditions by number, so check first whether other segments share the one to change.
+- [Phyllis French](original-bugs.md#one-extra-lesson-can-cost-you-phyllis-french) only joins after exactly seven lessons.
+- [The Acerenza guild](original-bugs.md#the-acerenza-guild-can-change-franny-porolos-crew-status) writes a temporary value into Franny's record.
+- [Soneto's spare parts](original-bugs.md#sonetos-spare-parts-are-free-when-youre-broke), and two other payments, do not check the money.
+- [Two fleets](original-bugs.md#two-fleets-have-a-retreat-scene-that-cannot-work) have a scene for a retreat that is forbidden.
+- [A missing number](original-bugs.md#a-missing-number-blocks-the-rest-of-a-pages-commands) in segments 53 and 54.
+- The harmless circles above.

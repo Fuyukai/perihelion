@@ -1,0 +1,8 @@
+Check the whole fee for training on Noldau
+
+Kallas & Company on Noldau compares the money with the number of lessons so far, and not with the fee. Its
+office on Hydrus does it right.
+
+0x33a +8 is b5694f8e
+- if 824 == -1 && 825 < 1954
++ if 824 == -1 && 825 < 1955

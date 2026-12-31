@@ -1,3 +1,4 @@
+use perihelion_script::{Comparison, Condition, Join, Operand, Relation};
 use thiserror::Error;
 
 /// An error in the text of a fix.
@@ -50,6 +51,19 @@ pub enum Edit {
         /// What the segment does instead.
         new: Exit,
     },
+    /// The condition of a branch.
+    Condition {
+        /// The condition as it is in the original.
+        old: Condition,
+        /// The condition that replaces it.
+        new: Condition,
+    },
+}
+
+/// The first line of an edit whose second line has to follow.
+enum Half {
+    Call(u16),
+    Condition(Condition),
 }
 
 /// What a segment can do in place of a call.
@@ -65,7 +79,7 @@ impl Fix {
     /// Reads the text of a fix.
     pub fn read(name: &str, text: &str) -> Result<Self, Mistake> {
         let mut changes: Vec<Change> = Vec::new();
-        let mut call = None;
+        let mut half = None;
 
         for (number, line) in text.lines().enumerate() {
             let mistake = |message: &str| Mistake {
@@ -74,7 +88,7 @@ impl Fix {
                 message: message.to_owned(),
             };
 
-            if line.starts_with("0x") && call.is_none() {
+            if line.starts_with("0x") && half.is_none() {
                 let change = read_place(line);
                 changes
                     .push(change.ok_or_else(|| mistake("expected 0xGROUP +SEGMENT is CHECKSUM"))?);
@@ -86,16 +100,26 @@ impl Fix {
                 continue;
             };
 
-            // A call and what replaces it make up one edit, so the first line waits for the second.
-            if let Some(old) = call.take() {
-                let new = line.strip_prefix("+ ").and_then(read_exit);
-                let new = new.ok_or_else(|| mistake("expected + jump 0xGROUP, or + return"))?;
-                change.edits.push(Edit::Call { old, new });
+            // These edits have exactly two lines, so the first one waits for the second.
+            if let Some(half) = half.take() {
+                let edit = line.strip_prefix("+ ").and_then(|new| complete(half, new));
+                let edit =
+                    edit.ok_or_else(|| mistake("expected + jump 0xGROUP, + return, or + if ..."))?;
+                change.edits.push(edit);
                 continue;
             }
             if let Some(group) = line.strip_prefix("- call ") {
                 let group = read_group(group);
-                call = Some(group.ok_or_else(|| mistake("expected - call 0xGROUP"))?);
+                half = Some(Half::Call(
+                    group.ok_or_else(|| mistake("expected - call 0xGROUP"))?,
+                ));
+                continue;
+            }
+            if let Some(condition) = line.strip_prefix("- if ") {
+                let condition = read_condition(condition);
+                half = Some(Half::Condition(
+                    condition.ok_or_else(|| mistake("expected - if NUMBER == NUMBER"))?,
+                ));
                 continue;
             }
 
@@ -117,11 +141,11 @@ impl Fix {
             }
         }
 
-        if call.is_some() {
+        if half.is_some() {
             return Err(Mistake {
                 name: name.to_owned(),
                 line: text.lines().count(),
-                message: "nothing replaces this call".to_owned(),
+                message: "nothing replaces this".to_owned(),
             });
         }
 
@@ -152,6 +176,60 @@ fn read_place(line: &str) -> Option<Change> {
 /// Reads the number of a script, such as `0x237`.
 fn read_group(text: &str) -> Option<u16> {
     u16::from_str_radix(text.strip_prefix("0x")?, 16).ok()
+}
+
+/// Reads the second line of an edit.
+fn complete(half: Half, new: &str) -> Option<Edit> {
+    Some(match half {
+        Half::Call(old) => Edit::Call {
+            old,
+            new: read_exit(new)?,
+        },
+        Half::Condition(old) => Edit::Condition {
+            old,
+            new: read_condition(new.strip_prefix("if ")?)?,
+        },
+    })
+}
+
+/// Reads `824 == -1 && 825 < -501`, with up to three comparisons. The numbers are those of the script file, so
+/// negative ones stand for fixed values: `-501` is 500.
+fn read_condition(text: &str) -> Option<Condition> {
+    let words: Vec<_> = text.split(' ').collect();
+    let comparisons = words.chunks(4).map(|words| {
+        let (words, join) = match words {
+            [words @ .., "&&"] => (words, Join::And),
+            [words @ .., "||"] => (words, Join::Or),
+            words => (words, Join::Last),
+        };
+        let [left, relation, right] = words else {
+            return None;
+        };
+
+        Some(Comparison {
+            left: read_operand(left)?,
+            relation: match *relation {
+                "==" => Relation::Equal,
+                "!=" => Relation::NotEqual,
+                ">=" => Relation::AtLeast,
+                "<=" => Relation::AtMost,
+                ">" => Relation::Greater,
+                "<" => Relation::Less,
+                _ => return None,
+            },
+            right: read_operand(right)?,
+            join,
+        })
+    });
+
+    let comparisons = comparisons.collect::<Option<Vec<_>>>()?;
+    let ends = comparisons.last()?.join == Join::Last;
+    (ends && comparisons.len() <= 3).then_some(Condition { comparisons })
+}
+
+fn read_operand(text: &str) -> Option<Operand> {
+    let number: i16 = text.parse().ok()?;
+    Some(Operand::from(i32::from(number)))
 }
 
 /// Reads `jump 0x237` or `return`.
@@ -221,6 +299,24 @@ mod tests {
         };
         assert_eq!(edits, [&jump, &back]);
         assert!(Fix::read("test", "Title\n0x1f +2 is 1a\n- call 0x20\n").is_err());
+    }
+
+    #[test]
+    fn conditions_use_the_numbers_of_the_file() {
+        let text = "Title\n0x1f +2 is 1a\n- if 7 <= -501\n+ if 7 < -501 && 8 != 9\n";
+        let fix = Fix::read("test", text).unwrap();
+
+        let [Edit::Condition { old, new }] = &fix.changes[0].edits[..] else {
+            panic!("{fix:?}");
+        };
+        let old_bytes = [7, 0, 0x0b, 0xfe, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0];
+        let new_bytes = [7, 0, 0x0b, 0xfe, 8, 0, 9, 0, 0, 0, 0, 0, 0x25, 1, 0, 0];
+        assert_eq!(old.encode(), old_bytes);
+        assert_eq!(new.encode(), new_bytes);
+
+        for wrong in ["7 = 8", "7 == 8 &&", "7 == 8 9 == 10", ""] {
+            assert!(super::read_condition(wrong).is_none(), "{wrong}");
+        }
     }
 
     #[test]

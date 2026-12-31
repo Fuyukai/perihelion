@@ -59,7 +59,8 @@ With an option, on by default:
   [the choices in dialogue](#dialogue-choices-have-a-flash-that-never-plays).
 - **Larger touch areas:** the whole row of [a post in Edit Crew](#aim-low-when-assigning-crew) responds.
 - **Fix script bugs:** [two hints](#two-hints-are-not-highlighted) are highlighted, and
-  [three sets of scripts](#too-many-talks-with-a-bartender-lock-up-the-game) no longer fill the stack of callers.
+  [three sets of scripts](#too-many-talks-with-a-bartender-lock-up-the-game) no longer fill the stack of callers. Eleven more
+  bugs in rewards, payments, and lessons are fixed: [the list](script-fixes.md).
 - **Hardware rendering:** [patches of a planet](#patches-of-a-planet-flicker) fade in instead of flickering.
 
 ## Fighters and carriers
@@ -214,6 +215,8 @@ Subtraction stops at zero. If you can afford the lesson, you pay full price.
 In group `0x33a`, segment 13089 checks `SF_NOIL_TRANING` where the price is
 `SF_NOIL_TRANI_G`. The Hydrus office checks the price correctly at segment 729.
 
+The port [fixes the script](script-fixes.md).
+
 ### Selecting the fourth pilot trains the third
 
 **Interpreter.** At Kallas & Company on Hydrus, fill all four Pilot Squad posts
@@ -225,6 +228,8 @@ We started with Piloting scores of 20, 21, 22 and 23. Choosing either of the las
 two names gave 20, 21, 24 and 23, and cost 1,000 G. Group `0x1b7`, segment 7047
 prints the name from `VT_GP_3` but reads and writes the skill through `VT_GP_2`.
 Even the message about reaching the maximum follows the third pilot’s score.
+
+The port [fixes the script](script-fixes.md).
 
 ### One extra lesson can cost you Phyllis French
 
@@ -264,6 +269,8 @@ We ran group `0x126`, segment 4738 through to its end. The only value that chang
 was `SF_OP_SYUBEIN`, which tracks your progress through the scene. No character
 record is written.
 
+The port [fixes the script](script-fixes.md).
+
 ## Story, Fame and rewards
 
 ### Chapter 2 pirates can count as Chapter 7 transports
@@ -297,6 +304,8 @@ scene. Three returned us to navigation. At step 15 the base raised our balance
 from 140 G to 2,140 G. The bartender subroutine wrote step 1 but hit the test
 limit when run without its caller.
 
+The port [fixes the script](script-fixes.md).
+
 ### Three conversations misreport Fame
 
 **Interpreter.** We started each choice with 500 Fame. The last column shows
@@ -322,6 +331,8 @@ Soneto and the bartender leave the display copy (`PC_FAP_DISP`) alone. The statu
 screen can lag behind the actual value (`PC_FAP`) until an update such as battle
 results at segment 4053. Delis changes both values immediately.
 
+The port [fixes the script](script-fixes.md).
+
 ### Thomas finds one ship’s plans and the database learns about two others
 
 **Interpreter.** After Hierarch Zaazhad’s capture in Adult Chapter 7, Thomas
@@ -333,6 +344,8 @@ Tsahih (74) and the database field for ships 41 and 92. Those numbers match the
 two *characters* the script registers immediately beforehand. The scene leaves
 Tsahih’s database field untouched. Prior encounters can hide the discrepancy.
 
+The port [fixes the script](script-fixes.md).
+
 ### First place marks the top 90 prize as collected
 
 **Interpreter.** The Corsair reward works, but the game leaves first place
@@ -343,6 +356,8 @@ place stayed at 1.
 Usually you’ve already collected the top 90 prize. The [ranking](ranking.md)
 check at 14784 only queues first place when its flag is zero, so this alone
 doesn’t give you a second ceremony.
+
+The port [fixes the script](script-fixes.md).
 
 ### Two fleets have a retreat scene that cannot work
 
@@ -372,6 +387,8 @@ branch asks for the same things plus a chapter other than 3. The first branch
 always wins. We tried chapters 3 and 8. Both selected 14718, leaving 14717
 unreachable.
 
+The port [fixes the script](script-fixes.md).
+
 ### Marjeno’s relief fund checks your mileage instead of your wallet
 
 **Interpreter.** Side with Nova Nacio in Boyhood Chapter 8 and Paulo Marjeno may
@@ -389,6 +406,8 @@ never asked. That second case should be rare: it needs the counter to be less th
 
 The offer comes up when you talk to friends in a tavern with Marjeno aboard
 (`SF_W_SHINKOU` 94–95), on roll 4 of 0–4, and only once.
+
+The port [fixes the script](script-fixes.md).
 
 ### Soneto’s spare parts are free when you’re broke
 
@@ -414,6 +433,8 @@ apologises for being short of funds. With 501 G the donation goes through.
 Group `0x230`, segment 8924 refuses a balance **at or below** 500. Other payment
 checks only refuse a balance below the price.
 
+The port [fixes the script](script-fixes.md).
+
 ### Voyage earnings never carry into the ten-thousands
 
 **Interpreter.** The game keeps your money in two halves: ten-thousands
@@ -429,6 +450,8 @@ The lower half stops at 32,767, though. Adding 9,000 to 30,000 lost 6,233 G.
 Other income and [battle](battle.md) results tidy the two halves, so you would
 need several voyages without either to lose anything. We supplied the balances
 and haven’t tried to build them up in play.
+
+The port [fixes the script](script-fixes.md).
 
 ## Controls and menus
 

@@ -11,7 +11,7 @@ A debugger that explains the story: what choices change, and how to get side con
 
 After that came speed, and a turbo mode. Both are done: [performance-plan.md](performance-plan.md).
 
-Now come fixes for the scripts: [script-fixes.md](script-fixes.md). Two hints and the scripts that call each other in circles are done. [More candidates](script-fixes.md#candidates) wait for the owner to choose.
+Now come fixes for the scripts: [script-fixes.md](script-fixes.md). All clear bugs of the scripts are fixed. The unclear ones are [left as they are](script-fixes.md#left-as-they-are).
 
 ## TEXT scene
 
