@@ -48,6 +48,7 @@ Always:
 - [The cockpit display](#a-fifth-ship-switches-off-a-cockpit-display) stays on with five ships.
 - [Taps in dialogue](#dialogue-clicks-when-there-is-nothing-to-continue) are silent when there is nothing to continue.
 - [The ship on the title screen](#the-title-ship-only-shines-after-a-trip-to-the-menu) always shines.
+- [A camera right above or below a ship](#the-title-ship-can-vanish-with-all-of-space) shows it.
 - [A route that an event refuses](#a-refused-route-stays-on-the-star-map) disappears from the star map.
 - In the weapon and fighter editors, the old model no longer
   [wears the texture of the next one](#parts-of-the-picture-arrive-late).
@@ -519,6 +520,16 @@ screen never sets them, so the ship looks matte. Return from the title menu
 and the ship shines in the colours of whichever region the menu last showed.
 
 In the port, it always shines in the colours of the region that the title screen shows.
+
+### The title ship can vanish with all of space
+
+**Recorded.** Now and then, everything behind the logo on the title screen is black for about eight seconds, in the third
+shot of the flight. The camera's angles are random, and it can end up exactly above or below what it looks at. The
+game finds out which way is right from how far the camera is to the side, which is nothing at all then. All the
+models shrink to a point. We saw it by writing the pitch `0xc008` into the camera of the running game.
+
+It happened in 3 of 480 random starts of the port, which now takes the side from the camera's other angle there.
+The same camera shows the ships before and after a battle.
 
 ### A fifth ship switches off a cockpit display
 

@@ -34,6 +34,8 @@ they were, and start from the clock of the computer. They are used in this order
 - The camera turns by 3 in each pass of the first shot, and by 15 or 50 in the others. The direction
   depends on the quarter that it is in.
 - What is far away is drawn before the camera moves, so it is one pass behind.
+- In the third shot, the pitch can be so close to `0xc000` that the original shows nothing. Ours does. See
+  [original-bugs.md](original-bugs.md#the-title-ship-can-vanish-with-all-of-space).
 - The dust is the first shape of `E000`, 100 times, facing the camera. It repeats every `0xffff`, so
   there is always some around the ship.
 - The prompt is animation 0 of `title.bgd`. It moves along with the passes of both screens.

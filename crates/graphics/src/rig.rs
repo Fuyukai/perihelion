@@ -86,6 +86,9 @@ pub struct Camera {
 impl Camera {
     /// Returns a camera that looks at a point from a distance.
     pub fn around(target: [i32; 3], angles: [u16; 2], distance: i32) -> Self {
+        /// Distance from the line straight up or down under which the original has no steady picture.
+        const NEAR_POLE: i32 = 0x100;
+
         let [[rise, level], [sine, cosine]] = angles.map(sine_cosine);
         let level = (level * distance) >> 12;
         let away = [
@@ -96,7 +99,13 @@ impl Camera {
         let eye = [0, 1, 2].map(|axis| target[axis] + away[axis]);
 
         let back = normalise(away);
-        let right = normalise(cross([0, ONE, 0], back));
+        let right = if distance != 0 && level.abs() < NEAR_POLE {
+            // Too little of the way leads aside to tell which side that is.
+            let side = if level < 0 { -1 } else { 1 };
+            [cosine * side, 0, -sine * side]
+        } else {
+            normalise(cross([0, ONE, 0], back))
+        };
         let up = cross(back, right);
         let axes = [right, up, back];
 
@@ -199,4 +208,25 @@ fn normalise(vector: [i32; 3]) -> [i32; 3] {
         let part = (factor.wrapping_mul(i64::from(part)) >> 32) as i32;
         (part + ONE) >> 13
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sides_stay_put_across_a_pole() {
+        let right = |pitch| {
+            Camera::around([0; 3], [pitch, 0x2000], 0x4000)
+                .rows
+                .map(|row| row[0])
+        };
+        let [before, at, after] = [0xbe00, 0xc000, 0xc008].map(right);
+
+        // Beyond the pole, the camera is upside down.
+        for axis in [0, 2] {
+            assert!(before[axis].abs_diff(-at[axis]) < 0x40);
+            assert!(at[axis].abs_diff(after[axis]) < 0x40);
+        }
+    }
 }
