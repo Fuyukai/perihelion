@@ -49,6 +49,8 @@ const TURBO_BUDGET: Duration = Duration::from_millis(8);
 const TURBO_SPEEDS: [u32; 3] = [2, 4, 8];
 /// The key that makes the game fast while it is held.
 const TURBO_KEY: Key = Key::Space;
+/// The key that makes the game fast until it is pressed again.
+const TURBO_TOGGLE_KEY: Key = Key::Backtick;
 /// The share of a step that is over when the next one begins.
 const WHOLE: Share = 4096;
 
@@ -71,7 +73,7 @@ const KEYS: [(Key, Buttons); 11] = [
 /// With it, a window of the first size has room for all controls in one row.
 const VOLUME_WIDTH: f32 = 50.0;
 /// What the keys do, for the player.
-const KEY_HELP: &str = "Z: A\nB: B\nEnter: Start\nQ: L\nW or X: R\nArrows: Up, Down, Left, Right\nF2: Saves a screenshot\nF4: Saves the quick state\nF9: Loads the quick state\nSpace: Turbo, while held\nWheel: scrolls, or moves the view\nA ship's name can be typed";
+const KEY_HELP: &str = "Z: A\nB: B\nEnter: Start\nQ: L\nW or X: R\nArrows: Up, Down, Left, Right\nF2: Saves a screenshot\nF4: Saves the quick state\nF9: Loads the quick state\nSpace: Turbo, while held\n`: Turns turbo on or off\nWheel: scrolls, or moves the view\nA ship's name can be typed";
 /// The key that saves a picture of the screens.
 const PHOTO_KEY: Key = Key::F2;
 /// Keys for the quick save state, far enough from each other.
@@ -206,6 +208,9 @@ impl eframe::App for Window {
 
         if has_password {
             self.toggle_cheats();
+        }
+        if !is_typing && context.input(|input| goes_down(input, TURBO_TOGGLE_KEY)) {
+            self.is_turbo = !self.is_turbo;
         }
 
         let key = context.input(|input| {
@@ -530,7 +535,7 @@ impl Window {
             if ui
                 .add(Button::new("Turbo").selected(self.is_fast()))
                 .on_hover_text(format!(
-                    "Runs the game up to {speed} times as fast (hold Space)"
+                    "Runs the game up to {speed} times as fast (`, or hold Space)"
                 ))
                 .clicked()
             {

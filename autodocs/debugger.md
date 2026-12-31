@@ -214,7 +214,7 @@ hand from a new game, so branches that need a later state were rarely reached.
 - The page asks for the revision four times a second, and marks the lines on screen.
 - Scenes that are not drawn show their name and choices as buttons.
 - Keys: Z for A, B for B, Enter for Start, Q for L, W or X for R, A for Y, and the arrows for the
-  direction keys. Space is [turbo](performance-plan.md#afterwards-turbo) while it is held, except while a name is typed.
+  direction keys. Space is [turbo](performance-plan.md#afterwards-turbo) while it is held, and ` turns it on or off, except while a name is typed.
 - The wheel is `Input::wheel`, in rows of a list. `Scroller` handles it for most lists; the chart of the crew, the help,
   the ranking, the star map, the plan of a ship, and the camera in battle have their own code for it. A row of the wheel
   is one notch. `xdotool click 5` counts as two, since winit reports a synthetic button when it goes down and up.

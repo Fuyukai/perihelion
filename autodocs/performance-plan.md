@@ -98,7 +98,7 @@ SPACEPORT 3.4, MAP3 2.2. A step on NAVI took 1.4 ms, and 0.3 in the third record
 
 ## Afterwards: turbo
 
-Done on 2026-12-31. "Turbo" in the bar keeps it on, and Space turns it on while held. The options have 2, 4, and 8 times the speed, and 4 is the
+Done on 2026-12-31. "Turbo" in the bar or the key ` keeps it on, and Space turns it on while held. The options have 2, 4, and 8 times the speed, and 4 is the
 default. `Window::advance` runs several frames of the game in place of one, and arranges pictures only for the last two, one for each screen. The speed is
 an upper limit: once the work for a picture has taken 8 ms (`TURBO_BUDGET`), only the frames that are shown still run.
 
