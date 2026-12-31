@@ -1,5 +1,6 @@
 *.nds
 target/
+/dist/
 *.ml[0-9]
 __pycache__/
 *.sav

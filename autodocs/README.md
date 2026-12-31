@@ -3,6 +3,7 @@
 | Document | Contents |
 |---|---|
 | [next.md](next.md) | Where to continue, and what is open |
+| [ci.md](ci.md) | What CI checks and builds, and how to make a release |
 | [performance-plan.md](performance-plan.md) | What was done to make pictures faster, what it gained, and how turbo works |
 | [story-debugger.md](story-debugger.md) | The debugger that explains choices and side content: the plan, what is known, and what could come later |
 | [script-engine.md](script-engine.md) | How scripts work, and how our interpreter was checked |

@@ -1,8 +1,8 @@
 # The game on Windows
 
-`tools/windows.sh` builds `target/x86_64-pc-windows-gnu/release/perihelion.exe` on Linux, for 64-bit Windows. It takes the compiler
-from Nix, and rustup installs the target with the toolchain. Arguments go to cargo, so `--features browser` works in principle, but
-has not been tried.
+CI builds the program for 64-bit Windows, with the game for browsers in it ([ci.md](ci.md)). `tools/windows.sh` does the same on a
+computer with Nix, which provides the compiler, and writes `target/x86_64-pc-windows-gnu/release/perihelion.exe`. rustup installs the
+target with the toolchain.
 
 The program is a single file. It only needs libraries that Windows has. Paths of the computer that built it are taken out of it.
 
@@ -19,4 +19,7 @@ The program is a single file. It only needs libraries that Windows has. Paths of
 Under Wine 11 on 2026-12-30, with Vulkan in software: the opening film, the title menu, clicks, the options, a screenshot, the debugger's
 page, and the message about a missing ROM. There was no sound device.
 
-The user ran the same program on Windows itself by 2026-12-30, and found no problems.
+On 2026-12-31, a build with Debian's compiler and `--features browser`: the opening film in the window, and with `--browser` the debugger's
+page and the files of the player. Wine needs `VK_DRIVER_FILES` with the software driver of Nix's Mesa in the sandbox.
+
+The user ran the program of 2026-12-30 on Windows itself by 2026-12-30, and found no problems.

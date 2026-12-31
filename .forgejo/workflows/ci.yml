@@ -1,0 +1,134 @@
+# autodocs/ci.md describes this.
+name: CI
+
+on:
+  push:
+    branches: [mizuki]
+    tags: ['v*']
+    paths-ignore: ['autodocs/**', '*.md']
+  pull_request:
+  workflow_dispatch:
+
+env:
+  RUSTUP_HOME: /opt/rustup
+  CARGO_HOME: /opt/cargo
+  CARGO_BUILD_JOBS: '2'
+  # Bump when the runner image or native toolchain changes incompatibly.
+  CI_IMAGE_REV: rust-ci-d99e491b55e3
+  FORGEJO_REF: ${{ forgejo.ref }}
+  FORGEJO_SERVER_URL: ${{ forgejo.server_url }}
+  FORGEJO_REPOSITORY: ${{ forgejo.repository }}
+
+jobs:
+  checks:
+    runs-on: rust-ci
+    timeout-minutes: 60
+    steps:
+      - name: Check out source
+        uses: https://code.forgejo.org/actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Restore Rust toolchain
+        uses: https://code.forgejo.org/actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: /opt/rustup
+          key: rustup-${{ runner.os }}-${{ runner.arch }}-${{ env.CI_IMAGE_REV }}-${{ hashFiles('rust-toolchain.toml') }}
+
+      - name: Restore Cargo dependencies
+        uses: https://code.forgejo.org/actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            /opt/cargo/registry
+            /opt/cargo/git
+          key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            cargo-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Restore build output
+        uses: https://code.forgejo.org/actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: target
+          key: target-${{ runner.os }}-${{ runner.arch }}-${{ env.CI_IMAGE_REV }}-checks-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', '**/Cargo.toml') }}
+
+      - name: Check the version of a tag
+        run: python3 scripts/release.py check
+
+      - name: Install toolchain and ALSA
+        run: |
+          rustup toolchain install
+          apt-get update
+          apt-get install --yes --no-install-recommends libasound2-dev
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Run tests
+        run: cargo test --workspace --locked
+
+  programs:
+    if: forgejo.event_name != 'pull_request'
+    needs: checks
+    runs-on: rust-ci
+    timeout-minutes: 120
+    permissions:
+      contents: write
+    steps:
+      - name: Check out source
+        uses: https://code.forgejo.org/actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Restore Rust toolchain
+        uses: https://code.forgejo.org/actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: /opt/rustup
+          key: rustup-${{ runner.os }}-${{ runner.arch }}-${{ env.CI_IMAGE_REV }}-${{ hashFiles('rust-toolchain.toml') }}
+
+      - name: Restore Cargo dependencies
+        uses: https://code.forgejo.org/actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            /opt/cargo/registry
+            /opt/cargo/git
+          key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            cargo-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Restore build output
+        uses: https://code.forgejo.org/actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: target
+          key: target-${{ runner.os }}-${{ runner.arch }}-${{ env.CI_IMAGE_REV }}-programs-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', '**/Cargo.toml') }}
+
+      - name: Install toolchain and compiler for Windows
+        run: |
+          rustup toolchain install
+          apt-get update
+          apt-get install --yes --no-install-recommends gcc-mingw-w64-x86-64-win32
+
+      - name: Build for Linux
+        run: scripts/build.sh linux
+
+      - name: Build for Windows
+        run: scripts/build.sh windows
+
+      - name: Test and pack
+        run: python3 scripts/release.py package
+
+      - name: Keep the archives
+        uses: https://code.forgejo.org/actions/upload-artifact@ff15f0306b3f739f7b6fd43fb5d26cd321bd4de5 # v3, Forgejo compatible
+        with:
+          name: perihelion
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish release
+        if: forgejo.event_name == 'push' && startsWith(forgejo.ref, 'refs/tags/v')
+        env:
+          FORGEJO_TOKEN: ${{ forgejo.token }}
+        run: python3 scripts/release.py publish
