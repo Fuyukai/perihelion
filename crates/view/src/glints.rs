@@ -1,17 +1,21 @@
 use std::{collections::VecDeque, sync::Arc};
 
 use perihelion_game::{GameData, Glints};
-use perihelion_graphics::{Object, Picture, Rows, SpriteSheet, WIDTH};
+use perihelion_graphics::{Glitter, GlitterLooks, Object, Picture, Rows, SpriteSheet, WIDTH};
 
 use crate::{Shot, ViewError, props::parse};
 
 /// How bright glints and what is behind them are.
 const GLOW: [i32; 2] = [5, 16];
+/// The first picture of a glint.
+const FIRST: usize = 0x40;
 
 /// Draws glints on the white spots of earlier pictures.
 #[derive(Debug)]
 pub struct GlintView {
     sheet: SpriteSheet,
+    /// The same sprites for the graphics card.
+    looks: Arc<GlitterLooks>,
     /// The last two pictures of each screen, as the hardware copies them.
     shown: [VecDeque<Arc<Shot>>; 2],
 }
@@ -20,9 +24,11 @@ impl GlintView {
     /// Loads the pictures.
     pub fn new(data: &GameData) -> Result<Self, ViewError> {
         let path = "/data/Cg/obd/debugfont.obd".to_owned();
+        let sheet = parse(data, path, SpriteSheet::parse)?;
 
         Ok(Self {
-            sheet: parse(data, path, SpriteSheet::parse)?,
+            looks: Arc::new(looks(&sheet)),
+            sheet,
             shown: Default::default(),
         })
     }
@@ -50,6 +56,18 @@ impl GlintView {
         picture
     }
 
+    /// Returns the glints on a screen that only the graphics card can find, if there are any.
+    pub fn glitter(&self, glints: &Glints, layer: usize) -> Option<Glitter> {
+        let shown = self.shown[layer].front()?;
+
+        Some(Glitter {
+            source: shown.keepsake().filter(|_| glints.is_on_screen())?,
+            starts: glints.starts.clone(),
+            glow: GLOW,
+            looks: Arc::clone(&self.looks),
+        })
+    }
+
     /// Adds the glints on a screen to a picture that has sprites of its own.
     pub fn add_to(&self, picture: &mut Picture, glints: &Glints, layer: usize) {
         const TILE_BYTES: usize = 32;
@@ -74,12 +92,12 @@ impl GlintView {
     }
 
     fn objects(&self, glints: &Glints, layer: usize) -> Vec<Object> {
-        const FIRST: usize = 0x40;
-        const COUNT: usize = 7;
-        const STEP: usize = 8;
+        const STEP: usize = Glitter::STEP;
         const WHITE: u16 = 0x7fff;
 
-        let shown = self.shown[layer].front().filter(|_| glints.is_on_screen());
+        let shown = self.shown[layer]
+            .front()
+            .filter(|shot| glints.is_on_screen() && shot.keepsake().is_none());
         // The rows of a search are all equally far apart.
         let shown = shown.zip(glints.starts.first()).map(|(shot, [_, y])| {
             let first = *y as usize % STEP;
@@ -105,7 +123,7 @@ impl GlintView {
             .flat_map(|[start, y]| (*start as usize..WIDTH).step_by(STEP).map(move |x| (x, *y)))
             .filter(|(x, y)| is_white(*x, *y))
             .flat_map(|(x, y)| {
-                let looks = FIRST + x / 4 % COUNT;
+                let looks = FIRST + x / 4 % Glitter::LOOKS;
                 self.sheet.picture(looks, [x as i32, y])
             })
             .map(|glint| Object {
@@ -114,4 +132,24 @@ impl GlintView {
             })
             .collect()
     }
+}
+
+/// Puts the sprites of glints next to each other.
+fn looks(sheet: &SpriteSheet) -> GlitterLooks {
+    const SIZE: usize = Glitter::SIZE;
+
+    let mut looks = [[0; 4]; Glitter::LOOKS * SIZE * SIZE];
+    for (look, cutout) in sheet.cutouts().skip(FIRST).take(Glitter::LOOKS).enumerate() {
+        for (at, index) in cutout.pixels.iter().enumerate() {
+            let colour = index.and_then(|index| sheet.palette.get(usize::from(index)));
+            let Some(colour) = colour else {
+                continue;
+            };
+            let [red, green, blue] = [0, 5, 10].map(|shift| ((colour >> shift & 31) << 1) as u8);
+            let row = at / SIZE * Glitter::LOOKS * SIZE;
+            looks[row + look * SIZE + at % SIZE] = [red, green, blue, 1];
+        }
+    }
+
+    looks
 }

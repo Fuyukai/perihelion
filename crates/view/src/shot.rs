@@ -3,7 +3,9 @@ use std::{
     sync::{Arc, OnceLock},
 };
 
-use perihelion_graphics::{Frame, Mesh, Motion, Picture, Rows, Share, SpaceScene, Viewpoint};
+use perihelion_graphics::{
+    Frame, Glitter, Keepsake, Mesh, Motion, Picture, Rows, Share, SpaceScene, Viewpoint,
+};
 
 /// What a screen shows at a moment, ready to be drawn at any size.
 #[derive(Debug)]
@@ -12,6 +14,10 @@ pub struct Moment<'reel> {
     pub mesh: Option<Mesh>,
     /// What lies over it.
     pub picture: Cow<'reel, Picture>,
+    /// The glitter on it, if there is any.
+    pub glitter: Option<&'reel Glitter>,
+    /// Its name, if later pictures are made from it.
+    pub keepsake: Option<Keepsake>,
     /// Whether anything is on its way to the next step.
     pub moves: bool,
 }
@@ -21,6 +27,10 @@ pub struct Moment<'reel> {
 pub struct Shot {
     scene: Option<SpaceScene>,
     picture: Picture,
+    /// The glitter on it that only the graphics card can draw.
+    glitter: Option<Glitter>,
+    /// Its name, if the graphics card keeps it for later pictures.
+    keepsake: Option<Keepsake>,
     frame: OnceLock<Frame>,
 }
 
@@ -30,13 +40,33 @@ impl Shot {
         Self {
             scene,
             picture,
+            glitter: None,
+            keepsake: None,
             frame: OnceLock::new(),
         }
     }
 
+    /// Adds glitter that the graphics card draws, if there is any.
+    pub fn with_glitter(self, glitter: Option<Glitter>) -> Self {
+        Self { glitter, ..self }
+    }
+
+    /// Gives it a name, if the graphics card keeps it for later pictures.
+    pub fn named(self, keepsake: Option<Keepsake>) -> Self {
+        Self { keepsake, ..self }
+    }
+
+    /// Returns its name, if the graphics card keeps it for later pictures.
+    pub const fn keepsake(&self) -> Option<Keepsake> {
+        self.keepsake
+    }
+
     /// Changes what is not in three dimensions.
     pub fn with(self, change: impl FnOnce(Picture) -> Picture) -> Self {
-        Self::new(self.scene, change(self.picture))
+        Self {
+            picture: change(self.picture),
+            ..self
+        }
     }
 
     /// Returns the screen as the original draws it.
@@ -121,17 +151,18 @@ impl Reel {
         let (shot, next) = self.at(share)?;
         let scene = shot.scene.as_ref();
 
-        Some(match next {
-            None => Moment {
-                mesh: scene.map(|scene| scene.mesh(&Motion::default(), share, viewpoint)),
-                picture: Cow::Borrowed(&shot.picture),
-                moves: false,
+        let still = Motion::default();
+        let motion = if next.is_some() { &self.motion } else { &still };
+
+        Some(Moment {
+            mesh: scene.map(|scene| scene.mesh(motion, share, viewpoint)),
+            picture: match next {
+                Some(next) => Cow::Owned(shot.picture.between(&next.picture, share)),
+                None => Cow::Borrowed(&shot.picture),
             },
-            Some(next) => Moment {
-                mesh: scene.map(|scene| scene.mesh(&self.motion, share, viewpoint)),
-                picture: Cow::Owned(shot.picture.between(&next.picture, share)),
-                moves: true,
-            },
+            glitter: shot.glitter.as_ref(),
+            keepsake: shot.keepsake,
+            moves: next.is_some(),
         })
     }
 

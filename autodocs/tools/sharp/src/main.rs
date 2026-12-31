@@ -3,24 +3,31 @@
 //! The arguments are a ROM, a save, a directory for the pictures, and how many times larger than
 //! the original they are. Without the last two it only compares.
 
+#[path = "../../digest/src/battles.rs"]
+mod battles;
 #[path = "../../digest/src/starts.rs"]
 mod starts;
 
 use std::{env, error::Error, fs, path::PathBuf, time::Instant};
 
-use perihelion_gpu::{Painter, Screen};
+use perihelion_game::{Dice, Game, Input};
+use perihelion_gpu::{Album, Painter, Part, Screen};
 use perihelion_graphics::{Frame, HEIGHT, WIDTH};
-use perihelion_view::GameView;
+use perihelion_script::Scene;
+use perihelion_view::{GameView, Renderer};
 use wgpu::{
     BufferDescriptor, BufferUsages, CommandEncoderDescriptor, Device, DeviceDescriptor, Instance,
     InstanceDescriptor, Limits, MapMode, PollType, Queue, RequestAdapterOptions,
     TexelCopyBufferInfo, TexelCopyBufferLayout,
 };
 
+use battles::{battles, fight};
 use starts::{PASSES, input, load, starts};
 
 /// Passes between two moments that are compared.
 const INTERVAL: usize = 100;
+/// Passes before them that are drawn as well, since pictures are made from earlier ones.
+const RUN_UP: usize = 8;
 /// The share of a step that is over when the next one begins.
 const WHOLE: i32 = 4096;
 
@@ -31,11 +38,20 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let (device, queue) = pollster::block_on(open())?;
     let painter = Painter::new(device.clone(), queue.clone());
-    let mut screen = Screen::new(&painter, scale, true);
+    let mut screens = [(); 2].map(|()| Screen::new(&painter, scale, true));
 
-    for mut game in starts(&data, &card) {
+    let scenes = starts(&data, &card).into_iter();
+    let scenes = scenes.filter(|game| game.scene() != Scene::Game);
+    let scenes = scenes.map(|game| (game, input as fn(usize) -> Input));
+    let title = Game::at_title(&data, card.clone(), Dice { state: 1 });
+    let battles = battles(&data, title).into_iter();
+    let battles = battles.map(|game| (game, fight as fn(usize) -> Input));
+
+    for (mut game, input) in scenes.chain(battles) {
         let scene = game.scene();
+        let mut usual = GameView::new(&data)?;
         let mut view = GameView::new(&data)?;
+        let mut album = Album::new(&painter);
         let mut worst = [(0.0, 0); 2];
         let mut time = 0.0;
         let mut count = 0;
@@ -46,8 +62,10 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
             let layer = (pass + 1) % 2;
             game.pass(&data, input(pass), layer == 0);
-            view.step(&data, &game, layer)?;
-            if pass % INTERVAL > 1 {
+            usual.step(&data, &game, layer, Renderer::Software)?;
+            view.step(&data, &game, layer, Renderer::Hardware)?;
+            let is_compared = pass % INTERVAL <= 1;
+            if !is_compared && pass % INTERVAL < INTERVAL - RUN_UP {
                 continue;
             }
 
@@ -55,15 +73,23 @@ fn main() -> Result<(), Box<dyn Error>> {
             let Some(moment) = [lower, upper].into_iter().nth(layer).flatten() else {
                 continue;
             };
+            let part = Part {
+                mesh: moment.mesh.as_ref(),
+                picture: &moment.picture,
+                glitter: moment.glitter,
+                keepsake: moment.keepsake,
+            };
+            let screen = &mut screens[layer];
             let start = Instant::now();
-            let commands =
-                painter.prepare([(&mut screen, moment.mesh.as_ref(), &*moment.picture)]);
-            painter.submit(commands);
-            let pixels = read(&device, &queue, &screen)?;
+            painter.submit(painter.prepare(&mut album, [(&mut *screen, part)]));
+            if !is_compared {
+                continue;
+            }
+            let pixels = read(&device, &queue, screen)?;
             time += start.elapsed().as_secs_f64() * 1000.0;
             count += 1;
 
-            let Some(frame) = view.frame(layer) else {
+            let Some(frame) = usual.frame(layer) else {
                 continue;
             };
             let difference = compare(frame, &pixels, scale as usize);
@@ -99,11 +125,12 @@ fn main() -> Result<(), Box<dyn Error>> {
 }
 
 async fn open() -> Result<(Device, Queue), Box<dyn Error>> {
-    let instance = Instance::new(InstanceDescriptor::new_without_display_handle());
+    let instance = Instance::new(InstanceDescriptor::new_without_display_handle_from_env());
     let adapter = instance
         .request_adapter(&RequestAdapterOptions::default())
         .await?;
-    println!("{:?}", adapter.get_info().name);
+    let info = adapter.get_info();
+    println!("{} with {}", info.name, info.backend);
 
     // Nothing may need more than browsers offer.
     let limits = Limits {

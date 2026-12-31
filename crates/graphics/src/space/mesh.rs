@@ -6,7 +6,10 @@ use super::geometry::{Attributes, Polygon, Vertex, Viewport, has_varied_alpha, i
 use super::sketch::{Form, Sketch};
 use super::surface::{GRID, triangles};
 use super::{Backing, TextureMemory};
-use crate::flat::{HEIGHT, WIDTH};
+use crate::{
+    Relay,
+    flat::{HEIGHT, WIDTH},
+};
 
 /// A corner of triangles, together with the look of all of each.
 ///
@@ -54,6 +57,8 @@ pub struct Mesh {
     pub veils: Vec<Veil>,
     /// Textures.
     pub textures: Arc<TextureMemory>,
+    /// The texture that shows an earlier picture, if there is one.
+    pub relay: Option<Relay>,
     /// What lies behind all triangles.
     pub backing: Backing,
 }
@@ -74,6 +79,7 @@ impl Mesh {
             opaque: 0,
             veils: Vec::new(),
             textures: Arc::clone(textures),
+            relay: None,
             backing: backing.clone(),
         };
         let has_pixels = has_flat_art

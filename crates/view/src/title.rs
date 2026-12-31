@@ -87,7 +87,8 @@ impl TitleView {
                 .record(commands, title.passes, game.world.clock, layer)
         });
 
-        Ok(Shot::new(scene, self.picture(title, layer)))
+        let glitter = self.glints.glitter(&title.glints, layer);
+        Ok(Shot::new(scene, self.picture(title, layer)).with_glitter(glitter))
     }
 
     /// Keeps a screen, whose bright spots glint in the second picture after it.

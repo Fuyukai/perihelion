@@ -1,11 +1,26 @@
-use perihelion_graphics::{Mesh, Picture, WIDTH};
+use perihelion_graphics::{Glitter, Keepsake, Mesh, Picture, WIDTH};
 use wgpu::{
     BindGroupEntry, BindGroupLayout, BindGroupLayoutEntry, BindingResource, BindingType,
     BufferBindingType, CommandBuffer, CommandEncoderDescriptor, Device, PipelineLayout,
     PipelineLayoutDescriptor, Queue, ShaderStages, TextureSampleType, TextureViewDimension,
 };
 
-use crate::{Screen, compose::Composer, screen::MOST_POINTS, space::SpacePainter};
+use crate::{
+    Album, Screen, album::RelayPainter, compose::Composer, screen::MOST_POINTS, space::SpacePainter,
+};
+
+/// What a screen shows next.
+#[derive(Clone, Copy)]
+pub struct Part<'part> {
+    /// The scene in three dimensions, if there is one.
+    pub mesh: Option<&'part Mesh>,
+    /// What lies over it.
+    pub picture: &'part Picture,
+    /// The glitter on it, if there is any.
+    pub glitter: Option<&'part Glitter>,
+    /// The name under which it goes into the album, if later pictures are made from it.
+    pub keepsake: Option<Keepsake>,
+}
 
 /// Draws screens with a graphics card.
 pub struct Painter {
@@ -13,14 +28,18 @@ pub struct Painter {
     pub(crate) queue: Queue,
     pub(crate) space: SpacePainter,
     pub(crate) composer: Composer,
+    pub(crate) relays: RelayPainter,
 }
 
 impl Painter {
     /// Prepares a graphics card.
     pub fn new(device: Device, queue: Queue) -> Self {
+        let relays = RelayPainter::new(&device);
+
         Self {
             space: SpacePainter::new(&device),
-            composer: Composer::new(&device),
+            composer: Composer::new(&device, &relays.prints),
+            relays,
             device,
             queue,
         }
@@ -31,17 +50,17 @@ impl Painter {
         self.device.limits().max_texture_dimension_2d / (WIDTH as u32 * MOST_POINTS)
     }
 
-    /// Prepares to draw pictures on screens, each over a scene in three dimensions if there is one.
+    /// Prepares to draw screens. Those that others are made from come first.
     pub fn prepare<'part>(
         &self,
-        parts: impl IntoIterator<Item = (&'part mut Screen, Option<&'part Mesh>, &'part Picture)>,
+        album: &mut Album,
+        parts: impl IntoIterator<Item = (&'part mut Screen, Part<'part>)>,
     ) -> CommandBuffer {
         let mut encoder = self
             .device
             .create_command_encoder(&CommandEncoderDescriptor::default());
-        for (screen, mesh, picture) in parts {
-            screen.load(self, mesh, picture);
-            screen.draw(self, &mut encoder, mesh);
+        for (screen, part) in parts {
+            screen.draw(self, album, &mut encoder, &part);
         }
         encoder.finish()
     }
@@ -85,11 +104,12 @@ pub fn entry(binding: u32, resource: BindingResource<'_>) -> BindGroupEntry<'_> 
     BindGroupEntry { binding, resource }
 }
 
-/// Describes a pipeline whose shaders read a single group.
-pub fn pipeline_layout(device: &Device, group: &BindGroupLayout) -> PipelineLayout {
+/// Describes a pipeline whose shaders read some groups.
+pub fn pipeline_layout(device: &Device, groups: &[&BindGroupLayout]) -> PipelineLayout {
+    let groups: Vec<_> = groups.iter().map(|group| Some(*group)).collect();
     device.create_pipeline_layout(&PipelineLayoutDescriptor {
         label: None,
-        bind_group_layouts: &[Some(group)],
+        bind_group_layouts: &groups,
         immediate_size: 0,
     })
 }

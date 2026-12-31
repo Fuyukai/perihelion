@@ -66,13 +66,19 @@ impl BattleView {
         let commands = self.commands(data, game, battle, layer)?;
         self.meet(data, battle)?;
         let scene = self.cast.as_mut().map(|cast| {
-            if layer != UPPER {
-                cast.show_monitor(self.monitor.outside(DELAY));
-            }
+            let relay = if layer == UPPER {
+                None
+            } else {
+                cast.show_monitor(&self.monitor, DELAY)
+            };
             cast.record(commands, game.world.clock, battle, layer)
+                .with_relay(relay)
         });
 
-        Ok(Shot::new(scene, self.picture(battle, layer)))
+        let glitter = (layer == UPPER && !battle.shows_melee())
+            .then(|| self.glints.glitter(&battle.glints, layer))
+            .flatten();
+        Ok(Shot::new(scene, self.picture(battle, layer)).with_glitter(glitter))
     }
 
     /// Returns the commands that draw a screen.

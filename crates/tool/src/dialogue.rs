@@ -2,7 +2,7 @@ use std::{error::Error, fs, path::Path, sync::Arc};
 
 use perihelion_game::{Buttons, Choice, Dice, Game, GameData, Input, Pending};
 use perihelion_script::Scene;
-use perihelion_view::GameView;
+use perihelion_view::{GameView, Renderer};
 
 use crate::{
     recording::{compare, pixels, recorded_scenes},
@@ -107,7 +107,7 @@ impl Replay<'_> {
             }
 
             if let Some(directory) = pictures
-                && view.step(data, &game, layer)?
+                && view.step(data, &game, layer, Renderer::Software)?
                 && let Some(frame) = view.frame(layer)
             {
                 fs::write(directory.join(format!("{index:05}.rgb")), pixels(frame))?;

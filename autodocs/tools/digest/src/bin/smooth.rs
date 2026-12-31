@@ -12,7 +12,7 @@ use std::{env, error::Error, fs, path::PathBuf, thread};
 
 use perihelion_game::{Buttons, Choice, Game, GameData, Input, Pending};
 use perihelion_graphics::Frame;
-use perihelion_view::GameView;
+use perihelion_view::{GameView, Renderer};
 
 use starts::{MONEY, PASSES, input, load, starts};
 
@@ -62,7 +62,7 @@ fn play(data: &GameData, mut game: Game, directory: Option<PathBuf>) -> String {
         let layer = (passes + 1) % 2;
         let input = pick_up(&game, passes).unwrap_or_else(|| input(passes));
         game.pass(data, input, layer == 0);
-        if !matches!(view.step(data, &game, layer), Ok(true)) {
+        if !matches!(view.step(data, &game, layer, Renderer::Software), Ok(true)) {
             continue;
         }
 

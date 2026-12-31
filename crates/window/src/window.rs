@@ -20,7 +20,7 @@ use perihelion_game::{Buttons, GameData, Input, TextSpeed, Typed};
 use perihelion_graphics::Share;
 use perihelion_script::Scene;
 use perihelion_sound::Request as SoundRequest;
-use perihelion_view::GameView;
+use perihelion_view::{GameView, Renderer};
 use web_time::Instant;
 
 use crate::{
@@ -390,9 +390,14 @@ impl Window {
         self.input.wheel.rows = 0;
         self.touch_frames = self.touch_frames.saturating_sub(1);
 
+        let renderer = if self.settings.is_sharp {
+            Renderer::Hardware
+        } else {
+            Renderer::Software
+        };
         // The lower screen can have a copy of the upper one.
         for &layer in layers.iter().rev() {
-            match self.view.step(&self.data, session.shown(), layer) {
+            match self.view.step(&self.data, session.shown(), layer, renderer) {
                 Ok(_) => self.problem = None,
                 Err(problem) => self.problem = Some(problem.to_string()),
             }

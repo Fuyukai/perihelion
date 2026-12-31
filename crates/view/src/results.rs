@@ -100,7 +100,8 @@ impl ResultsView {
             picture.plane_palette.load(bank, &backdrop.palette);
         }
 
-        Ok(Shot::new(scene, picture))
+        let glitter = self.glints.glitter(&results.glints, layer);
+        Ok(Shot::new(scene, picture).with_glitter(glitter))
     }
 
     /// Keeps a screen, on which later ones depend.

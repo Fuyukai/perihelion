@@ -1,7 +1,7 @@
 use std::{borrow::Cow, sync::Arc};
 
 use perihelion_game::{Dialogue, Game, GameData, SceneState};
-use perihelion_graphics::{Command, Fade, Frame, Picture, Share, Viewpoint, both};
+use perihelion_graphics::{Command, Fade, Frame, Keepsake, Picture, Share, Viewpoint, both};
 
 use crate::{
     Shot, ViewError,
@@ -36,6 +36,15 @@ use crate::{
 
 const SCENE_PRIORITY: u8 = 3;
 
+/// What draws the pictures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Renderer {
+    /// The processor, as the original draws them.
+    Software,
+    /// The graphics card, which keeps pictures from which later ones are made.
+    Hardware,
+}
+
 /// Draws the scenes.
 #[derive(Debug)]
 pub struct GameView {
@@ -67,6 +76,8 @@ pub struct GameView {
     results: ResultsView,
     /// What each screen showed last.
     reels: [Reel; 2],
+    /// Pictures so far that the graphics card keeps.
+    kept: u32,
 }
 
 impl GameView {
@@ -100,6 +111,7 @@ impl GameView {
             battle: BattleView::new(data)?,
             results: ResultsView::new(data)?,
             reels: Default::default(),
+            kept: 0,
         })
     }
 
@@ -107,8 +119,15 @@ impl GameView {
     /// upper one for layer 1.
     ///
     /// The lower one can have a copy of the upper one, which has to come first then. Returns whether
-    /// there is anything new, which scenes that do not work yet never have.
-    pub fn step(&mut self, data: &GameData, game: &Game, layer: usize) -> Result<bool, ViewError> {
+    /// there is anything new, which scenes that do not work yet never have. Only its renderer can draw
+    /// all of it.
+    pub fn step(
+        &mut self,
+        data: &GameData,
+        game: &Game,
+        layer: usize,
+        renderer: Renderer,
+    ) -> Result<bool, ViewError> {
         let Some(shot) = self.arrange(data, game, layer)? else {
             return Ok(false);
         };
@@ -116,11 +135,18 @@ impl GameView {
         // Only the upper screen fades in when a film starts.
         let is_bare = layer == 0 && game.movie().is_some();
         let whiteness = if is_bare { 0 } else { game.curtain.whiteness() };
-        let shot = Arc::new(shot.with(|picture| Picture {
+        let is_kept = renderer == Renderer::Hardware && has_later_uses(game, layer);
+        self.kept += u32::from(is_kept);
+        let keepsake = is_kept.then_some(Keepsake {
+            layer,
+            number: self.kept,
+        });
+        let shot = shot.with(|picture| Picture {
             whiteness,
             scene_priority: SCENE_PRIORITY,
             ..picture
-        }));
+        });
+        let shot = Arc::new(shot.named(keepsake));
         self.watch(game, &shot, layer);
         self.reels[layer].push(shot);
         Ok(true)
@@ -304,5 +330,14 @@ impl GameView {
         };
 
         Ok(Command::spread(&commands?))
+    }
+}
+
+/// Tells whether later pictures are made from what a screen shows.
+const fn has_later_uses(game: &Game, layer: usize) -> bool {
+    match game.scene_state() {
+        SceneState::Voyage(_) | SceneState::Battle(_) => layer == 1,
+        SceneState::Title(_) | SceneState::Encounter(_) | SceneState::Results(_) => true,
+        _ => false,
     }
 }

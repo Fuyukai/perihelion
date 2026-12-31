@@ -9,7 +9,7 @@ use super::{
     sketch::Sketch,
     viewpoint::view_height,
 };
-use crate::Rows;
+use crate::{Relay, Rows};
 
 /// A picture in three dimensions that can be drawn at any time.
 #[derive(Debug, Clone)]
@@ -24,6 +24,8 @@ pub struct SpaceScene {
     backing: Backing,
     /// Whether its polygons can be flat art, which belongs on whole pixels of the original.
     has_flat_art: bool,
+    /// The texture that shows an earlier picture, if there is one.
+    relay: Option<Relay>,
 }
 
 impl SpaceScene {
@@ -31,6 +33,13 @@ impl SpaceScene {
     #[must_use]
     pub fn without_flat_art(mut self) -> Self {
         self.has_flat_art = false;
+        self
+    }
+
+    /// Shows an earlier picture as a texture, if there is one.
+    #[must_use]
+    pub const fn with_relay(mut self, relay: Option<Relay>) -> Self {
+        self.relay = relay;
         self
     }
 
@@ -87,13 +96,17 @@ impl SpaceScene {
 
         let engine = self.moved(motion, share, viewpoint, engine);
         let sketch = engine.sketch.unwrap_or_default();
-        Mesh::new(
+        let mesh = Mesh::new(
             sketch,
             &engine.shown,
             &self.textures,
             &self.backing,
             self.has_flat_art,
-        )
+        );
+        Mesh {
+            relay: self.relay,
+            ..mesh
+        }
     }
 
     /// Lets an engine draw everything on its way to the next picture.
@@ -149,6 +162,7 @@ impl Geometry {
             textures: Arc::clone(textures),
             backing,
             has_flat_art: true,
+            relay: None,
         }
     }
 }

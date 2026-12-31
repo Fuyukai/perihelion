@@ -14,6 +14,13 @@ struct Settings {
     padding: u32,
     // Colours of the lines around polygons.
     outlines: array<vec4f, 8>,
+    // How bright glitter and what is behind it show.
+    glow: vec2f,
+    // The first row of the original with glitter, and how many rows have it.
+    first_row: i32,
+    rows: i32,
+    // Column of the first spot in each of those.
+    starts: array<vec4i, 5>,
 }
 
 @group(0) @binding(0) var<uniform> settings: Settings;
@@ -21,9 +28,15 @@ struct Settings {
 @group(0) @binding(2) var marks: texture_2d<u32>;
 // The front and the back of each pane, each with its brightness last.
 @group(0) @binding(3) var panes: texture_2d<u32>;
+// The sprites of glitter next to each other.
+@group(0) @binding(4) var looks: texture_2d<u32>;
+// The earlier picture that has glitter on its white spots.
+@group(1) @binding(0) var earlier: texture_2d<f32>;
 
 // Group and depth of what lies behind all polygons.
 const NOTHING = 0x3fffffffu;
+// What is added to the brightness of the front where no glitter shows.
+const BARE = 128.0;
 
 @vertex
 fn cover_screen(@builtin(vertex_index) index: u32) -> @builtin(position) vec4f {
@@ -86,12 +99,60 @@ fn unpack(bytes: u32) -> vec4f {
     return vec4f((vec4u(bytes) >> vec4u(0u, 8u, 16u, 24u)) & vec4u(0xffu));
 }
 
+// Returns the foremost sprite of glitter on a pixel of the original, and whether there is one.
+fn glitter(cell: vec2i) -> vec4f {
+    // Sprites have twice the size of the distance between spots, so four can cover a pixel.
+    for (var near = 0; near < 4; near++) {
+        let row = (cell.y - settings.first_row >> 3u) + (near >> 1u);
+        if row < 0 || row >= settings.rows {
+            continue;
+        }
+
+        let start = settings.starts[row / 4][row % 4];
+        let column = (cell.x - start >> 3u) + (near & 1);
+        let spot = vec2i(start + column * 8, settings.first_row + row * 8);
+        if column < 0 || spot.x >= 256 {
+            continue;
+        }
+
+        let at = cell - spot + 8;
+        let colour = textureLoad(looks, vec2i(spot.x / 4 % 7 * 16 + at.x, at.y), 0);
+        if colour.a == 0u {
+            continue;
+        }
+
+        // White has the highest five bits of each component.
+        let source = textureLoad(earlier, spot, 0).rgb;
+        if all(source > vec3f(61.5 / 63.0)) {
+            return vec4f(vec3f(colour.rgb) / 63.0, 1.0);
+        }
+    }
+    return vec4f(0.0);
+}
+
+// Returns the colour of a pixel of the original in front of what is behind its pane.
+fn finish(cell: vec2i, front: vec4f, behind: vec3f, back_glow: f32) -> vec3f {
+    let is_bare = front.a >= BARE;
+    let front_glow = select(front.a, front.a - BARE, is_bare);
+    let colour = min((front.rgb / 63.0 * front_glow + behind * back_glow) / 16.0, vec3f(1.0));
+    if is_bare || settings.rows == 0 {
+        return colour;
+    }
+
+    let sprite = glitter(cell);
+    if sprite.a == 0.0 {
+        return colour;
+    }
+    // Only two layers show together, so a front that lets the scene through hides it here.
+    let next = select(colour, front.rgb / 63.0, front_glow > 0.0 && back_glow > 0.0);
+    return min((sprite.rgb * settings.glow.x + next * settings.glow.y) / 16.0, vec3f(1.0));
+}
+
 @fragment
 fn compose(@builtin(position) place: vec4f) -> @location(0) vec4f {
     let pixel = vec2i(place.xy);
     let cell = pixel / settings.scale;
     let pane = textureLoad(panes, cell, 0);
-    let front = unpack(pane.r);
     let back = unpack(pane.g);
 
     var behind = back.rgb / 63.0;
@@ -106,6 +167,22 @@ fn compose(@builtin(position) place: vec4f) -> @location(0) vec4f {
         behind = sum / f32(settings.points * settings.points);
     }
 
-    let colour = min((front.rgb / 63.0 * front.a + behind * back.a) / 16.0, vec3f(1.0));
+    let colour = finish(cell, unpack(pane.r), behind, back.a);
     return vec4f(mix(colour, vec3f(1.0), settings.whiteness), 1.0);
+}
+
+// Draws the screen in the size of the original, without its fade to white.
+@fragment
+fn keep(@builtin(position) place: vec4f) -> @location(0) vec4f {
+    let cell = vec2i(place.xy);
+    let pane = textureLoad(panes, cell, 0);
+    let back = unpack(pane.g);
+
+    var behind = back.rgb / 63.0;
+    if settings.has_scene != 0u && back.a > 0.0 {
+        let extent = settings.scale * settings.points;
+        let middle = (cell + vec2i(settings.shift, 0)) * extent + extent / 2;
+        behind = scene_point(middle, back.rgb / 63.0);
+    }
+    return vec4f(finish(cell, unpack(pane.r), behind, back.a), 1.0);
 }

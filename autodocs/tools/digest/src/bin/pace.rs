@@ -20,7 +20,7 @@ use std::{
 use perihelion_debugger::{Request, Session};
 use perihelion_game::{Dice, Game, GameData, Input};
 use perihelion_script::{Phrasing, Scene};
-use perihelion_view::GameView;
+use perihelion_view::{GameView, Renderer};
 
 use battles::{battles, fight};
 use starts::{PASSES, input, load, starts};
@@ -110,7 +110,7 @@ fn play(
         let mut outcome = Ok(false);
         measure(1, &mut || {
             for &layer in layers.iter().rev() {
-                outcome = view.step(data, session.shown(), layer);
+                outcome = view.step(data, session.shown(), layer, Renderer::Hardware);
             }
         });
         outcome?;

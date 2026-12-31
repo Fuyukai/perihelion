@@ -7,7 +7,7 @@ use perihelion_game::{
 use perihelion_graphics::Command;
 use perihelion_savestate::Memory;
 use perihelion_script::Scene;
-use perihelion_view::GameView;
+use perihelion_view::{GameView, Renderer};
 
 use crate::{
     emulated::EmulatedHost,
@@ -154,7 +154,7 @@ impl Replay<'_> {
             }
 
             if let Some(directory) = self.pictures
-                && view.step(data, game, layer)?
+                && view.step(data, game, layer, Renderer::Software)?
                 && let Some(frame) = view.frame(layer)
             {
                 fs::write(directory.join(format!("{index:05}.rgb")), pixels(frame))?;

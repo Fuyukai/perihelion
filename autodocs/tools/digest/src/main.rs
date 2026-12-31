@@ -14,7 +14,7 @@ use std::{
 };
 
 use perihelion_game::{Game, GameData};
-use perihelion_view::GameView;
+use perihelion_view::{GameView, Renderer};
 
 use starts::{PASSES, input, load, starts};
 
@@ -80,7 +80,7 @@ fn play(data: &GameData, mut game: Game) -> String {
         format!("{:?}", game.world.sounds.take()).hash(&mut digest);
 
         let start = Instant::now();
-        let stepped = view.step(data, &game, layer);
+        let stepped = view.step(data, &game, layer, Renderer::Software);
         let screen = view.frame(layer).filter(|_| matches!(stepped, Ok(true)));
         drawing += start.elapsed();
         match stepped {

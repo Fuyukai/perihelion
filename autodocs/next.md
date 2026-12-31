@@ -182,7 +182,7 @@ Asked for by the owner on 2026-12-24. The estimates come from reading the code, 
 
 1. **A page without the program.** Done. See [browser.md](browser.md).
 2. **Sharp pictures on monitors.** The monitor in NAVI and GAME, and the glints, are copies of a screen in the
-   original's size. They could be copied from the sharp picture instead.
+   original's size. The graphics card makes them now, so the monitor could have more pixels than that.
 
 ## Also open
 

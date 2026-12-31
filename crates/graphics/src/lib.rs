@@ -5,6 +5,7 @@ mod bytes;
 mod cutout;
 mod flat;
 mod flow;
+mod keepsake;
 mod model;
 mod pairing;
 mod resource;
@@ -17,6 +18,7 @@ pub use cutout::Cutout;
 pub use flat::{
     Colour, Fade, Frame, HEIGHT, List, Object, Palette, Pane, Picture, Plane, WIDTH, Window,
 };
+pub use keepsake::{Glitter, GlitterLooks, Keepsake, Relay};
 pub use model::{Finish, Model, MotionSet, Pose, Shape, Skin, Texture};
 pub use resource::{Animation, Backdrop, Key, SpriteSheet};
 pub use rig::{Camera, Lens};

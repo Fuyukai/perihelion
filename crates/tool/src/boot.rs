@@ -7,7 +7,7 @@ use std::{
 
 use clap::Args;
 use perihelion_game::{Dice, Game, GameData, Input};
-use perihelion_view::GameView;
+use perihelion_view::{GameView, Renderer};
 
 use crate::{recording::pixels, sound::SoundList};
 
@@ -72,7 +72,7 @@ fn draw(
     pass: usize,
 ) -> Result<(), Box<dyn Error>> {
     for &layer in game.drawn(lower).iter().rev() {
-        view.step(data, game, layer)?;
+        view.step(data, game, layer, Renderer::Software)?;
         if let Some(frame) = view.frame(layer) {
             fs::write(
                 directory.join(format!("{pass:05}-{layer}.rgb")),

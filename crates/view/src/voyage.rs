@@ -4,8 +4,8 @@ use perihelion_film::Film;
 use perihelion_fixed::sine_cosine;
 use perihelion_game::{Area, Face, Game, GameData, Light, Scenery, Unit, Voyage, World};
 use perihelion_graphics::{
-    Backdrop, Backing, Camera, Command, Fade, Geometry, Lens, Object, Picture, Plane, Pose, Skin,
-    SpriteSheet, TextureMemory, Window,
+    Backdrop, Backing, Camera, Command, Fade, Geometry, Lens, Object, Picture, Plane, Pose, Relay,
+    Skin, SpriteSheet, TextureMemory, Window,
 };
 
 use crate::{
@@ -365,9 +365,11 @@ impl VoyageView {
         layer: usize,
     ) -> Result<Shot, ViewError> {
         let commands = self.commands(data, game, voyage, layer)?;
-        if layer != UPPER {
-            self.show_monitor(&game.world, voyage);
-        }
+        let relay = if layer == UPPER {
+            None
+        } else {
+            self.show_monitor(&game.world, voyage)
+        };
         let scene = self.cast.as_mut().map(|cast| {
             let backing = Backing {
                 colour: COLOUR,
@@ -377,7 +379,9 @@ impl VoyageView {
                 fog: None,
             };
             cast.glimmer(&game.world, voyage, layer);
-            cast.engine.record(commands, &cast.memory, backing)
+            cast.engine
+                .record(commands, &cast.memory, backing)
+                .with_relay(relay)
         });
 
         let picture = if layer == UPPER {
@@ -394,23 +398,22 @@ impl VoyageView {
     }
 
     /// Puts a picture on the monitor in the cockpit.
-    fn show_monitor(&mut self, world: &World, voyage: &Voyage) {
+    ///
+    /// Returns how it gets there, if the graphics card has it.
+    fn show_monitor(&mut self, world: &World, voyage: &Voyage) -> Option<Relay> {
         /// How many pictures the monitor is behind.
         const DELAY: usize = 2;
 
-        let Some(cast) = &mut self.cast else {
-            return;
-        };
-        let picture = if world.shows_outside {
-            self.outside.outside(DELAY)
-        } else {
-            let number = voyage.film.saturating_sub(1) as usize;
-            self.film
-                .picture(number % self.film.length())
-                .unwrap_or_default()
-        };
+        let cast = self.cast.as_mut()?;
+        let skin = cast.monitor.skin;
+        if world.shows_outside {
+            return self.outside.show(DELAY, skin, &mut cast.memory);
+        }
 
-        Monitor::show(picture, cast.monitor.skin, Arc::make_mut(&mut cast.memory));
+        let number = voyage.film.saturating_sub(1) as usize;
+        let picture = self.film.picture(number % self.film.length());
+        Monitor::draw(picture.unwrap_or_default(), skin, &mut cast.memory);
+        None
     }
 
     /// Returns the commands that draw a screen.

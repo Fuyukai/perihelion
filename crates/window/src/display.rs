@@ -6,7 +6,7 @@ use eframe::{
     egui_wgpu::RenderState,
     wgpu::FilterMode,
 };
-use perihelion_gpu::{Painter, Screen};
+use perihelion_gpu::{Album, Painter, Part as ScreenPart, Screen};
 use perihelion_graphics::{Frame, HEIGHT, Share, Viewpoint, WIDTH};
 use perihelion_view::GameView;
 use web_time::Instant;
@@ -20,6 +20,8 @@ use crate::{
 pub struct Display {
     render: RenderState,
     painter: Painter,
+    /// Earlier pictures from which later ones are made.
+    album: Album,
     /// Pictures in the size of the original, and what they show.
     plain: [(TextureHandle, Arc<ColorImage>); 2],
     /// Pictures in the size of the window, and their names in it.
@@ -53,6 +55,7 @@ impl Display {
 
         Ok(Self {
             render,
+            album: Album::new(&painter),
             painter,
             plain,
             sharp,
@@ -126,13 +129,19 @@ impl Display {
         times.add(Part::Mesh, start.elapsed());
 
         let start = Instant::now();
-        let screens = self.sharp.iter_mut().zip(&moments);
-        let commands = self
-            .painter
-            .prepare(screens.filter_map(|((screen, _), moment)| {
-                let moment = moment.as_ref()?;
-                Some((screen, moment.mesh.as_ref(), &*moment.picture))
-            }));
+        // The lower screen can have a copy of the upper one.
+        let screens = self.sharp.iter_mut().zip(&moments).rev();
+        let parts = screens.filter_map(|((screen, _), moment)| {
+            let moment = moment.as_ref()?;
+            let part = ScreenPart {
+                mesh: moment.mesh.as_ref(),
+                picture: &moment.picture,
+                glitter: moment.glitter,
+                keepsake: moment.keepsake,
+            };
+            Some((screen, part))
+        });
+        let commands = self.painter.prepare(&mut self.album, parts);
         times.add(Part::Upload, start.elapsed());
 
         let start = Instant::now();

@@ -4,7 +4,8 @@ use perihelion_game::{
     Area, Battle, Battlefield, GameData, HULL_COUNT, Hull, Light, Viewpoint, World,
 };
 use perihelion_graphics::{
-    Backing, Camera, Command, Finish, Geometry, Lens, MotionSet, Pose, SpaceScene, TextureMemory,
+    Backing, Camera, Command, Finish, Geometry, Lens, MotionSet, Pose, Relay, SpaceScene,
+    TextureMemory,
 };
 
 use crate::{
@@ -239,9 +240,11 @@ impl BattleCast {
         self.engine.record(commands, &self.memory, backing)
     }
 
-    /// Puts a picture on the monitor in the cockpit.
-    pub fn show_monitor(&mut self, picture: &[u16]) {
-        Monitor::show(picture, self.monitor.skin, Arc::make_mut(&mut self.memory));
+    /// Shows what was outside some pictures ago on the monitor in the cockpit.
+    ///
+    /// Returns how it gets there, if the graphics card has it.
+    pub fn show_monitor(&mut self, monitor: &Monitor, age: usize) -> Option<Relay> {
+        monitor.show(age, self.monitor.skin, &mut self.memory)
     }
 
     /// Lights what is outside.

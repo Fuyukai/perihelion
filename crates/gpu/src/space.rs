@@ -62,7 +62,7 @@ impl SpacePainter {
         let shader = device.create_shader_module(include_wgsl!("space.wgsl"));
         let recipe = Recipe {
             device,
-            layout: pipeline_layout(device, &layout),
+            layout: pipeline_layout(device, &[&layout]),
             shader,
         };
         let colours = |blend| {

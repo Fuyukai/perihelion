@@ -1,7 +1,9 @@
 use std::{ops::Range, sync::Arc};
 
 use bytemuck::cast_slice;
-use perihelion_graphics::{HEIGHT, Mesh, Picture, TextureMemory, WIDTH};
+use perihelion_graphics::{
+    Glitter, GlitterLooks, HEIGHT, Mesh, Picture, Relay, TextureMemory, WIDTH,
+};
 use wgpu::{
     BindGroup, Buffer, BufferDescriptor, BufferUsages, CommandEncoder, Device, Extent3d, Queue,
     TexelCopyBufferLayout, Texture, TextureDescriptor, TextureDimension, TextureFormat,
@@ -9,7 +11,9 @@ use wgpu::{
 };
 
 use crate::{
-    Painter, compose,
+    Album, Painter, Part,
+    bytes::Bytes,
+    compose,
     space::{self, COLOURS, Canvas, DEPTHS, MARKS},
 };
 
@@ -17,11 +21,16 @@ use crate::{
 pub const MOST_POINTS: u32 = 2;
 
 /// Size of the picture that holds the texels.
-const TEXELS: [u32; 2] = [1024, 512];
+pub(crate) const TEXELS: [u32; 2] = [1024, 512];
 /// Size of the picture that holds the palettes.
 const PALETTES: [u32; 2] = [256, 256];
 /// Size of a screen of the original.
-const ORIGINAL: [u32; 2] = [WIDTH as u32, HEIGHT as u32];
+pub(crate) const ORIGINAL: [u32; 2] = [WIDTH as u32, HEIGHT as u32];
+/// Size of the picture that holds the sprites of glitter.
+const LOOKS: [u32; 2] = [
+    (Glitter::LOOKS * Glitter::SIZE) as u32,
+    Glitter::SIZE as u32,
+];
 
 /// A screen, and everything that is needed to draw it.
 pub struct Screen {
@@ -33,12 +42,20 @@ pub struct Screen {
     canvas: Canvas,
 
     texels: Texture,
+    texels_view: TextureView,
     palettes: Texture,
     /// The textures that are loaded.
     memory: Option<Arc<TextureMemory>>,
+    /// The texture that was copied over them from an earlier picture, if there is one.
+    relay: Option<Relay>,
+    relay_settings: Settings,
+    relay_bindings: BindGroup,
     /// The flat parts that are loaded.
     flat: Option<Picture>,
     panes: Texture,
+    looks: Texture,
+    /// The sprites of glitter that are loaded.
+    glitter: Option<Arc<GlitterLooks>>,
 
     corners: Buffer,
     order: Buffer,
@@ -77,21 +94,32 @@ impl Screen {
         };
 
         let loaded = TextureUsages::COPY_DST | TextureUsages::TEXTURE_BINDING;
-        let texels = texture(device, TEXELS, TextureFormat::R8Uint, loaded);
+        let texels = texture(
+            device,
+            TEXELS,
+            TextureFormat::R8Uint,
+            loaded | TextureUsages::RENDER_ATTACHMENT,
+        );
+        let texels_view = self::view(&texels);
         let palettes = texture(device, PALETTES, TextureFormat::R16Uint, loaded);
         let panes = texture(device, ORIGINAL, TextureFormat::Rg32Uint, loaded);
+        let looks = texture(device, LOOKS, TextureFormat::Rgba8Uint, loaded);
 
         let space_settings = Settings::new(device, 32 * 16 + 32 + 8 * 16);
-        let settings = Settings::new(device, 32 + 8 * 16);
+        let settings = Settings::new(device, compose::SETTINGS);
+        let relay_settings = Settings::new(device, 16);
+        let relay_bindings = painter.relays.bind(device, &relay_settings.buffer);
         let space_bindings = painter.space.bind(
             device,
             &space_settings.buffer,
-            [&self::view(&texels), &self::view(&palettes)],
+            [&texels_view, &self::view(&palettes)],
         );
-        let bindings =
-            painter
-                .composer
-                .bind(device, &settings.buffer, &canvas, &self::view(&panes));
+        let bindings = painter.composer.bind(
+            device,
+            &settings.buffer,
+            &canvas,
+            [&self::view(&panes), &self::view(&looks)],
+        );
 
         Self {
             scale,
@@ -99,10 +127,16 @@ impl Screen {
             view,
             canvas,
             texels,
+            texels_view,
             palettes,
             memory: None,
+            relay: None,
+            relay_settings,
+            relay_bindings,
             flat: None,
             panes,
+            looks,
+            glitter: None,
             corners: buffer(device, 1 << 16, BufferUsages::VERTEX),
             order: buffer(device, 1 << 14, BufferUsages::INDEX),
             space_settings,
@@ -127,19 +161,105 @@ impl Screen {
         &self.view
     }
 
+    /// Draws what comes next, and keeps it in an album if later pictures are made from it.
+    pub(crate) fn draw(
+        &mut self,
+        painter: &Painter,
+        album: &mut Album,
+        encoder: &mut CommandEncoder,
+        part: &Part<'_>,
+    ) {
+        let source = part.glitter.map(|glitter| glitter.source);
+        let earlier = source.and_then(|source| album.find(source));
+        let glitter = part.glitter.filter(|_| earlier.is_some());
+        self.load(painter, part.mesh, part.picture, glitter);
+
+        if let Some(mesh) = part.mesh {
+            self.copy(painter, album, encoder, mesh.relay);
+            painter.space.draw(
+                encoder,
+                &self.canvas,
+                mesh,
+                [&self.corners, &self.order],
+                &self.space_bindings,
+            );
+        }
+        let earlier = earlier.unwrap_or_else(|| album.any());
+        painter
+            .composer
+            .draw(encoder, &self.view, &self.bindings, earlier);
+
+        let prints = part
+            .keepsake
+            .and_then(|keepsake| album.add(keepsake, source));
+        if let Some(prints) = prints {
+            painter.composer.keep(encoder, &self.bindings, prints);
+        }
+    }
+
+    /// Copies an earlier picture into a texture, if there is one that shows it.
+    fn copy(
+        &mut self,
+        painter: &Painter,
+        album: &Album,
+        encoder: &mut CommandEncoder,
+        relay: Option<Relay>,
+    ) {
+        let Some((relay, print)) = relay.and_then(|relay| Some((relay, album.find(relay.source)?)))
+        else {
+            return;
+        };
+
+        let mut start = Bytes::default();
+        start.whole(&[relay.texels as u32, 0, 0, 0]);
+        self.relay_settings.load(&painter.queue, start.0);
+        painter.relays.draw(
+            encoder,
+            &self.texels_view,
+            relay,
+            print,
+            &self.relay_bindings,
+        );
+        self.relay = Some(relay);
+    }
+
     /// Hands everything that is drawn next to the graphics card.
-    pub(crate) fn load(&mut self, painter: &Painter, mesh: Option<&Mesh>, picture: &Picture) {
+    fn load(
+        &mut self,
+        painter: &Painter,
+        mesh: Option<&Mesh>,
+        picture: &Picture,
+        glitter: Option<&Glitter>,
+    ) {
         let queue = &painter.queue;
         if self.flat.as_ref() != Some(picture) {
             self.load_flat(queue, picture);
         }
 
-        let settings = compose::settings_bytes(picture, mesh, [self.scale, self.points]);
+        if let Some(Glitter { looks, .. }) = glitter
+            && !self
+                .glitter
+                .as_ref()
+                .is_some_and(|old| Arc::ptr_eq(old, looks))
+        {
+            fill(queue, &self.looks, looks.as_flattened());
+            self.glitter = Some(Arc::clone(looks));
+        }
+
+        let scale = [self.scale, self.points];
+        let settings = compose::settings_bytes(picture, mesh, glitter, scale);
         self.settings.load(queue, settings);
 
         let Some(mesh) = mesh else {
             return;
         };
+        // What was copied over the texels has to go if it does not come again.
+        let start = |relay: Option<Relay>| relay.map(|relay| relay.texels);
+        if self.relay.is_some() && start(self.relay) != start(mesh.relay) {
+            self.memory = None;
+            self.relay = None;
+        }
+
         let is_loaded = |memory| Arc::ptr_eq(memory, &mesh.textures);
         if !self.memory.as_ref().is_some_and(is_loaded) {
             let old = self.memory.as_deref();
@@ -177,26 +297,6 @@ impl Screen {
     fn load_flat(&mut self, queue: &Queue, picture: &Picture) {
         fill(queue, &self.panes, cast_slice(&picture.panes()));
         self.flat = Some(picture.clone());
-    }
-
-    /// Draws what was loaded.
-    pub(crate) fn draw(
-        &self,
-        painter: &Painter,
-        encoder: &mut CommandEncoder,
-        mesh: Option<&Mesh>,
-    ) {
-        if let Some(mesh) = mesh {
-            let bindings = &self.space_bindings;
-            painter.space.draw(
-                encoder,
-                &self.canvas,
-                mesh,
-                [&self.corners, &self.order],
-                bindings,
-            );
-        }
-        painter.composer.draw(encoder, &self.view, &self.bindings);
     }
 }
 
@@ -244,7 +344,7 @@ pub(crate) fn texture(
     })
 }
 
-fn view(texture: &Texture) -> TextureView {
+pub(crate) fn view(texture: &Texture) -> TextureView {
     texture.create_view(&wgpu::TextureViewDescriptor::default())
 }
 

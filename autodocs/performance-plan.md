@@ -1,6 +1,6 @@
 # Plan: less time for each picture
 
-Agreed on 2026-12-30, after `a31500d`. Steps 1 and 2 are done, and step 3 is next. What was done before is under
+Agreed on 2026-12-30, after `a31500d`. Steps 1 to 3 are done, and step 4 is next. What was done before is under
 "Speed" in `browser.md`.
 
 ## Where it stands
@@ -50,8 +50,20 @@ The phone (Galaxy A54 5G, Firefox) shows 100 to 120 pictures a second in cutscen
    What is left of it: panes 0.3 ms, of which 0.1 is starting threads, and comparing the memory for textures, 0.1.
    `eframe` counts waits in `submit` and `present` as work in "Frame rate", which `strain.rs` relies on. That matters with Mesa's software Vulkan
    (21 ms shown, 3.6 worked), but not with the driver of this card.
-3. Draw the cockpit's monitor and the glints with the graphics card. The software renderer draws them at every step, for
-   roughly 2 ms of a battle's step (`crates/view/src/monitor.rs`).
+3. Done on 2026-12-31. With hardware rendering, the graphics card makes the cockpit's monitor and the glints from pictures it keeps (see
+   "Pictures made from earlier ones" in `sharpness.md`). Mean step before and after, in milliseconds at full clock, with `Session`:
+
+   | Scene | Before | After |
+   |---|---|---|
+   | NAVI | 0.96 | 0.24 |
+   | ENCOUNTER | 0.30 | 0.09 |
+   | GAME | 2.04 | 0.59 |
+   | RESULT | 0.53 | 0.24 |
+   | TITLE | 0.62 | 0.59 |
+
+   In a battle, both had to go to gain this, since they shared the geometry. The rest of TITLE's step is something else, and was not looked at.
+   The owner's second recording was made before this, from a new game to a spaceport. A step took 3.0 to 3.5 ms there in battles and 2.8 on
+   NAVI, so a new one would show the gain at the clock of that PC.
 4. Try to skip whole models that are out of view, before their points are worked out. First measure how many there are.
 
 ## Decided

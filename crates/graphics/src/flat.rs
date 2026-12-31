@@ -373,7 +373,7 @@ pub struct Picture {
 pub struct Pane {
     /// Colour before the scene.
     pub front: Colour,
-    /// How bright the front shows, in sixteenths.
+    /// How bright the front shows, in sixteenths. [`Self::BARE`] is added where no glitter shows.
     pub front_glow: u8,
     /// Colour that shows behind the scene, where that is transparent.
     pub back: Colour,
@@ -382,6 +382,9 @@ pub struct Pane {
 }
 
 impl Pane {
+    /// Marks a pixel that has a sprite, or that sprites do not show on.
+    pub const BARE: u8 = 0x80;
+
     /// Creates a pane that hides the scene.
     fn opaque(front: Colour) -> Self {
         Self {
@@ -393,7 +396,7 @@ impl Pane {
 
     /// Returns the colour that shows with a pixel of the scene, unless that is transparent.
     fn over(self, scene: Option<Colour>) -> Colour {
-        let glow = [self.front_glow, self.back_glow].map(i32::from);
+        let glow = [self.front_glow & !Self::BARE, self.back_glow].map(i32::from);
         mix([self.front, scene.unwrap_or(self.back)], glow)
     }
 }
@@ -415,6 +418,13 @@ enum Finish {
     Opaque,
     /// It shows together with what is behind it, each with its brightness.
     Glow([i32; 2]),
+}
+
+/// What there is to know about a layer to combine its pixels with others.
+#[derive(Debug, Clone, Copy)]
+struct Look {
+    finish: Finish,
+    has_sprites: bool,
 }
 
 /// A pixel of a layer. It is always copied as a whole, which is much faster than part by part.
@@ -521,7 +531,14 @@ impl Picture {
 
     /// Returns what the picture does to each pixel of a scene, row by row.
     pub fn panes(&self) -> Vec<Pane> {
-        self.each_pixel(Rows::ALL, |pane, _, _| pane)
+        let window = self.object_window.as_ref();
+
+        self.each_pixel(Rows::ALL, |mut pane, x, y| {
+            if window.is_some_and(|window| !window.shows(x, y)) {
+                pane.front_glow |= Pane::BARE;
+            }
+            pane
+        })
     }
 
     /// Makes something of each pixel in some rows, row by row.
@@ -530,14 +547,14 @@ impl Picture {
         rows: Rows,
         make: impl Fn(Pane, usize, usize) -> Pixel + Sync,
     ) -> Vec<Pixel> {
-        let (layers, finishes) = self.layers();
+        let (layers, looks) = self.layers();
         let mut pixels = vec![Pixel::default(); WIDTH * rows.count()];
         draw_rows(split(&mut pixels), |part, pixels| {
             let drawn = part.filter(|y| rows.contains(*y));
             for (y, row) in drawn.zip(pixels.as_chunks_mut::<WIDTH>().0) {
                 let covers = self.covers(&layers, y);
                 for x in (0..WIDTH).step_by(rows.columns) {
-                    row[x] = make(self.pane(&finishes, covers[x]), x, y);
+                    row[x] = make(self.pane(&looks, covers[x]), x, y);
                 }
             }
         });
@@ -547,7 +564,7 @@ impl Picture {
 
     /// Returns the planes and the sprites, of which the first cover the others, and how each number of a
     /// layer shows.
-    fn layers(&self) -> (Vec<Content<'_>>, Vec<Finish>) {
+    fn layers(&self) -> (Vec<Content<'_>>, Vec<Look>) {
         let finish = |is_before_scene, glow: Option<_>| match glow {
             _ if !is_before_scene => Finish::Behind,
             Some(glow) => Finish::Glow(glow),
@@ -568,8 +585,15 @@ impl Picture {
         let mut layers: Vec<_> = sprites.chain(planes).collect();
         layers.sort_by_key(|(priority, ..)| *priority);
 
-        let finishes = layers.iter().map(|(.., finish)| *finish);
-        let finishes = iter::once(Finish::Behind).chain(finishes).collect();
+        let rearmost = Look {
+            finish: Finish::Behind,
+            has_sprites: false,
+        };
+        let looks = layers.iter().map(|(_, plane, finish)| Look {
+            finish: *finish,
+            has_sprites: plane.is_none(),
+        });
+        let looks = iter::once(rearmost).chain(looks).collect();
         let contents = layers.iter().zip(1..).map(|((priority, plane, _), layer)| {
             let Some((plane, fade)) = plane else {
                 return Content::Sprites(*priority);
@@ -580,7 +604,7 @@ impl Picture {
             });
             Content::Plane(plane, Box::new(covers))
         });
-        (contents.collect(), finishes)
+        (contents.collect(), looks)
     }
 
     /// Returns the foremost layer of each pixel in a row, and the one right behind it.
@@ -625,8 +649,17 @@ impl Picture {
 
     /// Combines the two foremost layers of a pixel.
     #[inline]
-    fn pane(&self, finishes: &[Finish], [front, next]: [Cover; 2]) -> Pane {
-        let glow = match finishes[usize::from(front.layer)] {
+    fn pane(&self, looks: &[Look], covers: [Cover; 2]) -> Pane {
+        let mut pane = self.combine(looks, covers);
+        if looks[usize::from(covers[0].layer)].has_sprites {
+            pane.front_glow |= Pane::BARE;
+        }
+        pane
+    }
+
+    #[inline]
+    fn combine(&self, looks: &[Look], [front, next]: [Cover; 2]) -> Pane {
+        let glow = match looks[usize::from(front.layer)].finish {
             Finish::Behind => {
                 return Pane {
                     back: front.colour,
@@ -641,7 +674,7 @@ impl Picture {
         if self.glows_alone && next.layer != 0 {
             return Pane::opaque(front.colour);
         }
-        match finishes[usize::from(next.layer)] {
+        match looks[usize::from(next.layer)].finish {
             Finish::Behind => Pane {
                 front: front.colour,
                 front_glow: glow[0] as u8,

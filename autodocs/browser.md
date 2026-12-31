@@ -131,7 +131,8 @@ second, and "mesh" is needed for every picture, so a display with 120 Hz needs i
 | ENCOUNTER | 4.1 | 1.9 | 5.3 | 1.6 |
 | GAME | 6.3 | 3.4 | 5.1 | 1.6 |
 
-Most of what is left of a step on NAVI, ENCOUNTER, and GAME is the software renderer, for the monitor and the glints.
+Most of what was left of a step on NAVI, ENCOUNTER, and GAME was the software renderer, for the monitor and the glints. Since 2026-12-31 the
+graphics card makes them (see `sharpness.md`), which was not measured in a browser.
 
 The page also needs about 2 ms to hand a picture to WebGL. How long the graphics card takes is not known for phones.
 "Frame rate" in the options shows the pictures per second, and how long the processor takes for each. A low rate with
@@ -159,7 +160,7 @@ the size of the screens changes, or the game is started again.
 What keeps the time down:
 
 - A scene only works out its polygons as the original draws them once something needs them, and then keeps them.
-- The cockpit's monitor and the glints only draw the rows that they use (`Rows`). Lines around polygons also need the rows
+- The cockpit's monitor and the glints come from pictures that the graphics card keeps. Without hardware rendering, they only draw the rows that they use (`Rows`). Lines around polygons also need the rows
   next to those, but only their depths and groups.
 - A surface of a model is a single command (`Shell`), which knows its polygons (`Plan`). A picture has a few hundred commands and
   not 18,000, and only works out where the points are, and the light on those that can be seen (`sketch.rs`). Polygons that need more,

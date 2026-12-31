@@ -62,9 +62,30 @@ copy that display capture made, in 256 by 192 pixels. An emulator that draws at 
 keeps the copy at that size, shows a sharp picture and a coarse one in turns. This follows from how the original draws,
 and was not looked at in an emulator. We draw both screens directly and have no such copy.
 
+## Pictures made from earlier ones
+
+The monitor in NAVI and GAME shows an earlier picture of the upper screen, and glints lie on the white spots of an earlier picture of the same
+screen. The software renderer has to draw those pictures once more. With `Renderer::Hardware`, `GameView::step` gives them a name
+instead (`Keepsake`), and the rest happens in `crates/gpu`:
+
+- An `Album` keeps the last four of each screen in 256 by 192 pixels, without the curtain. A picture goes in when it is first drawn. With "Smooth",
+  that can be up to half a step after it. If one was never drawn, the last one before it is taken.
+- A `Relay` says where the monitor's texture is. `relay.wgsl` writes the picture there, into the memory for textures.
+- `Glitter` says where to look for white spots. `compose.wgsl` looks there, and puts the sprites on. `Pane::BARE` marks
+  pixels where other sprites are in front, or where a window hides them.
+- The upper screen has to be drawn before the lower one.
+
+For the first pictures after "Hardware rendering" was switched, both can be missing.
+
+On 2026-12-31, over 400 passes of each of six battles, 91 to 95% of the pixels with glints in the usual pictures had them in sharp ones as well, and there were
+about as many in total. In ENCOUNTER, with few glints, it was a third. A spot has to be exactly white, and the light is not quite the same in both
+renderers, which is probably why.
+
 ## Limits
 
 - Pictures that the original copies from a screen stay in their size: the monitor in NAVI and GAME, and glints.
+- More than 128 glints can show at once. The original stops there, which only matters where a sixth of the screen is white.
+- While the camera is flown, the monitor shows what it sees, and not what the ship's own camera does.
 - Flat art made of polygons moves by whole pixels of the original.
 - Wireframes and polygons that only draw at an equal depth are missing. No scene used them in whole runs.
 - Fog is implemented, but was never seen: only the room of a melee has it, and the comparison does not reach that.
@@ -79,6 +100,7 @@ differ. With a directory, it keeps the pictures:
 cd autodocs/tools/sharp && cargo run --release -- ROM SAVE [DIRECTORY [SCALE]]
 ```
 
+It draws a few passes before each moment as well, because of the monitor and the glints. `WGPU_BACKEND=gl` tries OpenGL.
 It asks for the limits of WebGL2. On 2026-12-25 the scenes differed by 0 to 8.3 of 255 on average, because of finer
 detail. In the window, TITLE, SPACEPORT, MAP3, and NAVI were looked at, with touches, the option on and off, and
 several sizes. The software renderer had not changed (`tools/digest/compare.sh`).
