@@ -4,6 +4,17 @@ Bugs that have to be fixed in the scripts themselves, so that the fix works in t
 emulator or a real DS. Nothing here is done. It waits for the system for patching scripts. See
 [script-source.md](script-source.md) for how scripts are compiled.
 
+## Two hints that should be yellow
+
+[The bug](original-bugs.md#two-hints-are-not-highlighted): the colour is the word `”黄”` instead of a number. In the source of
+the scripts, this is `code "f,00000,2,\x81h\x89\xa9\x81h"`, and has to become `{colour 2}` in the text after it. Both places
+already end with `{colour 0}`.
+
+| Script | Text |
+|---|---|
+| Tavern on Driutesk, `0x237` +15 | "Now remember, these pirates usually show up …" |
+| Tutorial, `0x1f5` | "Now, let's practice using the Forward command …" |
+
 ## Scripts that call each other in circles
 
 [The bug](original-bugs.md#too-many-talks-with-a-bartender-lock-up-the-game): each round leaves entries on the stack of

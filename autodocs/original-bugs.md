@@ -742,6 +742,14 @@ The port adds a page break after the third line.
 required number. The program never advances past it. Later commands on that
 page have no effect.
 
+### Two hints are not highlighted
+
+**Read and recorded.** Dialogue highlights important text with `[\f,00000,2,2]`, where the last number is the
+colour. In two of 1,022 places, it is the word `”黄”` ("yellow") instead: where the bartender on Driutesk says where
+the pirates are (segment 9044), and where the tutorial asks for the Forward command (group `0x1f5`). The game reads
+the word as 0, the normal colour. In a recording of segment 9044, the hint had the same palette as the text around it, while
+a correct one in segment 8310 had another. The port behaves the same.
+
 ### The letter “i” can hide a command
 
 **Interpreter.** Commands start with `[`. The [script engine](script-engine.md)

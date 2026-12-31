@@ -201,7 +201,7 @@ to different places. `HIGHLIGHTING_PLACE` in a page is where it goes.
 | `* text` | An option of the `choose` before it |
 | `{colour 2}`, `{A}` | Codes and values inside of text |
 | `;` | The end of a part that the game loads on its own |
-| `event 7: …`, `code "…"` | Commands without a notation of their own. The scripts have no such event, and four such codes: `c,8` twice, which does nothing, and colour 2 twice, with a stray note of the developers behind it |
+| `event 7: …`, `code "…"` | Commands without a notation of their own. The scripts have no such event, and four such codes: `c,8` twice, which does nothing, and a colour twice, with a [word in place of its number](original-bugs.md#two-hints-are-not-highlighted) |
 | `A = (B + 1) / 5` | Several commands in a row that compute one variable. The variable holds every result on the way, so only one side of an operator can be a computation, and `A` itself can only stand where it is computed first |
 | `A = (B / 10) * 10`, `A = (B - C) + 1` | Every step rounds down, and sums and differences stay between 0 and 32767. Brackets show where that can matter, also where usual rules would not need them |
 | `A = (B) * C` | `A = B` and `A *= C` in the script file. `A = B * C` is one command there, with the same result |
