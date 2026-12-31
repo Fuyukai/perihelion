@@ -39,6 +39,8 @@ pub struct Settings {
     pub has_gap: bool,
     /// How fast text appears.
     pub text_speed: TextSpeed,
+    /// How many times as fast as the original the game runs with turbo.
+    pub turbo_speed: u32,
     /// Whether buttons light up in any case when they are pressed.
     pub lights_buttons: bool,
     /// Whether things can be touched wherever they are seen.
@@ -62,6 +64,7 @@ impl Default for Settings {
             layout: Layout::Stacked,
             has_gap: false,
             text_speed: TextSpeed::Fast,
+            turbo_speed: 4,
             lights_buttons: true,
             widens_touch: true,
             has_more_slots: true,

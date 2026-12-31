@@ -41,8 +41,14 @@ use crate::{
 const FRAME_RATE: f64 = 59.8261;
 /// Frames to catch up on at once. When more are due, the game slows down instead.
 const MOST_FRAMES: usize = 4;
-/// Seconds from one step of a screen to the next, since the two take turns.
-const STEP: f64 = 2.0 / FRAME_RATE;
+/// Screens, which take turns to be drawn.
+const SCREENS: u32 = 2;
+/// The longest that turbo works for one picture before the last steps, which are shown.
+const TURBO_BUDGET: Duration = Duration::from_millis(8);
+/// The speeds of turbo to choose from.
+const TURBO_SPEEDS: [u32; 3] = [2, 4, 8];
+/// The key that makes the game fast while it is held.
+const TURBO_KEY: Key = Key::Space;
 /// The share of a step that is over when the next one begins.
 const WHOLE: Share = 4096;
 
@@ -65,7 +71,7 @@ const KEYS: [(Key, Buttons); 11] = [
 /// With it, a window of the first size has room for all controls in one row.
 const VOLUME_WIDTH: f32 = 50.0;
 /// What the keys do, for the player.
-const KEY_HELP: &str = "Z: A\nB: B\nEnter: Start\nQ: L\nW or X: R\nArrows: Up, Down, Left, Right\nF2: Saves a screenshot\nF4: Saves the quick state\nF9: Loads the quick state\nWheel: scrolls, or moves the view\nA ship's name can be typed";
+const KEY_HELP: &str = "Z: A\nB: B\nEnter: Start\nQ: L\nW or X: R\nArrows: Up, Down, Left, Right\nF2: Saves a screenshot\nF4: Saves the quick state\nF9: Loads the quick state\nSpace: Turbo, while held\nWheel: scrolls, or moves the view\nA ship's name can be typed";
 /// The key that saves a picture of the screens.
 const PHOTO_KEY: Key = Key::F2;
 /// Keys for the quick save state, far enough from each other.
@@ -118,6 +124,11 @@ pub struct Window {
     scene: Scene,
     /// Times at which the last steps of the screens were due.
     stepped: [f64; 2],
+    /// Seconds between the last two steps of a screen that were shown.
+    step: f64,
+    /// Whether the game stays fast, and whether it is only while a key is held.
+    is_turbo: bool,
+    holds_turbo: bool,
     /// Whether the screens already show the end of their last steps.
     is_settled: bool,
     options: Options,
@@ -171,6 +182,7 @@ impl eframe::App for Window {
         let mut has_password = false;
         let (now, is_touching) = context.input(|input| {
             self.input.held = Buttons::default();
+            self.holds_turbo = !is_typing && input.key_down(TURBO_KEY);
             if self.flight.go_on(input, &self.view) {
                 self.is_settled = false;
                 return (input.time, input.pointer.primary_down());
@@ -213,8 +225,12 @@ impl eframe::App for Window {
             if self.touch_frames == 0 && !is_touching {
                 self.input.touch = None;
             }
-            self.go_on();
+            self.advance(start);
             self.due += 1.0 / FRAME_RATE;
+
+            if self.is_fast() && start.elapsed() > TURBO_BUDGET {
+                break;
+            }
         }
         self.times.add(Part::Step, start.elapsed());
 
@@ -255,7 +271,7 @@ impl eframe::App for Window {
 
         // Whatever moves is drawn as often as the display can show it.
         let wait = if moves { 0.0 } else { self.due - now };
-        if self.settings.is_sharp {
+        if self.settings.is_sharp && !self.is_fast() {
             self.strain.expect(now + wait);
         } else {
             self.strain.rest();
@@ -357,6 +373,9 @@ impl Window {
             has_cheats: false,
             scene,
             stepped: [0.0; 2],
+            step: f64::from(SCREENS) / FRAME_RATE,
+            is_turbo: false,
+            holds_turbo: false,
             is_settled: true,
             options,
             revision: None,
@@ -376,8 +395,36 @@ impl Window {
         })
     }
 
-    /// Runs the game for one frame, and takes in what has changed.
-    fn go_on(&mut self) {
+    /// Tells whether the game runs faster than the original.
+    const fn is_fast(&self) -> bool {
+        self.is_turbo || self.holds_turbo
+    }
+
+    /// Runs the game for as long as one frame of the DS takes, which is several frames with turbo.
+    ///
+    /// Work for the same picture began at `start`. If it takes too long, turbo is slower.
+    fn advance(&mut self, start: Instant) {
+        let speed = if self.is_fast() {
+            self.settings.turbo_speed
+        } else {
+            1
+        };
+        let shown = speed.min(SCREENS);
+        self.step = f64::from(SCREENS / shown) / FRAME_RATE;
+
+        for _ in shown..speed {
+            if start.elapsed() > TURBO_BUDGET {
+                break;
+            }
+            self.go_on(false);
+        }
+        for _ in 0..shown {
+            self.go_on(true);
+        }
+    }
+
+    /// Runs the game for one frame, and takes in what has changed if it `is_shown`.
+    fn go_on(&mut self, is_shown: bool) {
         self.input.typed = self.typed.pop_front();
         let mut session = lock(&self.session);
         let layers = session.frame(self.input);
@@ -389,6 +436,11 @@ impl Window {
         self.input.tap = None;
         self.input.wheel.rows = 0;
         self.touch_frames = self.touch_frames.saturating_sub(1);
+
+        // Both screens at once are not drawn again soon, as when the game stops.
+        if !is_shown && layers.len() == 1 {
+            return;
+        }
 
         let renderer = if self.settings.is_sharp {
             Renderer::Hardware
@@ -421,7 +473,7 @@ impl Window {
 
         let is_smooth = self.settings.is_smooth;
         let shares = self.stepped.map(|stepped| {
-            let share = ((now - stepped) / STEP).clamp(0.0, 1.0);
+            let share = ((now - stepped) / self.step).clamp(0.0, 1.0);
             if is_smooth {
                 (share * f64::from(WHOLE)) as Share
             } else {
@@ -472,6 +524,17 @@ impl Window {
             };
             if ui.button(label).clicked() {
                 lock(&self.session).handle(request);
+            }
+
+            let speed = self.settings.turbo_speed;
+            if ui
+                .add(Button::new("Turbo").selected(self.is_fast()))
+                .on_hover_text(format!(
+                    "Runs the game up to {speed} times as fast (hold Space)"
+                ))
+                .clicked()
+            {
+                self.is_turbo = !self.is_turbo;
             }
 
             let config = MenuConfig::new().close_behavior(PopupCloseBehavior::CloseOnClickOutside);
@@ -703,6 +766,14 @@ impl Window {
             ui.selectable_value(speed, TextSpeed::Original, "Original");
             ui.selectable_value(speed, TextSpeed::Fast, "Fast");
             ui.selectable_value(speed, TextSpeed::Instant, "Instant");
+        });
+        ui.horizontal(|ui| {
+            ui.label("Turbo").on_hover_text(
+                "How fast the game runs with turbo, if your device can keep up. Music plays at its usual speed.",
+            );
+            for speed in TURBO_SPEEDS {
+                ui.selectable_value(&mut settings.turbo_speed, speed, format!("{speed}×"));
+            }
         });
     }
 

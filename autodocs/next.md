@@ -1,6 +1,6 @@
 # Where to continue
 
-Last updated 2026-12-30. The script debugger works and has been tried by the
+Last updated 2026-12-31. The script debugger works and has been tried by the
 owner. LOGO, LOGO2, MOVIE, TITLE, TITMENU, TEXT, MAP3, NAVI,
 MAP4, SPACEPORT, SAVE, CONFIG, LIBRARY, ENCOUNTER, GAME, RESULT, SHIPMENU, FORMATION, CHREDIT, SHIPEDIT, WEPEDIT, CVEDIT, STATUS, RANKING, HELPG, and PLAN play in a window, and the page follows them.
 
@@ -9,7 +9,7 @@ MAP4, SPACEPORT, SAVE, CONFIG, LIBRARY, ENCOUNTER, GAME, RESULT, SHIPMENU, FORMA
 A debugger that explains the story: what choices change, and how to get side content. All six steps of
 [story-debugger.md](story-debugger.md) are done. What could come later is listed there.
 
-Now it is speed, and then a turbo mode: [performance-plan.md](performance-plan.md).
+After that came speed, and a turbo mode. Both are done: [performance-plan.md](performance-plan.md).
 
 ## TEXT scene
 

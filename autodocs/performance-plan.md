@@ -1,6 +1,6 @@
 # Plan: less time for each picture
 
-Agreed on 2026-12-30, after `a31500d`. All four steps are done, and turbo is next. What was done before is under
+Agreed on 2026-12-30, after `a31500d`. All four steps and turbo are done. What was done before is under
 "Speed" in `browser.md`.
 
 ## Where it stands
@@ -88,6 +88,9 @@ The phone (Galaxy A54 5G, Firefox) shows 100 to 120 pictures a second in cutscen
    Most of what is out of view in a battle is dust, with a few points each. The meshes of all scenes and battles stayed the same, bit by bit, over up
    to 600 passes. What is left is the work for surfaces in view, about 0.7 ms in a battle.
 
+The owner's fourth recording was made after this. Medians for each picture: GAME 4.3 ms of work (mesh 1.9), RESULT 2.9 (3.8 before),
+SPACEPORT 3.4, MAP3 2.2. A step on NAVI took 1.4 ms, and 0.3 in the third recording. The reason was not looked for.
+
 ## Decided
 
 - The commands of the DS are still replayed on the processor for every picture. Models are not kept on the graphics card: the code
@@ -95,6 +98,20 @@ The phone (Galaxy A54 5G, Firefox) shows 100 to 120 pictures a second in cutscen
 
 ## Afterwards: turbo
 
-Several steps for each picture, without drawing those in between. A step of a battle takes about 3.4 ms in Node.js, so 3 to 4 times the
-speed looks possible on a PC already. Leaving out the monitor in steps that are not shown would help, but some later pictures
-depend on earlier ones (`GameView::watch`), so check that first.
+Done on 2026-12-31. "Turbo" in the bar keeps it on, and Space turns it on while held. The options have 2, 4, and 8 times the speed, and 4 is the
+default. `Window::advance` runs several frames of the game in place of one, and arranges pictures only for the last two, one for each screen. The speed is
+an upper limit: once the work for a picture has taken 8 ms (`TURBO_BUDGET`), only the frames that are shown still run.
+
+- The game runs every frame as always, so scripts, chance, and the time played go on as if the player had waited. Held buttons repeat
+  faster too.
+- Frames are cheap without their pictures. Over 1,200 frames of each scene, natively, one took 0.01 to 0.05 ms on average in battles, and up to 0.75 in others
+  (HELPG). Arranging one picture took 0.05 to 0.56 ms.
+- Most pictures are the same as without skipping. With 4 times the speed and the software renderer, these differed:
+  - The monitor shows a newer picture, and glints are where white spots were a few steps earlier. Neither lasts after turbo.
+  - Shades in the port differ slightly, as the light at the start of a picture depends on the end of the one before.
+  - When a scene ends, a screen can show a slightly older picture for one frame.
+- Music plays at its usual speed. Effects start as the game asks for them, so there are more at once. The sound of a film ends early, along with its pictures.
+- `strain.rs` rests meanwhile, since a busy processor says nothing about the graphics card.
+
+In the window, with Mesa's software Vulkan, a battle ran at 4 times the speed (about 240 frames a second). In Chromium, a voyage reached its port with Space held,
+but the speed there was not measured. How effects sound with turbo has not been heard, as the sandbox has no sound.
