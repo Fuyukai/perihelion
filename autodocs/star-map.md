@@ -37,6 +37,10 @@ of a pass appears two frames after the frame that ends it.
 - Variable 1169 says how the map opens: 0 at a place, 1 underway on the route as it is, 2 the
   same but with only its first two places, 3 between the places in variables 1168 and 1165.
 - Underway, picking the place that was left turns the fleet around.
+- **Different from the original:** if 1169 is 2, variable 1273 forbids Return, and the fleet has not moved since Launch
+  (1166 equals 1187), an event has refused the route. Ours then opens as with 0, at the place the fleet is at, and
+  allows Return. The original keeps the first leg. See
+  [original-bugs.md](original-bugs.md#a-refused-route-stays-on-the-star-map).
 - When a route gets shorter, the original writes the new end over the old one. The entries
   after the end are left over, and are kept because scripts and scenes can read them.
 - Launch runs `0x1a5`, and its route passes through the shared router.

@@ -142,6 +142,12 @@ impl StarMap {
         /// Distance from which the view starts to move to its layer.
         const APPROACH: i32 = 100_000;
 
+        let is_refused = is_refused(script);
+        if is_refused {
+            script.set(HERE, world.route.nodes[0]);
+            script.set(HOW_IT_STARTS, 0);
+        }
+
         let value = |id: usize| i32::from(script.variables[id].value);
         let start = value(HOW_IT_STARTS);
         let old_route = world.route.clone();
@@ -216,7 +222,7 @@ impl StarMap {
             steps: 0,
             sheets: Vec::new(),
             old_route,
-            can_return: script.variables[CANNOT_RETURN].value == 0,
+            can_return: is_refused || script.variables[CANNOT_RETURN].value == 0,
             has_launched: false,
             layers,
             lights: Effects::with_room(EFFECT_LIMIT),
@@ -695,6 +701,18 @@ impl Spot {
             _ => Self::Nothing,
         }
     }
+}
+
+/// Tells whether an event keeps the fleet where it is, right after it was sent off.
+///
+/// The event cuts the route, and does not let the voyage go on.
+fn is_refused(script: &ScriptState) -> bool {
+    const CUT: i16 = 2;
+
+    let value = |id: usize| script.variables[id].value;
+    let is_cut = value(HOW_IT_STARTS) == CUT && value(CANNOT_RETURN) != 0;
+
+    is_cut && value(REMAINING) == value(FIRST_LEG)
 }
 
 /// Returns how clearly something shows, unless it is farther from the focus than it can be.

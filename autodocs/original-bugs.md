@@ -47,6 +47,8 @@ Always:
   prison on Lari go back in the story.
 - [The cockpit display](#a-fifth-ship-switches-off-a-cockpit-display) stays on with five ships.
 - [Taps in dialogue](#dialogue-clicks-when-there-is-nothing-to-continue) are silent when there is nothing to continue.
+- [The ship on the title screen](#the-title-ship-only-shines-after-a-trip-to-the-menu) always shines.
+- [A route that an event refuses](#a-refused-route-stays-on-the-star-map) disappears from the star map.
 - In the weapon and fighter editors, the old model no longer
   [wears the texture of the next one](#parts-of-the-picture-arrive-late).
 
@@ -516,6 +518,8 @@ With “Sharp” on, the port fades highlights in instead. See
 screen never sets them, so the ship looks matte. Return from the title menu
 and the ship shines in the colours of whichever region the menu last showed.
 
+In the port, it always shines in the colours of the region that the title screen shows.
+
 ### A fifth ship switches off a cockpit display
 
 **Recorded.** During a voyage, the fifth ship’s fighter count takes animation
@@ -562,6 +566,16 @@ display on different passes, sometimes leaving two states visible together.
 | Battle results | The list, its buttons and the panels above it trail by one pass. |
 | Module editor | The module name follows the rest of its description one pass later. |
 | Weapon and fighter editors | The old model briefly wears the next model’s texture. The port avoids this texture mix-up. |
+
+### A refused route stays on the star map
+
+**Read.** Set off for Ropesk early in the story, and an event turns you back. It tells the star map
+to cut the route (`PS_MOVE_INTERRU` is 2), which keeps its first leg. So the way to Ropesk is still selected, although
+the fleet has not moved. The only way out is to turn around on the spot. The leg stays lit even then,
+as the way that the fleet came.
+
+In the port, the map opens as it was before the choice, with the fleet at its place and nothing selected. Return
+leads back to that place, too. This also takes away a stop before the refused place.
 
 ### Shortening a route leaves the old destinations in memory
 
