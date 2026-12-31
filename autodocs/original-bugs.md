@@ -59,7 +59,7 @@ With an option, on by default:
   [the choices in dialogue](#dialogue-choices-have-a-flash-that-never-plays).
 - **Larger touch areas:** the whole row of [a post in Edit Crew](#aim-low-when-assigning-crew) responds.
 - **Fix script bugs:** [two hints](#two-hints-are-not-highlighted) are highlighted, and
-  [three sets of scripts](#too-many-talks-with-a-bartender-lock-up-the-game) no longer fill the stack of callers. Twelve more
+  [three sets of scripts](#too-many-talks-with-a-bartender-lock-up-the-game) no longer fill the stack of callers. Thirteen more
   bugs in rewards, payments, and lessons are fixed: [the list](script-fixes.md).
 - **Hardware rendering:** [patches of a planet](#patches-of-a-planet-flicker) fade in instead of flickering.
 
@@ -242,6 +242,8 @@ lesson takes you straight back to squad selection, bypassing the check. We tried
 both entrances (738 and 13098) with Phyllis absent. At seven she joined. At eight
 we went straight to training. Neither counter has a scripted reset. Whether the
 window was meant to be this narrow is unclear.
+
+The port [fixes the script](script-fixes.md): seven or more lessons will do.
 
 ### The Acerenza guild can change Franny Porolo’s crew status
 

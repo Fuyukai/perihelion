@@ -28,6 +28,7 @@ const FIXES: &[(&str, &str)] = &[
         "medic-donation",
         include_str!("../fixes/medic-donation.txt"),
     ),
+    ("phyllis", include_str!("../fixes/phyllis.txt")),
     ("relief-fund", include_str!("../fixes/relief-fund.txt")),
     ("sparring", include_str!("../fixes/sparring.txt")),
     ("taverns", include_str!("../fixes/taverns.txt")),

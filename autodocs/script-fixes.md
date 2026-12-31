@@ -19,6 +19,7 @@ emulator or a real DS.
 | [Fame as the text says](original-bugs.md#three-conversations-misreport-fame) | Done, `fame.txt` |
 | [Semias's lesson](original-bugs.md#sparring-with-semias-teaches-you-nothing) | Done, `sparring.txt` |
 | [Franny and the Acerenza guild](original-bugs.md#the-acerenza-guild-can-change-franny-porolos-crew-status) | Done, `guild-franny.txt` |
+| [Phyllis French after more than seven lessons](original-bugs.md#one-extra-lesson-can-cost-you-phyllis-french) | Done, `phyllis.txt` |
 
 Where the text and the effect differ, the text counts. The owner decided this on 2026-12-31.
 
@@ -122,7 +123,6 @@ end of the talk with them: its stack leads back to `0x2f7`, which no longer has 
 
 These bugs of the scripts in [original-bugs.md](original-bugs.md) have no fix, since it is unclear what was meant, or they do no harm:
 
-- [Phyllis French](original-bugs.md#one-extra-lesson-can-cost-you-phyllis-french) only joins after exactly seven lessons.
 - [Soneto's spare parts](original-bugs.md#sonetos-spare-parts-are-free-when-youre-broke), and two other payments, do not check the money. A refusal would need new dialogue.
 - [Two fleets](original-bugs.md#two-fleets-have-a-retreat-scene-that-cannot-work) have a scene for a retreat that is forbidden. The owner sees it as cut content.
 - [A missing number](original-bugs.md#a-missing-number-blocks-the-rest-of-a-pages-commands) in segments 53 and 54 has no effect that a player could notice.

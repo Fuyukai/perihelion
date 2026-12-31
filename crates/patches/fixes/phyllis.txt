@@ -1,0 +1,13 @@
+Let Phyllis join after more than seven lessons
+
+Phyllis appears at Kallas & Company after exactly seven lessons at one office, but only on the way in from the
+menu of the office. After a lesson, the training goes on without that way, so an eighth one loses her there.
+She always joins, and never twice, so seven or more is safe. The reward on Hydrus asks for that, too.
+
+0x026 +19 is ef971dea
+- if 1957 == -8 && 1918 != -2
++ if 1957 >= -8 && 1918 != -2
+
+0x33a +17 is 2fe4b3cf
+- if 1954 == -8 && 1918 != -2
++ if 1954 >= -8 && 1918 != -2
