@@ -441,6 +441,12 @@ The port’s **Lit buttons** option makes the menu respond every time too.
 The [dialogue](dialogue.md) scene never plays it. **Lit buttons** enables it
 in the port.
 
+### Dialogue clicks when there is nothing to continue
+
+**Recorded.** A tap or A counts whenever the text on a page is complete, even if the page turns by itself or shows nothing, as at the
+start of many cutscenes. The next page then starts with the sound of a pressed button. In segment 1254, 59 of 60 taps
+made that sound. While text appears or a cutscene holds it up, taps are silent. The port does the same.
+
 ### Aim low when assigning crew
 
 **Recorded.** In Edit Crew, tap from the middle of a post’s name to just below
