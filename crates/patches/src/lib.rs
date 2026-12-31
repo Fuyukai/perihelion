@@ -18,6 +18,7 @@ const FIXES: &[(&str, &str)] = &[
     ("fame", include_str!("../fixes/fame.txt")),
     ("first-place", include_str!("../fixes/first-place.txt")),
     ("fourth-pilot", include_str!("../fixes/fourth-pilot.txt")),
+    ("guild-franny", include_str!("../fixes/guild-franny.txt")),
     ("lari-prison", include_str!("../fixes/lari-prison.txt")),
     (
         "linus-homecoming",

@@ -59,7 +59,7 @@ With an option, on by default:
   [the choices in dialogue](#dialogue-choices-have-a-flash-that-never-plays).
 - **Larger touch areas:** the whole row of [a post in Edit Crew](#aim-low-when-assigning-crew) responds.
 - **Fix script bugs:** [two hints](#two-hints-are-not-highlighted) are highlighted, and
-  [three sets of scripts](#too-many-talks-with-a-bartender-lock-up-the-game) no longer fill the stack of callers. Eleven more
+  [three sets of scripts](#too-many-talks-with-a-bartender-lock-up-the-game) no longer fill the stack of callers. Twelve more
   bugs in rewards, payments, and lessons are fixed: [the list](script-fixes.md).
 - **Hardware rendering:** [patches of a planet](#patches-of-a-planet-flicker) fade in instead of flickering.
 
@@ -258,6 +258,8 @@ her alone.
 
 The open question is which values normal play leaves in that temporary before
 the visit. We have yet to establish a reliable way to lose or regain Franny here.
+
+The port [fixes the script](script-fixes.md): it reads the field, as the branches after it expect.
 
 ### Sparring with Semias teaches you nothing
 
@@ -767,6 +769,9 @@ The port adds a page break after the third line.
 **Read and recorded.** In segments 53 and 54, the command `\c,8` lacks a
 required number. The program never advances past it. Later commands on that
 page have no effect.
+
+Both are in the meeting before the end of Adult Chapter 9 (group `0x003`), so every player passes them. In both, the command is the
+last one of its page, so nothing is lost, and the original goes on: we played them in melonDS on 2026-12-31.
 
 ### Two hints are not highlighted
 

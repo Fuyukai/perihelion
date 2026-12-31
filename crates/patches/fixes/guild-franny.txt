@@ -1,0 +1,8 @@
+Ask whether Franny is aboard in the Acerenza guild
+
+From Adult Chapter 4, the first visit has a comment by Franny if she is aboard, and otherwise one by Thomas. The
+script writes a leftover value into her record where it should read it, so she could leave or join by accident.
+
+0x032 +8 is c53b3266
+- code "e,20,713,-85,307"
++ code "e,19,713,-85,307"

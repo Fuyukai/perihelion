@@ -46,6 +46,8 @@ CASES = [
     ("Soneto, fact of life", 10605, {823: 500, 1772: 500}),
     ("Delis", 4508, {823: 500, 1772: 500}),
     ("Bartender on Arenberg", 11597, {823: 500, 1772: 500}),
+    ("Guild, Franny aboard", 989, {713: 0}, {(84, ABOARD): 1}),
+    ("Guild, Franny not aboard", 989, {713: 6}, {(84, ABOARD): 0}),
     ("Sparring", 4738, {}),
     ("Sparring at the limit", 4738, {}, {(1, COMBAT): 99}),
 ]

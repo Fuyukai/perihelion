@@ -18,6 +18,7 @@ emulator or a real DS.
 | [Pirates that count as transports](original-bugs.md#chapter-2-pirates-can-count-as-chapter-7-transports) | Done, `transport-mission.txt` |
 | [Fame as the text says](original-bugs.md#three-conversations-misreport-fame) | Done, `fame.txt` |
 | [Semias's lesson](original-bugs.md#sparring-with-semias-teaches-you-nothing) | Done, `sparring.txt` |
+| [Franny and the Acerenza guild](original-bugs.md#the-acerenza-guild-can-change-franny-porolos-crew-status) | Done, `guild-franny.txt` |
 
 Where the text and the effect differ, the text counts. The owner decided this on 2026-12-31.
 
@@ -84,7 +85,7 @@ On 2026-12-31, for the circles, with [tools/circles.py](tools/circles.py), which
 - A recording of ten trips between the floors, with the patched ROM and from segment 799, matches the port on all 5,634 passes.
 - Not tried: the way through the story to these places. The tool sets the chapter, the place, and the progress in memory.
 
-On 2026-12-31, for the other eleven, with [tools/fix_check.py](tools/fix_check.py), which runs single segments in the original interpreter:
+On 2026-12-31, for the others, with [tools/fix_check.py](tools/fix_check.py), which runs single segments in the original interpreter:
 
 - Each changed segment does what the fix says, from values on both sides of the limit where there is one. Nothing else in the variables and
   tables differs from the original ROM. The unchanged ROM shows each bug.
@@ -122,8 +123,7 @@ end of the talk with them: its stack leads back to `0x2f7`, which no longer has 
 These bugs of the scripts in [original-bugs.md](original-bugs.md) have no fix, since it is unclear what was meant, or they do no harm:
 
 - [Phyllis French](original-bugs.md#one-extra-lesson-can-cost-you-phyllis-french) only joins after exactly seven lessons.
-- [The Acerenza guild](original-bugs.md#the-acerenza-guild-can-change-franny-porolos-crew-status) writes a temporary value into Franny's record.
-- [Soneto's spare parts](original-bugs.md#sonetos-spare-parts-are-free-when-youre-broke), and two other payments, do not check the money.
-- [Two fleets](original-bugs.md#two-fleets-have-a-retreat-scene-that-cannot-work) have a scene for a retreat that is forbidden.
-- [A missing number](original-bugs.md#a-missing-number-blocks-the-rest-of-a-pages-commands) in segments 53 and 54.
+- [Soneto's spare parts](original-bugs.md#sonetos-spare-parts-are-free-when-youre-broke), and two other payments, do not check the money. A refusal would need new dialogue.
+- [Two fleets](original-bugs.md#two-fleets-have-a-retreat-scene-that-cannot-work) have a scene for a retreat that is forbidden. The owner sees it as cut content.
+- [A missing number](original-bugs.md#a-missing-number-blocks-the-rest-of-a-pages-commands) in segments 53 and 54 has no effect that a player could notice.
 - The harmless circles above.
