@@ -7,6 +7,7 @@ license.workspace = true
 
 [dependencies]
 perihelion-fixed.workspace = true
+bytemuck.workspace = true
 
 [lints]
 workspace = true

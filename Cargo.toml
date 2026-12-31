@@ -23,6 +23,7 @@ perihelion-script = { path = "crates/script" }
 perihelion-view = { path = "crates/view" }
 perihelion-window = { path = "crates/window" }
 base64 = "0.22"
+bytemuck = { version = "1", features = ["derive"] }
 cpal = "0.18"
 clap = { version = "4", features = ["derive", "env"] }
 eframe = { version = "0.38", default-features = false, features = ["wayland", "wgpu_no_default_features", "x11"] }

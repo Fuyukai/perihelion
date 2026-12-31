@@ -30,7 +30,7 @@ def main():
         if page.locator("#player").count():
             page.click("#cover button:not([hidden])")
             page.wait_for_timeout(3000)
-            page.locator("canvas").evaluate("canvas => canvas.blur()")
+            page.locator("#player canvas").evaluate("canvas => canvas.blur()")
 
         for key in keys:
             page.keyboard.press(key)

@@ -1,5 +1,6 @@
 use std::{ops::Range, sync::Arc};
 
+use bytemuck::cast_slice;
 use perihelion_graphics::{HEIGHT, Mesh, Picture, TextureMemory, WIDTH};
 use wgpu::{
     BindGroup, Buffer, BufferDescriptor, BufferUsages, CommandEncoder, Device, Extent3d, Queue,
@@ -8,9 +9,7 @@ use wgpu::{
 };
 
 use crate::{
-    Painter,
-    bytes::pixel,
-    compose,
+    Painter, compose,
     space::{self, COLOURS, Canvas, DEPTHS, MARKS},
 };
 
@@ -39,8 +38,7 @@ pub struct Screen {
     memory: Option<Arc<TextureMemory>>,
     /// The flat parts that are loaded.
     flat: Option<Picture>,
-    fronts: Texture,
-    backs: Texture,
+    panes: Texture,
 
     corners: Buffer,
     order: Buffer,
@@ -81,8 +79,7 @@ impl Screen {
         let loaded = TextureUsages::COPY_DST | TextureUsages::TEXTURE_BINDING;
         let texels = texture(device, TEXELS, TextureFormat::R8Uint, loaded);
         let palettes = texture(device, PALETTES, TextureFormat::R16Uint, loaded);
-        let [fronts, backs] =
-            [(); 2].map(|()| texture(device, ORIGINAL, TextureFormat::Rgba8Uint, loaded));
+        let panes = texture(device, ORIGINAL, TextureFormat::Rg32Uint, loaded);
 
         let space_settings = Settings::new(device, 32 * 16 + 32 + 8 * 16);
         let settings = Settings::new(device, 32 + 8 * 16);
@@ -91,12 +88,10 @@ impl Screen {
             &space_settings.buffer,
             [&self::view(&texels), &self::view(&palettes)],
         );
-        let bindings = painter.composer.bind(
-            device,
-            &settings.buffer,
-            &canvas,
-            [&self::view(&fronts), &self::view(&backs)],
-        );
+        let bindings =
+            painter
+                .composer
+                .bind(device, &settings.buffer, &canvas, &self::view(&panes));
 
         Self {
             scale,
@@ -107,8 +102,7 @@ impl Screen {
             palettes,
             memory: None,
             flat: None,
-            fronts,
-            backs,
+            panes,
             corners: buffer(device, 1 << 16, BufferUsages::VERTEX),
             order: buffer(device, 1 << 14, BufferUsages::INDEX),
             space_settings,
@@ -157,36 +151,31 @@ impl Screen {
             self.memory = Some(Arc::clone(&mesh.textures));
         }
 
-        for (buffer, usage, bytes) in [
+        let parts: [(_, _, &[u8]); 2] = [
             (
                 &mut self.corners,
                 BufferUsages::VERTEX,
-                space::corner_bytes(mesh),
+                cast_slice(&mesh.corners),
             ),
             (
                 &mut self.order,
                 BufferUsages::INDEX,
-                space::order_bytes(mesh),
+                cast_slice(&mesh.order),
             ),
-        ] {
+        ];
+        for (buffer, usage, bytes) in parts {
             let size = bytes.len() as u64;
             if size > buffer.size() {
                 *buffer = self::buffer(&painter.device, size.next_power_of_two(), usage);
             }
-            queue.write_buffer(buffer, 0, &bytes);
+            queue.write_buffer(buffer, 0, bytes);
         }
         let settings = space::settings_bytes(&mesh.backing);
         self.space_settings.load(queue, settings);
     }
 
     fn load_flat(&mut self, queue: &Queue, picture: &Picture) {
-        let panes = picture.panes();
-        let fronts = panes.iter().map(|pane| pixel(pane.front, pane.glow[0]));
-        let backs = panes.iter().map(|pane| pixel(pane.back, pane.glow[1]));
-        let [fronts, backs]: [Vec<_>; 2] = [fronts.collect(), backs.collect()];
-
-        fill(queue, &self.fronts, fronts.as_flattened());
-        fill(queue, &self.backs, backs.as_flattened());
+        fill(queue, &self.panes, cast_slice(&picture.panes()));
         self.flat = Some(picture.clone());
     }
 

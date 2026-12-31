@@ -1,5 +1,3 @@
-use perihelion_graphics::Colour;
-
 /// Values as shaders read them.
 #[derive(Debug, Default)]
 pub struct Bytes(pub Vec<u8>);
@@ -25,9 +23,4 @@ impl Bytes {
         });
         self.floats(&[red, green, blue, last]);
     }
-}
-
-/// Packs a colour and a fourth number into the four bytes of a pixel.
-pub fn pixel([red, green, blue]: Colour, last: i32) -> [u8; 4] {
-    [red, green, blue, last as u8]
 }

@@ -1,5 +1,7 @@
 use std::{ops::Range, sync::Arc};
 
+use bytemuck::{Pod, Zeroable};
+
 use super::geometry::{Attributes, Polygon, Vertex, Viewport, has_varied_alpha, is_translucent};
 use super::sketch::{Form, Sketch};
 use super::surface::{GRID, triangles};
@@ -7,7 +9,10 @@ use super::{Backing, TextureMemory};
 use crate::flat::{HEIGHT, WIDTH};
 
 /// A corner of triangles, together with the look of all of each.
-#[derive(Debug, Clone, Copy, PartialEq)]
+///
+/// Shaders read it as it is in memory.
+#[derive(Debug, Clone, Copy, PartialEq, Pod, Zeroable)]
+#[repr(C)]
 pub struct Corner {
     /// Position in the visible space of the whole screen, with the distance from the viewer last.
     pub place: [f32; 4],

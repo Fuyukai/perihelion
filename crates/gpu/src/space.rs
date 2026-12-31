@@ -1,4 +1,4 @@
-use perihelion_graphics::{Backing, Fog, Mesh};
+use perihelion_graphics::{Backing, Corner, Fog, Mesh};
 use wgpu::{
     BindGroup, BindGroupDescriptor, BindGroupLayout, BindGroupLayoutDescriptor, BlendComponent,
     BlendState, Color, ColorTargetState, ColorWrites, CommandEncoder, CompareFunction,
@@ -23,7 +23,7 @@ pub const DEPTHS: TextureFormat = TextureFormat::Depth24PlusStencil8;
 const NOTHING: u32 = 0x3fff_ffff;
 
 /// Size of a corner in a buffer.
-const CORNER_SIZE: u64 = 48;
+const CORNER_SIZE: u64 = size_of::<Corner>() as u64;
 const CORNER: [VertexAttribute; 4] =
     vertex_attr_array![0 => Float32x4, 1 => Float32x3, 2 => Float32x2, 3 => Uint32x3];
 
@@ -278,33 +278,6 @@ impl Recipe<'_> {
                 cache: None,
             })
     }
-}
-
-/// Returns the corners of a mesh as the shaders read them.
-pub fn corner_bytes(mesh: &Mesh) -> Vec<u8> {
-    let mut bytes = Vec::with_capacity(mesh.corners.len() * CORNER_SIZE as usize);
-    for corner in &mesh.corners {
-        let [x, y, z, w] = corner.place.map(f32::to_bits);
-        let [red, green, blue] = corner.shade.map(f32::to_bits);
-        let [across, down] = corner.texture.map(f32::to_bits);
-        let look = [corner.attributes, corner.picture, corner.palette];
-        let words = [
-            x, y, z, w, red, green, blue, across, down, look[0], look[1], look[2],
-        ];
-        bytes.extend_from_slice(words.map(u32::to_le_bytes).as_flattened());
-    }
-
-    bytes
-}
-
-/// Returns the order of the corners of a mesh as the graphics card reads it.
-pub fn order_bytes(mesh: &Mesh) -> Vec<u8> {
-    let mut bytes = Vec::with_capacity(mesh.order.len() * size_of::<u32>());
-    for number in &mesh.order {
-        bytes.extend_from_slice(&number.to_le_bytes());
-    }
-
-    bytes
 }
 
 /// Returns the settings of a scene as the shaders read them.

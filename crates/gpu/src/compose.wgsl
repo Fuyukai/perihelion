@@ -19,8 +19,8 @@ struct Settings {
 @group(0) @binding(0) var<uniform> settings: Settings;
 @group(0) @binding(1) var scene: texture_2d<f32>;
 @group(0) @binding(2) var marks: texture_2d<u32>;
-@group(0) @binding(3) var fronts: texture_2d<u32>;
-@group(0) @binding(4) var backs: texture_2d<u32>;
+// The front and the back of each pane, each with its brightness last.
+@group(0) @binding(3) var panes: texture_2d<u32>;
 
 // Group and depth of what lies behind all polygons.
 const NOTHING = 0x3fffffffu;
@@ -81,12 +81,18 @@ fn scene_point(at: vec2i, back: vec3f) -> vec3f {
     return colour.rgb + back * (1.0 - colour.a);
 }
 
+// Splits four numbers that were packed as bytes.
+fn unpack(bytes: u32) -> vec4f {
+    return vec4f((vec4u(bytes) >> vec4u(0u, 8u, 16u, 24u)) & vec4u(0xffu));
+}
+
 @fragment
 fn compose(@builtin(position) place: vec4f) -> @location(0) vec4f {
     let pixel = vec2i(place.xy);
     let cell = pixel / settings.scale;
-    let front = vec4f(textureLoad(fronts, cell, 0));
-    let back = vec4f(textureLoad(backs, cell, 0));
+    let pane = textureLoad(panes, cell, 0);
+    let front = unpack(pane.r);
+    let back = unpack(pane.g);
 
     var behind = back.rgb / 63.0;
     if settings.has_scene != 0u && back.a > 0.0 {

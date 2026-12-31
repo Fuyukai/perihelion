@@ -1,6 +1,6 @@
 # Plan: less time for each picture
 
-Agreed on 2026-12-30, after `a31500d`. Step 1 waits for a recording from the owner's PC, with `--times`. What was done before is under
+Agreed on 2026-12-30, after `a31500d`. Steps 1 and 2 are done, and step 3 is next. What was done before is under
 "Speed" in `browser.md`.
 
 ## Where it stands
@@ -32,14 +32,24 @@ The phone (Galaxy A54 5G, Firefox) shows 100 to 120 pictures a second in cutscen
 
 ## Steps, in this order
 
-1. Profile the desktop build on the owner's PC, with its real driver. Split the time into the step, the mesh, uploads and
-   submission, and egui. The sandbox has no real graphics card, so the owner has to record it:
-   `cargo run --release -- --times target/times.csv`, for about 20 seconds each in SPACEPORT, NAVI, and a battle. It writes a line for every half
-   second (`crates/window/src/times.rs`). Where "running" is well below "work", the thread waited for something, probably the driver.
-2. Fix what explains the gap between the two columns. The processor clocks down because it is mostly idle, which
-   explains a good part of it (see above). Uploads, the driver, and egui are not measured yet.
-   `eframe` only leaves out the wait for the next picture of the window from the time that "Frame rate" shows, and not waits in `submit` or
-   `present`. With Mesa's software Vulkan that showed 21 ms where the processor ran for 3.6. `strain.rs` relies on the same number.
+1. Done on 2026-12-31: the owner recorded the desktop build with `cargo run --release -- --times target/times.csv`
+   (`crates/window/src/times.rs`), with the GTX 1050 Ti at 60 Hz. Medians in milliseconds for each picture, before step 2:
+
+   | Scene | Work | Step | Mesh | Upload | Submit | Controls and rest |
+   |---|---|---|---|---|---|---|
+   | SPACEPORT | 4.5 | 0.2 | 2.2 | 1.0 | 0.1 | 0.4 |
+   | NAVI | 7.3 | 1.7 | 2.3 | 2.6 | 0.1 | 0.5 |
+   | GAME | 6.3 | 2.9 | 2.0 | 0.7 | 0.1 | 0.4 |
+
+   So neither the driver nor egui explains the gap, and the thread hardly waits. It is the clock of the processor, which goes down when it is mostly
+   idle, and our own work in `Screen::load`. A battle's first ten seconds or so take longer, up to 14 ms with fewer than 60 pictures a second, since
+   the step then takes 4 to 7 ms.
+2. Done on 2026-12-31 for uploads. Flat layers change in 95% of the pictures on NAVI. `Picture::panes` paints rows from back to front, and takes
+   half the time. Panes, corners, and their order go to the graphics card as they are in memory. At full clock, an upload went from 1.4 to 0.7 ms on
+   NAVI, and from 0.8 to 0.45 in a battle. A new recording on the owner's PC would show what that is there.
+   What is left of it: panes 0.3 ms, of which 0.1 is starting threads, and comparing the memory for textures, 0.1.
+   `eframe` counts waits in `submit` and `present` as work in "Frame rate", which `strain.rs` relies on. That matters with Mesa's software Vulkan
+   (21 ms shown, 3.6 worked), but not with the driver of this card.
 3. Draw the cockpit's monitor and the glints with the graphics card. The software renderer draws them at every step, for
    roughly 2 ms of a battle's step (`crates/view/src/monitor.rs`).
 4. Try to skip whole models that are out of view, before their points are worked out. First measure how many there are.

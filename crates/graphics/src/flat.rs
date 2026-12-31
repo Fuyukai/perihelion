@@ -1,4 +1,6 @@
-use std::{ops::Range, sync::Arc};
+use std::{collections::BTreeSet, iter, ops::Range, sync::Arc};
+
+use bytemuck::{Pod, Zeroable};
 
 use crate::{
     SpaceFrame,
@@ -364,14 +366,19 @@ pub struct Picture {
 }
 
 /// What planes and sprites do to a pixel of the scene in three dimensions.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+///
+/// Shaders read it as it is in memory.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Pod, Zeroable)]
+#[repr(C)]
 pub struct Pane {
     /// Colour before the scene.
     pub front: Colour,
+    /// How bright the front shows, in sixteenths.
+    pub front_glow: u8,
     /// Colour that shows behind the scene, where that is transparent.
     pub back: Colour,
-    /// How bright the front shows, and how bright what is behind it, in sixteenths.
-    pub glow: [i32; 2],
+    /// How bright the scene and what is behind it show, in sixteenths.
+    pub back_glow: u8,
 }
 
 impl Pane {
@@ -379,41 +386,44 @@ impl Pane {
     fn opaque(front: Colour) -> Self {
         Self {
             front,
-            glow: [16, 0],
+            front_glow: 16,
             ..Self::default()
         }
     }
 
     /// Returns the colour that shows with a pixel of the scene, unless that is transparent.
     fn over(self, scene: Option<Colour>) -> Colour {
-        mix([self.front, scene.unwrap_or(self.back)], self.glow)
+        let glow = [self.front_glow, self.back_glow].map(i32::from);
+        mix([self.front, scene.unwrap_or(self.back)], glow)
     }
 }
 
-/// A plane with the colours in which it shows.
-struct Layer<'picture> {
-    number: usize,
-    plane: &'picture Plane,
-    colours: [Colour; 256],
+/// What a layer shows.
+enum Content<'picture> {
+    /// A plane, with its colours as pixels.
+    Plane(&'picture Plane, Box<[Cover; 256]>),
+    /// The sprites with a priority.
+    Sprites(u8),
 }
 
-/// A row of a plane, as numbers of colours.
-type LayerRow = [u8; WIDTH];
-
-/// What a pixel belongs to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Source {
-    Sprites,
-    Plane(usize),
-}
-
-/// The foremost pixel of planes and sprites.
+/// How a layer shows where nothing covers it.
 #[derive(Debug, Clone, Copy)]
+enum Finish {
+    /// It is behind the scene in three dimensions.
+    Behind,
+    /// It hides the scene, and everything else.
+    Opaque,
+    /// It shows together with what is behind it, each with its brightness.
+    Glow([i32; 2]),
+}
+
+/// A pixel of a layer. It is always copied as a whole, which is much faster than part by part.
+#[derive(Debug, Clone, Copy)]
+#[repr(align(4))]
 struct Cover {
-    priority: u8,
     colour: Colour,
-    glow: Option<[i32; 2]>,
-    source: Source,
+    /// Number of the layer, counted from one. Zero is what shows where nothing else is.
+    layer: u8,
 }
 
 /// The foremost sprite of a pixel.
@@ -520,29 +530,14 @@ impl Picture {
         rows: Rows,
         make: impl Fn(Pane, usize, usize) -> Pixel + Sync,
     ) -> Vec<Pixel> {
-        let layers = self.planes.iter().enumerate();
-        let layers = layers.map(|(number, (plane, fade))| Layer {
-            number,
-            plane,
-            colours: self
-                .plane_palette
-                .0
-                .map(|colour| fade.apply(expand(colour))),
-        });
-        let mut layers: Vec<_> = layers.collect();
-        layers.sort_by_key(|layer| layer.plane.priority);
-
+        let (layers, finishes) = self.layers();
         let mut pixels = vec![Pixel::default(); WIDTH * rows.count()];
         draw_rows(split(&mut pixels), |part, pixels| {
-            let mut planes = vec![[0; WIDTH]; layers.len()];
             let drawn = part.filter(|y| rows.contains(*y));
-            for (y, row) in drawn.zip(pixels.chunks_mut(WIDTH)) {
-                for (layer, row) in layers.iter().zip(&mut planes) {
-                    layer.plane.row(y, row);
-                }
-                let sprites = self.sprites(y).into_iter().enumerate();
-                for ((x, sprite), pixel) in sprites.zip(row).step_by(rows.columns) {
-                    *pixel = make(self.pane((&layers, &planes), sprite, [x, y]), x, y);
+            for (y, row) in drawn.zip(pixels.as_chunks_mut::<WIDTH>().0) {
+                let covers = self.covers(&layers, y);
+                for x in (0..WIDTH).step_by(rows.columns) {
+                    row[x] = make(self.pane(&finishes, covers[x]), x, y);
                 }
             }
         });
@@ -550,37 +545,110 @@ impl Picture {
         pixels
     }
 
-    /// Combines the planes and the sprite of a pixel.
-    fn pane(
-        &self,
-        planes: (&[Layer<'_>], &[LayerRow]),
-        sprite: Option<Speck>,
-        [x, y]: [usize; 2],
-    ) -> Pane {
-        let behind = |cover: Option<Cover>, glow| Pane {
-            back: cover.map_or_else(|| self.rearmost(x, y), |cover| cover.colour),
-            glow,
-            ..Pane::default()
+    /// Returns the planes and the sprites, of which the first cover the others, and how each number of a
+    /// layer shows.
+    fn layers(&self) -> (Vec<Content<'_>>, Vec<Finish>) {
+        let finish = |is_before_scene, glow: Option<_>| match glow {
+            _ if !is_before_scene => Finish::Behind,
+            Some(glow) => Finish::Glow(glow),
+            None => Finish::Opaque,
         };
+        let priorities: BTreeSet<_> = self.objects.iter().map(|object| object.priority).collect();
+        let sprites = priorities.into_iter().map(|priority| {
+            let finish = finish(priority <= self.scene_priority, self.object_glow);
+            (priority, None, finish)
+        });
+        let planes = self.planes.iter().map(|layer| {
+            let plane = &layer.0;
+            let finish = finish(plane.priority < self.scene_priority, plane.glow);
+            (plane.priority, Some(layer), finish)
+        });
 
-        let front = self.pixel(planes, sprite, x, None);
-        let Some(front) = front.filter(|front| self.is_before_scene(front)) else {
-            return behind(front, [0, 16]);
-        };
-        let Some(glow) = front.glow else {
-            return Pane::opaque(front.colour);
-        };
+        // Sprites come before planes with the same priority.
+        let mut layers: Vec<_> = sprites.chain(planes).collect();
+        layers.sort_by_key(|(priority, ..)| *priority);
 
-        let next = self.pixel(planes, sprite, x, Some(front.source));
-        match next {
-            Some(_) if self.glows_alone => Pane::opaque(front.colour),
-            Some(next) if self.is_before_scene(&next) => {
-                Pane::opaque(mix([front.colour, next.colour], glow))
+        let finishes = layers.iter().map(|(.., finish)| *finish);
+        let finishes = iter::once(Finish::Behind).chain(finishes).collect();
+        let contents = layers.iter().zip(1..).map(|((priority, plane, _), layer)| {
+            let Some((plane, fade)) = plane else {
+                return Content::Sprites(*priority);
+            };
+            let covers = self.plane_palette.0.map(|colour| Cover {
+                colour: fade.apply(expand(colour)),
+                layer,
+            });
+            Content::Plane(plane, Box::new(covers))
+        });
+        (contents.collect(), finishes)
+    }
+
+    /// Returns the foremost layer of each pixel in a row, and the one right behind it.
+    fn covers(&self, layers: &[Content<'_>], y: usize) -> [[Cover; 2]; WIDTH] {
+        let sprites = self.sprites(y);
+        let mut numbers = [0; WIDTH];
+        let mut covers = std::array::from_fn(|x| {
+            let rearmost = Cover {
+                colour: self.rearmost(x, y),
+                layer: 0,
+            };
+            [rearmost; 2]
+        });
+
+        for (at, layer) in layers.iter().enumerate().rev() {
+            match layer {
+                Content::Plane(plane, colours) => {
+                    plane.row(y, &mut numbers);
+                    for (cover, index) in covers.iter_mut().zip(numbers) {
+                        if usize::from(index) % BANK_SIZE != 0 {
+                            *cover = [colours[usize::from(index)], cover[0]];
+                        }
+                    }
+                }
+                Content::Sprites(priority) => {
+                    for (cover, speck) in covers.iter_mut().zip(&sprites) {
+                        let speck = speck.filter(|speck| speck.priority == *priority);
+                        if let Some(speck) = speck {
+                            let new = Cover {
+                                colour: self.object_palette.colour(speck.bank, speck.index),
+                                layer: at as u8 + 1,
+                            };
+                            *cover = [new, cover[0]];
+                        }
+                    }
+                }
             }
-            next => Pane {
+        }
+
+        covers
+    }
+
+    /// Combines the two foremost layers of a pixel.
+    #[inline]
+    fn pane(&self, finishes: &[Finish], [front, next]: [Cover; 2]) -> Pane {
+        let glow = match finishes[usize::from(front.layer)] {
+            Finish::Behind => {
+                return Pane {
+                    back: front.colour,
+                    back_glow: 16,
+                    ..Pane::default()
+                };
+            }
+            Finish::Opaque => return Pane::opaque(front.colour),
+            Finish::Glow(glow) => glow,
+        };
+
+        if self.glows_alone && next.layer != 0 {
+            return Pane::opaque(front.colour);
+        }
+        match finishes[usize::from(next.layer)] {
+            Finish::Behind => Pane {
                 front: front.colour,
-                ..behind(next, glow)
+                front_glow: glow[0] as u8,
+                back: next.colour,
+                back_glow: glow[1] as u8,
             },
+            _ => Pane::opaque(mix([front.colour, next.colour], glow)),
         }
     }
 
@@ -621,52 +689,5 @@ impl Picture {
         let pixel = scene.get(y * WIDTH + x).filter(|_| x < WIDTH)?;
 
         (pixel.alpha != 0).then(|| self.scene_fade.apply(pixel.colour))
-    }
-
-    /// Tells whether a pixel hides the scene in three dimensions.
-    fn is_before_scene(&self, cover: &Cover) -> bool {
-        match cover.source {
-            Source::Sprites => cover.priority <= self.scene_priority,
-            Source::Plane(_) => cover.priority < self.scene_priority,
-        }
-    }
-
-    /// Returns the foremost of the planes and the sprite of a pixel, leaving out one of the sources.
-    ///
-    /// The foremost plane comes first. All have the row of the pixel with them.
-    fn pixel(
-        &self,
-        (layers, rows): (&[Layer<'_>], &[LayerRow]),
-        sprite: Option<Speck>,
-        x: usize,
-        without: Option<Source>,
-    ) -> Option<Cover> {
-        let sprite = sprite.filter(|_| without != Some(Source::Sprites));
-        let plane = layers
-            .iter()
-            .zip(rows)
-            .take_while(|(layer, _)| {
-                sprite.is_none_or(|sprite| layer.plane.priority < sprite.priority)
-            })
-            .filter(|(layer, row)| {
-                let is_visible = usize::from(row[x]) % BANK_SIZE != 0;
-                is_visible && without != Some(Source::Plane(layer.number))
-            })
-            .map(|(layer, row)| Cover {
-                priority: layer.plane.priority,
-                colour: layer.colours[usize::from(row[x])],
-                glow: layer.plane.glow,
-                source: Source::Plane(layer.number),
-            })
-            .next();
-
-        plane.or_else(|| {
-            sprite.map(|sprite| Cover {
-                priority: sprite.priority,
-                colour: self.object_palette.colour(sprite.bank, sprite.index),
-                glow: self.object_glow,
-                source: Source::Sprites,
-            })
-        })
     }
 }

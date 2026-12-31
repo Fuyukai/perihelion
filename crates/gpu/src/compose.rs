@@ -32,7 +32,6 @@ impl Composer {
                 ),
                 layout_entry(2, whole),
                 layout_entry(3, whole),
-                layout_entry(4, whole),
             ],
         });
 
@@ -62,13 +61,13 @@ impl Composer {
         Self { layout, pipeline }
     }
 
-    /// Collects what the shaders read, of which the last are the panes' fronts and backs.
+    /// Collects what the shaders read, of which the last are the panes.
     pub fn bind(
         &self,
         device: &Device,
         settings: &Buffer,
         canvas: &Canvas,
-        [fronts, backs]: [&TextureView; 2],
+        panes: &TextureView,
     ) -> BindGroup {
         device.create_bind_group(&BindGroupDescriptor {
             label: Some("screen"),
@@ -77,8 +76,7 @@ impl Composer {
                 entry(0, settings.as_entire_binding()),
                 entry(1, BindingResource::TextureView(&canvas.colours)),
                 entry(2, BindingResource::TextureView(&canvas.marks)),
-                entry(3, BindingResource::TextureView(fronts)),
-                entry(4, BindingResource::TextureView(backs)),
+                entry(3, BindingResource::TextureView(panes)),
             ],
         })
     }
