@@ -11,6 +11,7 @@ pub use patcher::{Patcher, Problem};
 
 /// All fixes, by the names of their files.
 const FIXES: &[(&str, &str)] = &[
+    ("dodge-scenes", include_str!("../fixes/dodge-scenes.txt")),
     (
         "enr-headquarters",
         include_str!("../fixes/enr-headquarters.txt"),

@@ -111,7 +111,7 @@ choose one of the files that follow each other. The state of the ships, the enem
 - Lines for fire and dodging are only in the long scenes. Those play if Launch Scenes is on, and all shots together could
   sink the target (group `0x055`): their damage, three times that for a barrage, is at least its durability.
 - With character 45 as captain, `VB_VT_FG` limits the choice to the five files for which that voice has a clip.
-- The lines for dodging never play. Their scene needs `VB_GN_FG_CAN == 1` and Launch Scenes off (group `0x073`), but group
+- The lines for dodging never play in the original, and a [fix](script-fixes.md) changes that. Their scene needs `VB_GN_FG_CAN == 1` and Launch Scenes off (group `0x073`), but group
   `0x25d` sets the first to 0 for each attack if Launch Scenes is off. They are the only ones of the engineer.
 - File 12601 repeats 12602. By the pattern of the others, it should have line 197 and not 198.
 - A voice without a clip for a post stays silent. Only voices `YY`, `YA`, `TY`, and `VY` have any for the captain.

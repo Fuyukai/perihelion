@@ -60,7 +60,8 @@ With an option, on by default:
 - **Larger touch areas:** the whole row of [a post in Edit Crew](#aim-low-when-assigning-crew) responds.
 - **Fix script bugs:** [two hints](#two-hints-are-not-highlighted) are highlighted, and
   [three sets of scripts](#too-many-talks-with-a-bartender-lock-up-the-game) no longer fill the stack of callers. Thirteen more
-  bugs in rewards, payments, and lessons are fixed: [the list](script-fixes.md).
+  bugs in rewards, payments, and lessons are fixed, and [the crew speaks](#nobody-speaks-while-the-fleet-dodges-and-the-engineer-never-does)
+  while the fleet dodges: [the list](script-fixes.md).
 - **Hardware rendering:** [patches of a planet](#patches-of-a-planet-flicker) fade in instead of flickering.
 
 ## Fighters and carriers
@@ -635,9 +636,10 @@ own recordings. The port fixes this: anyone over 18 has an adult voice. See
 
 ### Nobody speaks while the fleet dodges, and the engineer never does
 
-**From the scripts.** Ten scenes for a barrage that the fleet dodges have lines for the operator, the captain, and the
+**Recorded.** Ten scenes for a barrage that the fleet dodges have lines for the operator, the captain, and the
 engineer. They need Launch Scenes to be off, and an attack that qualifies for a long scene. But with
 Launch Scenes off, no attack qualifies. No other scene has lines for the engineer, so none of those recordings play.
+The enemy has a long scene for dodging too, without lines. The port [fixes the script](script-fixes.md).
 
 ### The target’s sound follows its close-up
 

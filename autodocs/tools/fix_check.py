@@ -58,6 +58,12 @@ CASES = [
     ("Phyllis on Noldau, 7 lessons", 13098, {1954: 7}, {(78, ABOARD): 0}),
     ("Phyllis on Noldau, 8 lessons", 13098, {1954: 8}, {(78, ABOARD): 0}),
     ("Phyllis on Noldau, aboard", 13098, {1954: 8}, {(78, ABOARD): 1}),
+    ("Enemy dodges, launch scenes on", 1954, {593: 1, 1680: 1, 1722: 0}),
+    ("Enemy dodges, launch scenes off", 1954, {593: 0, 1680: 0, 1722: 0}),
+    ("Player dodges, launch scenes on", 1963, {593: 1, 1680: 1, 1722: 0}),
+    ("Player dodges, launch scenes off", 1963, {593: 0, 1680: 0, 1722: 0}),
+    ("Player dodges, too weak to sink", 1963, {593: 0, 1680: 1, 1722: 0}),
+    ("Player dodges, character 45 as captain", 1963, {593: 1, 1680: 1, 1722: 1}),
     ("Sparring", 4738, {}),
     ("Sparring at the limit", 4738, {}, {(1, COMBAT): 99}),
 ]

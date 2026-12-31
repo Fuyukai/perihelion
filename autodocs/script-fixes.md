@@ -20,6 +20,7 @@ emulator or a real DS.
 | [Semias's lesson](original-bugs.md#sparring-with-semias-teaches-you-nothing) | Done, `sparring.txt` |
 | [Franny and the Acerenza guild](original-bugs.md#the-acerenza-guild-can-change-franny-porolos-crew-status) | Done, `guild-franny.txt` |
 | [Phyllis French after more than seven lessons](original-bugs.md#one-extra-lesson-can-cost-you-phyllis-french) | Done, `phyllis.txt` |
+| [The crew speaks while the fleet dodges](original-bugs.md#nobody-speaks-while-the-fleet-dodges-and-the-engineer-never-does) | Done, `dodge-scenes.txt` |
 
 Where the text and the effect differ, the text counts. The owner decided this on 2026-12-31.
 
@@ -96,6 +97,19 @@ On 2026-12-31, for the others, with [tools/fix_check.py](tools/fix_check.py), wh
 - Not tried: playing these scenes.
 - The transport mission is over when four are destroyed *and* `SF_W_SYUUGEKI` is 4, which the first transport sets. This also helps saves
   that already have a wrong count. The other fixes do not repair old saves: a prize or a ship that was marked wrongly stays so.
+
+On 2026-12-31, for the scenes of dodging, with the first battle of the game in melonDS. The two conditions were changed in memory, as
+`dodge-scenes.txt` does. The battle began with characters 1, 3, 2, and 5 as captain, operator, engineer, and gunner, a durability of 2,500,
+a shield of 10, and `VB_VT_FG` at 0, so that a barrage could sink the flagship:
+
+- A touch on Dodge, and then a barrage that the enemy chose by itself, lead to the long scene. It asks for `TYP136`, `YYC137`, and `CYE138`,
+  takes 1,075 frames instead of 136, and the battle goes on. Without the fix there is the short scene and no line.
+- The port with a patched ROM matches that recording on all 5,443 passes, in variables, tables, and random numbers, and asks for the
+  same recordings in the same passes. With the original ROM it differs from the beginning of the dodge.
+- The long scene of an enemy that dodges plays too, when both orders are set in memory. It has no lines, and takes as long as the short one.
+- `tools/fix_check.py` shows the short scenes with Launch Scenes off, for attacks that are too weak, and with `VB_VT_FG` at 1.
+- Voices `BX`, `CA`, `CY`, `GX`, `LX`, `MX`, and `TY` have a clip of the engineer for each of the ten scenes.
+- Only one of the ten scenes was played.
 
 ## Scripts that call each other in circles
 

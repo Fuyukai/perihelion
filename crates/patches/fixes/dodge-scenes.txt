@@ -1,0 +1,13 @@
+Show the crew while a fleet dodges
+
+If a dodged barrage could have sunk its target, a longer scene is meant to show the maneuver, with the operator,
+the captain, and the engineer. The script plays it only with Launch Scenes off, but without Launch Scenes it never
+gets that far. It is the only scene in which the engineer speaks.
+
+0x073 +10 is dc4eb940
+- if 593 == -2 && 1680 == -1 && 1722 == -1
++ if 593 == -2 && 1680 == -2 && 1722 == -1
+
+0x073 +19 is 2db725c5
+- if 593 == -2 && 1680 == -1 && 1722 == -1
++ if 593 == -2 && 1680 == -2 && 1722 == -1
